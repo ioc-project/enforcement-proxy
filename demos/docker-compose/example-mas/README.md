@@ -128,25 +128,26 @@ The HTTP entry point is outside this example's mediated outbound edges.
 
 ## What verification proves
 
-For Envoy and SHADi, `verify` sends one ALLOW and one BLOCK request, checks independent
+For all three adapters, `verify` sends one ALLOW and one BLOCK request, checks independent
 worker/MCP execution counters, and independently reads exact MAS/trace/edge decisions
 from CFN's committed audit API. A transport failure, an old record, bare HTTP403 or
 a restarted counter cannot pass. Ignored evidence is written under
 `integration-results/example-mas-*`.
 
-The current CFN contract supports OpenShell middleware audit variants. This
-example's full committed-audit `verify` flow is not yet qualified for native
-OpenShell sandboxes and explicitly refuses to claim that coverage. Run the
-separate native enforcement smoke check instead:
+OpenShell verification additionally checks actual native sandbox bindings,
+isolation and current leases, and requires persisted middleware authorizations
+plus linked response observations for both allowed edges. The full flow was
+qualified against real CFN/OXP; see [dated validation](validation.md).
+The separate native enforcement smoke check remains available:
 
 ```sh
 make demo name=example-mas adapter=openshell action=smoke
 ```
 
-It checks the active native sandbox/identity bindings, isolation and leases, real
-CF dispositions for each fresh trace, HTTP results and independent destination
-execution counters. Its ignored evidence explicitly records `audit_qualified=false`;
-it does not prove committed CFN audit readback. It requires `LOG_FORMAT=json`.
+The smoke checks native sandbox/identity bindings, isolation and leases, real CF
+dispositions, HTTP results and destination counters. Its evidence explicitly
+records `audit_qualified=false`: use `verify` for committed CFN audit readback.
+The smoke requires `LOG_FORMAT=json`.
 There is no local persistence fallback. SDK telemetry and enforcement audit delivery
 are separate.
 

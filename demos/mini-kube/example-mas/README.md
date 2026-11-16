@@ -19,7 +19,8 @@ gateway trust, sandbox policies, Service tunnels and activation are controller-o
 
 ## Setup
 
-Prerequisites: Docker Desktop with enough capacity for a 10GiB Minikube profile,
+Prerequisites: Docker Desktop with enough RAM for a 10GiB Minikube profile and
+several tens of GiB free for the full CF/OXP images and local build cache,
 Minikube, kubectl, Helm, crane, registry access, and the dependencies in
 [requirements.txt](requirements.txt). Copy the native owner environment:
 
@@ -175,10 +176,11 @@ Its SLIM mode selects the native SHADi IPC path explicitly and refuses HTTP fall
 
 ## Alignment with PR #380
 
-The source now includes OpenShell onboarding, native templates, strict runtime and
-CNI prerequisites, immutable artifact staging, active identity/registry checks,
-Service-route preservation, safe adapter transitions, retirement and committed
-CFN verification. Live `example-mas` Kubernetes qualification has not been run;
-NOA campaign results in PR #380 do not qualify this separate application. Build
-and use the #380 operator when testing before its images are published. Docker
-keeps its own application/setup and its separately dated validation record.
+Main includes the native operator from PR #380. This example owns its OpenShell
+templates, strict runtime/CNI qualification, immutable artifact staging, current
+identity/registry checks, Service routing, adapter transitions and CFN verification.
+The [2026-11-13 live campaign](validation.md) passed all three adapters with automatic
+and external identities, plus watcher invalidation/recovery and real Observe/OXP
+readback. Build the current operator locally when its image is not yet published;
+use `images=local` for that campaign. Docker keeps its independent setup and
+validation record.

@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Live evidence: real calls, independent execution counts and committed CFN records."""
+
 import json
+import importlib.util
 from pathlib import Path
 import sys
 import time
@@ -59,13 +61,17 @@ def counter(role, env, command):
 
 def assert_case(action, status, records, before, after, ids):
     members = {
-        m["workload_ref"].split("/service:")[1]: m.get("agent_id", m.get("mcp_server_id"))
+        m["workload_ref"].split("/service:")[1]: m.get(
+            "agent_id", m.get("mcp_server_id")
+        )
         for m in ids["workloads"]
     }
     assert records and all(
         r.get("masId") == ids["mas_id"] for r in records
     ), "No exact MAS/trace-scoped CFN evidence"
-    assert len({r["auditRecordId"] for r in records}) == len(records), "Duplicate CFN evidence"
+    assert len({r["auditRecordId"] for r in records}) == len(
+        records
+    ), "Duplicate CFN evidence"
     for role in ("worker", "mcp"):
         assert (
             before[role]["instance_id"] == after[role]["instance_id"]
@@ -89,7 +95,8 @@ def assert_case(action, status, records, before, after, ids):
         assert status == 200, "Allowed workflow failed"
         for route in (first, edge("worker", "mcp")):
             assert any(
-                r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW" for r in route
+                r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW"
+                for r in route
             ), "Missing CFN ALLOW"
     else:
         assert status == 403, "Expected a policy refusal, not a transport failure"
@@ -98,27 +105,120 @@ def assert_case(action, status, records, before, after, ids):
         ), "A refusal alone does not prove CFN BLOCK"
 
 
-def verify(values, ids, env, command):
-    if values["RUNTIME_ADAPTER"] == "openshell":
-        raise ValueError(
-            "OpenShell committed-audit verification is not yet qualified for example-mas. The CFN contract supports middleware audit variants; use action=smoke for the separate native enforcement check."
+def native_backend():
+    """Use this infrastructure's physical sandbox inventory and counter reader."""
+    spec = importlib.util.spec_from_file_location(
+        "example_docker_native_evidence", Path(__file__).with_name("openshell_smoke.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def assert_native_case(action, records, bound, gateway_id):
+    """Require persisted native authorizations and linked successful response observations."""
+    runtime = {"binding": gateway_id, "sandboxes": bound["sandboxes"]}
+    authorizations = [r for r in records if r.get("middlewareAuthorization")]
+    assert authorizations, "Missing committed native authorization variant"
+    seen = set()
+    edges = [("coordinator", "worker", "a2a"), ("worker", "mcp", "mcp")][
+        : 2 if action == "allow" else 1
+    ]
+    for source, destination, protocol in edges:
+        sender, receiver = (
+            runtime["sandboxes"][source],
+            runtime["sandboxes"][destination],
         )
+        selected = [
+            r
+            for r in authorizations
+            if (r.get("sourceAgentId"), r.get("destinationAgentId"), r.get("protocol"))
+            == (sender["canonical_id"], receiver["canonical_id"], protocol)
+        ]
+        assert selected, "Missing exact native canonical edge"
+        good = []
+        for record in selected:
+            context = record["middlewareAuthorization"]["context"]
+            assert (
+                context.get("gatewayId") == runtime["binding"]
+                and context.get("sandboxId") == sender["id"]
+            )
+            assert all(
+                context.get(k)
+                for k in ("evaluationId", "requestId", "method", "host", "path")
+            )
+            assert context["method"] == "POST", "Not a held business request"
+            expected_path = "/message:send" if protocol == "a2a" else "/mcp"
+            assert (
+                context["path"].rstrip("/") == expected_path
+            ), "Native audit belongs to another HTTP operation"
+            assert (
+                record.get("returnedDisposition")
+                == "DISPOSITION_ACTION_" + action.upper()
+            )
+            assert not record.get(
+                "degradationReason"
+            ), "Failure posture is not a CF policy result"
+            key = (context["sandboxId"], context["requestId"])
+            assert key not in seen, "Duplicate native authorization request"
+            seen.add(key)
+            if action == "allow":
+                responses = [
+                    r
+                    for r in records
+                    if r.get("middlewareResponseObservation", {}).get(
+                        "authorizationRecordId"
+                    )
+                    == record["auditRecordId"]
+                ]
+                if any(
+                    r["middlewareResponseObservation"].get("context") == context
+                    and (r.get("traceId"), r.get("spanId"))
+                    == (record.get("traceId"), record.get("spanId"))
+                    for r in responses
+                ):
+                    good.append(record)
+            else:
+                good.append(record)
+        assert good, "Missing linked committed native response observation"
+
+
+def verify(values, ids, env, command):
     blocked = values.get("EXAMPLE_BLOCKED_TEXT")
     if not blocked:
         raise ValueError(
             "Configure EXAMPLE_BLOCKED_TEXT for a real CFN/CE rule blocking coordinator -> worker; no application-local rule is installed"
         )
-    allowed = values.get("EXAMPLE_ALLOWED_TEXT") or "Please normalize this demonstration text."
+    allowed = (
+        values.get("EXAMPLE_ALLOWED_TEXT")
+        or "Please normalize this demonstration text."
+    )
     base = values.get("CFN_AUDIT_HTTP_URL")
     if not base:
         raise ValueError("Set the real CFN_AUDIT_HTTP_URL for committed readback")
+    native = native_backend() if values["RUNTIME_ADAPTER"] == "openshell" else None
     out = ROOT / "integration-results" / ("example-mas-" + uuid.uuid4().hex)
     out.mkdir(parents=True)
     evidence = {"passed": False, "adapter": values["RUNTIME_ADAPTER"], "cases": []}
     try:
+        bound = native.inventory(values, ids, env, command) if native else None
+        if native:
+            evidence.update(
+                binding=bound,
+                audit_qualified=False,
+                qualification="native_committed_audit",
+            )
         for action, text in (("allow", allowed), ("block", blocked)):
+            if native:
+                assert (
+                    native.inventory(values, ids, env, command) == bound
+                ), "Native binding changed before request"
             trace = uuid.uuid4().hex
-            before = {r: counter(r, env, command) for r in ("worker", "mcp")}
+            before = (
+                native.counters(bound, values, env, command)
+                if native
+                else {r: counter(r, env, command) for r in ("worker", "mcp")}
+            )
             status, result = request(
                 "http://127.0.0.1:" + values["EXAMPLE_HTTP_PORT"] + "/ask",
                 json.dumps({"question": text}).encode(),
@@ -127,7 +227,15 @@ def verify(values, ids, env, command):
                     "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01",
                 },
             )
-            after = {r: counter(r, env, command) for r in ("worker", "mcp")}
+            after = (
+                native.counters(bound, values, env, command)
+                if native
+                else {r: counter(r, env, command) for r in ("worker", "mcp")}
+            )
+            if native:
+                assert (
+                    native.inventory(values, ids, env, command) == bound
+                ), "Native binding changed during request"
             entry = {
                 "action": action,
                 "trace_id": trace,
@@ -143,12 +251,23 @@ def verify(values, ids, env, command):
                 entry["records"] = records
                 try:
                     assert_case(action, status, records, before, after, ids)
+                    if native:
+                        assert_native_case(
+                            action,
+                            records,
+                            bound,
+                            values.get(
+                                "OPENSHELL_GATEWAY_ID", "ioc-example-mas-openshell"
+                            ),
+                        )
                     break
                 except AssertionError:
                     if time.monotonic() >= deadline:
                         raise
                     time.sleep(1)
             entry["passed"] = True
+        if native:
+            evidence["audit_qualified"] = True
         evidence["passed"] = True
         print(
             "PASS: real allow/block, independent destination effects and committed CFN audit records"

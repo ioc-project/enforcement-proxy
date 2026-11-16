@@ -131,6 +131,15 @@ class Cluster:
                     else ()
                 ),
             )
+        # A fresh API server can become ready before Calico's first Pod is running.
+        self.kubectl(
+            "-n",
+            "kube-system",
+            "rollout",
+            "status",
+            "daemonset/calico-node",
+            "--timeout=180s",
+        )
         # Both native adapters rely on an actual NetworkPolicy implementation.
         pods = json.loads(
             self.kubectl("-n", "kube-system", "get", "pods", "-o", "json")

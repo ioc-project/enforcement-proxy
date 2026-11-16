@@ -57,21 +57,30 @@ services:
       HTTP_CA_FILE: /run/openshell-supervisor-ca/material/ca-bundle.crt
     healthcheck: *id001
   sidecar-installer:
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-sidecar-init
   traceparent-wasm-installer:
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-traceparent-init
   envoy:
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-envoy
     extra_hosts:
     - host.docker.internal:host-gateway
   agentbridge:
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-shadi-verifier
     extra_hosts:
     - host.docker.internal:host-gateway
   openshell-middleware:
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-openshell-middleware
     extra_hosts:
     - host.docker.internal:host-gateway
     user: ${EXAMPLE_RUNTIME_UID}:${EXAMPLE_RUNTIME_GID}
     environment:
       OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME: host.docker.internal
+  openshell-client:
+    platform: ${DEMO_PLATFORM}
+    container_name: ioc-scale-demo-example-mas-enforcement-openshell-client
+    user: ${EXAMPLE_RUNTIME_UID}:${EXAMPLE_RUNTIME_GID}

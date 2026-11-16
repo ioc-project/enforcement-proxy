@@ -59,10 +59,19 @@ def push_local(cluster, command, key, source, registry):
     meta = json.loads(command("docker", "image", "inspect", source))[0]
     platform = meta.get("Os", "linux") + "/" + meta["Architecture"]
     target = registry.removeprefix("http://") + "/" + key + ":demo"
-    with tempfile.TemporaryDirectory(prefix="ioc-example-mas-image-") as directory:
-        archive = Path(directory) / "image.tar"
-        command("docker", "save", "-o", archive, source)
-        command("crane", "push", "--insecure", archive, target)
+    # Reuse an owned registry artifact only when its content-addressed config
+    # matches the selected host image. Mutable source tags alone are not evidence.
+    manifest = command("crane", "manifest", "--insecure", target, check=False)
+    try:
+        cached_config = json.loads(manifest).get("config", {}).get("digest")
+    except (ValueError, AttributeError):
+        cached_config = None
+    config = meta.get("Id", "")
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", config) or cached_config != config:
+        with tempfile.TemporaryDirectory(prefix="ioc-example-mas-image-") as directory:
+            archive = Path(directory) / "image.tar"
+            command("docker", "save", "-o", archive, source)
+            command("crane", "push", "--insecure", archive, target)
     digest = command("crane", "digest", "--insecure", target).strip()
     if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
         raise ValueError("local registry returned an invalid immutable image digest")
@@ -74,7 +83,6 @@ def push_local(cluster, command, key, source, registry):
 
 def checksum(cluster, command, image, filename):
     """Measure the selected cached artifact in an isolated node process."""
-    import shlex
     import uuid
 
     if node_runtime(cluster) == "containerd":
@@ -88,9 +96,8 @@ def checksum(cluster, command, image, filename):
             "--rm",
             image,
             "ioc-example-mas-checksum-" + uuid.uuid4().hex,
-            "/bin/sh",
-            "-ec",
-            "sha256sum " + shlex.quote(filename),
+            "/usr/bin/sha256sum",
+            filename,
         ]
     else:
         args = [

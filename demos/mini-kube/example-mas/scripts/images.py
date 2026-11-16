@@ -4,6 +4,7 @@
 """Acquire current application and immutable native images before enrollment."""
 
 from pathlib import Path
+import json
 import re
 import tempfile
 import settings
@@ -64,7 +65,7 @@ def prepare(images, env):
                     )
                 args += ["--secret", "id=github_token,env=GITHUB_TOKEN"]
             if key == "operator":
-                args += ["--target", "operator-base"]
+                args += ["--target", "runtime"]
             command(*args, ROOT)
         else:
             command("docker", "image", "inspect", images[key])
@@ -95,8 +96,6 @@ def load(cluster, images, env):
         "--ignore-not-found",
     )
     if raw.strip():
-        import json
-
         meta = json.loads(raw)["metadata"]
         annotations = meta.get("annotations", {})
         if (
@@ -160,7 +159,8 @@ def load(cluster, images, env):
         import native_images
 
         if native_images.node_runtime(cluster) == "containerd":
-            if not command("docker", "image", "inspect", image, check=False).strip():
+            cached_image = command("docker", "image", "inspect", image, check=False)
+            if not json.loads(cached_image or "[]"):
                 command("docker", "pull", image)
             key = next(
                 key

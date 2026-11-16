@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Install an independent application using the published automatic adapter runtime."""
+
 import argparse
 import importlib.util
 import json
@@ -326,6 +327,15 @@ def environment(values):
     )
 
 
+def controller_environment(env):
+    """CF's published-image architecture must not select native helper images."""
+    return {
+        key: value
+        for key, value in env.items()
+        if key != "DOCKER_DEFAULT_PLATFORM" and not key.startswith("COMPOSE_")
+    }
+
+
 def compose(values, env, *args, overlay=None):
     files = [
         part
@@ -546,11 +556,11 @@ def main():
             "bash",
             ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
             args.action,
-            env=env,
+            env=controller_environment(env),
             capture=False,
         )
         if args.action == "down":
-            native_installation(stored, env)[1].down()
+            native_installation(stored, controller_environment(env))[1].down()
         return
     selected = os.environ.get("DEMO_IDENTITY_FILE")
     values, ids = context(
@@ -621,13 +631,13 @@ def main():
             return
         if os.environ.get("DEMO_BUILD", "true") == "true":
             build(values)
-        native, installation = native_installation(values, env)
+        native, installation = native_installation(values, controller_environment(env))
         if adapter == "openshell":
             run(
                 "bash",
                 ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
                 "build",
-                env=env | {"RUNTIME_ENV": str(OWNER)},
+                env=controller_environment(env) | {"RUNTIME_ENV": str(OWNER)},
                 capture=False,
             )
             for image in native_images(
@@ -659,7 +669,7 @@ def main():
             "bash",
             ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
             "up",
-            env=env | {"RUNTIME_ENV": str(OWNER)},
+            env=controller_environment(env) | {"RUNTIME_ENV": str(OWNER)},
             capture=False,
         )
         if adapter != "openshell":
@@ -669,7 +679,7 @@ def main():
                 "bash",
                 ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
                 "status",
-                env=env | {"RUNTIME_ENV": str(OWNER)},
+                env=controller_environment(env) | {"RUNTIME_ENV": str(OWNER)},
             )
         )
         owned = [

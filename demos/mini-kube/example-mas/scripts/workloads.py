@@ -170,6 +170,12 @@ def configure(values, env, images=None, activate=False):
                 app.pop(key, None)
             app["readinessProbe"] = {"exec": app["readinessProbe"]["exec"]}
             facts = {entry["name"]: entry for entry in app["env"]}
+            # Native user processes start in /sandbox, independently of image WORKDIR.
+            for key, value in {
+                "PYTHONPATH": "/app",
+                "PATH": "/usr/local/bin:/usr/bin:/bin",
+            }.items():
+                facts[key] = {"name": key, "value": value}
             facts["HTTP_CA_FILE"] = {
                 "name": "HTTP_CA_FILE",
                 "value": "/run/openshell-supervisor-ca/material/ca-bundle.crt",

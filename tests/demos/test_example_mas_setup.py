@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Independent example enrollment contracts; no live CFN, Docker daemon or stacks."""
+
 from copy import deepcopy
 import importlib.util
 import json
@@ -300,6 +301,8 @@ class ExampleMasSetupTest(unittest.TestCase):
                 values, ids = setup.context(self.owner, adapter)
                 with patch.object(setup, "OWNER", self.owner):
                     env = setup.environment(values)
+                env["DEMO_PLATFORM"] = "linux/arm64"
+                env["DOCKER_DEFAULT_PLATFORM"] = "linux/amd64"
                 command = [
                     "docker",
                     "compose",
@@ -321,6 +324,26 @@ class ExampleMasSetupTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 model = json.loads(result.stdout)
                 self.assertEqual(model["name"], setup.PROJECT)
+                dependencies = {
+                    "envoy": (
+                        "sidecar-installer",
+                        "traceparent-wasm-installer",
+                        "envoy",
+                    ),
+                    "shadi": (
+                        "agentbridge",
+                        "coordinator-host",
+                        "worker-host",
+                        "worker-mcp",
+                        "mcp-host",
+                    ),
+                    "openshell": ("openshell-middleware", "openshell-client"),
+                }
+                for service in dependencies[adapter]:
+                    self.assertEqual(
+                        model["services"][service]["platform"], "linux/arm64", service
+                    )
+                self.assertEqual(env["DOCKER_DEFAULT_PLATFORM"], "linux/amd64")
                 self.assertTrue(set(setup.ROLES) <= model["services"].keys())
                 self.assertFalse(
                     {
@@ -397,6 +420,49 @@ class ExampleMasSetupTest(unittest.TestCase):
                 self.invoke("up", "openshell", DEMO_BUILD="false")
         pause.assert_not_called()
         persist.assert_not_called()
+
+    def test_cf_image_platform_is_not_inherited_by_native_controller(self):
+        platform_env = {
+            "DOCKER_DEFAULT_PLATFORM": "linux/amd64",
+            "COMPOSE_ENV_FILES": "/private/cf.env",
+            "COMPOSE_PROJECT_NAME": "foreign-project",
+            "PYTHON": sys.executable,
+        }
+        status = json.dumps(
+            {
+                "deployments": [
+                    {
+                        "project": setup.PROJECT,
+                        "active": True,
+                        "installation_env_valid": True,
+                    }
+                ]
+            }
+        )
+        native = Mock()
+        with patch.dict(
+            os.environ, self.environment | {"DEMO_BUILD": "false"}, clear=True
+        ), patch.object(
+            sys, "argv", ["run-example-mas.py", "up", "--adapter", "envoy"]
+        ), patch.object(
+            setup, "OWNER", self.owner
+        ), patch.object(
+            setup, "environment", return_value=platform_env
+        ), patch.object(
+            setup, "native_installation", return_value=(Mock(), native)
+        ) as factory, patch.object(
+            setup, "run", return_value=status
+        ) as commands:
+            setup.main()
+        runtime_calls = [c for c in commands.call_args_list if c.args[:1] == ("bash",)]
+        self.assertTrue(runtime_calls)
+        for call in runtime_calls:
+            self.assertNotIn("DOCKER_DEFAULT_PLATFORM", call.kwargs["env"])
+            self.assertFalse(
+                any(key.startswith("COMPOSE_") for key in call.kwargs["env"])
+            )
+        self.assertNotIn("DOCKER_DEFAULT_PLATFORM", factory.call_args.args[1])
+        self.assertEqual(platform_env["DOCKER_DEFAULT_PLATFORM"], "linux/amd64")
 
     def test_register_ce_does_not_pause_a_running_openshell_installation(self):
         with patch.object(setup, "pause_controller") as pause, patch.object(

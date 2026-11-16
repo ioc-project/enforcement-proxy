@@ -93,6 +93,7 @@ services:
     extra_hosts:
     - host.docker.internal:host-gateway
   coordinator-host:
+    platform: ${DEMO_PLATFORM}
     image: ${SHADI_HOST_IMAGE}
     pull_policy: never
     container_name: ioc-scale-demo-example-mas-coordinator-host
@@ -109,6 +110,7 @@ services:
     volumes:
     - coordinator-ipc:/run/host
   worker-host:
+    platform: ${DEMO_PLATFORM}
     image: ${SHADI_HOST_IMAGE}
     pull_policy: never
     container_name: ioc-scale-demo-example-mas-worker-host
@@ -124,6 +126,7 @@ services:
       HOST_EXECUTOR_URL: http://worker:8000/message:send
       SHADI_LOCAL_AGENT: worker
   worker-mcp:
+    platform: ${DEMO_PLATFORM}
     image: ${SLIM_MCP_HOST_IMAGE}
     pull_policy: never
     container_name: ioc-scale-demo-example-mas-worker-mcp
@@ -139,6 +142,7 @@ services:
     volumes:
     - worker-mcp-ipc:/run/host
   mcp-host:
+    platform: ${DEMO_PLATFORM}
     image: ${SLIM_MCP_HOST_IMAGE}
     pull_policy: never
     container_name: ioc-scale-demo-example-mas-mcp-host
@@ -153,18 +157,23 @@ services:
       MCP_ROLE: server
       SHADI_LOCAL_AGENT: mcp
   sidecar-installer:
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-sidecar-init
   traceparent-wasm-installer:
+    platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-traceparent-init
   envoy:
+    platform: ${DEMO_PLATFORM}
     extra_hosts:
     - host.docker.internal:host-gateway
     container_name: ioc-scale-demo-example-mas-enforcement-envoy
   agentbridge:
+    platform: ${DEMO_PLATFORM}
     extra_hosts:
     - host.docker.internal:host-gateway
     container_name: ioc-scale-demo-example-mas-enforcement-shadi-verifier
   openshell-middleware:
+    platform: ${DEMO_PLATFORM}
     extra_hosts:
     - host.docker.internal:host-gateway
     container_name: ioc-scale-demo-example-mas-enforcement-openshell-middleware

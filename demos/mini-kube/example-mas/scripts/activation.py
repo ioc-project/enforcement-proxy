@@ -43,6 +43,19 @@ def _controller(metadata, kind):
     return owners[0]["uid"] if len(owners) == 1 else None
 
 
+def _retired_openshell_binding(binding):
+    """Native retirement retains state ownership after its authorization is empty."""
+    status = binding.get("status", {})
+    gate = status.get("runtimeGate", {})
+    return (
+        binding["metadata"].get("annotations", {}).get("ioc.cisco.com/openshell-source")
+        == "true"
+        and status.get("phase") == "Retired"
+        and gate.get("revoked") is True
+        and gate.get("pods") == {}
+    )
+
+
 def grants_ready(source, objects, supplied, adapter, now=None):
     """Check a read-only API snapshot; partial unsupported coverage stays explicit."""
     now = now or datetime.now(timezone.utc)
@@ -84,7 +97,9 @@ def grants_ready(source, objects, supplied, adapter, now=None):
         bindings = [
             o
             for o in objects
-            if o["kind"] == "MediationBinding" and o["spec"].get("masUID") == source_uid
+            if o["kind"] == "MediationBinding"
+            and o["spec"].get("masUID") == source_uid
+            and not _retired_openshell_binding(o)
         ]
         expected = required if adapter == "envoy" else {"example-mas-identities"}
         if (
@@ -98,6 +113,8 @@ def grants_ready(source, objects, supplied, adapter, now=None):
             generation = spec["configurationHash"]
             if (
                 meta.get("deletionTimestamp")
+                or spec.get("masID") != supplied["mas_id"]
+                or spec.get("identityRevision") != identity_revision(supplied)
                 or not meta["uid"]
                 or not generation
                 or status.get("observedGeneration") != meta["generation"]

@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest import mock
-from test_example_mas_k8s_lifecycle import native_modules, canonical
+from tests.demos.test_example_mas_k8s_lifecycle import native_modules, canonical
 
 
 class ExampleOpenShell(unittest.TestCase):
@@ -50,6 +50,8 @@ class ExampleOpenShell(unittest.TestCase):
             self.assertNotIn("resources", app)
             facts = {e["name"]: e["value"] for e in app["env"]}
             self.assertEqual(facts["EXAMPLE_TRANSPORT"], "http")
+            self.assertEqual(facts["PYTHONPATH"], "/app")
+            self.assertIn("/usr/local/bin", facts["PATH"].split(":"))
             self.assertEqual(
                 facts["HTTP_CA_FILE"],
                 "/run/openshell-supervisor-ca/material/ca-bundle.crt",
@@ -65,6 +67,147 @@ class ExampleOpenShell(unittest.TestCase):
             for e in result["application"]["mcp"]["podSpec"]["containers"][0]["env"]
         }
         self.assertEqual(facts["MCP_SERVER_HOST"], "0.0.0.0")
+
+    def test_new_profile_waits_for_calico_before_checking_its_contract(self):
+        import cluster as native_cluster
+
+        cluster = native_cluster.Cluster("ioc-example-mas-live-test")
+        status = dict(
+            Host="Running",
+            Kubelet="Running",
+            APIServer="Running",
+            Kubeconfig="Configured",
+        )
+        pods = {
+            "items": [
+                {
+                    "metadata": {"name": "calico-node-test"},
+                    "status": {"phase": "Running"},
+                }
+            ]
+        }
+        with mock.patch.object(
+            native_cluster, "command", return_value=json.dumps(status)
+        ), mock.patch.object(
+            cluster, "kubectl", return_value=json.dumps(pods)
+        ) as kubectl:
+            cluster.start("openshell")
+        self.assertEqual(
+            kubectl.call_args_list[0],
+            mock.call(
+                "-n",
+                "kube-system",
+                "rollout",
+                "status",
+                "daemonset/calico-node",
+                "--timeout=180s",
+            ),
+        )
+
+    def test_registry_reuses_only_the_exact_host_image_configuration(self):
+        import native_images
+
+        digest = "sha256:" + "a" * 64
+        for same in (True, False):
+            metadata = {
+                "Id": "sha256:" + ("b" if same else "c") * 64,
+                "Os": "linux",
+                "Architecture": "arm64",
+            }
+
+            def command(*args, **kwargs):
+                if args[:3] == ("docker", "image", "inspect"):
+                    return json.dumps([metadata])
+                if args[:2] == ("crane", "manifest"):
+                    return json.dumps({"config": {"digest": "sha256:" + "b" * 64}})
+                if args[:2] == ("crane", "digest"):
+                    return digest
+                return ""
+
+            with self.subTest(same=same), mock.patch.object(
+                native_images, "pull"
+            ) as pull:
+                runner = mock.Mock(side_effect=command)
+                result = native_images.push_local(
+                    mock.Mock(),
+                    runner,
+                    "example",
+                    "example:local",
+                    "http://127.0.0.1:43123",
+                )
+            self.assertEqual(result, "localhost:5000/example@" + digest)
+            saved = any(
+                call.args[:2] == ("docker", "save") for call in runner.call_args_list
+            )
+            self.assertEqual(saved, not same)
+            pull.assert_called_once()
+
+    def test_missing_platform_image_is_pulled_when_inspect_returns_empty_array(self):
+        import native_images
+        from contextlib import nullcontext
+        from tests.demos.test_example_mas_k8s_lifecycle import owned_metadata
+
+        driver = self.driver
+        cluster = mock.Mock(context="ioc-example-mas-live-test")
+        cluster.kubectl.return_value = json.dumps(
+            {
+                "metadata": owned_metadata(
+                    driver, "demo-registry", driver.OPERATOR_NAMESPACE
+                )
+            }
+        )
+        cluster.forward.return_value = nullcontext("http://127.0.0.1:43123")
+        public = {
+            key: "example/" + key + ":test"
+            for key in (
+                *driver.image_manager.native_keys("openshell"),
+                "example-mas",
+                "demo-ce",
+            )
+        }
+        digest = "sha256:" + "a" * 64
+
+        def command(*args, **kwargs):
+            if args[:2] == ("crane", "digest"):
+                return digest
+            if args[:3] == ("docker", "image", "inspect"):
+                return "[]\n"
+            return ""
+
+        with mock.patch.object(
+            driver.image_manager, "command", side_effect=command
+        ) as commands, mock.patch.object(
+            native_images, "node_runtime", return_value="containerd"
+        ), mock.patch.object(
+            native_images, "pull"
+        ), mock.patch.object(
+            native_images, "push_local", return_value="localhost:5000/demo-ce@" + digest
+        ):
+            driver.image_manager.load(cluster, public, {"DEMO_ADAPTER": "openshell"})
+        self.assertIn(
+            mock.call("docker", "pull", public["demo-ce"]), commands.call_args_list
+        )
+
+    def test_native_operator_build_includes_cli_and_tunnel_tools(self):
+        images = self.driver.image_manager
+        refs = {
+            key: "example/" + key + ":test"
+            for key in (*images.native_keys("openshell"), "example-mas")
+        }
+        with mock.patch.object(
+            images.settings, "enforcement_selection", return_value=("local", {})
+        ), mock.patch.object(images, "command") as command:
+            images.prepare(
+                refs,
+                {
+                    "DEMO_ADAPTER": "openshell",
+                    "GITHUB_TOKEN": str(mock.sentinel.build_token),
+                },
+            )
+        call = next(
+            call for call in command.call_args_list if refs["operator"] in call.args
+        )
+        self.assertEqual(call.args[call.args.index("--target") + 1], "runtime")
 
     def test_only_required_middleware_and_operator_images_are_acquired(self):
         self.assertEqual(
@@ -251,15 +394,29 @@ class ExampleOpenShell(unittest.TestCase):
         source, rows, ids, now = self.grant_snapshot()
         self.assertTrue(openshell_runtime.grants_ready(source, rows, ids, now))
         for change in (
-            "revision",
+            "missing_revision",
+            "source_generation",
+            "member_identity",
             "registry",
             "source_running",
             "extra_slot",
             "expired",
         ):
             current = deepcopy(rows)
-            if change == "revision":
-                current[0]["spec"]["identityRevision"] = "stale"
+            if change == "missing_revision":
+                current[0]["spec"].pop("identityRevision")
+            elif change == "source_generation":
+                current[0]["status"]["desiredGeneration"] = "stale"
+            elif change == "member_identity":
+                import hashlib
+
+                registry = json.loads(current[2]["data"]["middleware.json"])
+                registry["sandboxes"][0]["agent_id"] = "stale-canonical-member"
+                raw = json.dumps(registry)
+                current[2]["data"]["middleware.json"] = raw
+                current[1]["metadata"]["annotations"][
+                    "ioc.cisco.com/registry-sha256"
+                ] = hashlib.sha256(raw.encode()).hexdigest()
             elif change == "registry":
                 current[2]["data"]["middleware.json"] = "{}"
             elif change == "source_running":
@@ -276,6 +433,141 @@ class ExampleOpenShell(unittest.TestCase):
                 self.assertFalse(
                     openshell_runtime.grants_ready(source, current, ids, now)
                 )
+
+    def test_new_adapter_ignores_only_revoked_empty_retired_native_bindings(self):
+        from datetime import datetime, timedelta, timezone
+
+        driver = self.driver
+        ids = canonical(driver)
+        source = {
+            "metadata": {
+                "name": driver.SOURCE,
+                "namespace": driver.OPERATOR_NAMESPACE,
+                "uid": "source",
+            },
+            "data": {
+                "namespace": driver.NAMESPACE,
+                "adapter": "shadi",
+                "identity.yaml": json.dumps(ids),
+            },
+        }
+        binding = {
+            "kind": "MediationBinding",
+            "metadata": {"name": "current", "uid": "current-uid", "generation": 1},
+            "spec": {
+                "masUID": "source",
+                "deploymentUID": "source",
+                "workloadName": driver.SOURCE,
+                "configurationHash": "generation",
+                "masID": ids["mas_id"],
+                "identityRevision": driver.activation.identity_revision(ids),
+            },
+            "status": {
+                "observedGeneration": 1,
+                "desiredGeneration": "generation",
+                "runtimeGate": {
+                    "generation": "generation",
+                    "epoch": "example-mas-minikube:current-uid",
+                    "revision": 1,
+                    "revoked": False,
+                    "expires_at": (
+                        datetime.now(timezone.utc) + timedelta(seconds=30)
+                    ).isoformat(),
+                    "pods": {},
+                },
+            },
+        }
+        rows = [binding]
+        for index, name in enumerate(
+            [driver.names.deployment(role) for role in driver.names.ROLES]
+            + ["current-verifier"]
+        ):
+            uid = name + "-uid"
+            labels = {driver.activation.OWNER: "current"}
+            annotations = {driver.activation.GENERATION: "generation"}
+            rows.append(
+                {
+                    "kind": "Deployment",
+                    "metadata": {"name": name, "uid": uid},
+                    "spec": {
+                        "replicas": 1,
+                        "template": {
+                            "metadata": {"labels": labels, "annotations": annotations}
+                        },
+                    },
+                }
+            )
+            rows.append(
+                {
+                    "kind": "ReplicaSet",
+                    "metadata": {
+                        "uid": name + "-rs",
+                        "ownerReferences": [
+                            {"kind": "Deployment", "uid": uid, "controller": True}
+                        ],
+                    },
+                }
+            )
+            rows.append(
+                {
+                    "kind": "Pod",
+                    "metadata": {
+                        "uid": name + "-pod",
+                        "labels": labels,
+                        "annotations": annotations,
+                        "ownerReferences": [
+                            {
+                                "kind": "ReplicaSet",
+                                "uid": name + "-rs",
+                                "controller": True,
+                            }
+                        ],
+                    },
+                    "spec": {"containers": [{"name": "app"}]},
+                    "status": {
+                        "phase": "Running",
+                        "podIPs": [{"ip": "10.0.0." + str(index + 1)}],
+                        "conditions": [{"type": "Ready", "status": "True"}],
+                        "containerStatuses": [{"name": "app", "ready": True}],
+                    },
+                }
+            )
+            binding["status"]["runtimeGate"]["pods"][name + "-pod"] = [
+                "10.0.0." + str(index + 1)
+            ]
+        self.assertTrue(driver.activation.grants_ready(source, rows, ids, "shadi"))
+        for field in ("masID", "identityRevision"):
+            stale_identity = deepcopy(rows)
+            stale_identity[0]["spec"][field] = "stale"
+            self.assertFalse(
+                driver.activation.grants_ready(source, stale_identity, ids, "shadi")
+            )
+        retired = {
+            "kind": "MediationBinding",
+            "metadata": {
+                "name": "previous",
+                "annotations": {"ioc.cisco.com/openshell-source": "true"},
+            },
+            "spec": {"masUID": "source", "workloadName": driver.SOURCE},
+            "status": {
+                "phase": "Retired",
+                "runtimeGate": {"revoked": True, "pods": {}},
+            },
+        }
+        self.assertTrue(
+            driver.activation.grants_ready(source, rows + [retired], ids, "shadi")
+        )
+        for change in ("phase", "revoked", "pods"):
+            stale = deepcopy(retired)
+            if change == "phase":
+                stale["status"]["phase"] = "Active"
+            else:
+                stale["status"]["runtimeGate"][change] = (
+                    False if change == "revoked" else {"old-pod": ["old-slot"]}
+                )
+            self.assertFalse(
+                driver.activation.grants_ready(source, rows + [stale], ids, "shadi")
+            )
 
     def test_native_readback_requires_real_variants_and_linked_responses(self):
         import openshell_verify
@@ -461,6 +753,7 @@ class ExampleOpenShell(unittest.TestCase):
         self.assertIn(image, args)
         self.assertNotIn("docker", args)
         self.assertNotIn("--net-host", args)
+        self.assertEqual(args[-2:], ("/usr/bin/sha256sum", "/ioc_sidecar_core.so"))
 
     def test_supplied_identity_path_keeps_the_saved_native_adapter(self):
         cluster = mock.Mock(context="ioc-example-mas-selection")
