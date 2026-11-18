@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T14:25:17Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T14:34:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -33,7 +33,7 @@ also includes its explicitly selected delivery tasks, including the OpenShell ep
 | Current foundation | Shared Go/Envoy enforcement, direct CFN audit and local Compose |
 | October integration demo | A2A sender authorization and NOA Envoy through real CF with disclosed deterministic CE; release evidence required |
 | December prototype | Sidecar (Kubernetes/Envoy via explicit manifests), OpenShell middleware and AgentBridge A2A/MCP over HTTP/1.x on OpenShell, real CE enforcement at their specified coverage; KPIs measured at MAS-Lab (ADR 0040) |
-| Planned outside December | Automatic injection after the ADR 0037 phase-zero compatibility gate |
+| Implemented outside the December gate | Scoped automatic injection/operator adoption; production qualification remains separate |
 | Later / deferred | SHADi sender authorization and its group/hosted SLIM modes, Cilium, SDK, full tracing and richer dispositions according to Beads |
 
 ## Active Epics
@@ -64,8 +64,9 @@ which ADR 0045 moves to AgentBridge on OpenShell. A2A-only evidence does not clo
 tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
 define the implementation lead, AGNTCY technical relationship, shared-core/security review and
-API/audit review. Current capacity is focused on OpenShell and explicit manifests; SHADi A2A is done
-and its MCP support is in progress with the maintainers for a later release, and operator automation is planned
+API/audit review. December delivery covers OpenShell and explicit manifests. SHADi A2A and an
+experimental MCP sender are implemented; supported upstream MCP integration and production
+qualification remain work for its later release. Scoped operator automation is implemented
 outside the December gate. OpenShell replaces the proxy-owned supervisor under ADR 0045.
 
 ## Planned (Unscheduled)
@@ -85,18 +86,18 @@ Timeout configuration and NOA measurements were confirmed complete by Rafael on 
 Remaining production semantic/release qualification and identity agreements stay open.
 M8 tracks a MAS-Lab run, protocol KPI item sets/reporting, the supported CFN/production CE
 combination and both release deployment profiles. Explicit manifests (`9xf.3`) have controlled
-fixture qualification; that does not establish production CE or release qualification. OpenShell
-middleware needs a pinned revision, identity binding and real CF qualification; SHADi identity/MLS
-and experimental MCP dependency limits follow its later release. CFN audit forwarding consumes the published CF-owned generated API with committed receipts and
-bounded adapter-to-CFN delivery (`hck.3`). ADR 0047 removes local persistence, BFF and settings APIs;
-OpenShell variants use the published CFN extension; native OpenShell qualification remains open
-(`hck.2`). Production transport/release
-qualification remains separate (`hck.1`, `vpf.2`). This is separate from
-deferred tracing. Automatic
-injection does not gate December. Full tracing remains deferred, not a December prerequisite.
-PR #347 merged on 2026-10-28: scoped operator adoption, NOA Minikube parity and optional
-Envoy boundary publication now exist on main. Bounded local qualification does not close
-production outbound identity, CFN delivery or CFN/CE release gates.
+fixture qualification; that does not establish production CE or release qualification.
+The [current architecture](architecture.md#progress-against-architecture) records implemented
+OpenShell middleware on pinned v0.1.6, authenticated identity binding, and named real-CF
+Docker/Minikube campaigns. CFN audit delivery, including OpenShell variants, is implemented
+through committed receipts and bounded volatile queues; ADR 0047 removes proxy persistence,
+BFF and settings APIs. The [audit specification](specs/audit-persistence-settings.md#implementation-and-acceptance)
+separates those local results from remaining release-profile audit qualification (`hck.2`),
+production CFN/CE compatibility (`hck.1`) and packaging/transport qualification (`vpf.2`).
+SHADi production identity/MLS and supported upstream MCP integration follow its later release.
+Scoped operator adoption, NOA Minikube parity and optional Envoy boundary publication are
+implemented; production outbound identity qualification remains separate. Automatic injection
+does not gate December. Full CF tracing remains deferred, not a December prerequisite.
 Inspect [actions](actions.md) for actual issue prerequisites.
 
 ## Completed / Retired Epics

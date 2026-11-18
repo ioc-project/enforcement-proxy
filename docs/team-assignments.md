@@ -62,7 +62,7 @@ No named advisors are recorded in this repository.
 
 | Relationship | Owner | Recorded state |
 |---|---|---|
-| CF contract and runtime | Jean/Rafael | Published API consumed; evidence and configurable timeout/NOA measurements confirmed complete; audit persistence and proposed response enrichment remain open |
+| CF contract and runtime | Jean/Rafael | Published enforcement and CFN audit APIs consumed by Envoy, SHADi and OpenShell; named local delivery/readback evidence exists. Production CFN/CE compatibility, release-profile audit qualification and proposed response enrichment remain open (`hck.1`, `hck.2`, `2my.1`) |
 | AGNTCY SLIM/SHADI | Corentin; Jean as architecture sponsor | Engagement/validation tracked by `-8gt`; do not infer external confirmation from local investigation. Active work with the SHADi maintainers on MCP support (reported by Jean, 2026-11-03); A2A is done |
 | NVIDIA OpenShell | Corentin; Jean as architecture sponsor | ADR 0045 dependency for the December OpenShell and AgentBridge deliverables; no engagement recorded |
 | Design partner / demo venue | Jean | ADR 0040: MAS-Lab venue and NOA owners as internal design partner, both reported 2026-10-08; named counterparts not yet recorded |

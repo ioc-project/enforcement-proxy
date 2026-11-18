@@ -23,6 +23,11 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
+- [Example MAS Docker](../../demos/docker-compose/example-mas/README.md) and
+  [Minikube](../../demos/mini-kube/example-mas/README.md): small A2A/MCP application
+  with Envoy, SHADi and OpenShell profiles, independent destination counters and
+  CFN readback. Each directory owns its dated validation evidence.
+
 - [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy, SHADi or OpenShell setup; see its validation guide for measured evidence.
 
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
