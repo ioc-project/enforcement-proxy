@@ -194,8 +194,9 @@ for real-platform evidence and remaining demo checks.
 ### Historical persistence follow-up (2026-10-26)
 
 At that time NOA Minikube forwarded `AUDIT_PERSISTENCE_MODE` to mediation-core for both
-adapters. Launcher-rendering regressions cover all four modes and absent/empty
-defaults; live NOA settings/restart qualification remains in the demo checklist.
+adapters. Launcher-rendering regressions covered all four modes and absent/empty
+defaults; live settings/restart qualification was then pending. ADR 0047 subsequently
+removed those modes, so they are not a current setup or qualification requirement.
 
 The earlier runtime chart added Helm's `keep` policy to its PostgreSQL PVC. A disposable
 Minikube release started with the former policy, upgraded to this chart, then
@@ -215,8 +216,8 @@ Deliberate capacity-2 saturation and a rollout with pending records demonstrate
 the accepted drop/volatile-loss behavior rather than strengthen durability.
 The shared chart itself also passed journal mTLS and versioned Secret rotation
 with a non-root process and no DB/UI; that server-only `NONE` check is not CFN
-audit-ingestion or production enforcement qualification. The shared chart already
-requires mTLS; the local runtime Compose file retains its explicit plaintext exception.
+audit-ingestion or production enforcement qualification. That journal chart required
+mTLS; its contemporary local runtime Compose file retained an explicit plaintext exception.
 These results predate ADR 0047. The current chart removes the audit server, database and journal
 credentials. Existing volumes must be retained or retired deliberately by their owner; no live
 migration or volume deletion is performed by this source change.

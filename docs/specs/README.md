@@ -34,8 +34,9 @@ bounded activation lease. Kubernetes uses the same canonical identity model thro
 ConfigMaps. The [NOA demos](../../demos/docker-compose/noa/README.md) now use this setup workflow,
 with independent native Docker and Kubernetes inputs. Named
 [Docker](../../demos/docker-compose/noa/README.md) and
-[Minikube](../../demos/mini-kube/noa/docs/validation.md) campaigns retain their dates and scope;
-OpenShell switching, external onboarding and production qualification must not be inferred from them.
+[Minikube](../../demos/mini-kube/noa/docs/validation.md) campaigns retain their dates and scope.
+Only the transitions and onboarding cases explicitly recorded in those campaigns are qualified;
+arbitrary-MAS compatibility and production release qualification remain separate.
 [Documentation ownership](../README.md) separates implementation and named runtime evidence
 from the complete ADR 0044 acceptance requirements.
 

@@ -19,7 +19,7 @@ This file owns ingestion rules, not a duplicate architecture or implementation s
 | Cross-project dependencies | `docs/dependencies.md` | Separate published contracts, unverified upstream behavior and actual feature requests |
 | Roster/responsibilities | `docs/team-assignments.md` | Prefer issue assignee for individual work |
 | Terminology | `docs/glossary.md` | One page per `##` term |
-| Demo claims/evidence | `docs/demos/scenario_oct_20.md` | Preserve integration-versus-semantic profile and unverified runtime limitations |
+| Demo claims/evidence | `docs/demos/README.md`, `demos/README.md` and their linked validation records | Preserve each campaign's date, topology, revision and integration-versus-production scope; `docs/demos/scenario_oct_20.md` is the historical October scenario |
 | Run instructions | Component READMEs and `deployments/README.md` | Do not invent commands from legacy layouts |
 
 ## Beads Export Rules
@@ -61,7 +61,7 @@ IDs/slugs; resolve them through the publisher. Updating these sources alone does
 
 ## Ignore
 
-Do not ingest `.beads/dolt/`, backups, transient files, credentials, tool caches or agent skill
+Do not ingest `.beads/dolt/`, `.beads/embeddeddolt/`, backups, transient files, credentials, tool caches or agent skill
 implementation. `AGENTS.md` and `CLAUDE.md` are workflow instructions, not independent architecture.
 Directory existence alone does not establish implemented capability; use the architecture evidence
 and the directory's current README.

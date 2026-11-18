@@ -34,14 +34,14 @@
     "platform/scripts/init-oxp-clickhouse.sh": "7eabb552d9788a36dc8a472f8262ed5e05e8873c62b1f4236cdc70f7b3609141",
     "platform/scripts/init-oxp-clickhouse.sql": "d00f96397712abb95c1c69cbd2f9a91224e244721c0f51fe36bb5116f450f372",
     "platform/scripts/init-oxp-rabbitmq.sh": "a499930058cbfbc4963d52177699a96d88f98374fca3822865b1f910a0954a0a",
-    "proxy/deployments/compose/enforcement-proxy-runtime/README.md": "975deafd20c794e518eebac026b6e2b5b819d00aafac1e23ea48deb8730d4c99",
+    "proxy/deployments/compose/enforcement-proxy-runtime/README.md": "58e339ce05b2525e5e5ea4214181b8abdcc33de5a3388f028dc091bd0f52e202",
     "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "c46a2acdfbea809b184fa4c23f5ec2068069f8291d5b586e226aa2fee146843f",
     "proxy/deployments/compose/enforcement-proxy-runtime/identities.yaml.sample": "9bb9db90d035d4b229aa82a69d0fc7cfa34f93faac662b163eb8ae4909c174d1",
     "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "ca3521de86e0a09309f89a5c428de4fb219dc0fd93028eccd41f7c5f2335cba8",
     "proxy/deployments/helm/ioc-enforcement-proxy/Chart.yaml": "f4720facb2ffd10d6eb3ef1f3686c869c81e3aefd11f9d20514979a55215588a",
-    "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "030463a73bc673812d5860bcc680c12969a333c3e5138b679e30ff5726f5e2a9",
+    "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "6baae4ea5f058e60d9e92cfa6b39db69de72842eae5b843b22782b7f8f965515",
     "proxy/deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml": "ea404a330b2e07e0786c47ebf6e27ad0b18a6dbc287c0d43a78b838fd68d5965",
-    "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "a0bbca5cbafbf9e22e97360fff8acba12447cf536602358899845a1bdbc0d5c1",
+    "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "2397f30a29a28984ca701f688ab3e31af3e863b3a4ba50c83b07ebb7c0385830",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/_helpers.tpl": "d8fcc505f2e988b34375b4a8a6b95cdc3772f3c3d11fa5b0477fb8080697c3f2",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_helpers.tpl": "ab8776b207a15120523ce6785b9ab3deaa4e3d411d7e68b0a79eb3effd1faae3",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/config.yaml": "8b9936d0300185468a22b801dec97afff1ffcdbae7b63ec9946daf3580fe873e",
@@ -73,6 +73,10 @@
       {
         "path": "proxy/deployments/helm/ioc-enforcement-proxy/operator.md",
         "upstream_sha256": "325beacb328ea0e2ef34ef13f28f33863fb702d7c9b20f6e76e4e4d6d440ac4c"
+      },
+      {
+        "path": "proxy/deployments/compose/enforcement-proxy-runtime/README.md",
+        "upstream_sha256": "975deafd20c794e518eebac026b6e2b5b819d00aafac1e23ea48deb8730d4c99"
       }
     ]
   },
@@ -92,7 +96,7 @@
     "platform_compose": "CF/OXP services only; exclude sample MAS, proxy and CE; fixed container names removed; container connections use internal database port and OXP service DNS.",
     "platform_environment": "Remove unrelated application/demo/proxy settings; credentials remain installation-owned.",
     "platform_kubernetes": "Standalone CF/OXP-only Helm resources, generic names/ownership, Secret references and retained PVCs; no application deployment.",
-    "proxy_documentation": "Replace links outside the bundled chart with GitHub permalinks at the pinned proxy revision; preserve chart-local links and runtime resources.",
+    "proxy_documentation": "Use the public project name; distinguish Docker/native Kubernetes support, adapter-specific audit reachability and local versus release qualification. Replace links outside the bundled chart with GitHub permalinks at the pinned proxy revision; preserve runtime resources.",
     "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved."
   }
 }
