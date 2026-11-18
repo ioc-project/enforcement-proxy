@@ -3,38 +3,67 @@
 ## Start with local checks
 
 ```sh
-ioc-scaling --config noa-setup.yaml doctor
-ioc-scaling --config noa-setup.yaml plan
+ioc-scaling --config setup.yaml doctor
+ioc-scaling --config setup.yaml plan
 ```
 
-`doctor` checks tools, input files and bundled resource integrity. A successful offline check does not prove service connectivity or enforcement. `plan` previews the selected operations without deploying services.
+`doctor` checks tools, input files and bundled resource integrity. `plan` previews
+operations without deploying services. These checks do not establish live service
+connectivity, image compatibility or enforcement.
 
 ## The assistant does not appear
 
-Interactive prompts require a terminal on both stdin and stdout. With redirected output, `--json` or `--non-interactive`, supply `--adapter` and `--infra` explicitly. Use `NO_COLOR=1` or `--no-color` to disable color.
+Prompts require a terminal on stdin and stdout. With redirected output, `--json`
+or `--non-interactive`, supply choices such as `--adapter` and `--infra` explicitly.
+Use `NO_COLOR=1` or `--no-color` to disable colors.
 
 ## Configuration already exists
 
-`init` preserves an existing configuration and its inputs. Choose another `--config` filename for a new configuration, or inspect the existing YAML before continuing. For NOA, a different installation name does not create an isolated second stack.
+`init` preserves an existing configuration and its inputs. Inspect that YAML to
+continue, or select a different `--config` path for another installation. Set
+native Compose projects, namespaces and release names deliberately; a new YAML
+filename alone does not isolate resources.
 
-## NOA application sources were not found
+## Input files or images are missing
 
-Pass `--source` pointing to a checkout containing the native Docker Compose and Minikube NOA recipes. The package supplies setup orchestration; the application checkout supplies application assets, policies and verification.
+Supply the actual MAS Compose files or existing Kubernetes workloads, identity or
+registration file, runtime environment and qualified images. Setup needs no
+external source checkout. `--images pull` uses published images; `--images local`
+expects images already built/acquired. Build custom images in their owning project.
+Check registry credentials and cluster image-pull access separately.
 
 ## Registration was interrupted
 
-Keep the creation receipt and canonical identity artifacts. If the management service created a MAS but the response was lost, use the exact owned MAS ID with `--recover-mas-id`. Avoid deleting state and repeating registration: that may create a different MAS.
+Retain the creation receipt and canonical identities. If the management service
+created the MAS but its response was lost, run
+`ioc-scaling register --recover-mas-id EXACT_OWNED_MAS_ID`. Deleting private state
+and repeating registration can create another MAS.
 
 [Read the identity and recovery guide](guide/identities.md).
 
 ## Activation does not complete
 
-Check the selected scope, image compatibility and component health. Kubernetes requires current workload bindings, the intended identity revision and valid runtime grants. A running Pod alone is not activation evidence.
+Check scope, image compatibility, CF trust and component health. Kubernetes
+activation requires current workload bindings, the intended identity revision and
+valid runtime grants. A running Pod alone is insufficient.
 
-Do not edit private state to bypass readiness or ownership checks. See [infrastructure requirements](guide/infrastructure.md) and [inspection commands](guide/lifecycle.md).
+Envoy needs its qualified release bundle and mesh prerequisites. SHADi needs
+qualified immutable host/verifier images and trust. OpenShell needs compatible
+containerd/Strict support, installed Agent Sandbox, demonstrated CNI isolation and
+digest-qualified client/middleware images. Its evidence flags are assertions about
+prerequisites you established, not installation switches.
 
-## Installing the CLI
+Keep private state intact. See [infrastructure requirements](guide/infrastructure.md)
+and [inspection commands](guide/lifecycle.md).
 
-Install from the monorepo root with `make cli-install` or
-`python3 -m pip install ./cli`. This monorepo import does not publish packages
-or documentation automatically. See [installation](guide/installation.md).
+## Platform is running but the MAS is not registered
+
+`platform-up` manages CF/OXP only. Use `register` for registration, `ce-up` and
+`associate-ce` for the optional CE, or `up` for the configured setup lifecycle.
+`platform-stop` stops platform workloads while retaining persistent data.
+
+## Installing the CLI and building docs
+
+Install from the monorepo root using `make cli-install` or
+`python3 -m pip install ./cli`. Build local docs with `make cli-docs` after installing
+the docs extras. Package and site publication remain deferred.

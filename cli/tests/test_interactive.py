@@ -9,12 +9,12 @@ from ioc_scaling.interactive import wizard, use_color
 
 class InteractiveTest(unittest.TestCase):
     def test_wizard_collects_independent_adapter_infra_and_optional_components(self):
-        with patch('ioc_scaling.interactive.choose', side_effect=['shadi', 'kubernetes', 'minikube', 'managed', 'register', 'demo']), patch('ioc_scaling.interactive.ask_context', return_value='travel-local'), patch('ioc_scaling.interactive.ask_name', return_value='travel'):
-            result = wizard({'profile': 'generic'})
-        self.assertEqual(result, {'profile': 'generic', 'name': 'travel', 'adapter': 'shadi', 'infra': 'kubernetes', 'cluster_provider': 'minikube', 'context': 'travel-local', 'platform': 'managed', 'mas': 'register', 'ce': 'demo'})
+        with patch('ioc_scaling.interactive.choose', side_effect=['shadi', 'kubernetes', 'minikube', 'managed', 'register', 'managed']), patch('ioc_scaling.interactive.ask_context', return_value='travel-local'), patch('ioc_scaling.interactive.ask_name', return_value='travel'):
+            result = wizard({})
+        self.assertEqual(result, {'name': 'travel', 'adapter': 'shadi', 'infra': 'kubernetes', 'cluster_provider': 'minikube', 'context': 'travel-local', 'platform': 'managed', 'mas': 'register', 'ce': 'managed'})
 
     def test_explicit_choices_are_kept_without_asking(self):
-        choices = {'profile': 'generic', 'name': 'travel', 'adapter': 'envoy', 'infra': 'docker-compose', 'platform': 'external', 'mas': 'existing', 'ce': 'none'}
+        choices = {'name': 'travel', 'adapter': 'envoy', 'infra': 'docker-compose', 'platform': 'external', 'mas': 'existing', 'ce': 'none'}
         with patch('ioc_scaling.interactive.choose', side_effect=AssertionError('unexpected question')), patch('ioc_scaling.interactive.ask_name', side_effect=AssertionError('unexpected question')):
             self.assertEqual(wizard(choices), choices)
 

@@ -3,17 +3,12 @@ hide:
   - toc
 ---
 
-!!! info "Imported package contract"
-    This CLI contains a pinned runtime snapshot from the standalone setup repository.
-    See the [import baseline](guide/import-baseline.md) before using it with current
-    proxy main, which has since moved to CFN-only audit and added OpenShell on Kubernetes.
-
 <div class="ioc-hero" markdown>
 <div class="ioc-eyebrow">INTERNET OF COGNITION / DEVELOPER TOOLING</div>
 
 # Your agents.<br>Your infrastructure.<br><span>One setup flow.</span>
 
-Bring a multi-agent system into IoC Scaling. Choose an enforcement adapter, connect your platform, and go from configuration to a running integration with a single CLI.
+Connect your multi-agent system to IoC Scaling. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/OXP.
 
 [Get started →](guide/installation.md){ .md-button .md-button--primary }
 [Explore the CLI](reference/cli.md){ .md-button }
@@ -21,89 +16,82 @@ Bring a multi-agent system into IoC Scaling. Choose an enforcement adapter, conn
 <div class="ioc-pills"><span>Python 3.10+</span><span>Envoy + SHADi + OpenShell</span><span>Compose + Kubernetes</span></div>
 </div>
 
-## Choose your NOA setup
+## Start with your MAS
 
-Have the NOA application checkout ready. Choose your adapter and infrastructure,
-then copy the command. The assistant collects missing inputs; `init` does not start services.
+Install the CLI, then let the assistant collect your choices. Published images
+and bundled deployment resources let setup run without external source checkouts.
+Keep your native application files, workload mappings and credentials ready.
 
-=== "Envoy · Compose"
-
-    ```sh
-    ioc-scaling --config noa-setup.yaml init --profile noa \
-      --source /path/to/ioc-scaling-enforcement-proxy \
-      --adapter envoy --infra docker-compose
-    ```
-
-=== "Envoy · Minikube"
+=== "Interactive setup"
 
     ```sh
-    ioc-scaling --config noa-setup.yaml init --profile noa \
-      --source /path/to/ioc-scaling-enforcement-proxy \
-      --adapter envoy --infra kubernetes
+    ioc-scaling init
+    ioc-scaling doctor
+    ioc-scaling plan
+    ioc-scaling up
     ```
 
-=== "SHADi · Compose"
+=== "Compose inputs"
 
     ```sh
-    ioc-scaling --config noa-setup.yaml init --profile noa \
-      --source /path/to/ioc-scaling-enforcement-proxy \
-      --adapter shadi --infra docker-compose
+    ioc-scaling init --non-interactive \
+      --name travel --adapter envoy --infra docker-compose \
+      --platform external --platform-env platform.env \
+      --mas existing --identity-file identities.yaml \
+      --env-file runtime.env --compose-file compose.yaml --project travel
     ```
 
-=== "SHADi · Minikube"
+=== "Kubernetes inputs"
 
     ```sh
-    ioc-scaling --config noa-setup.yaml init --profile noa \
-      --source /path/to/ioc-scaling-enforcement-proxy \
-      --adapter shadi --infra kubernetes
+    ioc-scaling init --non-interactive \
+      --name travel --adapter envoy --infra kubernetes \
+      --platform external --mas existing --identity-file identities.yaml \
+      --values-file proxy-values.yaml
     ```
 
-=== "OpenShell · Compose"
+    Set the intended context, namespaces and release in the generated configuration.
+    Supply the adapter's cluster prerequisites before `up`.
 
-    ```sh
-    ioc-scaling --config noa-setup.yaml init --profile noa \
-      --source /path/to/ioc-scaling-enforcement-proxy \
-      --adapter openshell --infra docker-compose --mas register
-    ```
-
-## A clear path from configuration to activation
+## From configuration to activation
 
 <div class="grid cards" markdown>
 
 - **01 · Configure**
 
-    Choose the application profile, adapter and infrastructure. Import the inputs you already own.
+    Choose your adapter and infrastructure. Supply native MAS files or existing workloads and registered identities or registration inputs.
 
     [Prepare your installation →](guide/configuration.md)
 
 - **02 · Preview**
 
-    Inspect prerequisites with `doctor` and review the steps with `plan` before applying them.
+    Check local prerequisites with `doctor` and inspect the selected operations with `plan`.
 
     [Understand the lifecycle →](guide/lifecycle.md)
 
 - **03 · Activate**
 
-    Run `up` to execute the selected integration. For NOA, run `verify` separately for the enforcement campaign.
+    Run `up` to apply the selected integration and wait for current bindings and grants. Validate application enforcement with your MAS's tools.
 
-    [Start the NOA integration →](guide/noa.md)
+    [Check infrastructure requirements →](guide/infrastructure.md)
 
 </div>
 
-## Built around the choices you already made
+## Your deployment choices
 
-| Your decision | The CLI adapts |
+| Your decision | Setup inputs |
 | :--- | :--- |
-| **An existing MAS or a new one** | Supply complete registered identities or let the helper register the declared members. |
-| **Envoy, SHADi or OpenShell** | Choose Envoy/SHADi on Compose or Kubernetes, or OpenShell on Compose. |
-| **Your CF/OXP or a managed stack** | Connect an existing platform or provision the selected native recipe. |
-| **A Cognition Engine, when needed** | Keep CE management optional; generic configurations support existing, demo and custom CEs. |
+| **Existing MAS or registration** | Complete canonical identities or a registration manifest with exact workload references. |
+| **Envoy, SHADi or OpenShell** | Qualified images and the adapter's runtime, transport and cluster prerequisites. |
+| **Compose or Kubernetes** | Your native Compose files or deployed Kubernetes workloads and proxy values. Minikube is optional. |
+| **External or managed CF/OXP** | Reachable endpoints and credentials, or the bundled managed platform resources. |
+| **Optional CE management** | An existing CE, published managed CE image and policy, custom deployment, or owner-managed association. |
 
-!!! info "Choose the right integration"
-    The ready NOA profile targets local Compose and Minikube with the native demo's service names. For another MAS or an existing Kubernetes cluster, use a native application profile or generic configuration.
+!!! info "Check the prerequisites"
+    Docker, kubectl/Helm, registry access and your selected adapter's infrastructure remain environment inputs. A successful offline check or a running Pod does not establish live enforcement.
 
 <div class="ioc-bottom" markdown>
-**Start with your application.** Keep native deployment recipes, policies and workload facts in their owning repository. Let the setup package handle the integration.
+**Keep your application yours.** Supply its native deployment and supported transport integration. Save reusable selections in your own declarative YAML file when useful.
 
-[Integrate another MAS →](guide/application-profiles.md)
+[Configure your MAS →](guide/mas-setup.md)
 </div>

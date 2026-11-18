@@ -9,17 +9,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
 GROUPS = {
-    'import-baseline': ('Imported runtime baseline',),
     'installation': ('Install and start',),
-    'noa': ('Ready NOA setup',),
-    'application-profiles': ('Ready profiles for another MAS',),
+    'mas-setup': ('Configure your MAS', 'Declarative selection files'),
     'configuration': ('Installation choices',),
     'identities': ('Existing MAS', 'Register a MAS'),
     'infrastructure': ('Docker Compose proxy', 'Kubernetes and Minikube'),
     'platform-and-ce': ('Optional CF and OXP', 'Optional Cognition Engine'),
     'lifecycle': ('Inspection and retirement',),
     'python-api': ('Python API and JSON',),
-    'releases': ('Development and provenance', 'Documentation development'),
+    'development': ('Development and provenance', 'Documentation development'),
 }
 
 def generate():
@@ -27,6 +25,15 @@ def generate():
         path = ROOT / "docs" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
+    # These directories contain generated output only. Remove retired pages so
+    # strict builds cannot retain orphaned guides from an older navigation.
+    for directory, expected in (
+        ('guide', {slug + '.md' for slug in GROUPS}),
+        ('reference', {'cli.md'}),
+    ):
+        for path in (ROOT / 'docs' / directory).glob('*.md'):
+            if path.name not in expected:
+                path.unlink()
     text = (ROOT / 'README.md').read_text()
     sections = dict(re.findall(r'^## ([^\n]+)\n(.*?)(?=^## |\Z)', text, re.M | re.S))
     for slug, titles in GROUPS.items():
@@ -41,7 +48,7 @@ def generate():
     from ioc_scaling.cli import parser
     cli = parser()
     commands = next(action for action in cli._actions if hasattr(action, 'choices') and isinstance(action.choices, dict))
-    page = '# CLI reference\n\nGenerated from the command parser in this revision. Commands vary by application profile; see the supported flows in the guides.\n\n```text\n' + cli.format_help() + '```\n'
+    page = '# CLI reference\n\nGenerated from the command parser in this revision. Supply native MAS deployment and identity inputs; see the guides for prerequisites.\n\n```text\n' + cli.format_help() + '```\n'
     for name, command in commands.choices.items():
         page += f'\n## {name}\n\n```text\n{command.format_help()}```\n'
     write('reference/cli.md', page)

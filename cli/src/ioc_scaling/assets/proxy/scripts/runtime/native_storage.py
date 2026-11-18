@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Native persistent Docker storage and the existing installation controller.
 
 The daemon's named-volume mountpoint is identical inside the controller and in
@@ -316,7 +319,7 @@ class NativeController:
                 roots.add(Path(value).parent)
             try:
                 owner = self.helpers.load_environment([entry['environment_file']])
-                for key in ('JOURNAL_TLS_DIRECTORY', 'OPENSHELL_CLI_CONFIG_DIRECTORY', 'OPENSHELL_MIDDLEWARE_TLS_DIRECTORY'):
+                for key in ('OPENSHELL_CLI_CONFIG_DIRECTORY', 'OPENSHELL_MIDDLEWARE_TLS_DIRECTORY'):
                     if owner.get(key):
                         value = Path(owner[key])
                         roots.add((Path(entry['project_directory']) / value).resolve() if not value.is_absolute() else value)

@@ -1,3 +1,8 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
 {{- if .Values.operator.enabled }}
 apiVersion: v1
 kind: ServiceAccount
@@ -51,6 +56,14 @@ rules:
   - apiGroups: [""]
     resources: [services, serviceaccounts]
     verbs: [get, list, watch, create, update, patch]
+  {{- if $.Values.openshell.enabled }}
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, create]
+  - apiGroups: [agents.x-k8s.io]
+    resources: [sandboxes]
+    verbs: [get, list, watch]
+  {{- end }}
   - apiGroups: [""]
     resources: [secrets]
     verbs: [get, list, watch, create, update, patch, delete]

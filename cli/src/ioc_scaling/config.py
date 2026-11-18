@@ -78,19 +78,17 @@ class Config:
 
     def validate(self):
         value = self.data
-        if set(value) - {'schema_version', 'name', 'adapter', 'infra', 'state_directory', 'platform', 'mas', 'ce', 'proxy', 'kubernetes', 'application'}:
+        if set(value) - {'schema_version', 'name', 'adapter', 'infra', 'state_directory', 'platform', 'mas', 'ce', 'proxy', 'kubernetes'}:
             raise SetupError('unknown installation configuration field')
         if type(value.get('schema_version')) is not int or value['schema_version'] != 1:
             raise SetupError('schema_version must be 1')
         if value.get('adapter') not in ADAPTERS or value.get('infra') not in INFRASTRUCTURES:
             raise SetupError('select adapter envoy|shadi|openshell and infra docker-compose|kubernetes')
-        if value['adapter'] == 'openshell' and value['infra'] != 'docker-compose':
-            raise SetupError('OpenShell supports Docker Compose only')
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,39}', value.get('name', '')):
             raise SetupError('name must contain 1–40 lowercase letters, digits or hyphens and start with a letter')
         for section, allowed in (
             ('platform', ('external', 'managed')), ('mas', ('existing', 'register')),
-            ('ce', ('none', 'existing', 'demo', 'custom')),
+            ('ce', ('none', 'existing', 'managed', 'custom')),
         ):
             options = value.get(section)
             if not isinstance(options, dict) or options.get('mode') not in allowed:
@@ -109,43 +107,50 @@ class Config:
                 raise SetupError('kubernetes must be a mapping')
             if kube.get('provider', 'existing') not in ('existing', 'minikube'):
                 raise SetupError('kubernetes.provider must be existing|minikube')
-        if 'application' in value:
-            app = value['application']
-            if not isinstance(app, dict) or app.get('profile') != 'noa':
-                raise SetupError('application.profile must select a supported integration')
-            if value['adapter'] == 'openshell' and value['mas']['mode'] == 'existing':
-                raise SetupError('NOA OpenShell requires native registration; external identity attachment is not supported')
-            for field in ('source', 'env_file', 'platform_env'):
-                text(app.get(field), 'application.' + field)
-            if app.get('images') not in ('local', 'pull') or type(app.get('build')) is not bool:
-                raise SetupError('application requires images local|pull and a boolean build setting')
-            if value['ce']['mode'] not in ('none', 'demo'):
-                raise SetupError('NOA supports its Demo CE or external CE management')
-            if value['infra'] == 'kubernetes' and value.get('kubernetes', {}).get('provider') != 'minikube':
-                raise SetupError('the NOA Kubernetes profile requires Minikube; generic supports existing clusters')
-        timeout = value['proxy'].get('timeout', 180)
-        if type(timeout) is not int or timeout <= 0:
-            raise SetupError('proxy.timeout must be a positive integer')
+        for component, default in (('proxy', 180), ('platform', 900)):
+            timeout = value[component].get('timeout', default)
+            if type(timeout) is not int or timeout <= 0:
+                raise SetupError(component + '.timeout must be a positive integer')
 
 
-def initialize(path, adapter, infra, name='scaling', *, platform='external', mas='existing', ce='none', cluster_provider='existing', context=''):
+def initialize(path, adapter, infra, name='scaling', *, platform='external', mas='existing', ce='none',
+               cluster_provider='existing', context='', env_file=None, platform_env=None,
+               identity_file=None, registration_file=None, compose_files=None, project=None,
+               values_file=None, images='pull'):
+    """Configure one installation from owner inputs and bundled runtime resources."""
+    import secrets
     path = Path(path).absolute()
     if path.exists() or path.is_symlink():
         raise SetupError('configuration already exists; it was not changed')
+    def supplied_file(value):
+        if not value:
+            return None
+        selected = Path(value).expanduser().resolve()
+        if not selected.is_file():
+            raise SetupError('a supplied input file does not exist')
+        return str(selected)
+    env_file, platform_env, identity_file, registration_file, values_file = (
+        supplied_file(value) for value in (env_file, platform_env, identity_file, registration_file, values_file))
+    compose_files = [supplied_file(value) for value in compose_files] if compose_files else None
+    if identity_file and mas == 'register':
+        raise SetupError('existing identities cannot be combined with new registration')
+    if images not in ('local', 'pull'):
+        raise SetupError('select images pull|local')
     inputs = path.stem + '.inputs'
     value = {
         'schema_version': 1, 'name': name, 'adapter': adapter, 'infra': infra,
         'platform': {'mode': platform, 'management_url': 'http://localhost:9000',
                      'cfn_url': 'http://localhost:9002', 'cf_address': 'ioc-scale-cfn-svc:9003' if platform == 'managed' else '',
                      'oxp_url': 'http://localhost:8081', 'cfn_id': '', 'cfn_name': name + '-cfn',
-                     'bind_workspace': platform == 'managed', 'env_file': inputs + '/platform.env'},
-        'mas': {'mode': mas, 'identity_file': inputs + '/identities.yaml',
-                'registration_file': inputs + '/registration.yaml'},
+                     'bind_workspace': platform == 'managed', 'env_file': platform_env or inputs + '/platform.env'},
+        'mas': {'mode': mas, 'identity_file': identity_file or inputs + '/identities.yaml',
+                'registration_file': registration_file or inputs + '/registration.yaml'},
         'ce': {'mode': ce, 'policy_file': inputs + '/ce-policy.json', 'ce_id': '',
                'image': '', 'address': '', 'health_url': '', 'type': 'CASA',
-               'http_port': 18000, 'readiness_url': 'http://127.0.0.1:18000/readyz' if ce == 'demo' and infra == 'docker-compose' else ''},
-        'proxy': {'env_file': inputs + '/runtime.env', 'images': 'pull', 'timeout': 180,
-                  'compose_files': ['compose.yaml'], 'project': name, 'values_file': inputs + '/proxy-values.yaml'},
+               'http_port': 18000, 'readiness_url': 'http://127.0.0.1:18000/readyz' if ce == 'managed' and infra == 'docker-compose' else ''},
+        'proxy': {'env_file': env_file or inputs + '/runtime.env', 'images': images, 'timeout': 180,
+                  'compose_files': compose_files or ['compose.yaml'], 'project': project or name,
+                  'values_file': values_file or inputs + '/proxy-values.yaml'},
         'kubernetes': {'provider': cluster_provider, 'context': context, 'namespace': name,
                        'operator_namespace': name + '-system', 'release': name + '-proxy'},
     }
@@ -154,18 +159,34 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
     if folder.exists():
         raise SetupError('starter inputs directory already exists; it was not changed')
     from .resources import ASSETS, PROXY
-    folder.mkdir(parents=True, mode=0o700)
     runtime = (PROXY / 'deployments/compose/enforcement-proxy-runtime/integration.env.sample').read_text()
-    write_private(folder / 'runtime.env', runtime, replace=False)
-    write_private(folder / 'platform.env', (ASSETS / 'platform/.env.example').read_text(), replace=False)
-    ref = 'compose:' + name + '/service:planner' if infra == 'docker-compose' else 'kubernetes:' + name + '/Deployment:planner'
-    if mas == 'existing':
+    platform_content = (ASSETS / 'platform/.env.example').read_text()
+    if platform == 'managed' and not platform_env:
+        defaults = {key: secrets.token_urlsafe(32) for key in ('IOC_SCALE_DB_PASSWORD', 'ADMIN_USER_PASSWORD',
+                    'NEXTAUTH_SECRET', 'JWT_SECRET_KEY', 'RABBITMQ_PASSWORD', 'CLICKHOUSE_PASSWORD', 'NEO4J_PASSWORD')}
+        defaults['CFN_NAME'] = name + '-cfn'
+        platform_content += '\n' + ''.join(key + "='" + val + "'\n" for key, val in defaults.items())
+    folder.mkdir(parents=True, mode=0o700)
+    if not env_file:
+        write_private(folder / 'runtime.env', runtime, replace=False)
+    if not platform_env:
+        write_private(folder / 'platform.env', platform_content, replace=False)
+    ref = 'compose:' + (project or name) + '/service:planner' if infra == 'docker-compose' else 'kubernetes:' + name + '/Deployment:planner'
+    if mas == 'existing' and not identity_file:
         identity = {'workspace': 'default', 'mas_id': '', 'workloads': [{'workload_ref': ref, 'kind': 'agent', 'agent_id': ''}]}
         write_private(folder / 'identities.yaml', yaml.safe_dump(identity, sort_keys=False), replace=False)
-    registration = {'name': name, 'description': '', 'agents': [{'key': 'planner', 'name': 'Planner', 'workload_ref': ref}], 'mcp_servers': [], 'providers': []}
-    write_private(folder / 'registration.yaml', yaml.safe_dump(registration, sort_keys=False), replace=False)
+    if not registration_file:
+        registration = {'name': name, 'description': '', 'agents': [{'key': 'planner', 'name': 'Planner', 'workload_ref': ref}], 'mcp_servers': [], 'providers': []}
+        write_private(folder / 'registration.yaml', yaml.safe_dump(registration, sort_keys=False), replace=False)
     write_private(folder / 'ce-policy.json', '{"rules": [], "content_rules": []}\n', replace=False)
-    write_private(folder / 'proxy-values.yaml', '# Fill qualified image, CF, journal and release inputs. See the README.\nruntime:\n  enabled: false\n', replace=False)
+    if not values_file:
+        values = {'operator': {'runtime': {}}}
+        instructions = '# Fill qualified image, CF and release inputs. See the README.\n'
+        if adapter == 'openshell' and infra == 'kubernetes':
+            instructions += '# Enable qualification flags only after verifying CNI enforcement and installing Agent Sandbox.\n'
+            values['openshell'] = {'enabled': True, 'cniQualified': False, 'agentSandboxInstalled': False}
+            values['operator']['runtime'].update(OPENSHELL_CLIENT_IMAGE='', OPENSHELL_MIDDLEWARE_IMAGE='')
+        write_private(folder / 'proxy-values.yaml', instructions + yaml.safe_dump(values, sort_keys=False), replace=False)
     write_private(path, yaml.safe_dump(value, sort_keys=False), replace=False)
     return {'config': str(path), 'adapter': adapter, 'infra': infra,
-            'next': 'Fill configuration and run doctor, then plan before up.'}
+            'next': 'Review inputs, run doctor and plan, then up.'}

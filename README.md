@@ -5,11 +5,16 @@ The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, 
 
 ## Setup CLI
 
-The installable Python helper lives in [cli/](cli/README.md), including its API,
-tests, pinned resources and documentation. Run `make cli-install`, then
-`cli/.venv/bin/ioc-scaling --help`, or install with `python3 -m pip install ./cli`.
-See the [imported runtime baseline](cli/README.md) before
-using it with a deployment: its bundled contract predates current CFN-only main.
+The generic [setup CLI and Python API](cli/README.md) configure your MAS with
+Envoy, SHADi or OpenShell on Compose or Kubernetes, using published images and
+bundled deployment resources. No external source checkout is required. Supply
+your native MAS files or deployed workloads and identities/registration inputs;
+optionally provision CF/OXP and a CE.
+
+Run `make cli-install`, then `cli/.venv/bin/ioc-scaling init`. Inspect with
+`doctor` and `plan` before `up`. The [CLI guide](cli/README.md) lists adapter
+prerequisites, local image use and lifecycle boundaries. Package and documentation
+publication remain deferred.
 
 ## Current implementation
 

@@ -25,7 +25,7 @@ class ReviewTest(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.data = {'schema_version': 1, 'name': 'travel', 'infra': 'kubernetes', 'adapter': 'envoy',
                      'platform': {'mode': 'external'}, 'mas': {'mode': 'existing'},
-                     'ce': {'mode': 'demo', 'namespace': 'agents'}, 'proxy': {},
+                     'ce': {'mode': 'managed', 'namespace': 'agents'}, 'proxy': {},
                      'kubernetes': {'context': 'test', 'namespace': 'agents'}}
         self.setup = Setup(Config(self.root / 'setup.yaml', self.data))
         self.identity = {'workspace': 'default', 'mas_id': 'mas-1', 'workloads': [
@@ -65,6 +65,28 @@ class ReviewTest(unittest.TestCase):
         (self.root / 'members.yaml').write_text('name: app\nagents: [{key: planner, name: Planner, workload_ref: "kubernetes:foreign/Deployment:planner"}]\n')
         with self.assertRaisesRegex(SetupError, 'scope'):
             Setup(Config(self.setup.config.path, data)).plan('register')
+
+    def test_platform_timeout_is_independent_of_proxy_timeout(self):
+        for configured, expected in ((None, 990), (1200, 1290)):
+            if configured is not None:
+                self.data['platform']['timeout'] = configured
+            with self.subTest(timeout=configured), patch('ioc_scaling.operations.execute') as execute:
+                self.setup._step({'argv': ['helm', 'upgrade', 'travel-platform'], 'component': 'platform'})
+                self.assertEqual(execute.call_args.kwargs['timeout'], expected)
+        for invalid in (0, -1, True, '900'):
+            self.data['platform']['timeout'] = invalid
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(SetupError, 'platform.timeout'):
+                self.setup.config.validate()
+
+    def test_kubernetes_inspection_uses_component_namespace(self):
+        self.data['platform']['namespace'] = 'fabric'
+        self.data['ce']['namespace'] = 'cognition'
+        for action in ('logs', 'port-forward'):
+            for component, namespace in (('proxy', 'travel-system'), ('platform', 'fabric'), ('ce', 'cognition')):
+                with self.subTest(action=action, component=component), patch('ioc_scaling.operations.execute', return_value='') as execute:
+                    self.setup.run(action, component=component, service='api', local_port=19000, remote_port=9000)
+                argv = execute.call_args.args[0]
+                self.assertEqual(argv[argv.index('--namespace') + 1], namespace)
 
     def test_failed_port_forward_is_not_reported_as_success(self):
         import subprocess

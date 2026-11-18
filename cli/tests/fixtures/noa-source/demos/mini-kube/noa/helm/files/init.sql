@@ -1,1 +1,0 @@
-CREATE DATABASE cfn_mgmt; CREATE DATABASE cfn_audit; CREATE DATABASE cognition_store;

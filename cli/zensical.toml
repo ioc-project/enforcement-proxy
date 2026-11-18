@@ -9,12 +9,12 @@ repo_name = "ioc-project/enforcement-proxy"
 extra_css = ["assets/ioc.css"]
 nav = [
   { "Overview" = "index.md" },
-  { "Import baseline" = "guide/import-baseline.md" },
-  { "Get started" = [{ "Installation" = "guide/installation.md" }, { "NOA quick start" = "guide/noa.md" }, { "Your own MAS" = "guide/application-profiles.md" }] },
+  { "Get started" = [{ "Installation" = "guide/installation.md" }, { "Your MAS inputs" = "guide/mas-setup.md" }] },
   { "Configure" = [{ "Choose your setup" = "guide/configuration.md" }, { "MAS identities" = "guide/identities.md" }, { "Infrastructure" = "guide/infrastructure.md" }, { "CF, OXP and CE" = "guide/platform-and-ce.md" }] },
   { "Operate" = [{ "Inspect and retire" = "guide/lifecycle.md" }, { "Troubleshooting" = "troubleshooting.md" }] },
-  { "Reference" = [{ "CLI commands" = "reference/cli.md" }, { "Python API & JSON" = "guide/python-api.md" }, { "Development" = "guide/releases.md" }] },
+  { "Reference" = [{ "CLI commands" = "reference/cli.md" }, { "Python API & JSON" = "guide/python-api.md" }, { "Development and provenance" = "guide/development.md" }] },
 ]
+
 [project.theme]
 variant = "modern"
 custom_dir = "overrides"

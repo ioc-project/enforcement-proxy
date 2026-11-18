@@ -17,7 +17,7 @@ import yaml
 from .config import document, text
 from .errors import SetupError
 from .identity import validate_identity, revision
-from .resources import CHART, LAUNCHER, PROXY, materialize_platform
+from .resources import CHART, LAUNCHER, PLATFORM_CHART, PROXY, materialize_platform
 from .state import save, write_private
 
 
@@ -87,6 +87,8 @@ def helm(config, action, *, component='proxy'):
 
 def proxy_values(config, identity, *, retire=False):
     value = document(config.resolve(config.data['proxy']['values_file']))
+    if config.data['adapter'] == 'openshell':
+        value.setdefault('openshell', {})['enabled'] = True
     value.setdefault('operator', {})
     operator = value['operator']
     operator.update(enabled=True, installationID=config.data['name'], workloadNamespaces=[config.data['kubernetes']['namespace']])
@@ -121,7 +123,7 @@ def ce_policy(config, identity):
 
 def prepare_ce(config, identity):
     ce = config.data['ce']
-    if ce['mode'] != 'demo':
+    if ce['mode'] != 'managed':
         return
     ce_policy(config, identity)
     digest = hashlib.sha256((config.state / 'ce-policy.json').read_bytes() + b'\0' + identity['mas_id'].encode()).hexdigest()
@@ -132,15 +134,15 @@ def prepare_ce(config, identity):
     oxp_url = ce.get('oxp_url') or ('http://oxp-api:8000' if platform['mode'] == 'managed' else platform.get('oxp_url'))
     env = {'CFN_URL': text(cfn_url, 'CE CFN endpoint'), 'OXP_API_URL': text(oxp_url, 'CE OXP endpoint'),
            'CE_NAME': config.data['name'] + '-ce', 'CE_TYPE': ce.get('type', 'CASA'),
-           'CE_CONFIG_FILE': '/etc/demo-ce/config.json', 'CE_MAS_FILE': '/state/mas-id',
+           'CE_CONFIG_FILE': '/etc/ce/config.json', 'CE_MAS_FILE': '/state/mas-id',
            'ADVERTISED_GRPC_ADDRESS': address, 'ADVERTISED_HEALTH_URL': health, 'LOG_FORMAT': 'console'}
     env.update(ce.get('environment', {}))
     if config.data['infra'] == 'docker-compose':
-        service = ce.get('service', 'ioc-scale-cf-demo-ce')
+        service = ce.get('service', config.data['name'] + '-ce')
         value = {'services': {service: {'image': image, 'environment': env, 'restart': 'unless-stopped',
                  'labels': {'ioc.cisco.com/ce-input-digest': digest},
                  'ports': ce.get('ports', ['127.0.0.1:' + str(ce.get('http_port', 18000)) + ':18000']),
-                 'volumes': [{'type': 'bind', 'source': str(config.state / 'ce-policy.json'), 'target': '/etc/demo-ce/config.json', 'read_only': True, 'bind': {'create_host_path': False}},
+                 'volumes': [{'type': 'bind', 'source': str(config.state / 'ce-policy.json'), 'target': '/etc/ce/config.json', 'read_only': True, 'bind': {'create_host_path': False}},
                              {'type': 'bind', 'source': str(config.state / 'mas-id'), 'target': '/state/mas-id', 'read_only': True, 'bind': {'create_host_path': False}}],
                  'healthcheck': {'test': ['CMD', 'wget', '-q', '--spider', 'http://localhost:18000/readyz'], 'interval': '3s', 'timeout': '2s', 'retries': 40}}}}
         write_private(config.state / 'ce-compose.yaml', yaml.safe_dump(value))
@@ -151,7 +153,7 @@ def prepare_ce(config, identity):
         pod = {'containers': [{'name': 'ce', 'image': image, 'env': [{'name': k, 'value': str(v)} for k, v in env.items()],
                 'ports': [{'containerPort': 18000}, {'containerPort': 18001}],
                 'readinessProbe': {'httpGet': {'path': '/readyz', 'port': 18000}},
-                'volumeMounts': [{'name': 'config', 'mountPath': '/etc/demo-ce', 'readOnly': True}, {'name': 'state', 'mountPath': '/state', 'readOnly': True}]}],
+                'volumeMounts': [{'name': 'config', 'mountPath': '/etc/ce', 'readOnly': True}, {'name': 'state', 'mountPath': '/state', 'readOnly': True}]}],
                'volumes': [{'name': 'config', 'configMap': {'name': name}}, {'name': 'state', 'configMap': {'name': name}}], 'automountServiceAccountToken': False}
         resources = [
             {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': meta, 'data': {'config.json': (config.state / 'ce-policy.json').read_text(), 'mas-id': identity['mas_id']}},
@@ -163,7 +165,7 @@ def prepare_ce(config, identity):
 
 def compose(config, component):
     options = config.data[component]
-    project = options.get('project', config.data['proxy'].get('project', config.data['name']))
+    project = options.get('project', config.data.get('proxy', {}).get('project', config.data['name']))
     if component == 'platform':
         files = options.get('compose_files')
         files = [config.resolve(p) for p in files] if files else [config.state / 'platform/docker-compose.yml']
@@ -181,7 +183,7 @@ def compose(config, component):
 
 def dependency_steps(config, component, *, stop=False):
     options = config.data[component]
-    if (component == 'platform' and options['mode'] != 'managed') or (component == 'ce' and options['mode'] not in ('demo', 'custom')):
+    if (component == 'platform' and options['mode'] != 'managed') or (component == 'ce' and options['mode'] not in ('managed', 'custom')):
         raise SetupError(component + ' deployment is externally managed')
     steps = []
     if config.data['infra'] == 'docker-compose':
@@ -194,12 +196,12 @@ def dependency_steps(config, component, *, stop=False):
             # One-shot init services cannot satisfy --wait's running/healthy requirement.
             argv += ['up', '-d', '--no-build']
             if component == 'ce':
-                argv += ['--wait', options.get('service', 'ioc-scale-cf-demo-ce')]
+                argv += ['--wait', options.get('service', config.data['name'] + '-ce')]
         steps.append({'argv': argv, 'component': component})
     else:
         kube = config.data['kubernetes']
         namespace = options.get('namespace', kube['namespace'])
-        if component == 'ce' and options['mode'] == 'demo':
+        if component == 'ce' and options['mode'] == 'managed':
             if not stop:
                 steps.append({'operation': 'prepare-ce', 'component': 'ce'})
                 steps.append({'argv': kubectl(config, 'apply', '-f', config.state / 'ce-kubernetes.yaml', namespace=namespace), 'component': 'ce'})
@@ -229,6 +231,22 @@ def dependency_steps(config, component, *, stop=False):
                 for path in options['manifests']:
                     argv += ['-f', str(config.resolve(path))]
             steps.append({'argv': argv, 'component': component})
+        elif component == 'platform':
+            if stop:
+                selector = ('app.kubernetes.io/instance=' + options.get('release', config.data['name'] + '-platform')
+                            + ',app.kubernetes.io/part-of=ioc-platform')
+                steps.append({'argv': kubectl(config, 'scale', 'deployment', '--selector', selector,
+                                              '--replicas=0', namespace=namespace), 'component': component})
+            else:
+                steps.append({'operation': 'prepare-platform', 'component': component})
+                steps.append({'argv': kubectl(config, 'apply', '-f', config.state / 'platform-namespace.yaml',
+                                              namespace=namespace), 'component': component})
+                steps.append({'operation': 'ensure-platform-credentials', 'component': component})
+                argv = helm(config, 'upgrade', component='platform') + [str(PLATFORM_CHART), '--install', '--wait',
+                        '--wait-for-jobs', '--timeout', str(options.get('timeout', 900)) + 's', '--create-namespace', '-f', str(config.state / 'platform-values.yaml')]
+                for path in options.get('values_files', []):
+                    argv += ['-f', str(config.resolve(path))]
+                steps.append({'argv': argv, 'component': component})
         else:
             raise SetupError(component + ' Kubernetes deployment requires a native chart or manifests')
     if not stop and component == 'platform':
@@ -262,14 +280,57 @@ def bindings(config):
 
 def readiness(config, source, rows, desired, *, retire=False):
     try:
+        if not isinstance(source, dict) or not isinstance(rows, list):
+            return False
         observed = yaml.safe_load(source['data']['identity.yaml'])
         expected = dict(desired, workloads=[]) if retire else desired
         if source['data']['adapter'] != config.data['adapter'] or revision(observed) != revision(expected):
             return False
+        openshell = config.data['adapter'] == 'openshell'
+        if openshell:
+            namespace = config.data['kubernetes']['namespace']
+            source_name = config.data['name'] + '-identities'
+            if (source['metadata'].get('name') != source_name or not source['metadata'].get('uid') or
+                source['metadata'].get('deletionTimestamp') or source['data'].get('namespace') != namespace):
+                return False
+            name = 'ioc-openshell-' + hashlib.sha256((config.data['name'] + '|' + namespace + '|' + source_name).encode()).hexdigest()[:18]
+            # Native OpenShell has one binding for the whole source topology.
+            native_rows = []
+            for row in rows:
+                meta, spec = row['metadata'], row['spec']
+                if meta.get('name') != name and meta.get('annotations', {}).get('ioc.cisco.com/openshell-source') != 'true':
+                    status = row.get('status', {})
+                    if (spec.get('masUID') != source['metadata']['uid'] or status.get('phase') != 'Retired' or
+                        status.get('runtimeGate', {}).get('revoked') is not True):
+                        return False
+                    continue
+                if (meta.get('name') != name or meta.get('namespace') != namespace or not meta.get('uid') or
+                    meta.get('deletionTimestamp') or meta.get('labels', {}).get('ioc.cisco.com/binding') != name or
+                    meta.get('annotations', {}).get('ioc.cisco.com/identity-source') != source_name or
+                    meta.get('annotations', {}).get('ioc.cisco.com/openshell-source') != 'true' or
+                    spec.get('masName') != source_name or spec.get('workloadName') != source_name or
+                    spec.get('masUID') != source['metadata']['uid'] or spec.get('deploymentUID') != source['metadata']['uid']):
+                    return False
+                native_rows.append(row)
+            if len(native_rows) != 1:
+                return False
+            rows = native_rows
         if retire:
+            if openshell:
+                row = rows[0]
+                status, gate = row['status'], row['status']['runtimeGate']
+                generation = row['metadata'].get('generation')
+                # Phase/gate revocation happens before native deletion completes.
+                # The controller publishes these conditions only after cleanup.
+                return (type(generation) is int and generation > 0 and status.get('observedGeneration') == generation and
+                        status.get('phase') == 'Retired' and gate.get('revoked') is True and gate.get('pods') == {} and
+                        all(any(c.get('type') == kind and c.get('status') == 'False' and
+                                c.get('reason') == 'OpenShellNativeResourcesRetired' and c.get('observedGeneration') == generation
+                                for c in status.get('conditions', [])) for kind in ('Qualified', 'ProxyReady')))
             return all(r.get('status', {}).get('phase') == 'Retired' and r.get('status', {}).get('runtimeGate', {}).get('revoked', True) for r in rows)
-        expected_names = {m['workload_ref'].split('/', 1)[1].split(':', 1)[1] for m in desired['workloads']}
-        if config.data['adapter'] == 'shadi':
+        workload_names = {m['workload_ref'].split('/', 1)[1].split(':', 1)[1] for m in desired['workloads']}
+        expected_names = workload_names
+        if config.data['adapter'] in ('shadi', 'openshell'):
             expected_names = {config.data['name'] + '-identities'}
         live = [r for r in rows if r.get('status', {}).get('phase') != 'Retired']
         if len(live) != len(expected_names) or {r['spec'].get('workloadName') for r in live} != expected_names:
@@ -280,6 +341,24 @@ def readiness(config, source, rows, desired, *, retire=False):
             gate = status.get('runtimeGate', {})
             expiry = datetime.fromisoformat(gate.get('expires_at', '1970-01-01T00:00:00+00:00').replace('Z', '+00:00'))
             generation = spec.get('configurationHash')
+            if openshell:
+                meta = row['metadata']
+                pods = gate.get('pods')
+                if (not isinstance(generation, str) or not re.fullmatch(r'[a-f0-9]{64}', generation) or
+                    type(meta.get('generation')) is not int or meta['generation'] <= 0 or
+                    type(gate.get('revision')) is not int or gate['revision'] <= 0 or
+                    gate.get('epoch') != config.data['name'] + ':' + meta['uid'] or
+                    not isinstance(pods, dict) or len(pods) != 1 or
+                    any(not isinstance(uid, str) or not uid or not isinstance(slots, list) or not slots or
+                        any(not isinstance(slot, str) or not slot for slot in slots) for uid, slots in pods.items()) or
+                    not any(c.get('type') == 'Qualified' and c.get('status') == 'True' and
+                            c.get('observedGeneration') == meta['generation'] for c in status.get('conditions', []))):
+                    return False
+                slots = next(iter(pods.values()))
+                allowed_slots = {name + '-' + str(ordinal) for name in workload_names for ordinal in range(64)}
+                if (len(set(slots)) != len(slots) or not set(slots) <= allowed_slots or
+                    any(name + '-0' not in slots for name in workload_names)):
+                    return False
             if (spec.get('masID') != desired['mas_id'] or spec.get('identityRevision') != desired_revision or
                 spec.get('masUID') != source['metadata']['uid'] or
                 status.get('observedGeneration') != row['metadata'].get('generation') or
@@ -289,7 +368,7 @@ def readiness(config, source, rows, desired, *, retire=False):
                 status.get('desiredGeneration') != generation or status.get('appliedGeneration') != generation):
                 return False
         return True
-    except (KeyError, ValueError, TypeError, yaml.YAMLError):
+    except (AttributeError, IndexError, KeyError, ValueError, TypeError, yaml.YAMLError):
         return False
 
 

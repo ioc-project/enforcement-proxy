@@ -48,7 +48,7 @@ class Setup:
             if data['infra'] == 'docker-compose' and not proxy.get('compose_files'):
                 raise SetupError('proxy.compose_files must select the native application')
             text(data['platform'].get('cf_address'), 'platform.cf_address')
-        if action in ('up', 'ce-up') and data['ce']['mode'] == 'demo':
+        if action in ('up', 'ce-up') and data['ce']['mode'] == 'managed':
             for field in ('image', 'address', 'health_url'):
                 text(data['ce'].get(field), 'ce.' + field)
             document(config.resolve(data['ce']['policy_file']))
@@ -63,22 +63,28 @@ class Setup:
         if action == 'up':
             if data['infra'] == 'kubernetes' and data['kubernetes'].get('provider') == 'minikube':
                 kube = data['kubernetes']
-                steps.append({'argv': ['minikube', 'start', '--profile', kube['context'], '--keep-context',
-                                       '--cpus', str(kube.get('cpus', 6)), '--memory', str(kube.get('memory_mib', 8192))], 'component': 'cluster'})
+                openshell = data['adapter'] == 'openshell'
+                argv = ['minikube', 'start', '--profile', kube['context'], '--keep-context',
+                        '--cpus', str(kube.get('cpus', 8 if openshell else 6)),
+                        '--memory', str(kube.get('memory_mib', 10240 if openshell else 8192))]
+                if openshell:
+                    argv += ['--driver=docker', '--container-runtime=containerd',
+                             '--kubernetes-version=v1.35.1', '--cni=calico']
+                steps.append({'argv': argv, 'component': 'cluster'})
             if data['platform']['mode'] == 'managed':
                 steps += native.dependency_steps(config, 'platform')
             if data['platform'].get('bind_workspace'):
                 steps.append({'operation': 'bind-workspace', 'component': 'platform'})
             if data['mas']['mode'] == 'register':
                 steps.append({'operation': 'register', 'component': 'mas'})
-            if data['ce']['mode'] in ('demo', 'custom'):
+            if data['ce']['mode'] in ('managed', 'custom'):
                 steps += native.dependency_steps(config, 'ce')
             if data['ce']['mode'] != 'none':
                 steps.append({'operation': 'associate-ce', 'component': 'mas'})
             steps += native.proxy_steps(config)
         elif action == 'down':
             steps += native.proxy_steps(config, retire=True)
-            if data['ce']['mode'] in ('demo', 'custom'):
+            if data['ce']['mode'] in ('managed', 'custom'):
                 steps += native.dependency_steps(config, 'ce', stop=True)
         elif action in ('platform-up', 'platform-stop', 'ce-up'):
             component = 'ce' if action == 'ce-up' else 'platform'
@@ -112,15 +118,27 @@ class Setup:
                 'note': 'Local checks only; live endpoint, image, ABI, trust and enforcement qualification are separate.'}
 
     def _wait_platform(self):
-        client = Management.for_config(self.config)
-        deadline = time.monotonic() + self.config.data['proxy'].get('timeout', 180)
+        platform = self.config.data['platform']
+        bundled_kubernetes = (self.config.data['infra'] == 'kubernetes' and platform['mode'] == 'managed'
+                              and not platform.get('chart') and not platform.get('manifests'))
+        client = None if bundled_kubernetes else Management.for_config(self.config)
+        deadline = time.monotonic() + platform.get('timeout', 900)
         while True:
             try:
-                client.call('/api/workspaces')
-                platform = self.config.data['platform']
-                url = text(platform.get('oxp_url'), 'platform.oxp_url').rstrip('/') + '/api/v1/sessions/?limit=1'
-                with urlopen(url, timeout=5) as response:
-                    response.read(1024)
+                if bundled_kubernetes:
+                    from .platform import namespace
+                    scope = namespace(self.config)
+                    for service, port, path in (
+                        ('ioc-scale-cf-mgmt-svc', 9000, '/api/internal/diagnostics/health'),
+                        ('oxp-api', 8000, '/api/v1/sessions/?limit=1'),
+                    ):
+                        native.execute(native.kubectl(self.config, 'get', '--request-timeout=5s', '--raw',
+                            '/api/v1/namespaces/' + scope + '/services/http:' + service + ':' + str(port) + '/proxy' + path))
+                else:
+                    client.call('/api/workspaces')
+                    url = text(platform.get('oxp_url'), 'platform.oxp_url').rstrip('/') + '/api/v1/sessions/?limit=1'
+                    with urlopen(url, timeout=5) as response:
+                        response.read(1024)
                 return
             except (SetupError, OSError):
                 if time.monotonic() >= deadline:
@@ -138,7 +156,9 @@ class Setup:
                 env['RUNTIME_STATE_DIRECTORY'] = str(config.state / 'runtime')
                 env['RUNTIME_WAIT_TIMEOUT'] = str(config.data['proxy'].get('timeout', 180))
                 env['DEV_BUILD'] = 'false'
-            output = native.execute(step['argv'], environment=env, timeout=config.data['proxy'].get('timeout', 180) + 90, cwd=config.root)
+                env['DEV_INFRA'] = 'docker'
+            timeout = config.data['platform'].get('timeout', 900) if step.get('component') == 'platform' else config.data['proxy'].get('timeout', 180)
+            native.execute(step['argv'], environment=env, timeout=timeout + 90, cwd=config.root)
             return {'component': step['component'], 'completed': True}
         operation = step['operation']
         if operation == 'bind-workspace':
@@ -160,7 +180,7 @@ class Setup:
             while True:
                 try:
                     health_check = None
-                    if config.data['infra'] == 'kubernetes' and config.data['ce']['mode'] == 'demo':
+                    if config.data['infra'] == 'kubernetes' and config.data['ce']['mode'] == 'managed':
                         namespace = config.data['ce'].get('namespace', config.data['kubernetes']['namespace'])
                         service = config.data['name'] + '-ce'
                         def health_check(engine):
@@ -174,8 +194,14 @@ class Setup:
                         raise
                     time.sleep(1)
         if operation == 'prepare-platform':
-            if not config.data['platform'].get('compose_files'):
+            if config.data['infra'] == 'kubernetes':
+                from .platform import prepare
+                prepare(config)
+            elif not config.data['platform'].get('compose_files'):
                 materialize_platform(config)
+        elif operation == 'ensure-platform-credentials':
+            from .platform import ensure_credentials
+            ensure_credentials(config)
         elif operation == 'wait-platform':
             self._wait_platform()
         elif operation == 'prepare-ce':
@@ -210,7 +236,7 @@ class Setup:
             for field in ('local_port', 'remote_port'):
                 if type(options.get(field)) is not int or not 1 <= options[field] <= 65535:
                     raise SetupError('ports must be between 1 and 65535')
-            argv = native.kubectl(self.config, 'port-forward', 'service/' + service, str(options['local_port']) + ':' + str(options['remote_port']), '--address=127.0.0.1', namespace=self.config.data['kubernetes']['namespace'])
+            argv = native.kubectl(self.config, 'port-forward', 'service/' + service, str(options['local_port']) + ':' + str(options['remote_port']), '--address=127.0.0.1', namespace=self._component_namespace(options.get('component', 'proxy')))
             # Keep native stdout inside the single JSON envelope. Ctrl+C stops the child.
             output = native.execute(argv, timeout=None)
             return {'completed': True}
@@ -272,13 +298,21 @@ class Setup:
         argv = [sys.executable, str(native.PROXY / 'scripts/runtime/adapter_controller.py'), 'status', '--repo', str(native.PROXY), '--environment', str(config.state / 'runtime.env'), '--state-directory', str(config.state / 'runtime')]
         return json.loads(native.execute(argv, environment=native.environment()))
 
+    def _component_namespace(self, component):
+        if component not in ('proxy', 'platform', 'ce'):
+            raise SetupError('select component proxy|platform|ce')
+        data = self.config.data
+        if component == 'proxy':
+            return data['kubernetes'].get('operator_namespace') or data['name'] + '-system'
+        return data[component].get('namespace') or data['kubernetes']['namespace']
+
     def logs(self, *, component='proxy', service=None, tail=100, **options):
         if type(tail) is not int or not 1 <= tail <= 10000:
             raise SetupError('--tail must be between 1 and 10000')
         config = self.config
         if config.data['infra'] == 'kubernetes':
             service = text(service, '--service')
-            namespace = config.data['kubernetes'].get('operator_namespace') if component == 'proxy' else config.data[component].get('namespace', config.data['kubernetes']['namespace'])
+            namespace = self._component_namespace(component)
             output = native.execute(native.kubectl(config, 'logs', 'deployment/' + service, '--tail=' + str(tail), namespace=namespace))
         elif component == 'proxy':
             locator = document(config.state / 'runtime/native-controller.json')

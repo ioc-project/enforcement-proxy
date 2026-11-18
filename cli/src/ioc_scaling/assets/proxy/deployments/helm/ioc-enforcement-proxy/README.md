@@ -1,73 +1,50 @@
 # Canonical adapter installation
 
-This chart deploys the installation controller and optional shared mediation-core,
-PostgreSQL and Explorer. The controller owns complete per-MAS Envoy/Istio or SHADi
-configuration from protected canonical identity inputs and supported application
-connection settings. There are no handwritten adapter route or host-list values.
+This chart deploys the installation controller. The controller owns complete per-MAS Envoy/Istio
+or SHADi configuration, plus an opt-in experimental native OpenShell adapter,
+from protected canonical identities and supported application settings.
+CFN, its database, OXP and Istio are external. No proxy database, audit service, BFF or frontend
+is deployed.
 
-Set `operator.installationID`, explicitly select `operator.workloadNamespaces`,
-and supply CF/journal runtime settings. Envoy additionally requires the qualified release
-bundle and existing Istio telemetry provider; native SHADi does not require either. Merge
-[automatic identity values](examples/automatic-identities.values.yaml) with your
-installation values. Each `operator.identities` entry creates a protected labelled
-ConfigMap in the operator namespace: namespace, adapter, literal `identity`
-YAML/JSON, optional `journalSecret` and `journalWriterURISAN`. IDs are supplied once;
-workspace is fixed to `default`. Deployment references are exact, independent of
-CFN display names. A dedicated ServiceAccount for each adopted workload protects
-its binding-specific runtime API access.
+Set `operator.installationID`, explicitly select `operator.workloadNamespaces`, and supply
+`operator.runtime.CF_ENFORCEMENT_*` connection settings. Direct CFN audit uses the same connection,
+with `AUDIT_QUEUE_CAPACITY` and `AUDIT_RPC_TIMEOUT` bounding its volatile queue. Audit delivery
+is best effort and does not gate workload activation. `AuditCFNReachable` reports observed
+availability separately. See the [audit contract](../../../docs/specs/audit-persistence-settings.md).
 
-For native SHADi, set the installation-wide immutable image references under
-`operator.runtime`: `SHADI_HOST_IMAGE`, `SHADI_MCP_HOST_IMAGE` and
-`SHADI_VERIFIER_IMAGE`. Each requires a qualified `repository@sha256:<digest>`;
-the blank defaults keep bindings inactive. See the [operator guide](operator.md).
+Envoy additionally requires a qualified `operator.release.bundleConfigMap` and existing
+`operator.istio.telemetryProvider`; native SHADi does not. For SHADi, supply qualified immutable
+`SHADI_HOST_IMAGE`, `SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE` references in
+`operator.runtime`. Empty or mutable image inputs keep SHADi bindings inactive.
+OpenShell additionally requires `openshell.enabled`, explicit CNI qualification
+and an installed official Agent Sandbox controller/CRDs. Supply digest-pinned
+`OPENSHELL_CLIENT_IMAGE` and `OPENSHELL_MIDDLEWARE_IMAGE`; official gateway,
+supervisor and sandbox defaults are pinned to v0.1.6. Its fixed gateway accounts
+receive the official driver's limited cluster reads/TokenReview grant and
+namespaced sandbox writes. See [the native setup contract](operator.md#experimental-native-openshell).
 
-`runtime.enabled=false` installs only the controller. With runtime enabled,
-`mediationCore.auditPersistenceMode` selects audit initialization; internal modes
-require `postgres.enabled=true` and the existing password Secret. Journal server
-TLS remains mandatory. The optional Explorer uses `frontend.enabled=true` and
-same-origin `/api`. Runtime ConfigMaps contain nonsecret settings; TLS and DB
-credentials remain Secret references. CF/OXP and Istio remain external.
+Merge [automatic identity values](examples/automatic-identities.values.yaml) with installation
+values. Each entry creates a protected labelled ConfigMap with `namespace`, `adapter` and literal
+`identity` YAML/JSON. IDs are supplied once, workspace is `default`, and workload references are exact.
+A dedicated ServiceAccount protects each binding API. There are no handwritten route lists or journal credentials.
 
-The controller does not query or validate CFN identity membership. Supported
-connections select routes from deployed application settings. Unsupported coverage
-or incomplete physical qualification stays inactive. A valid binding has a
-30-second gate checked through the Kubernetes API; eventual projected ConfigMap
-refresh is not its validity source. See the [operator guide](operator.md).
-
-Use immutable qualified release images. For Envoy, the Go/Wasm/Istio ABI
-release manifest remains required; canonical identity generation does not replace
-that qualification. `operator.image` includes the pinned `ioc-shadi-identity` helper
-for SHADi generation. Helm only renders configuration; rendering alone does
-not prove live CF/CE, application, trust or audit-delivery acceptance.
-
-Production audit delivery to CFN is pending. PostgreSQL and Explorer serve local
-proxy debugging; rendering with `NONE`/`CFN` and no database does not establish
-remote audit persistence.
-
-## Journal credential rotation and restart
-
-Journal trust is installation-owned and separate from the controller's component signer.
-Create a new versioned Secret with the approved CA bundle and server/client leaf material;
-verify the server DNS SAN, client URI SAN and validity before referencing it. Update
-`journal.serverSecret` for the shared journal and each affected identity configuration's
-`journalSecret`/`journalWriterURISAN` for its writer. Keep overlapping trust while changing a CA.
-
-The controller revokes affected admissions, rolls the generated consumers and qualifies the new
-physical bindings before granting another lease. Do not manually approve Pods or edit generated
-adapter profiles. Recheck TLS delivery with the actual deployment; listener availability alone
-is not delivery proof. Journal queues are volatile, so restarting a process may lose queued
-records under the accepted best-effort audit contract. Rotation does not imply CFN ingestion.
+The controller does not validate CFN membership. It stages generations, revokes stale admissions
+and qualifies physical bindings before granting a bounded activation lease. Protected controller
+configuration, signers and activation state remain installation-owned. See the [operator guide](operator.md).
 
 ## Component names
 
-Default Deployments and Services use the Compose component naming pattern:
-`ioc-enforcement-proxy-operator`, `ioc-enforcement-proxy-mediation-core`,
-`ioc-enforcement-proxy-explorer-ui` and `ioc-enforcement-proxy-postgres`.
-Optional components must be enabled. `fullnameOverride` selects the installation
-prefix; long prefixes are shortened to keep operator RBAC names within limits.
-Namespaces isolate installations. PVCs, ConfigMaps and installation Secrets retain
-their existing release prefix. Port-forwards resolve the rendered Service names.
+Default controller name is `ioc-enforcement-proxy-operator`; `fullnameOverride` selects its prefix.
+Long prefixes are shortened for valid RBAC names. Keep a stable installation identity and namespace
+on upgrades. Existing audit volumes from earlier releases require owner-managed retirement;
+this chart does not migrate or delete stored data.
 
-Changing the installation prefix recreates Deployments. Stop database/operator
-writers before replacement and retain PVCs, Secrets and the release/namespace.
-Older workload names are not supported.
+Rendering establishes packaging compatibility. Live CF/CE, production TLS and receipt/readback
+qualification require separate deployment evidence. The pinned CFN audit contract now includes
+OpenShell variants; their native-flow qualification remains separate (`hck.2`).
+
+Custom CF trust/client file references are loaded inside the adapter. They must refer to files
+readable in that workload. The generated SHADi Deployment and reusable Docker recipe do not
+provide a dedicated CF credential projection input; setting host file paths alone does not
+provision those files. Envoy preserves supported owner-mounted CF credentials. Default TLS
+uses system trust; production custom-credential packaging requires separate qualification.

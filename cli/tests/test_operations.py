@@ -37,7 +37,7 @@ class OperationTest(unittest.TestCase):
         return Setup(Config(self.root / 'setup.yaml', value or self.data))
 
     def test_each_combination_has_a_native_plan_without_writes(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy', 'shadi', 'openshell'):
             for infra in ('docker-compose', 'kubernetes'):
                 value = copy.deepcopy(self.data)
                 value.update(adapter=adapter, infra=infra)
@@ -62,7 +62,7 @@ class OperationTest(unittest.TestCase):
     def test_down_does_not_remove_platform_or_volumes(self):
         self.data['platform']['mode'] = 'managed'
         self.data['platform']['env_file'] = 'runtime.env'
-        self.data['ce'] = {'mode': 'demo', 'image': 'registry/ce:v1', 'policy_file': 'policy.json'}
+        self.data['ce'] = {'mode': 'managed', 'image': 'registry/ce:v1', 'policy_file': 'policy.json'}
         result = self.setup().plan('down')
         argv = [s['argv'] for s in result['steps'] if 'argv' in s]
         self.assertFalse(any('--volumes' in c or 'prune' in c or c[:2] == ['docker', 'compose'] and 'down' in c for c in argv))
@@ -76,7 +76,7 @@ class OperationTest(unittest.TestCase):
 
     def test_bad_ce_inputs_are_rejected_before_platform_startup(self):
         self.data['platform'].update(mode='managed', env_file='runtime.env')
-        self.data['ce'] = {'mode': 'demo', 'image': '', 'policy_file': 'missing.json'}
+        self.data['ce'] = {'mode': 'managed', 'image': '', 'policy_file': 'missing.json'}
         with patch('subprocess.run', side_effect=AssertionError('started before validation')):
             with self.assertRaises(SetupError):
                 self.setup().up()
@@ -127,6 +127,22 @@ class OperationTest(unittest.TestCase):
         self.assertEqual(result['COMPOSE_FILE'], str((self.root / 'app.yaml').resolve()))
         self.assertEqual(result['CF_ENFORCEMENT_ADDRESS'], 'cfn:9003')
         self.assertEqual(result['JOURNAL_TLS_DIRECTORY'], '/existing/trust')
+
+    def test_builtin_kubernetes_platform_waits_through_the_selected_api_context(self):
+        self.data['infra'] = 'kubernetes'
+        self.data['platform'].update(mode='managed', namespace='fabric')
+        calls = []
+        def execute(argv, **kwargs):
+            calls.append(argv)
+            return '{}'
+        with (patch('ioc_scaling.api.Management.for_config', side_effect=AssertionError('host endpoint dependency')),
+              patch('ioc_scaling.operations.execute', side_effect=execute)):
+            self.setup()._wait_platform()
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(command[:3] == ['kubectl', '--context', 'test-cluster'] for command in calls))
+        paths = [command[-1] for command in calls]
+        self.assertIn('/api/v1/namespaces/fabric/services/http:ioc-scale-cf-mgmt-svc:9000/proxy/api/internal/diagnostics/health', paths)
+        self.assertIn('/api/v1/namespaces/fabric/services/http:oxp-api:8000/proxy/api/v1/sessions/?limit=1', paths)
 
 
 if __name__ == '__main__':

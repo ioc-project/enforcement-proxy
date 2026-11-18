@@ -13,6 +13,7 @@ ASSETS = Path(__file__).resolve().parent / 'assets'
 PROXY = ASSETS / 'proxy'
 CHART = PROXY / 'deployments/helm/ioc-enforcement-proxy'
 LAUNCHER = PROXY / 'scripts/runtime/run-enforcement-proxy-runtime.sh'
+PLATFORM_CHART = ASSETS / 'platform/helm'
 
 
 def verify():
@@ -33,9 +34,3 @@ def materialize_platform(config):
     source = config.resolve(config.data['platform']['env_file'])
     write_private(destination / '.env', source.read_text())
     return destination
-
-
-def materialize_noa_platform(destination):
-    """Share CF/OXP inputs; NOA only overrides the native Compose recipe."""
-    shutil.copytree(ASSETS / 'platform', destination, dirs_exist_ok=True)
-    shutil.copytree(ASSETS / 'noa-platform', destination, dirs_exist_ok=True)

@@ -4,7 +4,9 @@ Start with [architecture](architecture.md) for current components and evidence, 
 [charter](charter.md) for commitments and [specifications](specs/README.md) for behavior.
 
 The [setup CLI documentation](../cli/README.md) is maintained with the Python package
-under `cli/`; its generated guides are built with `make cli-docs`.
+under `cli/`; its generic MAS guides and parser reference are built locally with
+`make cli-docs`. The CLI uses bundled resources and published images; it has no
+built-in application integrations. Package/site publication remains deferred.
 
 ## Ownership and sources of truth
 

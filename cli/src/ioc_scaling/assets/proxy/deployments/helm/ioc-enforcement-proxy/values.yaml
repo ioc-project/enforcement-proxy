@@ -1,9 +1,14 @@
-# Canonical identity-driven controller installation. No per-MAS adapter route files.
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 nameOverride: ''
-# Optional component prefix; empty uses ioc-enforcement-proxy. Also controls the
-# existing installation storage/Secret prefix. Keep it unchanged on upgrades.
 fullnameOverride: ''
 imagePullSecrets: []
+# Experimental native Kubernetes adapter. Qualification is installation evidence.
+openshell:
+  enabled: false
+  cniQualified: false
+  agentSandboxInstalled: false
 images:
   envoy:
     repository: envoyproxy/envoy
@@ -17,18 +22,6 @@ images:
     repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
     tag: latest
     pullPolicy: Always
-  mediationCore:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-mediation
-    tag: latest
-    pullPolicy: Always
-  frontend:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-ui
-    tag: latest
-    pullPolicy: Always
-  postgres:
-    repository: postgres
-    tag: 17-alpine
-    pullPolicy: IfNotPresent
   shadi:
     repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
     tag: latest
@@ -37,50 +30,6 @@ images:
     repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
     tag: latest
     pullPolicy: Always
-journal:
-  clientSecret: ''
-  serverSecret: ''
-  serverName: journal.internal
-  writerIdentities: spiffe://ioc.example/enforcement-proxy
-  queueCapacity: '256'
-  rpcTimeout: 2s
-mediationCore:
-  auditPersistenceMode: AUDIT_PERSISTENCE_MODE_INTERNAL
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-frontend:
-  enabled: false
-  apiBaseUrl: /api
-  apiUpstreamUrl: ''
-  replicaCount: 1
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      cpu: 250m
-      memory: 256Mi
-postgres:
-  enabled: true
-  existingSecret: ''
-  persistence:
-    enabled: true
-    size: 1Gi
-    storageClass: ''
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 512Mi
-runtime:
-  enabled: true
 operator:
   enabled: true
   installationID: ''
@@ -99,9 +48,15 @@ operator:
   development:
     allowInsecure: false
   runtime:
+    OPENSHELL_GATEWAY_IMAGE: ghcr.io/nvidia/openshell/gateway:0.1.6@sha256:f0b36dba21d282c52e498c25289658cfd6cd4f343b0069fde5609e25b002cdea
+    OPENSHELL_SANDBOX_IMAGE: ghcr.io/nvidia/openshell/sandbox:0.1.6@sha256:1038eb5c1f191fa3c34684fd7041b891c78ec570979d487f36e06e08f91bfb63
+    OPENSHELL_SUPERVISOR_IMAGE: ghcr.io/nvidia/openshell/supervisor:0.1.6@sha256:ce859a7d77ee515d3fe0b3c7dc61286516f402eb1d25c761d806d9ae5ed96c0b
+    OPENSHELL_CLIENT_IMAGE: ''
+    OPENSHELL_MIDDLEWARE_IMAGE: ''
+    # Optional existing same-namespace Secret; projected only into middleware.
+    # Keys ca.crt/tls.crt/tls.key, mounted read-only at /run/cfn-tls.
+    OPENSHELL_CF_TLS_SECRET: ''
     SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
-    # Native SHADi: qualified immutable repository@sha256:... references.
-    # Empty values keep SHADi bindings inactive; no image/name inference.
     SHADI_HOST_IMAGE: ''
     SHADI_MCP_HOST_IMAGE: ''
     SHADI_VERIFIER_IMAGE: ''
@@ -112,15 +67,6 @@ operator:
     MAX_MEDIATED_BODY_BYTES: '1048576'
     AUDIT_CAPTURE_MAX_BYTES: '65536'
     AUDIT_REDACT_PATTERNS: '[]'
-    AUDIT_JOURNAL_ADDRESS: ''
-    AUDIT_JOURNAL_QUEUE_CAPACITY: '256'
-    AUDIT_JOURNAL_RPC_TIMEOUT: 2s
-    AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: 'false'
-    AUDIT_JOURNAL_TLS_CA_FILE: /etc/sidecar/journal/ca.crt
-    AUDIT_JOURNAL_TLS_CERT_FILE: /etc/sidecar/journal/tls.crt
-    AUDIT_JOURNAL_TLS_KEY_FILE: /etc/sidecar/journal/tls.key
-    AUDIT_JOURNAL_TLS_SERVER_NAME: ''
-    AUDIT_JOURNAL_WRITER_IDENTITIES: ''
     BOUNDARY_ACTIVITY_ENABLED: 'false'
     BOUNDARY_HOLD_TIMEOUT: 5s
     BOUNDARY_EXPORT_TIMEOUT: 1s
@@ -129,6 +75,8 @@ operator:
     BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: 'false'
     OTEL_SERVICE_NAME: ioc-enforcement-boundary
     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ''
+    AUDIT_QUEUE_CAPACITY: '256'
+    AUDIT_RPC_TIMEOUT: 2s
   identities: {}
   resources:
     requests:

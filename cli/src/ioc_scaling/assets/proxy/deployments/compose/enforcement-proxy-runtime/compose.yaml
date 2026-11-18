@@ -1,81 +1,7 @@
-# One recipe for the controller, generated adapters and shared audit services.
-# Journal trust is installation-owned and separate from the internal component signer.
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 services:
-  postgres:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: ioc_enforcement_proxy
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env
-        file}
-    ports: []
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - pg_isready -U postgres -d ioc_enforcement_proxy
-      interval: 2s
-      timeout: 3s
-      retries: 15
-    volumes:
-    - postgres:/var/lib/postgresql/data
-  mediation-core:
-    image: ${MEDIATION_CORE_IMAGE:-ioc-scaling-enforcement-mediation:dev}
-    pull_policy: never
-    build:
-      context: ../../..
-      dockerfile: deployments/docker/Dockerfile.ioc-mediation-core
-      secrets:
-      - source: github_token
-        target: github_token
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DB_HOST: postgres
-      DB_PORT: '5432'
-      DB_USERNAME: postgres
-      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the local integration env file}
-      DB_NAME: ioc_enforcement_proxy
-      BFF_GRPC_ADDRESS: :8081
-      BFF_HTTP_ADDRESS: :8082
-      AUDIT_PERSISTENCE_MODE: ${AUDIT_PERSISTENCE_MODE:-AUDIT_PERSISTENCE_MODE_INTERNAL}
-      BFF_GRPC_ALLOW_INSECURE_LOCAL: ${BFF_GRPC_ALLOW_INSECURE_LOCAL:?set explicitly
-        for local development only}
-      BFF_GRPC_TLS_CA_FILE: /run/journal/server/ca.crt
-      BFF_GRPC_TLS_CERT_FILE: /run/journal/server/tls.crt
-      BFF_GRPC_TLS_KEY_FILE: /run/journal/server/tls.key
-      BFF_GRPC_AUDIT_WRITER_IDENTITIES: ${AUDIT_JOURNAL_WRITER_IDENTITIES:-}
-    ports: []
-    volumes:
-    - type: bind
-      source: ${JOURNAL_TLS_DIRECTORY:?set the existing journal trust directory}/server
-      target: /run/journal/server
-      read_only: true
-      bind:
-        create_host_path: false
-  frontend:
-    image: ${FRONTEND_IMAGE:-ioc-enforcement-proxy-ui:dev}
-    pull_policy: never
-    build:
-      context: ../../../frontend
-      dockerfile: ../deployments/docker/Dockerfile.enforcement-proxy-frontend
-    depends_on:
-      mediation-core:
-        condition: service_started
-    environment:
-      PUBLIC_API_BASE_URL: /api
-      API_UPSTREAM_URL: http://mediation-core:8082
-    ports:
-    - 127.0.0.1:${FRONTEND_PORT:-5175}:80
-    healthcheck:
-      test:
-      - CMD-SHELL
-      - wget -q -O /dev/null http://127.0.0.1/
-      interval: 5s
-      timeout: 3s
-      retries: 12
-    profiles:
-    - ui
   agentbridge:
     profiles:
     - shadi
@@ -87,9 +13,6 @@ services:
       secrets:
       - source: github_token
         target: github_token
-    depends_on:
-      mediation-core:
-        condition: service_started
     environment:
       SHADI_VERIFIER_CONFIG: /run/shadi-verifier/config.json
       LOG_FORMAT: ${LOG_FORMAT:-console}
@@ -104,28 +27,14 @@ services:
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly
         for the configured CF endpoint}
       ENFORCEMENT_FAILURE_POSTURE: ${ENFORCEMENT_FAILURE_POSTURE:-fail_closed}
-      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
-      AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
-      AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
-      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: ${AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL:?set
-        explicitly for local development only}
       MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
       AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture
         limit}
       AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array,
         or []}
-      AUDIT_JOURNAL_TLS_CA_FILE: /run/journal/client/ca.crt
-      AUDIT_JOURNAL_TLS_CERT_FILE: /run/journal/client/tls.crt
-      AUDIT_JOURNAL_TLS_KEY_FILE: /run/journal/client/tls.key
-      AUDIT_JOURNAL_TLS_SERVER_NAME: ${AUDIT_JOURNAL_TLS_SERVER_NAME:-}
+      AUDIT_QUEUE_CAPACITY: ${AUDIT_QUEUE_CAPACITY:-256}
+      AUDIT_RPC_TIMEOUT: ${AUDIT_RPC_TIMEOUT:-2s}
     ports: []
-    volumes:
-    - type: bind
-      source: ${JOURNAL_TLS_DIRECTORY:?set the existing journal trust directory}/client
-      target: /run/journal/client
-      read_only: true
-      bind:
-        create_host_path: false
     networks:
     - default
   sidecar-installer:
@@ -157,8 +66,6 @@ services:
     image: envoyproxy/envoy:contrib-v1.38.0
     restart: on-failure
     depends_on:
-      mediation-core:
-        condition: service_started
       sidecar-installer:
         condition: service_completed_successfully
       traceparent-wasm-installer:
@@ -173,20 +80,13 @@ services:
       ENFORCEMENT_FAILURE_POSTURE: ${ENFORCEMENT_FAILURE_POSTURE:-fail_closed}
       CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly
         for the configured CF endpoint}
-      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
-      AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
-      AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
-      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: ${AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL:?set
-        explicitly for local development only}
       MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
       AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture
         limit}
       AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array,
         or []}
-      AUDIT_JOURNAL_TLS_CA_FILE: /run/journal/client/ca.crt
-      AUDIT_JOURNAL_TLS_CERT_FILE: /run/journal/client/tls.crt
-      AUDIT_JOURNAL_TLS_KEY_FILE: /run/journal/client/tls.key
-      AUDIT_JOURNAL_TLS_SERVER_NAME: ${AUDIT_JOURNAL_TLS_SERVER_NAME:-}
+      AUDIT_QUEUE_CAPACITY: ${AUDIT_QUEUE_CAPACITY:-256}
+      AUDIT_RPC_TIMEOUT: ${AUDIT_RPC_TIMEOUT:-2s}
     entrypoint:
     - /usr/local/bin/envoy
     command:
@@ -210,12 +110,6 @@ services:
     volumes:
     - sidecar-plugin:/etc/sidecar/plugins:ro
     - traceparent-wasm:/etc/sidecar/wasm:ro
-    - type: bind
-      source: ${JOURNAL_TLS_DIRECTORY:?set the existing journal trust directory}/client
-      target: /run/journal/client
-      read_only: true
-      bind:
-        create_host_path: false
   shadi-host-template:
     profiles:
     - component-recipe
@@ -241,32 +135,48 @@ services:
     tmpfs:
     - /tmp
   openshell-client:
-    profiles: [openshell]
+    profiles:
+    - openshell
     image: ${OPERATOR_DOCKER_IMAGE:-ioc-operator-docker:dev}
     pull_policy: never
-    entrypoint: [python3, /usr/local/libexec/ioc-openshell-tunnels.py, --client]
+    entrypoint:
+    - python3
+    - /usr/local/libexec/ioc-openshell-tunnels.py
+    - --client
     network_mode: bridge
-    extra_hosts: [host.docker.internal:host-gateway]
+    extra_hosts:
+    - host.docker.internal:host-gateway
     read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m,mode=1777"]
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    tmpfs:
+    - /tmp:rw,noexec,nosuid,size=32m,mode=1777
     environment:
       XDG_CONFIG_HOME: /tmp/openshell-cli
       HOME: /tmp
     healthcheck:
-      test: [CMD, python3, /usr/local/libexec/ioc-openshell-tunnels.py, --client-healthcheck]
+      test:
+      - CMD
+      - python3
+      - /usr/local/libexec/ioc-openshell-tunnels.py
+      - --client-healthcheck
       interval: 2s
       timeout: 6s
       retries: 15
   openshell-middleware:
-    profiles: [openshell]
+    profiles:
+    - openshell
     image: ${OPENSHELL_MIDDLEWARE_IMAGE:-ioc-enforcement-openshell-middleware:dev}
     pull_policy: never
-    entrypoint: [/ioc-openshell-middleware]
+    entrypoint:
+    - /ioc-openshell-middleware
     read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
     environment:
       OPENSHELL_MIDDLEWARE_CONFIG: /run/openshell/config.json
       OPENSHELL_MIDDLEWARE_TLS_CERT_FILE: /run/openshell-tls/tls.crt
@@ -277,22 +187,19 @@ services:
       OPENSHELL_MIDDLEWARE_TIMEOUT: ${OPENSHELL_MIDDLEWARE_TIMEOUT:-4s}
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address}
       CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
-      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly for CF}
+      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly
+        for CF}
       ENFORCEMENT_FAILURE_POSTURE: fail_closed
-      AUDIT_JOURNAL_ADDRESS: ${AUDIT_JOURNAL_ADDRESS:-mediation-core:8081}
-      AUDIT_JOURNAL_QUEUE_CAPACITY: ${AUDIT_JOURNAL_QUEUE_CAPACITY:-256}
-      AUDIT_JOURNAL_RPC_TIMEOUT: ${AUDIT_JOURNAL_RPC_TIMEOUT:-2s}
-      AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL: ${AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL:?set explicitly for journal}
-      AUDIT_JOURNAL_TLS_CA_FILE: /run/journal/client/ca.crt
-      AUDIT_JOURNAL_TLS_CERT_FILE: /run/journal/client/tls.crt
-      AUDIT_JOURNAL_TLS_KEY_FILE: /run/journal/client/tls.key
-      AUDIT_JOURNAL_TLS_SERVER_NAME: ${AUDIT_JOURNAL_TLS_SERVER_NAME:-}
       MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
-      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture limit}
-      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array, or []}
+      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture
+        limit}
+      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array,
+        or []}
       LOG_FORMAT: ${LOG_FORMAT:-console}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       NO_COLOR: ${NO_COLOR:-}
+      AUDIT_QUEUE_CAPACITY: ${AUDIT_QUEUE_CAPACITY:-256}
+      AUDIT_RPC_TIMEOUT: ${AUDIT_RPC_TIMEOUT:-2s}
     ports:
     - ${OPENSHELL_MIDDLEWARE_PORT:-15091}:15090
     volumes:
@@ -302,14 +209,11 @@ services:
       read_only: true
       bind:
         create_host_path: false
-    - type: bind
-      source: ${JOURNAL_TLS_DIRECTORY:?set the existing journal trust directory}/client
-      target: /run/journal/client
-      read_only: true
-      bind:
-        create_host_path: false
     healthcheck:
-      test: [CMD, /ioc-openshell-middleware, --healthcheck]
+      test:
+      - CMD
+      - /ioc-openshell-middleware
+      - --healthcheck
       interval: 2s
       timeout: 3s
       retries: 30
@@ -333,7 +237,6 @@ services:
     profiles:
     - controller
 volumes:
-  postgres: null
   sidecar-plugin: null
   traceparent-wasm: null
 secrets:

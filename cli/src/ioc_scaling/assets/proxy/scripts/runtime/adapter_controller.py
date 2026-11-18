@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 """Own a deployment's host adapter controller without exposing environment data."""
 import argparse
 from contextlib import contextmanager
@@ -18,7 +21,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from literal_dotenv import load as load_environment
 
-IMAGE_VARIABLES = ('MEDIATION_CORE_IMAGE', 'FRONTEND_IMAGE', 'SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
+IMAGE_VARIABLES = ('SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
                    'SHADI_VERIFIER_IMAGE', 'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'OPERATOR_IMAGE', 'MCP_GUARD_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE')
 
 

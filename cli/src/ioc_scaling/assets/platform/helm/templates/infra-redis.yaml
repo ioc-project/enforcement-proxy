@@ -1,0 +1,93 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
+{{- if .Values.stack.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "platform.deployment" (dict "root" . "name" "redis") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels: &id001
+    app: redis
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: {{ dig "redis" "replicas" 1 .Values.workloads }}
+  selector:
+    matchLabels:
+      app: redis
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels: *id001
+      annotations:
+        checksum/credentials: {{ $.Values.credentialsDigest | quote }}
+        sidecar.istio.io/inject: 'false'
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: redis-data
+      containers:
+      - name: app
+        args: ["--appendonly", "yes"]
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        imagePullPolicy: IfNotPresent
+        env: []
+        ports:
+        - name: http
+          containerPort: 6379
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: '1'
+            memory: 128Mi
+        readinessProbe:
+          tcpSocket:
+            port: 6379
+          periodSeconds: 3
+          failureThreshold: 40
+          timeoutSeconds: 3
+        livenessProbe:
+          tcpSocket:
+            port: 6379
+          periodSeconds: 10
+          initialDelaySeconds: 90
+          failureThreshold: 6
+          timeoutSeconds: 3
+        startupProbe:
+          tcpSocket:
+            port: 6379
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 60
+        image: {{ include "platform.image" (dict "image" (index .Values.images "redis") "environment" .Values.environment) | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    app: redis
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app: redis
+  ports:
+  - name: http
+    port: 6379
+    targetPort: 6379
+{{- end }}

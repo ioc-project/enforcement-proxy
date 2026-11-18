@@ -2,15 +2,13 @@
   "repository": "cisco-eti/ioc-scaling-setup",
   "revision": "9cff93f564dfdf6969e65a232751cf1b12148e3a",
   "destination": "cli/",
-  "bundled_proxy_revision": "a41d07caf93dada0de66a7783c9bd99601d81d4b",
+  "bundled_proxy_revision": "ebc0fdd2d6e6809441d42dd265874c1fac314d0e",
   "notes": [
-    "Python CLI/API, tests and documentation imported; standalone repository scaffolding removed.",
-    "Root Makefile, CI, agent instructions and license are canonical; the package license is a relative link to the root license.",
-    "One CLI version source; no nested release configuration or changelog.",
-    "Identical platform inputs stored once under assets/platform; assets/noa-platform contains only its native Compose override.",
-    "Remaining pinned resource bytes and fixtures are preserved; migration to current CFN-only/OpenShell Kubernetes is tracked in 55mb.",
-    "Build/docs extras are defined once in pyproject.toml; NOA materialization overlays its Compose recipe on the shared platform inputs.",
-    "Identical Docker/Kubernetes bootstrap helper shares one canonical source through an internal relative link; generated distributions retain both required paths.",
-    "Package and executable renamed to ioc-scaling, Python module to ioc_scaling; bootstrap import adaptation and original checksum recorded in asset provenance."
+    "Generic Python CLI/API imported into the proxy monorepo; standalone scaffolding removed.",
+    "Root Makefile, CI, agent policy and license are canonical; version is defined once.",
+    "Package/executable are ioc-scaling and Python module is ioc_scaling.",
+    "Application-specific integrations, demo assets, application source builds and campaigns are excluded.",
+    "Published-image setup uses only bundled runtime/platform resources plus explicitly supplied owner deployment/identity inputs.",
+    "Native runtime and standalone CF/OXP recipe transformations are recorded with checksums in asset provenance."
   ]
 }

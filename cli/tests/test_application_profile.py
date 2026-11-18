@@ -16,7 +16,7 @@ class ApplicationProfileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             (root / 'compose.yaml').write_text('services:\n  planner:\n    image: example/planner:1\n')
-            (root / 'runtime.env').write_text('AUDIT_JOURNAL_ALLOW_INSECURE_LOCAL=true\n')
+            (root / 'runtime.env').write_text('CF_ENFORCEMENT_ALLOW_PLAINTEXT=true\n')
             (root / 'identities.yaml').write_text('mas_id: actual-mas\nworkloads:\n- workload_ref: compose:travel/service:planner\n  kind: agent\n  agent_id: actual-agent\n')
             profile = root / 'application.yaml'
             profile.write_text(yaml.safe_dump({'schema_version': 1, 'name': 'travel',

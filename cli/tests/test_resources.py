@@ -25,7 +25,7 @@ class ResourceTest(unittest.TestCase):
 
     def test_installed_resources_match_recorded_source_hashes(self):
         result = verify()
-        self.assertEqual(set(result), {'proxy', 'platform', 'noa'})
+        self.assertEqual(set(result), {'proxy', 'platform'})
 
     def test_builtin_platform_contains_cf_oxp_but_not_a_sample_mas(self):
         value = yaml.safe_load((ASSETS / 'platform/docker-compose.yml').read_text())
@@ -44,11 +44,11 @@ class ResourceTest(unittest.TestCase):
         materialize_platform(config)
         self.assertEqual((target / '.secrets/preserved').read_text(), 'keep')
 
-    def test_demo_ce_policy_changes_trigger_native_recreation_in_both_infrastructures(self):
+    def test_managed_ce_policy_changes_trigger_native_recreation_in_both_infrastructures(self):
         (self.root / 'policy.json').write_text('{"rules": [], "content_rules": []}')
         identity = {'mas_id': 'mas-1'}
         for infra in ('docker-compose', 'kubernetes'):
-            data = {'name': 'travel', 'infra': infra, 'ce': {'mode': 'demo', 'image': 'ce:v1', 'address': 'travel-ce:18001', 'health_url': 'http://travel-ce:18000/healthz', 'policy_file': 'policy.json'},
+            data = {'name': 'travel', 'infra': infra, 'ce': {'mode': 'managed', 'image': 'ce:v1', 'address': 'travel-ce:18001', 'health_url': 'http://travel-ce:18000/healthz', 'policy_file': 'policy.json'},
                     'platform': {'mode': 'external', 'cfn_url': 'http://cfn:9002', 'oxp_url': 'http://oxp:8000'}, 'kubernetes': {'namespace': 'agents'}}
             config = Config(self.root / 'setup.yaml', data)
             (self.root / 'policy.json').write_text('{"rules": [], "content_rules": []}')
@@ -57,7 +57,7 @@ class ResourceTest(unittest.TestCase):
             def generation():
                 values = list(yaml.safe_load_all(path.read_text()))
                 if infra == 'docker-compose':
-                    return values[0]['services']['ioc-scale-cf-demo-ce']['labels']['ioc.cisco.com/ce-input-digest']
+                    return values[0]['services']['travel-ce']['labels']['ioc.cisco.com/ce-input-digest']
                 return next(v for v in values if v['kind'] == 'Deployment')['spec']['template']['metadata']['annotations']['checksum/config']
             before = generation()
             (self.root / 'policy.json').write_text('{"rules": [{"id":"changed"}], "content_rules": []}')
@@ -67,13 +67,11 @@ class ResourceTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which('helm') or Path('/opt/homebrew/bin/helm').exists(), 'Helm is not installed')
     def test_kubernetes_proxy_chart_renders_both_adapters_with_exact_ids(self):
         helm = shutil.which('helm') or '/opt/homebrew/bin/helm'
-        (self.root / 'values.yaml').write_text('''runtime: {enabled: false}
-operator:
+        (self.root / 'values.yaml').write_text('''operator:
   release: {bundleConfigMap: qualified-release}
   istio: {telemetryProvider: existing-otel}
   runtime:
-    AUDIT_JOURNAL_ADDRESS: journal.agents-system:8081
-    AUDIT_JOURNAL_TLS_SERVER_NAME: journal.example.test
+    CF_ENFORCEMENT_TIMEOUT: 3s
 ''')
         for adapter in ('envoy', 'shadi'):
             data = {'name': 'travel', 'infra': 'kubernetes', 'adapter': adapter,
@@ -85,6 +83,8 @@ operator:
             result = subprocess.run([helm, 'template', 'travel-proxy', str(CHART), '--namespace', 'agents-system', '-f', str(config.state / 'proxy-values.yaml')], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             docs = list(yaml.safe_load_all(result.stdout))
+            self.assertFalse(any(d and d['kind'] == 'Deployment' and
+                                 d['metadata']['name'] in ('frontend', 'mediation-core', 'postgres') for d in docs))
             source = next(d for d in docs if d and d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'travel-identities')
             self.assertEqual(source['data']['adapter'], adapter)
             self.assertEqual(yaml.safe_load(source['data']['identity.yaml']), identity)

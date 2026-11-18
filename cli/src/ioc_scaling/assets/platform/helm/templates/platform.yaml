@@ -1,0 +1,377 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
+{{- if .Values.stack.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+  name: rabbitmq
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  ports:
+  - name: tcp-5672
+    port: 5672
+    targetPort: 5672
+  - name: tcp-15672
+    port: 15672
+    targetPort: 15672
+  selector:
+    app: rabbitmq
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+  name: {{ include "platform.deployment" (dict "root" . "name" "rabbitmq") }}
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        ioc.cisco.com/bridge-config-sha256: {{ index (include "platform.platformConfigs" . | fromYaml) "init-oxp-rabbitmq.sh" | sha256sum | quote }}
+        checksum/credentials: {{ $.Values.credentialsDigest | quote }}
+        sidecar.istio.io/inject: 'false'
+      labels:
+        app: rabbitmq
+        app.kubernetes.io/part-of: ioc-platform
+        app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    spec:
+      containers:
+      - env:
+        - name: RABBITMQ_DEFAULT_USER
+          valueFrom:
+            secretKeyRef:
+              key: rabbitmq-user
+              name: {{ .Values.credentialsSecret | quote }}
+        - name: RABBITMQ_DEFAULT_PASS
+          valueFrom:
+            secretKeyRef:
+              key: rabbitmq-password
+              name: {{ .Values.credentialsSecret | quote }}
+        - name: RABBITMQ_HOST
+          value: 127.0.0.1
+        - name: RABBITMQ_MANAGEMENT_PORT
+          value: '15672'
+        - name: RABBITMQ_USER
+          valueFrom:
+            secretKeyRef:
+              key: rabbitmq-user
+              name: {{ .Values.credentialsSecret | quote }}
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: rabbitmq-password
+              name: {{ .Values.credentialsSecret | quote }}
+        image: {{ include "platform.image" (index .Values.images "rabbitmq") | quote }}
+        imagePullPolicy: IfNotPresent
+        {{- if .Values.platform.analysisWorkers }}
+        lifecycle:
+          postStart:
+            exec:
+              command: [sh, /scripts/init-oxp-rabbitmq.sh]
+        {{- end }}
+        name: app
+        ports:
+        - containerPort: 5672
+        - containerPort: 15672
+        readinessProbe:
+          exec:
+            command:
+            - rabbitmq-diagnostics
+            - -q
+            - ping
+          periodSeconds: 5
+          timeoutSeconds: 5
+        resources:
+          limits:
+            cpu: '1'
+            memory: 1Gi
+          requests:
+            cpu: 25m
+            memory: 64Mi
+        startupProbe:
+          exec:
+            command:
+            - rabbitmq-diagnostics
+            - -q
+            - ping
+          failureThreshold: 60
+          periodSeconds: 5
+          timeoutSeconds: 5
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/rabbitmq
+        - mountPath: /scripts
+          name: platform-configs
+          readOnly: true
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostname: rabbitmq
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: rabbitmq-data
+      - configMap:
+          name: platform-scripts
+        name: platform-configs
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+  name: ioc-scale-cf-mgmt-plane-ui
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  ports:
+  - name: tcp-9001
+    port: 9001
+    targetPort: 9001
+  selector:
+    app: ioc-scale-cf-mgmt-plane-ui
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+  name: ioc-scale-cf-mgmt-plane-ui
+  namespace: {{ .Release.Namespace | quote }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ioc-scale-cf-mgmt-plane-ui
+  template:
+    metadata:
+      annotations:
+        checksum/credentials: {{ $.Values.credentialsDigest | quote }}
+        sidecar.istio.io/inject: 'false'
+      labels:
+        app: ioc-scale-cf-mgmt-plane-ui
+        app.kubernetes.io/part-of: ioc-platform
+        app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    spec:
+      containers:
+      - env:
+        - name: NODE_ENV
+          value: production
+        - name: PORT
+          value: '9001'
+        - name: CFN_UI_API_BASE_URL
+          value: http://ioc-scale-cf-mgmt-svc:9000
+        - name: NEXT_PUBLIC_CFN_UI_API_BASE_URL
+          value: {{ .Values.platform.ui.apiBaseUrl | quote }}
+        - name: NEXTAUTH_URL
+          value: {{ .Values.platform.ui.authUrl | quote }}
+        - name: NEXTAUTH_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: nextauth-secret
+              name: {{ .Values.credentialsSecret | quote }}
+        image: {{ include "platform.image" (index .Values.images "mgmt-ui") | quote }}
+        imagePullPolicy: IfNotPresent
+        name: app
+        ports:
+        - containerPort: 9001
+        readinessProbe:
+          periodSeconds: 5
+          tcpSocket:
+            port: 9001
+        resources:
+          limits:
+            cpu: '1'
+            memory: 1Gi
+          requests:
+            cpu: 25m
+            memory: 64Mi
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      volumes: []
+
+---
+{{- if .Values.platform.analysisWorkers }}
+{{- range $name := list "norm" "embedding" "mce" "grouping" "hierarchical-grouping" "analysis" "decision-block" "stateful-eval" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+  name: {{ include "platform.deployment" (dict "root" $ "name" $name) }}
+  namespace: {{ $.Release.Namespace | quote }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      annotations:
+        ioc.cisco.com/mce-config-sha256: {{ index (include "platform.platformConfigs" $ | fromYaml) "mce_config.yaml" | sha256sum | quote }}
+        checksum/credentials: {{ $.Values.credentialsDigest | quote }}
+        sidecar.istio.io/inject: 'false'
+      labels:
+        app: {{ $name }}
+        app.kubernetes.io/part-of: ioc-platform
+        app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    spec:
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      containers:
+      - env:
+        - name: HOME
+          value: /claris
+        - name: MPLCONFIGDIR
+          value: /claris/.config/matplotlib
+        - name: API_BASE_URL
+          value: http://oxp-api:8000
+        - name: NEO4J_HOST
+          value: neo4j:7687
+        - name: NEO4J_URI
+          value: bolt://neo4j:7687
+        - name: NEO4J_USERNAME
+          value: neo4j
+        - name: UV_LINK_MODE
+          value: copy
+        - name: UV_PROJECT_ENVIRONMENT
+          value: /opt/venv
+        - name: PYTHONUNBUFFERED
+          value: '1'
+        - name: RABBITMQ_HOST
+          value: rabbitmq
+        - name: RABBITMQ_PORT
+          value: '5672'
+        - name: RABBITMQ_USER
+          valueFrom:
+            secretKeyRef:
+              key: rabbitmq-user
+              name: {{ $.Values.credentialsSecret | quote }}
+        - name: RABBITMQ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: rabbitmq-password
+              name: {{ $.Values.credentialsSecret | quote }}
+        - name: CLICKHOUSE_HOST
+          value: clickhouse-server
+        - name: CLICKHOUSE_PORT
+          value: '8123'
+        - name: CLICKHOUSE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              key: ch-user
+              name: {{ $.Values.credentialsSecret | quote }}
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: ch-password
+              name: {{ $.Values.credentialsSecret | quote }}
+        - name: NEO4J_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: neo4j-password
+              name: {{ $.Values.credentialsSecret | quote }}
+        {{- range $key, $value := index $.Values.platform.workerEnvironment $name }}
+        - name: {{ $key }}
+          value: {{ $value | quote }}
+        {{- end }}
+        envFrom:
+        - secretRef:
+            name: {{ $.Values.credentialsSecret }}
+        image: {{ include "platform.image" (index $.Values.images (printf "oxp-%s" $name)) | quote }}
+        imagePullPolicy: IfNotPresent
+        name: app
+        resources:
+          limits:
+            cpu: '1'
+            memory: 1Gi
+          requests:
+            cpu: 25m
+            memory: 64Mi
+        volumeMounts:
+        - mountPath: /claris/mce_config.yaml
+          name: platform-configs
+          readOnly: true
+          subPath: mce_config.yaml
+        - mountPath: /app/workflows/.env
+          name: worker-env-file
+          subPath: .env
+        {{- if eq $name "norm" }}
+        args: ["--max-sessions", "-1"]
+        {{- else if eq $name "mce" }}
+        args: ["--config-file", "/claris/mce_config.yaml"]
+        {{- else if eq $name "embedding" }}
+        args: ["--embedder-type", "OpenAIEmbedder", "--embedding-model", {{ $.Values.platform.embeddingModel | quote }}]
+        {{- else if has $name (list "grouping" "hierarchical-grouping" "analysis") }}
+        args: ["--embedding-model", {{ $.Values.platform.embeddingModel | quote }}]
+        {{- end }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - touch /worker/.env
+        image: {{ include "platform.image" $.Values.images.rabbitmq | quote }}
+        name: empty-env-file
+        volumeMounts:
+        - mountPath: /worker
+          name: worker-env-file
+      - name: wait-schema
+        image: {{ include "platform.image" $.Values.images.clickhouse | quote }}
+        command:
+        - sh
+        - /scripts/wait-clickhouse.sh
+        - schema
+        env:
+        - name: CLICKHOUSE_HOST
+          value: clickhouse-server
+        - name: CLICKHOUSE_NATIVE_PORT
+          value: '9000'
+        - name: CLICKHOUSE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.credentialsSecret | quote }}
+              key: ch-user
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.credentialsSecret | quote }}
+              key: ch-password
+        volumeMounts:
+        - name: platform-configs
+          mountPath: /scripts
+          readOnly: true
+      volumes:
+      - configMap:
+          name: platform-scripts
+        name: platform-configs
+      - emptyDir: {}
+        name: worker-env-file
+---
+{{- end }}
+{{- end }}
+{{- end }}

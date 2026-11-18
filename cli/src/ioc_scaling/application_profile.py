@@ -28,7 +28,7 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
         raise SetupError('application profile requires schema_version 1 and native deployment selections')
     if infra not in spec.get('deployments', {}):
         raise SetupError('the application profile does not provide the selected infrastructure')
-    if any(options.get(key) for key in ('source', 'env_file', 'platform_env', 'identity_file', 'input_values')):
+    if any(options.get(key) for key in ('env_file', 'platform_env', 'identity_file', 'registration_file', 'compose_files', 'values_file', 'project')):
         raise SetupError('native application profiles define their own input paths')
     value = {'schema_version': 1, 'name': name or spec.get('name'), 'adapter': adapter, 'infra': infra,
              'platform': {'mode': 'external'}, 'mas': {'mode': 'existing'}, 'ce': {'mode': 'none'},
@@ -37,6 +37,8 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
         if not isinstance(patch, dict) or set(patch) - {'platform', 'mas', 'ce', 'proxy', 'kubernetes'}:
             raise SetupError('application selections may only configure platform, mas, ce, proxy and kubernetes')
         merge(value, patch)
+    if options.get('images'):
+        value['proxy']['images'] = options['images']
     for section, mode in (('platform', platform), ('mas', mas), ('ce', ce)):
         if mode:
             value[section]['mode'] = mode

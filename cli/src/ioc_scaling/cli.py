@@ -26,24 +26,24 @@ def parser():
     result.add_argument('--version', action='version', version=__version__)
     commands = result.add_subparsers(dest='command', required=True, parser_class=Parser)
     init = commands.add_parser('init', parents=[common], help='Write starter installation configuration')
-    init.add_argument('--profile', help='Use a ready application integration or generic inputs')
-    init.add_argument('--source', help='Repository containing the native application recipes')
+    init.add_argument('--profile', help='Optional declarative file selecting the MAS native deployment inputs')
     init.add_argument('--env-file', help='Import native application environment without modifying it')
     init.add_argument('--platform-env', help='Import existing CF/OXP environment')
     init.add_argument('--identity-file', help='Use existing complete canonical identities')
-    init.add_argument('--images', choices=('local', 'pull'), default='pull')
-    init.add_argument('--no-build', dest='build', action='store_false', help='Reuse already built application images')
+    init.add_argument('--registration-file', help='Canonical MAS/member registration input')
+    init.add_argument('--compose-file', dest='compose_files', action='append', help='Native MAS Compose file (repeatable)')
+    init.add_argument('--project', help='Exact native Compose project')
+    init.add_argument('--values-file', help='Native proxy installation values for Kubernetes')
+    init.add_argument('--images', choices=('local', 'pull'))
     init.add_argument('--adapter', choices=ADAPTERS)
     init.add_argument('--infra', choices=INFRASTRUCTURES)
     init.add_argument('--name')
     init.add_argument('--platform', choices=('external', 'managed'))
     init.add_argument('--mas', choices=('existing', 'register'))
-    init.add_argument('--ce', choices=('none', 'existing', 'demo', 'custom'))
+    init.add_argument('--ce', choices=('none', 'existing', 'managed', 'custom'))
     init.add_argument('--cluster-provider', choices=('existing', 'minikube'), default=argparse.SUPPRESS)
     init.add_argument('--context', default=argparse.SUPPRESS, help='Explicit Kubernetes context or Minikube profile')
     for command, help_text in {
-        'build': 'Acquire selected images and build native application integration',
-        'verify': 'Run the selected application enforcement campaign',
         'config': 'Validate and describe the selected installation',
         'doctor': 'Check local prerequisites and required inputs',
         'plan': 'Preview native operations without changes or API calls',
@@ -63,7 +63,7 @@ def parser():
         sub = commands.add_parser(command, parents=[common], help=help_text)
         sub.add_argument('--dry-run', action='store_true', help='Preview without writes, API calls or image acquisition')
         if command == 'plan':
-            sub.add_argument('--action', dest='plan_action', default='up', choices=('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop', 'build', 'verify'))
+            sub.add_argument('--action', dest='plan_action', default='up', choices=('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop'))
         if command in ('register', 'up'):
             sub.add_argument('--recover-mas-id', help='Exact MAS ID from an ambiguous owned creation')
         if command in ('logs', 'port-forward'):
@@ -101,23 +101,17 @@ def main(argv=None):
             else:
                 if not options.get('adapter') or not options.get('infra'):
                     raise SetupError('--adapter and --infra are required without an interactive terminal', 'arguments')
-                defaults = {'name': 'noa', 'platform': 'managed', 'mas': 'existing' if options.get('identity_file') else 'register', 'ce': 'demo'} if options.get('profile') == 'noa' else {'name': 'scaling', 'platform': 'external', 'mas': 'existing', 'ce': 'none'}
-                if options.get('profile') not in (None, 'generic', 'noa'):
-                    defaults = {}
+            profile = options.pop('profile', None)
+            if profile:
+                from .application_profile import initialize_application
+                data = initialize_application(config_path, profile=profile, **options)
+            else:
+                defaults = {'name': 'scaling', 'platform': 'external',
+                            'mas': 'register' if options.get('registration_file') else 'existing',
+                            'ce': 'none', 'images': 'pull'}
                 for key, default in defaults.items():
                     if not options.get(key):
                         options[key] = default
-            if options.get('profile') == 'noa':
-                from .profiles import initialize_profile
-                data = initialize_profile(config_path, **options)
-            elif options.get('profile') not in (None, 'generic'):
-                from .application_profile import initialize_application
-                data = initialize_application(config_path, **options)
-            else:
-                for key in ('profile', 'source', 'env_file', 'platform_env', 'identity_file', 'images', 'build'):
-                    if key in ('source', 'env_file', 'platform_env', 'identity_file') and options.get(key):
-                        raise SetupError('--' + key.replace('_', '-') + ' requires an application profile', 'arguments')
-                    options.pop(key, None)
                 data = initialize(config_path, **options)
         else:
             config = Config.load(config_path)
@@ -132,11 +126,7 @@ def main(argv=None):
                 if no_color:
                     import os
                     os.environ['NO_COLOR'] = '1'
-                engine = Setup
-                if config.data.get('application'):
-                    from .profiles import ProfileSetup
-                    engine = ProfileSetup
-                data = engine(config, progress=progress if sys.stderr.isatty() and not json_mode else None).run(command, **options)
+                data = Setup(config, progress=progress if sys.stderr.isatty() and not json_mode else None).run(command, **options)
         if json_mode:
             print(json.dumps({'ok': True, 'data': data}, sort_keys=True))
         elif command == 'init':

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Shared by the demo, local Compose runtime and Minikube helper. Never source .env files.
 
 _enforcement_dotenv_parser="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/literal_dotenv.py"
@@ -38,8 +41,6 @@ enforcement_image() {
 enforcement_resolve_images() {
   ENFORCEMENT_IMAGE_MODE="${1:-local}"
   case "$ENFORCEMENT_IMAGE_MODE" in local|pull) ;; *) echo "images must be local or pull" >&2; return 2 ;; esac
-  MEDIATION_CORE_IMAGE="$(enforcement_image MEDIATION_CORE_IMAGE ENFORCEMENT_PROXY_MEDIATION_TAG ioc-scaling-enforcement-mediation ioc-scaling-enforcement-mediation DEMO_MEDIATION_IMAGE)" || return
-  FRONTEND_IMAGE="$(enforcement_image FRONTEND_IMAGE ENFORCEMENT_PROXY_UI_TAG ioc-enforcement-proxy-ui ioc-scaling-enforcement-proxy-ui DEMO_EXPLORER_IMAGE)" || return
   SIDECAR_IMAGE="$(enforcement_image SIDECAR_IMAGE ENFORCEMENT_SIDECAR_TAG ioc-enforcement-sidecar ioc-scaling-enforcement-proxy-sidecar DEMO_SIDECAR_IMAGE)" || return
   TRACEPARENT_WASM_IMAGE="$(enforcement_image TRACEPARENT_WASM_IMAGE ENFORCEMENT_WASM_TAG ioc-enforcement-traceparent ioc-scaling-enforcement-proxy-wasm DEMO_WASM_IMAGE)" || return
   SHADI_VERIFIER_IMAGE="$(enforcement_image SHADI_VERIFIER_IMAGE ENFORCEMENT_SHADI_TAG ioc-enforcement-shadi-verifier ioc-scaling-enforcement-proxy-shadi-verifier DEMO_SHADI_VERIFIER_IMAGE)" || return
@@ -48,7 +49,7 @@ enforcement_resolve_images() {
   SLIM_MCP_HOST_IMAGE="$(enforcement_image SLIM_MCP_HOST_IMAGE ENFORCEMENT_SLIM_MCP_HOST_TAG ioc-enforcement-slim-mcp-host ioc-scaling-enforcement-proxy-slim-mcp-host)" || return
   OPERATOR_IMAGE="$(enforcement_image OPERATOR_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator ioc-scaling-enforcement-proxy-operator)" || return
   MCP_GUARD_IMAGE="$(enforcement_image MCP_GUARD_IMAGE ENFORCEMENT_MCP_GUARD_TAG ioc-mcp-ingress-guard ioc-scaling-enforcement-proxy-mcp-ingress-guard)" || return
-  export MEDIATION_CORE_IMAGE FRONTEND_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
+  export SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
 }
 
 enforcement_require_buildable() {
