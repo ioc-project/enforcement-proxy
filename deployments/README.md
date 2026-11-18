@@ -1,4 +1,10 @@
-# Deployment packaging
+# IoC Enforcement Proxy deployment packaging
+
+For generic MAS setup, start with the [setup CLI](../cli/README.md). It uses
+published images and bundled resources for Envoy, SHADi or OpenShell on Docker
+Compose or Kubernetes, with optional managed CF/OXP and CE deployment. Supply
+your native application workloads and adapter prerequisites. The recipes below
+are the repository-owned deployment components and direct development entry points.
 
 One installation controller generates adapter setup from declared canonical IDs
 and existing supported application connections. No deployment input contains
@@ -8,10 +14,14 @@ handwritten Envoy routes, SidecarSpec or SHADi host lists.
 selects Sidecar and OpenShell for December; SHADi and its reconciliation follow in a later release.
 The implemented setup below does not imply release qualification.
 
+Native hostile-agent containment now additionally requires the [node guard and derivative proxy](node-guard/README.md).
+Missing node proof or an unqualified proxy instance leaves application network exits closed.
+Its isolated kernel evidence is separate from live Kubernetes release qualification.
+
 ## Automatic setup
 
 [Identity and installation environment templates](compose/enforcement-proxy-runtime/README.md) cover
-Docker Envoy and SHADi. The backend compiles private setup from the existing native
+Docker Envoy, SHADi and OpenShell. The backend compiles private setup from the existing native
 Compose context, owner identities and installation environment; persistent
 supervisor state supports multiple enrolled projects. IDs are opaque, owner-supplied
 MAS/agent/MCP/provider values. `workspace` is fixed to `default`; exact local
@@ -118,11 +128,21 @@ mirroring or alternate destination selection are outside its supported binding. 
 cluster's endpoints and upstream TLS trust/SAN validation for its destination workload. A matched
 cluster name alone is not an upstream certificate or proof of network isolation.
 
-The shipped Compose listener is plaintext, so its sample explicitly sets
-`allow_insecure_local: true` instead of `source_uri_san`. This opts out of source authentication
-only; cluster validation remains mandatory. Do not use that exception for production identity
-claims. Existing local specs must add these binding fields; they are not silently grandfathered.
-Existing `item_kind: http` must also migrate to `tool_call` or `l9_message`.
+The controller-generated Compose gateway uses HTTPS with required client certificates.
+Its planner assigns each source a URI SAN and projects `HTTP_CA_FILE`, `HTTP_CERT_FILE`
+and `HTTP_KEY_FILE` into that workload. Upstream TLS follows the declared application
+URL; an HTTP destination remains plaintext beyond the gateway.
+
+The generated Compose listener also disables both forms of session resumption. An
+isolated Envoy 1.38 regression exercised TLS 1.2 and 1.3 with client certificates:
+without these settings resumed requests were denied by strict peer binding; with
+them separate connections used fresh handshakes and reached the decision and upstream
+fixtures. This test does not qualify a production deployment.
+
+Explicit local fixtures can use `allow_insecure_local: true` instead of `source_uri_san`.
+That exception opts out of source authentication only; cluster validation remains mandatory.
+It is not the generated Compose default or production identity evidence. Existing local specs
+must supply these binding fields and use `tool_call` or `l9_message`, not `item_kind: http`.
 
 The opt-in test uses real Envoy 1.38 TLS and routing with temporary certificates, a CF fixture,
 and an independently counted HTTP upstream. Build the sidecar installer, then run:

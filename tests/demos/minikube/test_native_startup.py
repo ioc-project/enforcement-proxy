@@ -38,7 +38,7 @@ class NativeStartupTest(unittest.TestCase):
             cluster.kubectl.return_value=raw
             with self.assertRaisesRegex(ValueError,'measured qualification'):
                 current.require_release_bundle(cluster,images)
-        bundle={'id':'qualified','istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':current.PROXY,'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64}
+        bundle={'id':'qualified','istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':current.PROXY,'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64,'nodeGuardImage':'guard@sha256:'+'d'*64,'nodeGuardPublicKey':'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='}
         cluster.kubectl.return_value=json.dumps({'data':{'bundle.json':json.dumps(bundle)}})
         self.assertEqual(current.require_release_bundle(cluster,images),bundle)
         cluster.apply.assert_not_called()

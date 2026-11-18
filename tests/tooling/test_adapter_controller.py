@@ -17,6 +17,15 @@ spec.loader.exec_module(controller)
 
 
 class ControllerProcessTests(unittest.TestCase):
+    def test_envoy_ingress_capability_requires_exact_explicit_peers(self):
+        self.assertEqual(controller.envoy_ingress_peers({'RUNTIME_ADAPTER': 'envoy', 'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS': '{"noa":["demo-noa-ui"]}'}), {'noa':['demo-noa-ui']})
+        self.assertEqual(controller.envoy_ingress_peers({'RUNTIME_ADAPTER': 'envoy'}), {})
+        for value in ('[]', 'null', '{"noa":"ui"}', '{"noa":[]}', '{"noa":["*"]}', '{"noa":["ui","ui"]}'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                controller.envoy_ingress_peers({'RUNTIME_ADAPTER': 'envoy', 'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS': value})
+        with self.assertRaises(ValueError):
+            controller.envoy_ingress_peers({'RUNTIME_ADAPTER':'shadi','RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS':'{"noa":["ui"]}'})
+
     def test_enrollment_rejects_filesystem_root_before_changing_permissions(self):
         with patch.object(controller.Path, 'mkdir', side_effect=AssertionError('must not mutate')):
             with self.assertRaisesRegex(ValueError, 'private absolute'):

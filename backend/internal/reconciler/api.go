@@ -65,6 +65,10 @@ type ComposeService = planmodel.ComposeService
 
 type ComposeDeploy = planmodel.ComposeDeploy
 
+type ComposeNetworkDefinition = planmodel.ComposeNetworkDefinition
+
+type DockerEnvoyContainment = planmodel.DockerEnvoyContainment
+
 type ComposeNetwork = planmodel.ComposeNetwork
 
 type ComposeDependency = planmodel.ComposeDependency

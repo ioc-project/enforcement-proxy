@@ -63,6 +63,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         raise ValueError('RUNTIME_STATE_DIRECTORY must be absolute')
     context = {
         'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': mode,
+        'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS': json.dumps({'noa': ['demo-noa-ui']}) if adapter == 'envoy' else '{}',
         'RUNTIME_IDENTITY_FILE': str(identity),
         'DEMO_CANONICAL_IDENTITY_FILE': str(identity),
         'RUNTIME_IDENTITY_RECEIPT': str(directory / 'provisioning-receipt.json') if owned else '',

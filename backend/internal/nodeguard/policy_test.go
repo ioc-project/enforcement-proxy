@@ -1,0 +1,138 @@
+// Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+// SPDX-License-Identifier: Apache-2.0
+
+package nodeguard
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"strings"
+	"testing"
+)
+
+func TestKernelFenceHasNoDirectApplicationExit(t *testing.T) {
+	for _, mode := range []string{"envoy", "shadi-ipc"} {
+		for _, ipv6 := range []bool{false, true} {
+			p := Policy{Mode: mode, DNS: []string{"10.96.0.10", "fd00::a"}, Inbound: nil}
+			if mode == "shadi-ipc" {
+				p.Inbound = []uint16{5187}
+			}
+			rules, err := p.Rules(ipv6)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{":IOC_GUARD_OUT -", ":IOC_GUARD_IN -", "-A IOC_GUARD_OUT -j DROP", "-A IOC_GUARD_IN -j DROP", "--ctdir REPLY", "-I OUTPUT 1 -j IOC_GUARD_OUT", "-I INPUT 1 -j IOC_GUARD_IN"} {
+				if !strings.Contains(rules, want) {
+					t.Errorf("%s/%v missing %s", mode, ipv6, want)
+				}
+			}
+			if strings.Contains(rules, "-A IOC_GUARD_OUT -o lo -j ACCEPT") {
+				t.Fatal("application loopback unconfined")
+			}
+			if mode == "shadi-ipc" && (strings.Contains(rules, "--dport 53") || strings.Contains(rules, "--dport 15001")) {
+				t.Fatal("IPC-only app has network initiation grant")
+			}
+			loopback := "127.0.0.1/32"
+			if ipv6 {
+				loopback = "::1/128"
+			}
+			if mode == "envoy" && !strings.Contains(rules, "-d "+loopback+" -p tcp -m tcp --dport 15001 -j IOC_GUARD_READY") {
+				t.Fatal("transparent proxy path missing")
+			}
+			if mode == "envoy" && (strings.Contains(rules, "--dport 15000") || strings.Contains(rules, "--dport 15020")) {
+				t.Fatal("proxy administrative exit")
+			}
+		}
+	}
+}
+
+func TestPolicyRejectsAmbiguousOrUnboundedExceptions(t *testing.T) {
+	for _, p := range []Policy{{Mode: "unknown"}, {Mode: "envoy", DNS: []string{"0.0.0.0/0"}}, {Mode: "envoy", DNS: []string{"127.0.0.1"}}, {Mode: "envoy", DNS: []string{"::1"}}, {Mode: "envoy", Inbound: []uint16{15000}}, {Mode: "shadi-ipc", Inbound: []uint16{0}}} {
+		if _, err := p.Rules(false); err == nil {
+			t.Errorf("accepted unsafe policy %+v", p)
+		}
+	}
+}
+
+func TestReceiptBindsSignatureAndPhysicalInstance(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	r := Receipt{GuardSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Version: 1, PodUID: "pod-1", Namespace: "team", Node: "node-1", Generation: "generation-1", NetNS: 42, Policy: Policy{Mode: "envoy", DNS: []string{"10.96.0.10"}}}
+	token, err := Sign(r, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(token, pub, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, mutate := range []func(*Receipt){func(r *Receipt) { r.PodUID = "pod-2" }, func(r *Receipt) { r.Namespace = "other" }, func(r *Receipt) { r.Node = "other" }, func(r *Receipt) { r.Generation = "other" }, func(r *Receipt) { r.NetNS++ }, func(r *Receipt) { r.Policy.Mode = "shadi-ipc" }} {
+		other := r
+		mutate(&other)
+		if Verify(token, pub, other) == nil {
+			t.Fatal("receipt substitution accepted")
+		}
+	}
+	_, wrong, _ := ed25519.GenerateKey(rand.Reader)
+	if Verify(token, wrong.Public().(ed25519.PublicKey), r) == nil {
+		t.Fatal("untrusted signer accepted")
+	}
+	if Verify(token+"x", pub, r) == nil {
+		t.Fatal("tampered receipt accepted")
+	}
+}
+
+func TestKernelCheckRejectsPrecedingOrMutatedFirewallRules(t *testing.T) {
+	p := Policy{Mode: "envoy"}
+	rules, err := p.Rules(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(rules, "-I INPUT 1", "-A INPUT"), "-I OUTPUT 1", "-A OUTPUT"), "-I FORWARD 1", "-A FORWARD")
+	if err := MatchRules(saved, p, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{strings.Replace(saved, "-A OUTPUT -j", "-A OUTPUT -j ACCEPT\n-A OUTPUT -j", 1), strings.Replace(saved, "-A IOC_GUARD_OUT -j DROP", "-A IOC_GUARD_OUT -j ACCEPT", 1), saved + "-A OUTPUT -j IOC_GUARD_OUT\n"} {
+		if MatchRules(bad, p, false) == nil {
+			t.Fatal("unsafe kernel state accepted")
+		}
+	}
+}
+
+func TestKernelCheckPreservesPerChainOrderButAllowsSaveChainOrdering(t *testing.T) {
+	p := Policy{Mode: "envoy"}
+	rules, _ := p.Rules(false)
+	saved := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(rules, "-I INPUT 1", "-A INPUT"), "-I OUTPUT 1", "-A OUTPUT"), "-I FORWARD 1", "-A FORWARD")
+	var in, out, other []string
+	for _, line := range strings.Split(saved, "\n") {
+		if strings.HasPrefix(line, "-A IOC_GUARD_IN ") {
+			in = append(in, line)
+		} else if strings.HasPrefix(line, "-A IOC_GUARD_OUT ") {
+			out = append(out, line)
+		} else {
+			other = append(other, line)
+		}
+	}
+	ordered := strings.Join(append(append(other, in...), out...), "\n")
+	if err := MatchRules(ordered, p, false); err != nil {
+		t.Fatal(err)
+	}
+	out[0], out[len(out)-1] = out[len(out)-1], out[0]
+	if MatchRules(strings.Join(append(append(other, in...), out...), "\n"), p, false) == nil {
+		t.Fatal("rule reordering accepted")
+	}
+}
+
+func TestDNSRulesMatchKernelCanonicalOrdering(t *testing.T) {
+	for _, ipv6 := range []bool{false, true} {
+		p := Policy{Mode: "envoy", DNS: []string{"10.96.0.10", "fd00::a"}}
+		raw, err := p.Rules(ipv6)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = strings.NewReplacer("-I INPUT 1", "-A INPUT", "-I OUTPUT 1", "-A OUTPUT", "-I FORWARD 1", "-A FORWARD").Replace(raw)
+		raw = strings.ReplaceAll(raw, "-p udp -d 10.96.0.10/32", "-d 10.96.0.10/32 -p udp")
+		raw = strings.ReplaceAll(raw, "-p udp -d fd00::a/128", "-d fd00::a/128 -p udp")
+		if err := MatchRules(raw, p, ipv6); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

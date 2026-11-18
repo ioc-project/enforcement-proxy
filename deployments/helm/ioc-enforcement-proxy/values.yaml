@@ -56,6 +56,8 @@ operator:
     # Optional existing same-namespace Secret; projected only into middleware.
     # Keys ca.crt/tls.crt/tls.key, mounted read-only at /run/cfn-tls.
     OPENSHELL_CF_TLS_SECRET: ''
+    IOC_NODE_GUARD_IMAGE: ''
+    IOC_NODE_GUARD_PUBLIC_KEY: ''
     SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
     SHADI_HOST_IMAGE: ''
     SHADI_MCP_HOST_IMAGE: ''
@@ -88,3 +90,15 @@ operator:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+
+# Node-installed process containment. The selected conflist must be the runtime's
+# actual network chain. Missing CNI proof keeps protected application init blocked.
+nodeGuard:
+  enabled: false
+  image: ''
+  signingSecret: ''
+  conflist: ''
+  # Include both DNS Service and backend endpoint IPs (filter sees post-DNAT).
+  dnsIPs: []
+  transportImages: []
+  installerImages: []

@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+"""Install the guard into one administrator-selected CNI conflist atomically.
+
+The init barrier handles the interval before this installer converges: applications
+cannot start without a signed receipt. Never guess a CNI file or edit other lists.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+
+
+def atomic(path, data, mode=0o600):
+    path = Path(path)
+    fd, temp = tempfile.mkstemp(prefix='.ioc-', dir=path.parent)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, 'wb') as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temp, path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
+def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/bin'),
+              settings=Path('/config/plugin.json'), credentials=Path('/var/run/secrets/kubernetes.io/serviceaccount'),
+              seed_file=Path('/credentials/seed'), binary=Path('/usr/local/bin/ioc-node-guard'),
+              readiness=Path('/tmp/ready')):
+    source = json.loads(settings.read_text())
+    name = os.environ['CNI_CONFLIST']
+    if Path(name).name != name or not name.endswith('.conflist'):
+        raise ValueError('CNI_CONFLIST must name exactly one conflist')
+    owned = host / 'ioc-node-guard'
+    owned.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(owned, 0o700)
+    seed = seed_file.read_bytes().strip()
+    if len(base64.b64decode(seed, validate=True)) != 32:
+        raise ValueError('node key must be a base64 Ed25519 seed')
+    atomic(owned / 'seed', seed)
+    atomic(owned / 'token', (credentials / 'token').read_bytes())
+    atomic(owned / 'ca.crt', (credentials / 'ca.crt').read_bytes(), 0o644)
+    api_host = os.environ['KUBERNETES_SERVICE_HOST']
+    if ':' in api_host:
+        api_host = '[' + api_host + ']'
+    kubeconfig = {
+        'apiVersion': 'v1', 'kind': 'Config', 'current-context': 'node-guard',
+        'clusters': [{'name': 'cluster', 'cluster': {
+            'server': 'https://' + api_host + ':' + os.environ.get('KUBERNETES_SERVICE_PORT_HTTPS', '443'),
+            'certificate-authority': '/etc/cni/net.d/ioc-node-guard/ca.crt'}}],
+        'users': [{'name': 'guard', 'user': {'tokenFile': '/etc/cni/net.d/ioc-node-guard/token'}}],
+        'contexts': [{'name': 'node-guard', 'context': {'cluster': 'cluster', 'user': 'guard'}}],
+    }
+    atomic(owned / 'kubeconfig', json.dumps(kubeconfig).encode())
+    binary_data = binary.read_bytes()
+    target = binary_dir / 'ioc-node-guard'
+    if not target.exists() or target.read_bytes() != binary_data:
+        atomic(target, binary_data, 0o755)
+    conflist = host / name
+    current = conflist.read_bytes()
+    config = json.loads(current)
+    if not isinstance(config.get('plugins'), list) or not config['plugins']:
+        raise ValueError('a primary chained CNI is required')
+    entries = [p for p in config['plugins'] if p.get('type') == 'ioc-node-guard']
+    if len(entries) > 1:
+        raise ValueError('ambiguous existing node guard entries')
+    source['installerImages'] = list(dict.fromkeys([*source.get('installerImages', []), os.environ['GUARD_IMAGE']]))
+    source.update(guardImage=os.environ['GUARD_IMAGE'], type='ioc-node-guard', kubeconfig='/etc/cni/net.d/ioc-node-guard/kubeconfig',
+                  privateKey='/etc/cni/net.d/ioc-node-guard/seed')
+    # Remain last when another trusted node agent adds its own CNI entry.
+    config['plugins'] = [p for p in config['plugins'] if p.get('type') != 'ioc-node-guard'] + [source]
+    if config != json.loads(current):
+        backup = owned / (name + '.before-guard')
+        if not backup.exists():
+            atomic(backup, current)
+        atomic(conflist, (json.dumps(config, indent=2) + '\n').encode(), 0o644)
+    readiness.touch()
+
+
+if __name__ == '__main__':
+    while True:
+        try:
+            reconcile()
+        except Exception as error:
+            Path('/tmp/ready').unlink(missing_ok=True)
+            print('node guard installer unavailable: ' + str(error), flush=True)
+        time.sleep(10)

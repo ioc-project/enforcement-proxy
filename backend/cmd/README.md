@@ -4,6 +4,8 @@
 |---|---|
 | `ioc-shadi-verifier` | Private mTLS sender authorization and observations; shared core and direct CFN audit |
 | `ioc-openshell-middleware` | Authenticated OpenShell middleware and direct CFN delivery (including middleware authorization and linked responses) |
+| `ioc-node-guard` | Chained CNI, signed namespace receipts, private kernel helper and proxy supervisor |
+| `ioc-proxy-entrypoint` | Baked-in validation/runtime dispatcher for the qualified native proxy derivative |
 | `ioc-operator` | Docker/Kubernetes canonical identity reconciliation and generated Envoy, SHADi and native OpenShell setup |
 | `ioc-sidecar-core` | Envoy Go shared library; configured HTTP mediation, CF submission, final CFN audit evidence |
 

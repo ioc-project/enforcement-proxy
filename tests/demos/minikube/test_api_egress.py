@@ -28,22 +28,16 @@ class APIServerEgressTest(unittest.TestCase):
                            'addressType': 'IPv4', 'ports': [{'name': 'https', 'protocol': 'TCP', 'port': 8443}],
                            'endpoints': [{'conditions': {'ready': True}, 'addresses': ['172.17.0.2']}]}]}
 
-    def test_discovered_backend_is_bounded_in_existing_moderator_policy(self):
+    def test_demo_does_not_widen_the_operator_owned_egress_fence(self):
         values = chart_values.values(env={'DEMO_ADAPTER': 'envoy'})
         values['apiServerEgress'] = [{'cidr': '172.17.0.2/32', 'port': 8443}]
         rendered = subprocess.run(['helm', 'template', 'noa-demo', str(DEMO / 'helm'),
                                    '--namespace', 'ioc-noa-demo', '-f', '-'],
                                   input=json.dumps(values), capture_output=True, text=True, check=True)
-        policy = next(o for o in yaml.safe_load_all(rendered.stdout)
-                      if o and o['kind'] == 'NetworkPolicy' and o['metadata']['name'] == 'noa-moderator-egress')
-        self.assertIn({'to': [{'ipBlock': {'cidr': '172.17.0.2/32'}}],
-                       'ports': [{'protocol': 'TCP', 'port': 8443}]}, policy['spec']['egress'])
-        self.assertIn({'ports': [{'protocol': 'TCP', 'port': 443}]}, policy['spec']['egress'])
-        caller = next(o for o in yaml.safe_load_all(rendered.stdout)
-                      if o and o['kind'] == 'NetworkPolicy' and o['metadata']['name'] == 'noa-egress')
-        self.assertNotIn({'ports': [{'protocol': 'TCP', 'port': 443}]}, caller['spec']['egress'])
-        self.assertIn({'to': [{'podSelector': {'matchLabels': {'app': 'noa-moderator'}}}],
-                       'ports': [{'protocol': 'TCP', 'port': 8000}]}, caller['spec']['egress'])
+        policies = [o for o in yaml.safe_load_all(rendered.stdout) if o and o['kind'] == 'NetworkPolicy']
+        self.assertTrue(policies)
+        self.assertTrue(all(o['spec']['policyTypes'] == ['Ingress'] for o in policies))
+        self.assertFalse(any(o['metadata']['name'] in ('noa-egress', 'noa-moderator-egress') for o in policies))
 
     def test_discovery_uses_actual_service_target_and_ready_ipv4_or_ipv6_backends(self):
         expected = [{'cidr': '10.96.0.1/32', 'port': 443}, {'cidr': '172.17.0.2/32', 'port': 8443}]

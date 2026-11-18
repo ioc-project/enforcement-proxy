@@ -80,7 +80,12 @@ func (d *DockerRuntime) Model(ctx context.Context) (planmodel.ComposeModel, stri
 	return model, hex.EncodeToString(digest[:]), nil
 }
 
-func (d *DockerRuntime) Apply(ctx context.Context, plan planmodel.HTTPPlan, overridePath string, retired []string) error {
+func (d *DockerRuntime) Apply(ctx context.Context, plan planmodel.HTTPPlan, overridePath string, retired []string) (result error) {
+	defer func() {
+		if result != nil {
+			result = d.stopUnsafeEnvoyApplications(ctx, plan, result)
+		}
+	}()
 	if plan.OpenShell != nil {
 		return d.ApplyOpenShell(ctx, plan, overridePath, retired)
 	}
@@ -129,6 +134,9 @@ func (d *DockerRuntime) Apply(ctx context.Context, plan planmodel.HTTPPlan, over
 		return err
 	}
 	if plan.Replicas != nil {
+		if err := d.stageEnvoyTrustedIngressPeers(ctx, plan); err != nil {
+			return err
+		}
 		if err := d.StageReplicaFences(ctx, plan); err != nil {
 			return err
 		}

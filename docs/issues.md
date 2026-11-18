@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T10:42:26Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T14:04:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -12,10 +12,13 @@ This is local exported work state, not live remote state or runtime verification
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
+| `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
+| `zx55` | Align CLI dry-run flags with supported plan actions | open | P2 | — | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
 
 ## Deferred
@@ -86,6 +89,7 @@ This is local exported work state, not live remote state or runtime verification
 | `betn` | Make NOA CFN audit pagination stable during concurrent append | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | closed | P2 | — | — |
 | `e9qj` | Correct recovered SHADi audit status and obsolete Minikube backend documentation | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `fd0o` | Align generated Compose TLS with strict peer-binding resumption requirements | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | rafaelsi | — |
 | `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |

@@ -231,6 +231,20 @@ private Unix-socket frontend accepts only held body, registered destination and
 published activity; it is not mounted into sandboxed workers. It is operator-owned
 IPC, not an untrusted public API.
 
+## Native contained application profile
+
+The generated native profile now requires the [node guard](../../deployments/node-guard/README.md)
+and signed Pod/generation/netns/artifact proof before credential installation or activation.
+Applications use an explicit nonroot UID distinct from trusted host UID 65532, cannot mount
+transport/control credentials, and have no initiated network exit. Private trusted-host IPC is
+the business path. Kernel ingress denies direct external backend sockets; qualified HTTP
+executors use loopback. This does not add receiver-side CF enforcement or LLM coverage.
+
+Direct providers and application activity/telemetry HTTP exporters are blocked until an explicit
+trusted IPC publisher or HTTP mediator supplies that path. Existing Docker sender-host recipes
+remain cooperative; the CNI does not protect Docker workloads. OpenShell retains its own sandbox.
+The new source/isolated Linux evidence is not a new live NOA/CFN/Kubernetes acceptance campaign.
+
 ## Limits and Verification
 
 Sender authorization does not prove delivery, execution, receiver enforcement,

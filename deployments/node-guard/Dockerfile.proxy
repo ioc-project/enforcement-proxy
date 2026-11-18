@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+# Supply the exact qualified Istio/Go proxy artifact, then qualify this derivative.
+ARG QUALIFIED_PROXY_IMAGE
+FROM golang:1.25.9-bookworm AS entrypoint
+WORKDIR /src
+COPY backend/cmd/ioc-proxy-entrypoint/main.go ./main.go
+ARG TARGETOS=linux
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOMAXPROCS=2 go build -trimpath -o /ioc-proxy-entrypoint main.go
+FROM ${QUALIFIED_PROXY_IMAGE}
+COPY --from=entrypoint /ioc-proxy-entrypoint /usr/local/bin/ioc-proxy-entrypoint
+ENTRYPOINT ["/usr/local/bin/ioc-proxy-entrypoint"]

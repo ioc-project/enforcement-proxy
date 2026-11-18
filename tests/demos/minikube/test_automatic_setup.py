@@ -19,6 +19,14 @@ import chart_values
 import identity
 
 
+def guard_authority():
+    return {'NOA_K8S_NODE_GUARD_IMAGE': 'fixture/guard@sha256:' + 'c' * 64,
+            'NOA_K8S_NODE_GUARD_PUBLIC_KEY': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+            'NOA_K8S_NODE_GUARD_SIGNING_SECRET': 'fixture-seed',
+            'NOA_K8S_NODE_GUARD_CONFLIST': '10-calico.conflist',
+            'NOA_K8S_PROTECTED_PROXY_IMAGE': 'fixture/proxy@sha256:' + 'd' * 64}
+
+
 class CanonicalSetupTest(unittest.TestCase):
     def setUp(self):
         temporary=tempfile.TemporaryDirectory()
@@ -138,7 +146,7 @@ class CanonicalSetupTest(unittest.TestCase):
         cluster = Mock(context='ioc-noa-test')
         images = {'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
-        with patch.dict(driver.ENV, {'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
+        with patch.dict(driver.ENV, {**guard_authority(), 'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
              patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
              patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), patch.object(driver, 'wait_runtime_grants'), patch.object(driver,'wait_prepared_config'), patch.object(driver,'require_network_policy'), patch.object(driver,'remember_identity'), patch.object(driver,'prepare_adapter_transition',return_value=False), patch.object(driver,'complete_adapter_transition'):
@@ -160,7 +168,7 @@ class CanonicalSetupTest(unittest.TestCase):
         cluster.kubectl.return_value = '{"items": []}'
         images = {'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
-        env = self.owner_env('envoy') | {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'}
+        env = self.owner_env('envoy') | guard_authority() | {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'}
         with patch.dict(driver.ENV, env, clear=True), patch.object(driver, 'ADAPTER', 'envoy'), \
              patch.object(driver, 'command', return_value='v3.0.0'), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \

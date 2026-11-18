@@ -14,6 +14,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	contract "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 )
@@ -43,6 +44,15 @@ func volumeIndex(volumes []corev1.Volume) map[string]corev1.Volume {
 }
 
 func ValidateAdmittedLocalArtifacts(pod corev1.Pod, dep *appsv1.Deployment, release common.Release) error {
+	if err := nodeguard.ValidateStartup(pod, release.NodeGuardImage, release.NodeGuardPublicKey, "envoy"); err != nil {
+		return err
+	}
+	if err := nodeguard.ValidateReceipt(pod, release.NodeGuardPublicKey, "envoy"); err != nil {
+		return err
+	}
+	if err := nodeguard.ValidateTransport(pod, release.NodeGuardImage, release.NodeGuardPublicKey); err != nil {
+		return err
+	}
 	if err := contract.ValidateProxyInjectionOwner(dep.Spec.Template.Spec); err != nil {
 		return err
 	}
@@ -160,6 +170,7 @@ func ValidateApprovedIPs(ips []string, actual []corev1.PodIP) error {
 
 var protectedVolumeNames = map[string]bool{
 	"ioc-api": true, "ioc-profile": true, "ioc-pod": true, "ioc-plugins": true, "ioc-wasm": true,
+	nodeguard.ControlVolume: true, nodeguard.ToolsVolume: true,
 	"istio-envoy": true, "istio-data": true, "istio-token": true, "workload-socket": true, "credential-socket": true, "workload-certs": true,
 }
 
@@ -186,14 +197,14 @@ func ValidateLocalPodProtection(pod corev1.Pod) error {
 		}
 	}
 	for _, c := range pod.Spec.Containers {
-		if c.Name != "istio-proxy" {
+		if c.Name != "istio-proxy" && c.Name != nodeguard.HelperName {
 			if err := validateApplicationProtection(c, volumes, protected); err != nil {
 				return err
 			}
 		}
 	}
 	for _, c := range pod.Spec.InitContainers {
-		if c.Name == "istio-init" || c.Name == "ioc-go-install" || c.Name == "ioc-wasm-install" {
+		if c.Name == "istio-init" || c.Name == "ioc-go-install" || c.Name == "ioc-wasm-install" || c.Name == "ioc-node-guard-install" {
 			continue
 		}
 		if err := validateApplicationProtection(c, volumes, protected); err != nil {
@@ -316,7 +327,7 @@ func ValidateQualifiedRedirectIdentities(pod corev1.Pod) error {
 		return nil
 	}
 	for _, c := range pod.Spec.Containers {
-		if c.Name != "istio-proxy" {
+		if c.Name != "istio-proxy" && c.Name != nodeguard.HelperName {
 			if err := check(c); err != nil {
 				return err
 			}
@@ -324,7 +335,7 @@ func ValidateQualifiedRedirectIdentities(pod corev1.Pod) error {
 	}
 	for _, c := range pod.Spec.InitContainers {
 		// Artifact qualification independently checks the controller-owned installers.
-		if c.Name == "ioc-go-install" || c.Name == "ioc-wasm-install" {
+		if c.Name == "ioc-go-install" || c.Name == "ioc-wasm-install" || c.Name == "ioc-node-guard-install" {
 			continue
 		}
 		if c.Name == "istio-validation" {

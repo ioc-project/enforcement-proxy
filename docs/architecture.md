@@ -83,13 +83,23 @@ CE scenarios remains `pon`/`58t.3`. No new cognitive detector is implied.
 | Position | Steering and boundary |
 |---|---|
 | SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay. Implemented on main; postponed from the December release (ADR 0045) |
-| Envoy filter | Explicit inbound/outbound HTTP route table; scoped Istio adoption/injection is implemented and demo-qualified |
+| Envoy filter | Generated default-deny HTTP policy, Docker per-process isolated bridges and qualified native Istio CNI/TCP/UDP boundary; platform verification is separate from configuration tests (ADR 0048) |
 | OpenShell supervisor middleware | Experimental v0.1.6 adapter with Docker and native Kubernetes setup. OpenShell owns sandbox egress and calls the middleware before selected HTTP/1.x requests; allow/deny only. Local real CF/OXP evidence includes Docker and a compatible containerd Kubernetes campaign; not production or release acceptance |
 | SDK target | Cooperative in-process interception; no non-bypassability claim |
 
 Only traffic that traverses a supported adapter is mediated. The Go adapters do not implement
 TLS/CONNECT interception; OpenShell owns TLS termination for its selected inspected routes.
 Configured HTTP mediation is not automatic L9 classification or coverage of opaque HTTPS.
+[ADR 0048](decisions/0048-envoy-protected-workloads-deny-network-bypass.md) requires physical
+containment for an untrusted adopted agent. SDK URL rewriting or a non-Active status alone is
+insufficient. Native opaque HTTPS is blocked rather than claimed as inspected. Explicit operational
+capabilities and trusted public ingress remain outside business CF; legacy pass-through profiles
+carry no containment guarantee. [ADR 0049](decisions/0049-native-node-guard-and-proxy-startup-fencing.md)
+adds a chained CNI, signed physical startup receipts and closed proxy-instance kernel gates to the
+new native profile. Native SHADi uses IPC-only application networking and separate trusted-host
+UID/credential custody; direct provider/activity HTTP requires a trusted mediator. Legacy Docker
+SHADi remains cooperative. The [node guard guide](../deployments/node-guard/README.md) separates
+source/kernel fixture evidence from pending platform qualification.
 Cross-organization guarantees require qualified identities, credential custody and traffic steering
 for the actual deployment (`4fo`, `t5u`, `8gt`). Historical relay/channel admission assumptions
 do not establish those guarantees for current SHADi sender hosts or HTTP adapters.

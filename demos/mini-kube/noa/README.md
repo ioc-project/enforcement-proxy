@@ -185,3 +185,18 @@ receipts and workload refs are not supported. Changing the prefix recreates
 Deployments: retire protected workloads and stop database/operator writers first,
 retain PVCs and Secrets, and attach the same canonical MAS/member IDs with updated
 workload refs. This does not change the database schema.
+
+### New contained native profiles
+
+For new Envoy/SHADi enrollment, configure `NOA_K8S_NODE_GUARD_IMAGE`,
+`NOA_K8S_NODE_GUARD_PUBLIC_KEY`, `NOA_K8S_NODE_GUARD_SIGNING_SECRET`,
+`NOA_K8S_NODE_GUARD_CONFLIST` and JSON `NOA_K8S_NODE_GUARD_DNS_IPS`.
+Envoy also requires the measured derivative `NOA_K8S_PROTECTED_PROXY_IMAGE`.
+The public key must match the existing operator-namespace signing Secret (`seed` key).
+See the [node guard guide](../../../deployments/node-guard/README.md). Older ABI-only bundles
+cannot authorize this startup contract. The launcher does not infer these platform facts.
+
+SHADi application UID 10001 is separated from trusted host UID 65532. In the new native
+IPC-only profile, direct provider and application OXP/telemetry HTTP are blocked: the existing
+full NOA workflow needs a trusted publisher/provider mediator before a new end-to-end claim.
+Historical demo evidence does not qualify that changed profile.

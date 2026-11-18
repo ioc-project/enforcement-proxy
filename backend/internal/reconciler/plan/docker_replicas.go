@@ -30,6 +30,7 @@ const ReplicaProcessDirectory = "/ioc-startup/process"
 const ReplicaProcessTmpfsOptions = "rw,nosuid,nodev,noexec,size=4096,mode=1777"
 
 type ReplicaExpansion struct {
+	EnvoyContainment *DockerEnvoyContainment
 	Model            ComposeModel
 	ReplicaSources   map[string]string
 	HostSources      map[string]string
@@ -46,7 +47,12 @@ type ReplicaSlot struct {
 	Index             int
 }
 
-type ReplicaOptions struct{ Bootstrap, Installation, Epoch, OutputDirectory, GatewayService string }
+type ReplicaOptions struct {
+	Bootstrap, Installation, Epoch, OutputDirectory, GatewayService string
+	EnvoyContainment                                                bool
+	GatewayHost                                                     string
+	EnvoyTrustedIngressPeers                                        map[string][]string
+}
 
 func validateReplicaStartupMountSources(service ComposeService) error {
 	targets := []string{}
@@ -136,9 +142,12 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 	if opts.Bootstrap != "posix" || !contract.Component(opts.Installation) || opts.Epoch == "" || !contract.ServiceName(opts.GatewayService) {
 		return nil, errors.New("explicit qualified posix bootstrap and installation scope required")
 	}
-	exp := &ReplicaExpansion{Model: ComposeModel{Name: model.Name, Services: map[string]ComposeService{}}, ReplicaSources: map[string]string{}, HostSources: map[string]string{}, Slots: map[string][]ReplicaSlot{}, Startup: map[string]DockerStartupFence{}, Services: map[string]map[string]any{}, Files: map[string][]byte{}, Volumes: map[string]any{}}
+	exp := &ReplicaExpansion{Model: ComposeModel{Name: model.Name, Services: map[string]ComposeService{}, Networks: map[string]ComposeNetworkDefinition{}}, ReplicaSources: map[string]string{}, HostSources: map[string]string{}, Slots: map[string][]ReplicaSlot{}, Startup: map[string]DockerStartupFence{}, Services: map[string]map[string]any{}, Files: map[string][]byte{}, Volumes: map[string]any{}}
 	for name, service := range model.Services {
 		exp.Model.Services[name] = cloneComposeService(service)
+	}
+	for name, definition := range model.Networks {
+		exp.Model.Networks[name] = definition
 	}
 	owners := map[string]int{}
 	hostOwners := map[string]string{}
@@ -156,7 +165,7 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 		if err != nil {
 			return nil, err
 		}
-		if count > 1 && original.NetworkMode != "" {
+		if count > 1 && original.NetworkMode != "" && !opts.EnvoyContainment {
 			return nil, errors.New("scaled workloads require independent replica namespaces; a shared external network namespace is unsupported")
 		}
 		if count > 1 && replicaStaticAddress(original) {
@@ -213,7 +222,7 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 		count := owners[original]
 		for index := 0; index < count; index++ {
 			service := original
-			if count > 1 {
+			if count > 1 || opts.EnvoyContainment {
 				service = replicaServiceName(opts.Installation, original, index)
 				if _, collision := model.Services[service]; collision {
 					return nil, errors.New("managed replica service name collision")
@@ -222,7 +231,7 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 			}
 			exp.Slots[original] = append(exp.Slots[original], ReplicaSlot{Service: service, Original: original, Index: index})
 		}
-		if count > 1 {
+		if count > 1 || opts.EnvoyContainment {
 			exp.OriginalServices = append(exp.OriginalServices, original)
 		}
 	}
@@ -376,7 +385,7 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 			exp.Services[slot.Service] = spec
 			exp.Startup[slot.Service] = DockerStartupFence{Service: slot.Service, Epoch: opts.Epoch, Argv: argv}
 		}
-		if len(all[original]) > 1 {
+		if len(all[original]) > 1 || opts.EnvoyContainment && owners[original] > 0 {
 			exp.Services[original] = map[string]any{"scale": 0, "deploy": map[string]any{"replicas": 0}, "profiles": composeReplace{Value: []string{"ioc-original-disabled"}}}
 		}
 	}
@@ -390,6 +399,11 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 		}
 		if _, managed := exp.Services[name]; !managed {
 			exp.Services[name] = map[string]any{"image": service.ImageID}
+		}
+	}
+	if opts.EnvoyContainment {
+		if err := prepareDockerEnvoyContainment(exp, model, opts); err != nil {
+			return nil, err
 		}
 	}
 	slices.Sort(exp.OriginalServices)
@@ -572,6 +586,16 @@ func MergeReplicaOverride(plan HTTPPlan, exp *ReplicaExpansion, outputDirectory 
 			volumes[name] = value
 		}
 		root["volumes"] = volumes
+	}
+	if exp.EnvoyContainment != nil {
+		networks, _ := root["networks"].(map[string]any)
+		if networks == nil {
+			networks = map[string]any{}
+		}
+		for name, definition := range exp.EnvoyContainment.Networks {
+			networks[name] = definition
+		}
+		root["networks"] = networks
 	}
 	plain, err := normalizedComposeValue(root)
 	if err != nil {

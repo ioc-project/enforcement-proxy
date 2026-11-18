@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	contract "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 )
@@ -21,6 +22,7 @@ const auditCFNPattern = `.*ioc\.audit_cfn.*`
 type ownership struct {
 	Before               map[string]*string       `json:"before"`
 	Applied              map[string]string        `json:"applied"`
+	Containers           []corev1.Container       `json:"containers,omitempty"`
 	Init                 []corev1.Container       `json:"init"`
 	Volumes              []corev1.Volume          `json:"volumes"`
 	UserVolumes          []map[string]interface{} `json:"userVolumes"`
@@ -34,6 +36,15 @@ func PatchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, relea
 		return err
 	}
 	template := &dep.Spec.Template
+	helperFound := false
+	for _, c := range template.Spec.Containers {
+		if c.Name == nodeguard.HelperName {
+			if template.Annotations[ownershipAnnotation] == "" {
+				return fmt.Errorf("reserved guard helper collision")
+			}
+			helperFound = true
+		}
+	}
 	if template.Labels == nil {
 		template.Labels = map[string]string{}
 	}
@@ -47,6 +58,11 @@ func PatchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, relea
 		}
 		if old.Before == nil || old.Applied == nil {
 			return fmt.Errorf("incomplete template ownership ledger")
+		}
+	}
+	for _, c := range template.Spec.Containers {
+		if c.Name == nodeguard.HelperName && !ownedContainer(old.Containers, c) {
+			return fmt.Errorf("owned guard helper changed")
 		}
 	}
 	if owner := template.Labels[ownerLabel]; owner != "" && owner != binding {
@@ -89,7 +105,39 @@ func PatchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, relea
 	init := []corev1.Container{{Name: "ioc-go-install", Image: release.GoImage, ImagePullPolicy: corev1.PullIfNotPresent, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins"}}}, {Name: "ioc-wasm-install", Image: release.WasmImage, ImagePullPolicy: corev1.PullIfNotPresent, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm"}}}}
 	init[1].Command = []string{"/bin/sh", "-ec"}
 	init[1].Args = []string{fmt.Sprintf("printf '%%s  %%s\\n' '%s' /ioc_traceparent.wasm | sha256sum -c - >/dev/null; cp /ioc_traceparent.wasm /etc/sidecar/wasm/ioc_traceparent.wasm", release.WasmSHA256)}
+	guardHelper, guardInstall, guardVolumes, err := nodeguard.Transport(release.NodeGuardImage, release.NodeGuardPublicKey)
+	if err != nil {
+		return err
+	}
+	if helperFound {
+		for i := range template.Spec.Containers {
+			if template.Spec.Containers[i].Name == nodeguard.HelperName {
+				template.Spec.Containers[i] = guardHelper
+			}
+		}
+	} else {
+		template.Spec.Containers = append(template.Spec.Containers, guardHelper)
+	}
+	for _, volume := range guardVolumes {
+		volumes = append(volumes, volume)
+		raw, _ := json.Marshal(volume)
+		var value map[string]interface{}
+		_ = json.Unmarshal(raw, &value)
+		userVolumes = append(userVolumes, value)
+	}
+	userMounts = append(userMounts, map[string]interface{}{"name": nodeguard.ToolsVolume, "mountPath": nodeguard.ToolsMount, "readOnly": true}, map[string]interface{}{"name": nodeguard.ControlVolume, "mountPath": nodeguard.ControlMount, "readOnly": true})
+	init = append(init, guardInstall)
+	guardInit, guardVolume, err := nodeguard.Startup(release.NodeGuardImage, release.NodeGuardPublicKey, "envoy")
+	if err != nil {
+		return err
+	}
+	init = append(init, guardInit)
+	volumes = append(volumes, guardVolume)
 	for i := range init {
+		if init[i].Name != nodeguard.InitName && init[i].Name != "ioc-node-guard-install" {
+			no, uid := false, int64(0)
+			init[i].SecurityContext = &corev1.SecurityContext{RunAsUser: &uid, RunAsNonRoot: &no, AllowPrivilegeEscalation: &no, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}
+		}
 		init[i].TerminationMessagePath = corev1.TerminationMessagePathDefault
 		init[i].TerminationMessagePolicy = corev1.TerminationMessageReadFile
 	}
@@ -108,6 +156,7 @@ func PatchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, relea
 		}
 	}
 	next := old
+	next.Containers = []corev1.Container{guardHelper}
 	next.Init = init
 	next.Volumes = volumes
 	next.UserVolumes = userVolumes
@@ -146,6 +195,12 @@ func PatchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, relea
 	if err := restoreProxyConfigFields(proxyConfig, &old); err != nil {
 		return err
 	}
+	valuesCopy := map[string]string{}
+	for k, v := range values {
+		valuesCopy[k] = v
+	}
+	valuesCopy["IOC_NODE_GUARD_BINDING"] = binding
+	values = valuesCopy
 	metadata := map[string]interface{}{}
 	if existing, present := proxyConfig["proxyMetadata"]; present {
 		var ok bool
@@ -216,7 +271,7 @@ func PatchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, relea
 	for _, item := range []struct {
 		key, value string
 		label      bool
-	}{{"sidecar.istio.io/inject", "true", true}, {ownerLabel, binding, true}, {hashAnnotation, configHash, false}, {"sidecar.istio.io/proxyImage", release.ProxyImage, false}, {"sidecar.istio.io/nativeSidecar", "false", false}} {
+	}{{nodeguard.ModeAnnotation, "envoy", false}, {"sidecar.istio.io/inject", "true", true}, {ownerLabel, binding, true}, {hashAnnotation, configHash, false}, {"sidecar.istio.io/proxyImage", release.ProxyImage, false}, {"sidecar.istio.io/nativeSidecar", "false", false}} {
 		if err := set(item.key, item.value, item.label); err != nil {
 			return err
 		}
@@ -238,7 +293,7 @@ func PatchTemplate(dep *appsv1.Deployment, binding, configHash, cm string, relea
 			containers = append(containers, v)
 		}
 	}
-	template.Spec.InitContainers = append(containers, init...)
+	template.Spec.InitContainers = append([]corev1.Container{guardInit}, append(containers, init[:len(init)-1]...)...)
 	retained := template.Spec.Volumes[:0]
 	for _, v := range template.Spec.Volumes {
 		if !containsVolumeName(old.Volumes, v.Name) {
@@ -515,6 +570,17 @@ func RemoveTemplate(dep *appsv1.Deployment, binding string) error {
 		}
 	}
 	t.Spec.InitContainers = init
+	containers := t.Spec.Containers[:0]
+	for _, c := range t.Spec.Containers {
+		if containsContainerName(old.Containers, c.Name) {
+			if !ownedContainer(old.Containers, c) {
+				return fmt.Errorf("owned guard helper changed")
+			}
+		} else {
+			containers = append(containers, c)
+		}
+	}
+	t.Spec.Containers = containers
 	volumes := t.Spec.Volumes[:0]
 	for _, v := range t.Spec.Volumes {
 		if containsVolumeName(old.Volumes, v.Name) {

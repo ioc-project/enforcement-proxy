@@ -25,26 +25,27 @@ import (
 // or route table. Environment holds nonsecret interpolation constants; secrets
 // stay in the original protected EnvFiles.
 type DockerSetup struct {
-	OwnerEnvironmentFile string                      `json:"owner_environment_file,omitempty"`
-	Bootstrap            string                      `json:"bootstrap"`
-	Version              int                         `json:"version,omitempty"`
-	Adapter              string                      `json:"adapter,omitempty"`
-	IdentityBinary       string                      `json:"identity_binary,omitempty"`
-	StateDirectory       string                      `json:"state_directory,omitempty"`
-	Installation         string                      `json:"installation"`
-	Project              string                      `json:"project"`
-	ProjectDirectory     string                      `json:"project_directory"`
-	Files                []string                    `json:"files"`
-	EnvFiles             []string                    `json:"env_files"`
-	Environment          map[string]string           `json:"environment,omitempty"`
-	IdentityFile         string                      `json:"identity_file"`
-	IdentityProjection   map[string]string           `json:"identity_projection,omitempty"`
-	IdentityReceipt      string                      `json:"identity_receipt,omitempty"`
-	OutputDirectory      string                      `json:"output_directory"`
-	GatewayService       string                      `json:"gateway_service"`
-	GatewayHost          string                      `json:"gateway_host"`
-	ListenerPort         int                         `json:"listener_port"`
-	OpenShell            *planmodel.OpenShellOptions `json:"openshell,omitempty"`
+	EnvoyTrustedIngressPeers map[string][]string         `json:"envoy_trusted_ingress_peers,omitempty"`
+	OwnerEnvironmentFile     string                      `json:"owner_environment_file,omitempty"`
+	Bootstrap                string                      `json:"bootstrap"`
+	Version                  int                         `json:"version,omitempty"`
+	Adapter                  string                      `json:"adapter,omitempty"`
+	IdentityBinary           string                      `json:"identity_binary,omitempty"`
+	StateDirectory           string                      `json:"state_directory,omitempty"`
+	Installation             string                      `json:"installation"`
+	Project                  string                      `json:"project"`
+	ProjectDirectory         string                      `json:"project_directory"`
+	Files                    []string                    `json:"files"`
+	EnvFiles                 []string                    `json:"env_files"`
+	Environment              map[string]string           `json:"environment,omitempty"`
+	IdentityFile             string                      `json:"identity_file"`
+	IdentityProjection       map[string]string           `json:"identity_projection,omitempty"`
+	IdentityReceipt          string                      `json:"identity_receipt,omitempty"`
+	OutputDirectory          string                      `json:"output_directory"`
+	GatewayService           string                      `json:"gateway_service"`
+	GatewayHost              string                      `json:"gateway_host"`
+	ListenerPort             int                         `json:"listener_port"`
+	OpenShell                *planmodel.OpenShellOptions `json:"openshell,omitempty"`
 }
 
 func LoadDockerSetup(path string) (DockerSetup, error) {
@@ -60,6 +61,9 @@ func LoadDockerSetup(path string) (DockerSetup, error) {
 }
 
 func (c DockerSetup) Validate() error {
+	if len(c.EnvoyTrustedIngressPeers) > 0 && c.Adapter != "envoy" {
+		return errors.New("trusted Envoy ingress peers require Envoy")
+	}
 	if c.IdentityReceipt != "" && !contract.DeploymentPath(c.IdentityReceipt) {
 		return errors.New("identity receipt path must be absolute and clean")
 	}

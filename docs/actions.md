@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T10:42:26Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T14:04:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -24,14 +24,17 @@ This is local exported work state, not live remote state or runtime verification
 | `goak.16` | NOA: MCP pre-call event depends on a private hook of the mcp library | open | P2 | — | — |
 | `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | open | P2 | — | — |
 | `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
+| `zx55` | Align CLI dry-run flags with supported plan actions | open | P2 | — | — |
 
 ## In Progress
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `qri3.2` | Specify the OpenShell middleware adapter contract | in_progress | P1 | copasseron | — |
 | `qri3.3` | Implement the Go OpenShell middleware service | in_progress | P1 | copasseron | — |

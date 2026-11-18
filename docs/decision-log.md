@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T10:42:26Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T14:04:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -56,6 +56,8 @@ This is local exported work state, not live remote state or runtime verification
 | [0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | Accepted |
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](decisions/0046-proposed-december-llm-http-coverage.md) | Proposed |
 | [0047 — CFN-only audit without proxy persistence](decisions/0047-cfn-only-audit-without-proxy-persistence.md) | Accepted |
+| [0048 — Envoy protected workloads deny network bypass](decisions/0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
+| [0049 — Native node guard and proxy instance startup fencing](decisions/0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
 
 ## Pending Work
 

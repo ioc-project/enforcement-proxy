@@ -75,9 +75,10 @@ session ID is invented, no OXP publication occurs in the reusable host, and the
 CF protobuf remains unchanged.
 
 Limits: tools-only sender gate, no receiver gate, no MLS claim, no LLM coverage.
-The NOA demo does not isolate every Python process from all network paths: its
-existing direct HTTP MCP endpoint remains reachable. This proves configured
-mediation, not universal non-bypassability. Hosts and credential directories are
+The NOA demo uses a loopback MCP backend and a separate guard against direct
+MCP ingress. That guard does not isolate every Python process or protect direct
+A2A backend/provider sockets. Sender authorization alone does not establish
+containment against a compromised agent. Hosts and credential directories are
 trusted. Response/CFN audit delivery remains bounded and best effort.
 
 Cancellation while queued removes only that call. Cancellation or timeout during

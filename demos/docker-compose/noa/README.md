@@ -47,11 +47,12 @@ its dated runtime and does not qualify this direct-delivery architecture.
 | SHADi | Application IPC with generated trusted sender/receiver hosts | Ingress and A2A; experimental native MCP `tools/call`; LLM remains direct |
 | OpenShell | Native HTTP clients in NVIDIA sandboxes | Configured HTTP/1.x A2A/MCP/LLM egress; browser ingress remains unmediated |
 
-Envoy uses the original application URLs as input. Its gateway shares the guarded
-MCP loopback namespace; the controller derives the listener, routes, clusters,
+Envoy uses the original application URLs as input. Its gateway joins per-process private isolated networks; MCP runs on its own
+network rather than sharing the externally connected gateway namespace. Only the UI is an explicit
+trusted ingress peer of `noa`. The controller derives the listener, routes, clusters,
 SidecarSpec and steering. There are no demo Envoy YAML or preparer containers.
 
-Both adapters preserve the ingress caller (`noa`) and moderator
+All adapters preserve the ingress caller (`noa`) and moderator
 (`noa-moderator`) as separate canonical agents.
 The planner receiver belongs to the moderator; it does not get another agent ID.
 For SHADi, the controller generates transport peers and credentials, verifier configuration
@@ -203,7 +204,9 @@ containers are removed afterward.
 
 ## Telemetry and events
 
-The MAS exports AGNTCY Observe telemetry to `OTLP_HTTP_ENDPOINT=http://otel-collector:4318`.
+The MAS exports AGNTCY Observe telemetry to `OTLP_HTTP_ENDPOINT=http://otel-collector:4318` as the original input.
+Envoy rewrites the effective endpoint through exact certificate-bound gateway controls; SDK TLS
+settings use that process's generated credentials. Other adapters retain their documented transport.
 The collector configuration in [config/telemetry/otel-collector.yaml](config/telemetry/otel-collector.yaml)
 sends traces, metrics and logs to ClickHouse, and the logs also to the event exporter.
 The exporter normalizes them into realtime client events and POSTs those that match

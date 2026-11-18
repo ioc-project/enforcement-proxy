@@ -11,6 +11,7 @@ type MediationSpec = routing.MediationSpec
 type DirectionSpec = routing.DirectionSpec
 type RouteTable = routing.RouteTable
 type Route = routing.Route
+type ControlRoute = routing.ControlRoute
 type PeerInfo = routing.PeerInfo
 type WorkloadIdentity = routing.WorkloadIdentity
 type LocalWorkloadBinding = routing.LocalWorkloadBinding

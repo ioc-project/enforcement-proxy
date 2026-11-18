@@ -33,6 +33,10 @@ func TestCanonicalRouteFreeMemberGetsIdentityWithExplicitZeroCoverage(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "agent", Namespace: "team"}, Spec: corev1.ServiceSpec{Selector: governed.Spec.Template.Labels, Ports: []corev1.ServicePort{{Port: 8000}}}}
+	if err := c.Create(ctx, service); err != nil {
+		t.Fatal(err)
+	}
 	caller := governed.DeepCopy()
 	caller.Name, caller.UID, caller.ResourceVersion = "caller", "caller-owner", ""
 	caller.Spec.Selector.MatchLabels = map[string]string{"app": "caller"}
@@ -54,9 +58,20 @@ func TestCanonicalRouteFreeMemberGetsIdentityWithExplicitZeroCoverage(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if profiles[governed.Name] != baseline[governed.Name] {
-		t.Fatal("route-free member changed governed routes")
+	var beforeProfile, afterProfile envoy.SidecarSpec
+	if err := json.Unmarshal([]byte(baseline[governed.Name]), &beforeProfile); err != nil {
+		t.Fatal(err)
 	}
+	if err := json.Unmarshal([]byte(profiles[governed.Name]), &afterProfile); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(beforeProfile.Mediation.Inbound.Routes, afterProfile.Mediation.Inbound.Routes) || !reflect.DeepEqual(beforeProfile.Mediation.Outbound.Routes, afterProfile.Mediation.Outbound.Routes) {
+		t.Fatal("route-free member changed governed business routes")
+	}
+	if len(afterProfile.Mediation.Inbound.ControlRoutes) != 2 {
+		t.Fatal("missing certificate-bound ingress controls")
+	}
+
 	var spec envoy.SidecarSpec
 	if err := json.Unmarshal([]byte(profiles["caller"]), &spec); err != nil {
 		t.Fatalf("route-free member has no profile: %v", err)
@@ -101,6 +116,7 @@ func TestCanonicalRouteFreeMemberGetsIdentityWithExplicitZeroCoverage(t *testing
 	}
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "caller-a", Namespace: caller.Namespace, UID: "caller-pod", Labels: caller.Spec.Template.Labels, Annotations: caller.Spec.Template.Annotations, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: *caller.Spec.Template.Spec.DeepCopy(), Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.3"}}, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
 	pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: "istio-proxy", SecurityContext: fixture.QualifiedProxyTestSecurityContext(), Image: r.Config.Release.ProxyImage, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}, {Name: "ioc-api", MountPath: "/etc/sidecar/api", ReadOnly: true}}})
+	fixture.SignGuardReceipt(t, pod)
 	if err := c.Create(ctx, pod); err != nil {
 		t.Fatal(err)
 	}

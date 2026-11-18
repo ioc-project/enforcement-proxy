@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
@@ -61,6 +62,9 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 			return pending("SHADiRequiresQualifiedImmutableImages")
 		}
 	}
+	if err := nodeguard.ValidateConfig(runtime.Data["IOC_NODE_GUARD_IMAGE"], runtime.Data["IOC_NODE_GUARD_PUBLIC_KEY"]); err != nil {
+		return pending("SHADiRequiresNodeContainment")
+	}
 	namespace := source.Data["namespace"]
 	binding, err := r.shadiRuntime().Binding(ctx, source)
 	if err != nil {
@@ -92,6 +96,7 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 	if err != nil {
 		return pending("UnsupportedSHADiApplicationTopology")
 	}
+	plan.SHADi.Coverage = []string{"A2A trusted sender hosts", "MCP tools/call explicit application tool set", "native application network is IPC-only; direct provider and activity-export HTTP require a trusted mediator"}
 	// The planner qualifies the declared owner endpoint first; a same-Pod executor
 	// then uses loopback, with inbound application ports excluded by NetworkPolicy.
 	for key, host := range plan.SHADi.Hosts {
@@ -277,7 +282,7 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 	coverage := map[string]interface{}{"mediated": int64(len(plan.SHADi.Routes)), "unsupported": []interface{}{}}
 	for _, entry := range model.Services {
 		if entry.Environment["OPENAI_BASE_URL"] != "" || entry.Environment["AI_GATEWAY_BASE_URL"] != "" {
-			coverage["unsupported"] = []interface{}{"LLM/provider connections remain direct"}
+			coverage["unsupported"] = []interface{}{"direct LLM/provider sockets are blocked by native IPC-only containment; an HTTP mediator is required"}
 		}
 	}
 	beforeCoverage := binding.DeepCopy()

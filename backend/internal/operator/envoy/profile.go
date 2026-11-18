@@ -37,7 +37,7 @@ func parseProfileRoutes(raw, mas string, development, allowEmpty bool) (envoy.Si
 		direction string
 		spec      *envoy.DirectionSpec
 	}{{"inbound", spec.Mediation.Inbound}, {"outbound", spec.Mediation.Outbound}} {
-		if err := (envoy.RouteTable{Direction: table.direction, Routes: table.spec.Routes}).Validate(); err != nil {
+		if err := (envoy.RouteTable{Direction: table.direction, Routes: table.spec.Routes, UnmatchedAction: table.spec.UnmatchedAction, ControlRoutes: table.spec.ControlRoutes}).Validate(); err != nil {
 			return spec, common.DiagnosticError(table.direction + " routes: " + safeRouteDiagnostic(err))
 		}
 		for _, route := range table.spec.Routes {
@@ -108,6 +108,11 @@ func ValidateProfileRuntime(spec envoy.SidecarSpec, values map[string]string, de
 func RequiresInboundTLS(spec envoy.SidecarSpec) bool {
 	if spec.Mediation == nil || spec.Mediation.Inbound == nil {
 		return false
+	}
+	for _, control := range spec.Mediation.Inbound.ControlRoutes {
+		if control.SourceURISAN != "" {
+			return true
+		}
 	}
 	for _, route := range spec.Mediation.Inbound.Routes {
 		if !route.AllowInsecureLocal {

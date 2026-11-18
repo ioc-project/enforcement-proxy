@@ -41,8 +41,8 @@ def values_overlay(base_values, images=None, namespace=NAMESPACE):
         workload.update(imageKey='shadi-mas', adoptable=False)
         pod = workload['podSpec']
         pod.update(serviceAccountName=name, automountServiceAccountToken=False,
-                   securityContext={'fsGroup': 65532, 'runAsUser': 65532,
-                                    'runAsGroup': 65532, 'runAsNonRoot': True})
+                   securityContext={'fsGroup': 65532, 'runAsUser': 10001,
+                                    'runAsGroup': 10001, 'runAsNonRoot': True})
         app = pod['containers'][0]
         app['command'] = ['/app/bin/python', '-m', 'noa_demo.shadi']
         app.pop('args', None)
@@ -66,7 +66,7 @@ def values_overlay(base_values, images=None, namespace=NAMESPACE):
                               {'name': 'tmp', 'mountPath': '/tmp'}]
         pod['volumes'] = [{'name': 'demo-state', 'configMap': {'name': 'demo-state'}}, {'name': 'tmp', 'emptyDir': {}}]
     tools = workloads['noa-mcp']['podSpec']
-    tools.update(serviceAccountName='noa-mcp', automountServiceAccountToken=False)
+    tools.update(serviceAccountName='noa-mcp', automountServiceAccountToken=False, securityContext={'runAsUser':10001, 'runAsGroup':10001, 'runAsNonRoot':True, 'fsGroup':65532})
     tools['containers'][0]['env'].append({'name': 'SHADI_MCP_HOST_SERVICE', 'value': 'noa-mcp-host'})
     # Host/verifier containers, private IPC, credentials, peer membership and
     # physical generation gates are all materialized by the shared controller.

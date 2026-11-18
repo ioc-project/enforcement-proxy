@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"reflect"
 	"sort"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	envoyadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy"
@@ -30,6 +33,10 @@ import (
 func boolPointer(v bool) *bool { return &v }
 
 func Template(dep *appsv1.Deployment, identity reconciler.WorkloadIdentity, mas, binding string, plan reconciler.HTTPPlan, images map[string]string) (*appsv1.Deployment, error) {
+	guardInit, guardVolume, guardErr := nodeguard.Startup(images["IOC_NODE_GUARD_IMAGE"], images["IOC_NODE_GUARD_PUBLIC_KEY"], "shadi-ipc")
+	if guardErr != nil {
+		return nil, guardErr
+	}
 	next := dep.DeepCopy()
 	pod := &next.Spec.Template.Spec
 	if pod.HostNetwork || pod.HostPID || pod.HostIPC || pod.ShareProcessNamespace != nil && *pod.ShareProcessNamespace {
@@ -67,12 +74,22 @@ func Template(dep *appsv1.Deployment, identity reconciler.WorkloadIdentity, mas,
 		if container.SecurityContext != nil && container.SecurityContext.Privileged != nil && *container.SecurityContext.Privileged {
 			return nil, fmt.Errorf("privileged application cannot protect host credentials")
 		}
+		var uid *int64
+		if pod.SecurityContext != nil {
+			uid = pod.SecurityContext.RunAsUser
+		}
+		if container.SecurityContext != nil && container.SecurityContext.RunAsUser != nil {
+			uid = container.SecurityContext.RunAsUser
+		}
+		if uid == nil || *uid <= 0 || *uid == 65532 {
+			return nil, fmt.Errorf("SHADi applications require an explicit nonroot UID distinct from the trusted host UID 65532")
+		}
 		apps = append(apps, container)
 	}
 	pod.Containers = apps
 	inits := pod.InitContainers[:0]
 	for _, init := range pod.InitContainers {
-		owned := false
+		owned := init.Name == nodeguard.InitName || common.DigestImage.MatchString(images["MCP_GUARD_IMAGE"]) && envoyadapter.ValidMCPGuard(init, images["MCP_GUARD_IMAGE"])
 		for host := range prior {
 			if init.Name == shadiadapter.InitName(host) {
 				owned = true
@@ -125,8 +142,16 @@ func Template(dep *appsv1.Deployment, identity reconciler.WorkloadIdentity, mas,
 		} else {
 			env["HOST_ROLE"] = h.Role
 			if h.Executor != "" {
-				env["HOST_EXECUTOR_URL"] = h.Executor
+				u, err := url.Parse(h.Executor)
+				if err != nil || u.Scheme != "http" || (u.Hostname() != dep.Name && u.Hostname() != "127.0.0.1") || u.Port() == "" {
+					return nil, fmt.Errorf("native SHADi executor must select its colocated application")
+				}
+				u.Host = net.JoinHostPort("127.0.0.1", u.Port())
+				env["HOST_EXECUTOR_URL"] = u.String()
 			}
+		}
+		if h.Role == "ingress" || h.Role == "client" {
+			env["IOC_SHADI_IPC_ACCESS"] = "shared-group"
 		}
 		shadiadapter.SetEnvironment(&container, env)
 		volume, mount := shadiadapter.Projection(shadiadapter.DirectoryName(binding, plan.Generation, key), key)
@@ -166,14 +191,15 @@ func Template(dep *appsv1.Deployment, identity reconciler.WorkloadIdentity, mas,
 			}
 		}
 		if h.Role == "ingress" {
-			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; assert Path('/tmp/ready').is_file()"}}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
+			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; import stat; p=Path('/run/host/send.sock'); s=p.stat(); assert Path('/tmp/ready').is_file() and p.is_socket() and s.st_uid==65532 and s.st_gid==65532 and stat.S_IMODE(s.st_mode)==0o660"}}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
 		} else if h.Role == "client" {
-			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; assert Path('/run/host/mcp.sock').is_socket()"}}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
+			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; import stat; p=Path('/run/host/mcp.sock'); s=p.stat(); assert p.is_socket() and s.st_uid==65532 and s.st_gid==65532 and stat.S_IMODE(s.st_mode)==0o660"}}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
 		} else {
 			port := h.ListenPort
 			if port == 0 {
 				port = 46357
 			}
+			container.Ports = []corev1.ContainerPort{{Name: "slim", ContainerPort: int32(port), Protocol: corev1.ProtocolTCP}}
 			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt(port)}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
 		}
 		pod.Containers = append(pod.Containers, container)
@@ -202,6 +228,11 @@ func Template(dep *appsv1.Deployment, identity reconciler.WorkloadIdentity, mas,
 			return nil, err
 		}
 	}
+	pod.InitContainers = append([]corev1.Container{guardInit}, pod.InitContainers...)
+	if err := shadiadapter.AddVolume(pod, guardVolume); err != nil {
+		return nil, err
+	}
+	next.Spec.Template.Annotations[nodeguard.ModeAnnotation] = "shadi-ipc"
 	pod.AutomountServiceAccountToken = boolPointer(false)
 	group := int64(65532)
 	if pod.SecurityContext == nil {
@@ -241,8 +272,9 @@ func Verifier(namespace, binding string, plan reconciler.HTTPPlan, runtime map[s
 func (r *Runtime) EnsureNetworkPolicy(ctx context.Context, namespace, binding string) error {
 	tcp := corev1.ProtocolTCP
 	// Only trusted transport/verifier listeners are reachable between the selected
-	// MAS Pods. HTTP executors use loopback and cannot be reached through the old
-	// application Service. Egress remains the existing installation policy.
+	// MAS Pods. Native HTTP executor Services remain behind this ingress policy;
+	// their addresses are not necessarily loopback. This is not a general egress
+	// or compromised-application containment boundary.
 	policy := &networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: binding, Namespace: namespace, Labels: map[string]string{kube.OwnerLabel: binding}}, Spec: networkingv1.NetworkPolicySpec{PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{kube.OwnerLabel: binding}}, PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress}, Ingress: []networkingv1.NetworkPolicyIngressRule{{From: []networkingv1.NetworkPolicyPeer{{PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{kube.OwnerLabel: binding}}}}, Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: intstrPointer(8443)}, {Protocol: &tcp, Port: intstrPointer(46357)}, {Protocol: &tcp, Port: intstrPointer(46358)}}}}}}
 	return kube.UpsertAdapterObject(ctx, r, policy, binding)
 }

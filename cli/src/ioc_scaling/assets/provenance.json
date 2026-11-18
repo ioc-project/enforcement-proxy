@@ -37,24 +37,26 @@
     "proxy/deployments/compose/enforcement-proxy-runtime/README.md": "975deafd20c794e518eebac026b6e2b5b819d00aafac1e23ea48deb8730d4c99",
     "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "c46a2acdfbea809b184fa4c23f5ec2068069f8291d5b586e226aa2fee146843f",
     "proxy/deployments/compose/enforcement-proxy-runtime/identities.yaml.sample": "9bb9db90d035d4b229aa82a69d0fc7cfa34f93faac662b163eb8ae4909c174d1",
-    "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "ca3521de86e0a09309f89a5c428de4fb219dc0fd93028eccd41f7c5f2335cba8",
+    "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "c9833120c6ba9db1e8c45fd2f91816caac4e55e3ef02c1e38edcf796a56d1787",
     "proxy/deployments/helm/ioc-enforcement-proxy/Chart.yaml": "f4720facb2ffd10d6eb3ef1f3686c869c81e3aefd11f9d20514979a55215588a",
     "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "d8c49544a3c9a8de03879f8101001460c1b17742c73675ddc9c124c9a1880974",
     "proxy/deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml": "ea404a330b2e07e0786c47ebf6e27ad0b18a6dbc287c0d43a78b838fd68d5965",
-    "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "325beacb328ea0e2ef34ef13f28f33863fb702d7c9b20f6e76e4e4d6d440ac4c",
+    "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "1895c8aaeb8732055fceccb9b203b2d243c4b0289b172a61bca75eb4ec730a85",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/_helpers.tpl": "d8fcc505f2e988b34375b4a8a6b95cdc3772f3c3d11fa5b0477fb8080697c3f2",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_helpers.tpl": "ab8776b207a15120523ce6785b9ab3deaa4e3d411d7e68b0a79eb3effd1faae3",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/config.yaml": "8b9936d0300185468a22b801dec97afff1ffcdbae7b63ec9946daf3580fe873e",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/deployment.yaml": "cbffcd5abed671e9111954ffb4397c506925acf2063decd3fc1253d5a682f841",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/identities.yaml": "f5873ee4e4e4db290b49f76323764c3ba2ed5154bc7fba5c7260717bfe8eed58",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/mediationbindings-crd.yaml": "a30677c92c4e66b45b56eac4e073b66389ceea484bf778c6638bcf75634fe05f",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml": "32cc69c7f76bae512e53247f8c7219994eb0b98f854fdf1a2946885d0a114503",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/openshell-rbac.yaml": "1e142f44fa14035875396aca68dc4e2bba1ae36fce4be0b48776da7aec923930",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "a030ceeedcf8e78130ddd3d0ac43cb91c710a0ed6ba032e4c09bb4cc3279f480",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "7a1f1ae8629727eff27ae7c93d6e1e3c2bca2b786d8313e5e3704ce50ddbcccd",
     "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "70ce80a678d9720175572679c7cda7adf375c00a2dee563f92805fde7e8565df",
-    "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "b65fa7b7cf87caa2512d785e302f4d87a31b126ee74c0325cf5e28509dca133c",
+    "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "c7cbc943dbf1e00c96af710a90f52a93e9afadf67618a716c4fb675f5a9b23ff",
+    "proxy/deployments/node-guard/README.md": "94e070ab12af978ca4dc3545d2e91c54e63404ebd877ff994a26d5108c973e31",
     "proxy/scripts/lib/enforcement-images.sh": "f0bad7959afada1e0b5529b48d726213748f9df3a578d217b956e96cc8c06453",
     "proxy/scripts/lib/literal_dotenv.py": "2e36416105e4c8d46213817e0ab9370d43ea49d1e75ec81cb9cd9b7f751f2e5c",
-    "proxy/scripts/runtime/adapter_controller.py": "01c46d7d12f644665fdda4063b2a20e9cc5764be179a3dd9c2b1d9c725a8d989",
+    "proxy/scripts/runtime/adapter_controller.py": "83dbaf0251b3b33583a96cd820cd3825839a04c365b7c9df6c0e893b64cc718c",
     "proxy/scripts/runtime/install_openshell_cli.py": "b0d67ceb9eaa30efd0fbebc49e15aeb47af974148c29e44c707cc8095d206b08",
     "proxy/scripts/runtime/native_storage.py": "d87ba25b6f7f45849e0bd92a3149c54106d0f6ff039881e17ca4092cdb3ea005",
     "proxy/scripts/runtime/openshell_tunnels.py": "de1d36d7c7108ea537303e841c0a01502a6b62b14aa1e7f3aedde0cdc957fd18",
@@ -65,6 +67,32 @@
       {
         "path": "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample",
         "upstream_sha256": "05ab08bf188ce8a1bdf320e8f3a834d01e62fb7159f222c817b21a78a51b78fb"
+      },
+      {
+        "path": "proxy/scripts/runtime/adapter_controller.py",
+        "upstream_sha256": "01c46d7d12f644665fdda4063b2a20e9cc5764be179a3dd9c2b1d9c725a8d989"
+      },
+      {
+        "path": "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml",
+        "upstream_sha256": "a030ceeedcf8e78130ddd3d0ac43cb91c710a0ed6ba032e4c09bb4cc3279f480"
+      },
+      {
+        "path": "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml",
+        "upstream_sha256": "b65fa7b7cf87caa2512d785e302f4d87a31b126ee74c0325cf5e28509dca133c"
+      },
+      {
+        "path": "proxy/deployments/helm/ioc-enforcement-proxy/operator.md",
+        "upstream_sha256": "325beacb328ea0e2ef34ef13f28f33863fb702d7c9b20f6e76e4e4d6d440ac4c"
+      },
+      {
+        "added_in_monorepo": true,
+        "path": "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml",
+        "upstream_sha256": null
+      },
+      {
+        "added_in_monorepo": true,
+        "path": "proxy/deployments/node-guard/README.md",
+        "upstream_sha256": null
       }
     ]
   },
@@ -84,6 +112,6 @@
     "platform_compose": "CF/OXP services only; exclude sample MAS, proxy and CE; fixed container names removed; container connections use internal database port and OXP service DNS.",
     "platform_environment": "Remove unrelated application/demo/proxy settings; credentials remain installation-owned.",
     "platform_kubernetes": "Standalone CF/OXP-only Helm resources, generic names/ownership, Secret references and retained PVCs; no application deployment.",
-    "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved."
+    "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved. Envoy ingress capability parsing/sample and egress-policy cleanup RBAC follow the monorepo containment implementation; changed imported files are listed above."
   }
 }

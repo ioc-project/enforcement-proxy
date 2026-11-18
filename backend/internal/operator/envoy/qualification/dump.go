@@ -21,37 +21,8 @@ func ValidFilterChains(raw []byte, binding string, inboundTLS ...bool) bool {
 		return false
 	}
 	directions := map[string]bool{}
-	loadedWasm := map[string]bool{}
-	// Istio 1.30 translates WasmPlugin to an ECDS TrafficExtension. Resolve
-	// the active extension, not merely the listener's discovery/name reference.
-	var extensions func(interface{})
-	extensions = func(value interface{}) {
-		switch v := value.(type) {
-		case map[string]interface{}:
-			for key, child := range v {
-				if key == "warming_state" || key == "warmingState" || key == "draining_state" || key == "drainingState" || key == "error_state" || key == "errorState" {
-					continue
-				}
-				if key == "ecds_filter" || key == "ecdsFilter" {
-					filter, _ := child.(map[string]interface{})
-					name, _ := filter["name"].(string)
-					typed, _ := filter["typed_config"].(map[string]interface{})
-					if typed == nil {
-						typed, _ = filter["typedConfig"].(map[string]interface{})
-					}
-					if typed["@type"] == "type.googleapis.com/envoy.extensions.filters.http.wasm.v3.Wasm" && traceparentFilterName(name, binding) && wasmFileLoaded(filter) && wasmPreservesContext(filter) {
-						loadedWasm[name] = true
-					}
-				}
-				extensions(child)
-			}
-		case []interface{}:
-			for _, child := range v {
-				extensions(child)
-			}
-		}
-	}
-	extensions(root)
+	loadedWasm := activeTraceparentExtensions(root, binding)
+
 	valid := true
 	var walk func(interface{})
 	walk = func(value interface{}) {
@@ -72,7 +43,11 @@ func ValidFilterChains(raw []byte, binding string, inboundTLS ...bool) bool {
 				}
 			}
 
+			denyOnlyTLS := tlsBlackholeOnly(v)
 			for key, child := range v {
+				if denyOnlyTLS && (key == "transport_socket" || key == "transportSocket") {
+					continue
+				}
 				if key == "warming_state" || key == "warmingState" || key == "draining_state" || key == "drainingState" || key == "error_state" || key == "errorState" {
 					continue
 				}
@@ -317,4 +292,46 @@ func ValidRuntimeGateDump(raw []byte, expected runtimegate.KubernetesConfig, pro
 	}
 	walk(root, "")
 	return valid && directions["inbound"] && directions["outbound"]
+}
+
+// An opaque chain terminating only in BlackHoleCluster never admits an HTTP
+// request or reaches the certificate-bound CF gate. Its existing TLS context
+// must be retained: adding a context to raw TLS passthrough breaks Istio LDS.
+// Full listener/cluster containment is checked independently before release.
+func tlsBlackholeOnly(chain map[string]interface{}) bool {
+	filters := arr(chain, "filters")
+	if len(filters) == 0 {
+		return false
+	}
+	for i, item := range filters {
+		f, ok := item.(map[string]interface{})
+		if !ok {
+			return false
+		}
+		cfg := obj(f, "typed_config", "typedConfig")
+		switch f["name"] {
+		case "envoy.filters.network.tcp_proxy":
+			if i != len(filters)-1 || cfg["@type"] != "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy" || cfg["cluster"] != "BlackHoleCluster" {
+				return false
+			}
+			for key := range cfg {
+				switch key {
+				case "@type", "cluster", "stat_prefix", "statPrefix":
+				default:
+					return false
+				}
+			}
+		case "istio.metadata_exchange":
+			if i == len(filters)-1 || nativeConfigType(cfg) != "type.googleapis.com/envoy.tcp.metadataexchange.config.MetadataExchange" {
+				return false
+			}
+		case "istio.stats":
+			if i == len(filters)-1 || nativeConfigType(cfg) != "type.googleapis.com/stats.PluginConfig" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }

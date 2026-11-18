@@ -12,8 +12,18 @@ import (
 // ComposeModel is read from Compose's normalized model. Only supported connection
 // settings are consumed; unrelated environments must never enter plan artifacts.
 type ComposeModel struct {
-	Name     string                    `json:"name"`
-	Services map[string]ComposeService `json:"services"`
+	Name     string                              `json:"name"`
+	Services map[string]ComposeService           `json:"services"`
+	Networks map[string]ComposeNetworkDefinition `json:"networks,omitempty"`
+}
+
+type ComposeNetworkDefinition struct {
+	Name       string            `json:"name,omitempty"`
+	Driver     string            `json:"driver,omitempty"`
+	Internal   bool              `json:"internal,omitempty"`
+	EnableIPv6 bool              `json:"enable_ipv6"`
+	DriverOpts map[string]string `json:"driver_opts,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
 }
 
 type ComposeHealthcheck struct {
@@ -22,6 +32,10 @@ type ComposeHealthcheck struct {
 }
 
 type ComposeService struct {
+	Privileged    bool                         `json:"privileged,omitempty"`
+	CapAdd        []string                     `json:"cap_add,omitempty"`
+	PIDMode       string                       `json:"pid,omitempty"`
+	IPCMode       string                       `json:"ipc,omitempty"`
 	SecurityOpt   []string                     `json:"security_opt,omitempty"`
 	CapDrop       []string                     `json:"cap_drop,omitempty"`
 	Unsupported   []string                     `json:"-"`

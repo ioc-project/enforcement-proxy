@@ -191,6 +191,21 @@ func TestQualificationRequiresOrderedLoadedFiltersAndObservesCFNReceipts(t *test
 			if got := qualification.ValidFilterChains(raw, "binding"); got != tc.want {
 				t.Fatalf("qualification=%v want %v", got, tc.want)
 			}
+			if tc.want {
+				var existing map[string]interface{}
+				_ = json.Unmarshal(raw, &existing)
+				opaque := map[string]interface{}{"transport_socket": map[string]interface{}{"typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext"}}, "filters": []interface{}{map[string]interface{}{"name": "envoy.filters.network.tcp_proxy", "typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy", "cluster": "BlackHoleCluster"}}}}
+				existing["configs"] = append(existing["configs"].([]interface{}), opaque)
+				withOpaque, _ := json.Marshal(existing)
+				if !qualification.ValidFilterChains(withOpaque, "binding") {
+					t.Fatal("denied opaque TLS chain needs unrelated HTTP handshake flags")
+				}
+				opaque["filters"].([]interface{})[0].(map[string]interface{})["typed_config"].(map[string]interface{})["cluster"] = "PassthroughCluster"
+				withForwarding, _ := json.Marshal(existing)
+				if qualification.ValidFilterChains(withForwarding, "binding") {
+					t.Fatal("forwarding opaque TLS chain gained exemption")
+				}
+			}
 			if !qualification.ValidFilterChains(raw, "binding", false) {
 				t.Fatal("outbound-only profile requires unrelated inbound TLS resumption settings")
 			}
@@ -293,7 +308,8 @@ func TestInboundRequiresFreshTLSCertificateValidation(t *testing.T) {
 			context, _, _ := unstructured.NestedString(patch, "match", "context")
 			tlsProtocol, _, _ := unstructured.NestedString(patch, "match", "listener", "filterChain", "transportProtocol")
 			tls, _, _ := unstructured.NestedMap(patch, "patch", "value", "transport_socket", "typed_config")
-			if context == "SIDECAR_INBOUND" && tlsProtocol == "tls" && tls["@type"] == "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext" && tls["disable_stateless_session_resumption"] == true && tls["disable_stateful_session_resumption"] == true {
+			applicationProtocols, _, _ := unstructured.NestedString(patch, "match", "listener", "filterChain", "applicationProtocols")
+			if context == "SIDECAR_INBOUND" && applicationProtocols == "istio-http/1.0,istio-http/1.1,istio-h2" && tlsProtocol == "tls" && tls["@type"] == "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext" && tls["disable_stateless_session_resumption"] == true && tls["disable_stateful_session_resumption"] == true {
 				found = true
 			}
 		}

@@ -39,12 +39,20 @@ func ReplicaFenceMounts(plan planmodel.HTTPPlan, service string) []planmodel.Vol
 
 // StageReplicaFences releases only a fully scoped, generation-matched candidate.
 // Renewal uses VerifyReplicaFences, which cannot write or refresh these receipts.
-func (d *DockerRuntime) StageReplicaFences(ctx context.Context, plan planmodel.HTTPPlan) error {
+func (d *DockerRuntime) StageReplicaFences(ctx context.Context, plan planmodel.HTTPPlan) (result error) {
+	defer func() {
+		if result != nil {
+			result = d.stopUnsafeEnvoyApplications(ctx, plan, result)
+		}
+	}()
 	if plan.Replicas == nil || len(plan.Replicas.Startup) == 0 {
 		return errors.New("physical startup fences are required")
 	}
 	candidates, err := d.replicaCandidates(ctx, plan, false)
 	if err != nil {
+		return err
+	}
+	if err := d.verifyEnvoyContainment(ctx, plan, candidates); err != nil {
 		return err
 	}
 	receipts := map[string]DockerStartupReceipt{}
@@ -185,12 +193,20 @@ func (d *DockerRuntime) waitReceiverStage(ctx context.Context, plan planmodel.HT
 		}
 	}
 }
-func (d *DockerRuntime) VerifyReplicaFences(ctx context.Context, plan planmodel.HTTPPlan) error {
+func (d *DockerRuntime) VerifyReplicaFences(ctx context.Context, plan planmodel.HTTPPlan) (result error) {
+	defer func() {
+		if result != nil {
+			result = d.stopUnsafeEnvoyApplications(ctx, plan, result)
+		}
+	}()
 	if plan.Replicas == nil || len(plan.Replicas.Startup) == 0 {
 		return errors.New("physical startup fences are required")
 	}
 	candidates, err := d.replicaCandidates(ctx, plan, true)
 	if err != nil {
+		return err
+	}
+	if err := d.verifyEnvoyContainment(ctx, plan, candidates); err != nil {
 		return err
 	}
 	for _, service := range contract.SortedNames(candidates) {
@@ -507,7 +523,15 @@ func (d *DockerRuntime) EnsureReplicaDependencies(ctx context.Context, plan plan
 		if err != nil {
 			return err
 		}
-		args = append(args, "up", "-d", "--no-deps", "--no-build", "--pull", "never", name)
+		args = append(args, "up", "-d", "--no-deps", "--no-build", "--pull", "never")
+		// Install the namespace owner's new attachments/sysctls, then rerun
+		// completed namespace integrations against that exact new owner ID.
+		// Compose's change detection must not leave an old successful guard as
+		// apparent readiness evidence for a replaced namespace.
+		if plan.EnvoyContainment != nil && (name == plan.EnvoyContainment.GatewayOwner || plan.Replicas.Model.Services[name].NetworkMode == "service:"+plan.EnvoyContainment.GatewayOwner) {
+			args = append(args, "--force-recreate")
+		}
+		args = append(args, name)
 		if _, err := d.Execute(ctx, "prepare scoped infrastructure dependency", 210*time.Second, args...); err != nil {
 			return err
 		}

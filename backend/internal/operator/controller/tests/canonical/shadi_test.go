@@ -111,7 +111,8 @@ func shadiPhysicalFixture(t *testing.T, installer *shadiInstallerFixture) (*fixt
 			t.Fatal(err)
 		}
 		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name + "-pod", Namespace: "team", UID: types.UID(name + "-pod-uid"), Labels: dep.Spec.Template.Labels, Annotations: dep.Spec.Template.Annotations, OwnerReferences: []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: replicaSet.Name, UID: replicaSet.UID, Controller: &controller}}}, Spec: dep.Spec.Template.Spec}
-		pod.Status.InitContainerStatuses = []corev1.ContainerStatus{{Name: dep.Spec.Template.Spec.InitContainers[0].Name, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
+		pod.Status.InitContainerStatuses = []corev1.ContainerStatus{{Name: dep.Spec.Template.Spec.InitContainers[1].Name, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
+		fixture.SignGuardReceipt(t, pod)
 		if err := r.Create(ctx, pod); err != nil {
 			t.Fatal(err)
 		}
@@ -265,6 +266,7 @@ func TestCanonicalSHADiLostCredentialAcknowledgementReplacesOnlyRevokedExactPod(
 	oldUID := pod.UID
 	pod.UID, pod.ResourceVersion = oldUID+"-replacement", ""
 	pod.Status.InitContainerStatuses[0].State = corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	fixture.SignGuardReceipt(t, &pod)
 	if err := base.Create(ctx, &pod); err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +345,7 @@ func TestCanonicalSHADiReconcileStagesAllConsumersAndRemainsInactiveWithoutRecei
 	if err := r.Get(ctx, types.NamespacedName{Namespace: "team", Name: "agent"}, app); err != nil {
 		t.Fatal(err)
 	}
-	if len(app.Spec.Template.Spec.InitContainers) != 1 || len(app.Spec.Template.Spec.Containers) != 2 {
+	if len(app.Spec.Template.Spec.InitContainers) != 2 || len(app.Spec.Template.Spec.Containers) != 2 {
 		t.Fatal("trusted placement not staged")
 	}
 	before := app.Spec.Template.DeepCopy()
@@ -561,6 +563,7 @@ func TestCanonicalOwnerReplacementRevokesOldPodsAndStagesFreshGeneration(t *test
 			}
 			pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "replacement-pod", Namespace: dep.Namespace, UID: "replacement-pod-uid", Labels: dep.Spec.Template.Labels, Annotations: dep.Spec.Template.Annotations, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: *dep.Spec.Template.Spec.DeepCopy(), Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.3"}}, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
 			pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: "istio-proxy", SecurityContext: fixture.QualifiedProxyTestSecurityContext(), Image: r.Config.Release.ProxyImage, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}, {Name: "ioc-api", MountPath: "/etc/sidecar/api", ReadOnly: true}}})
+			fixture.SignGuardReceipt(t, pod)
 			if err := c.Create(ctx, pod); err != nil {
 				t.Fatal(err)
 			}

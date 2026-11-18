@@ -67,6 +67,8 @@ are historical.
 | [0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later](0045-december-releases-sidecar-and-openshell-shadi-follows.md) | Accepted |
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](0046-proposed-december-llm-http-coverage.md) | Proposed |
 | [0047 — CFN-only audit without proxy persistence](0047-cfn-only-audit-without-proxy-persistence.md) | Accepted |
+| [0048 — Envoy protected workloads deny network bypass](0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
+| [0049 — Native node guard and proxy instance startup fencing](0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
 
 ## Superseded
 

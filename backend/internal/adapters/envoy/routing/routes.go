@@ -80,7 +80,19 @@ type MediationSpec struct {
 }
 
 type DirectionSpec struct {
-	Routes []Route `yaml:"routes"`
+	Routes          []Route        `json:"routes" yaml:"routes"`
+	UnmatchedAction string         `json:"unmatched_action,omitempty" yaml:"unmatched_action,omitempty"`
+	ControlRoutes   []ControlRoute `json:"control_routes,omitempty" yaml:"control_routes,omitempty"`
+}
+
+// ControlRoute grants an exact per-profile operational capability. It deliberately
+// carries no business identity or activation lease, so startup probes can run
+// before business readiness. Its destination is always native Envoy stream state.
+type ControlRoute struct {
+	Method          string `json:"method" yaml:"method"`
+	Path            string `json:"path" yaml:"path"`
+	UpstreamCluster string `json:"upstream_cluster" yaml:"upstream_cluster"`
+	SourceURISAN    string `json:"source_uri_san,omitempty" yaml:"source_uri_san,omitempty"`
 }
 
 func ReadRouteTable(path, direction string) (RouteTable, error) {
@@ -123,7 +135,7 @@ func parseRouteTable(raw []byte, direction string) (RouteTable, error) {
 	if selected == nil || selected.Routes == nil {
 		return RouteTable{}, fmt.Errorf("sidecar config: %s routes are required", direction)
 	}
-	table := RouteTable{Direction: direction, Routes: selected.Routes}
+	table := RouteTable{Direction: direction, Routes: selected.Routes, UnmatchedAction: selected.UnmatchedAction, ControlRoutes: selected.ControlRoutes}
 	if err := table.validate(); err != nil {
 		return RouteTable{}, err
 	}
@@ -131,25 +143,29 @@ func parseRouteTable(raw []byte, direction string) (RouteTable, error) {
 }
 
 type RouteTable struct {
-	Direction string
-	Routes    []Route
+	Direction       string
+	Routes          []Route
+	UnmatchedAction string         `json:"unmatched_action,omitempty" yaml:"unmatched_action,omitempty"`
+	ControlRoutes   []ControlRoute `json:"control_routes,omitempty" yaml:"control_routes,omitempty"`
 }
 
 type Route struct {
-	SourceMode         string            `json:"source_mode,omitempty"`
-	LocalWorkload      *WorkloadIdentity `json:"local_workload,omitempty"`
-	Path               string            `json:"path"`
-	MASID              string            `json:"mas_id"`
-	SourceAgentID      string            `json:"source_agent_id"`
-	DestinationAgentID string            `json:"destination_agent_id"`
-	Protocol           string            `json:"protocol"`
-	ItemKind           string            `json:"item_kind"`
-	OperatingModel     string            `json:"operating_model"`
-	SourceURISAN       string            `json:"source_uri_san"`
-	UpstreamCluster    string            `json:"upstream_cluster"`
-	AllowInsecureLocal bool              `json:"allow_insecure_local"`
-	ActivityProfile    string            `json:"activity_profile"`
-	JSONRPCMethods     []string          `json:"jsonrpc_methods,omitempty"`
+	SourceMode            string            `json:"source_mode,omitempty"`
+	LocalWorkload         *WorkloadIdentity `json:"local_workload,omitempty"`
+	Path                  string            `json:"path"`
+	MASID                 string            `json:"mas_id"`
+	SourceAgentID         string            `json:"source_agent_id"`
+	DestinationAgentID    string            `json:"destination_agent_id"`
+	Protocol              string            `json:"protocol"`
+	ItemKind              string            `json:"item_kind"`
+	OperatingModel        string            `json:"operating_model"`
+	SourceURISAN          string            `json:"source_uri_san"`
+	UpstreamCluster       string            `json:"upstream_cluster"`
+	AllowInsecureLocal    bool              `json:"allow_insecure_local"`
+	ActivityProfile       string            `json:"activity_profile"`
+	JSONRPCMethods        []string          `json:"jsonrpc_methods,omitempty"`
+	JSONRPCControlMethods []string          `json:"jsonrpc_control_methods,omitempty" yaml:"jsonrpc_control_methods,omitempty"`
+	ControlHTTPMethods    []string          `json:"control_http_methods,omitempty" yaml:"control_http_methods,omitempty"`
 	// Empty retains legacy HTTP generation. Explicit modes require native context.
 	ActivityContext string `json:"activity_context,omitempty"`
 }
@@ -259,6 +275,27 @@ func (c RouteTable) MatchPeer(requestPath string, peer PeerInfo) (Route, bool) {
 }
 
 func (c RouteTable) validate() error {
+	switch c.UnmatchedAction {
+	case "", "passthrough", "deny":
+	default:
+		return fmt.Errorf("sidecar config: unmatched_action must be passthrough or deny")
+	}
+	seenControls := make(map[ControlRoute]bool, len(c.ControlRoutes))
+	for _, control := range c.ControlRoutes {
+		if control.SourceURISAN != "" && !absoluteSourceSAN(control.SourceURISAN) {
+			return fmt.Errorf("sidecar config: operational control source_uri_san must be absolute")
+		}
+		if !exactHTTPMethod(control.Method) || !exactControlPath(control.Path) || !exactControlCluster(control.UpstreamCluster) || seenControls[control] {
+			return fmt.Errorf("sidecar config: invalid or duplicate operational control route")
+		}
+		for _, route := range c.Routes {
+			path, _, _ := strings.Cut(route.Path, "?")
+			if control.Path == path {
+				return fmt.Errorf("sidecar config: operational control cannot shadow a business route")
+			}
+		}
+		seenControls[control] = true
+	}
 	seen := make(map[string]Route, len(c.Routes))
 	clusters := make(map[string]bool, len(c.Routes))
 	peers := make(map[string]bool, len(c.Routes))
@@ -299,6 +336,25 @@ func (c RouteTable) validate() error {
 		}
 		if route.ActivityProfile != "" && route.ActivityProfile != "external" && route.ActivityProfile != "boundary" {
 			return fmt.Errorf("sidecar config: unknown activity_profile for %q", route.Path)
+		}
+		methods := map[string]bool{}
+		for _, method := range route.JSONRPCMethods {
+			methods[method] = true
+		}
+		controlMethods := map[string]bool{}
+		for _, method := range route.JSONRPCControlMethods {
+			if method == "" || strings.TrimSpace(method) != method || strings.Contains(method, "*") || controlMethods[method] || methods[method] {
+				return fmt.Errorf("sidecar config: invalid, duplicate or overlapping JSON-RPC control method")
+			}
+			controlMethods[method] = true
+		}
+		httpControls := map[string]bool{}
+		for _, method := range route.ControlHTTPMethods {
+			// POST must always select an operation from the JSON-RPC envelope.
+			if (method != "GET" && method != "DELETE") || httpControls[method] {
+				return fmt.Errorf("sidecar config: HTTP controls must be explicit GET or DELETE")
+			}
+			httpControls[method] = true
 		}
 		if len(route.JSONRPCMethods) > 0 {
 			methods := map[string]bool{}
@@ -351,3 +407,71 @@ func (c RouteTable) validate() error {
 
 // Validate lets deployment adapters share exactly the data-plane validation.
 func (c RouteTable) Validate() error { return c.validate() }
+
+func exactHTTPMethod(method string) bool {
+	if method == "" {
+		return false
+	}
+	for _, ch := range method {
+		if ch < 'A' || ch > 'Z' {
+			return false
+		}
+	}
+	return true
+}
+
+func exactControlPath(path string) bool {
+	return strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "//") && !strings.ContainsAny(path, "*?# \t\r\n\x00")
+}
+
+func exactControlCluster(cluster string) bool {
+	return cluster != "" && !strings.ContainsAny(cluster, "*?# \t\r\n\x00")
+}
+
+// MatchControl matches the entire HTTP target; query strings are not expanded
+// into additional operational capabilities. Business paths take precedence.
+func (c RouteTable) MatchControl(method, path, cluster string) bool {
+	return c.MatchControlPeer(method, path, PeerInfo{UpstreamCluster: cluster})
+}
+
+// MatchControlPeer also enforces an optional native certificate binding. The
+// cluster-only matcher deliberately cannot grant a certificate-bound control.
+func (c RouteTable) MatchControlPeer(method, path string, peer PeerInfo) bool {
+	if _, governed := c.Match(path); governed {
+		return false
+	}
+	for _, control := range c.ControlRoutes {
+		if control.Method != method || control.Path != path || control.UpstreamCluster != peer.UpstreamCluster {
+			continue
+		}
+		if control.SourceURISAN == "" {
+			return true
+		}
+		if peer.CertificateValidated {
+			for _, san := range peer.URISANs {
+				if san == control.SourceURISAN {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func absoluteSourceSAN(san string) bool {
+	u, err := url.Parse(san)
+	return err == nil && u.Scheme != "" && u.Host != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && !strings.ContainsAny(san, " \t\r\n")
+}
+
+// ValidateControlPeer permits protocol startup before business activation and
+// ready-dependent local identity projection. Any configured certificate binding
+// and the resolved native destination remain mandatory. Headers grant no identity.
+func (r Route) ValidateControlPeer(peer PeerInfo) error {
+	if r.UpstreamCluster == "" || peer.UpstreamCluster != r.UpstreamCluster {
+		return fmt.Errorf("sidecar: routed upstream does not match configured destination")
+	}
+	if r.SourceMode == "istio_local_workload" {
+		return nil
+	}
+	return r.ValidatePeer(peer)
+}

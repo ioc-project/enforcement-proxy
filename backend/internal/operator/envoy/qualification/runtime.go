@@ -7,16 +7,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sigs.k8s.io/yaml"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	install "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/install"
@@ -60,7 +64,33 @@ func (r *Runtime) CheckSelectors(ctx context.Context, dep *appsv1.Deployment, bi
 			return err
 		}
 		for _, object := range list.Items {
-			if object.GetLabels()[kube.OwnerLabel] == binding {
+			if object.GetLabels()[kube.OwnerLabel] == binding && (gvk.Kind != "NetworkPolicy" || object.GetName() == binding+"-egress") {
+				continue
+			}
+			if gvk.Kind == "NetworkPolicy" {
+				var policy networkingv1.NetworkPolicy
+				if err := runtime.DefaultUnstructuredConverter.FromUnstructured(object.Object, &policy); err != nil {
+					return err
+				}
+				egress := false
+				for _, kind := range policy.Spec.PolicyTypes {
+					if kind == networkingv1.PolicyTypeEgress {
+						egress = true
+					}
+				}
+				if len(policy.Spec.PolicyTypes) == 0 && len(policy.Spec.Egress) > 0 {
+					egress = true
+				}
+				if !egress {
+					continue
+				}
+				selector, err := metav1.LabelSelectorAsSelector(&policy.Spec.PodSelector)
+				if err != nil {
+					return err
+				}
+				if selector.Matches(labels.Set(dep.Spec.Template.Labels)) {
+					return fmt.Errorf("additional egress NetworkPolicy conflicts with protected redirect")
+				}
 				continue
 			}
 			path := []string{"spec", "selector", "matchLabels"}
@@ -101,6 +131,22 @@ func (r *Runtime) Qualify(ctx context.Context, dep *appsv1.Deployment, binding, 
 	if err := r.Get(ctx, types.NamespacedName{Namespace: dep.Namespace, Name: binding + "-profile"}, cm); err != nil {
 		return false, false, err
 	}
+	var profile envoy.SidecarSpec
+	if yaml.UnmarshalStrict([]byte(cm.Data["sidecar-spec.yaml"]), &profile) == nil && profile.Mediation != nil && profile.Mediation.Outbound != nil && profile.Mediation.Outbound.UnmatchedAction == "deny" {
+		policy := &networkingv1.NetworkPolicy{}
+		if err := r.Get(ctx, types.NamespacedName{Namespace: dep.Namespace, Name: binding + "-egress"}, policy); err != nil {
+			return false, false, err
+		}
+		var desired networkingv1.NetworkPolicy
+		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(install.EgressFence(dep.Namespace, binding).Object, &desired); err != nil {
+			return false, false, err
+		}
+		actualJSON, _ := json.Marshal(policy.Spec)
+		desiredJSON, _ := json.Marshal(desired.Spec)
+		if policy.Labels[kube.OwnerLabel] != binding || string(actualJSON) != string(desiredJSON) {
+			return false, false, fmt.Errorf("protected egress fence differs from desired generation")
+		}
+	}
 	var local envoy.LocalWorkloadBinding
 	localEnabled := cm.Data["local-workload.json"] != ""
 	if localEnabled {
@@ -110,6 +156,12 @@ func (r *Runtime) Qualify(ctx context.Context, dep *appsv1.Deployment, binding, 
 	}
 	allAuditCFN := true
 	for _, pod := range pods.Items {
+		if err := nodeguard.ValidateReceipt(pod, r.Config.Release.NodeGuardPublicKey, "envoy"); err != nil {
+			return false, false, err
+		}
+		if err := nodeguard.ValidateStartup(pod, r.Config.Release.NodeGuardImage, r.Config.Release.NodeGuardPublicKey, "envoy"); err != nil {
+			return false, false, err
+		}
 		if localEnabled && len(local.Pods[string(pod.UID)]) == 0 {
 			return false, false, nil
 		}
