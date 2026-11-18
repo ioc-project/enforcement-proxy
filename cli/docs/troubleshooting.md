@@ -14,9 +14,9 @@ and failed checks; an unready diagnostic still exits 0 with `ok: true` in JSON m
 
 ## Inspection commands reject `--dry-run`
 
-The parser exposes this flag for inspection commands, but their preview is not
-implemented (`config` ignores it). Use `plan --action ACTION` or lifecycle
-`--dry-run` only for the [supported plan actions](reference/cli.md#plan).
+Inspection commands do not support previews and reject this flag as an argument
+error. Use `plan --action ACTION` or lifecycle `--dry-run` for the
+[supported plan actions](reference/cli.md#plan).
 
 ## The assistant does not appear
 

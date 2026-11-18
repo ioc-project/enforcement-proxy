@@ -369,11 +369,9 @@ image acquisition or native commands. Supported plan actions are `up`, `down`,
 These choices come from the [command parser](src/ioc_scaling/cli.py);
 `plan --help` lists them.
 
-The generated parser reference also shows `--dry-run`
-for inspection commands. This is a current parser limitation: `doctor`, `status`,
-`images`, `logs`, `request` and `port-forward` reject that flag as an unsupported
-plan action, while `config` ignores it (tracked by `zx55`). Use previews only for the lifecycle actions
-listed above.
+Inspection commands do not accept `--dry-run`. `plan --dry-run` is equivalent
+to `plan` and uses the selected `--action`. The Python API likewise rejects
+`dry_run=True` for actions without a supported preview.
 
 `doctor` checks local tools, input files and bundled resource integrity; it does
 not establish live service or network qualification. Inspect its `ready` field and individual checks: an unready

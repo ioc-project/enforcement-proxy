@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T11:20:58Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T11:59:19Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -18,7 +18,6 @@ This is local exported work state, not live remote state or runtime verification
 | `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
-| `zx55` | Align CLI dry-run flags with supported plan actions | open | P2 | — | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
 
 ## Deferred
@@ -105,6 +104,7 @@ This is local exported work state, not live remote state or runtime verification
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `zfx1` | Keep optional Go cache export from blocking CI builds | closed | P2 | rafaelsi | — |
+| `zx55` | Align CLI dry-run flags with supported plan actions | closed | P2 | — | — |
 | `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | rafaelsi | — |
 | `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | closed | P3 | rafaelsi | — |
 | `are` | [Discussion] Use cases / demos of integration | closed | P3 | jdiaconu | — |
