@@ -106,3 +106,29 @@ make demo name=example-mas infra=docker action=verify
 Use `images=local` for current-checkout product builds and supply the private-module
 build token through the supported environment/BuildKit secret. No token belongs
 in committed setup files. `build=false` reuses the application image.
+
+## SHADi authorization audit regression — 2026-11-18
+
+The `rgv5` correction was built into `ioc-rgv5-verifier:20261118`
+(image ID `sha256:84ca9b7c41fdf9cb41dd15e95ee8276830b263aceeee897473dca370368019a2`)
+from main `030e811` plus the two-line handler correction. The normal SHADi
+Example MAS run `example-mas-efc1960f097546a98a0884d74b0d0367` passed real CF
+ALLOW/BLOCK, independent worker/MCP counters and committed CFN audit readback.
+Earlier startup attempts failed while services were recovering, including an
+OXP Cognition Store connection initialization timeout; they are not passes.
+
+The opt-in `TestLiveActivationRetirementAfterCFAllow` then reused an actual
+published ALLOW activity. It used the real CF client, handler, file activation
+gate, delivery worker and append client. After CF returned ALLOW, the harness
+revoked its isolated file lease before returning control to the handler. The
+handler returned HTTP 503/deny with no activation proof, preserved ALLOW and
+`activation_expired_or_replaced`, and left application/upstream fields unspecified.
+The committed receipt `12b0bf3e-9bcf-4b39-bb22-4b3db17425dd` was independently
+read back through the CFN audit HTTP API and compared with the emitted record.
+
+Ignored evidence is under `integration-results/rgv5-live-20261118/`, including
+`docker-test.log`, `docker-readback.json` and `provenance.json`. The fault harness
+uses authenticated-host test input and controlled lease revocation; it does not
+exercise a real sender racing controller retirement over SLIM/mTLS. The normal
+MAS run separately qualifies that transport without the injected retirement.
+This is local developer qualification, not production or release acceptance.

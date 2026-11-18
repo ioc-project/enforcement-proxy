@@ -139,15 +139,18 @@ decision deadline or guarantee observation delivery if the HTTP connection fails
 This is not a deadline for later LLM execution or reply observation and adds no
 field to the CF protobuf.
 
-**Implementation gap — 2026-11-18 source audit:** Authorization records must keep applied
-outcome and upstream invocation unspecified. The current
-[post-CF activation check](../../backend/internal/adapters/shadi/handler.go) correctly denies
-a held allow when its grant expires or changes, but sets `blocked`/`not_called` on that
-authorization record with `activation_expired_or_replaced`. The
-[authorization codec](../../backend/internal/auditcodec/observation.go) rejects those application
-fields, so the direct append client rejects the record and the delivery queue drops it as a
-permanent validation failure. The requirement is unchanged; this path needs a code correction
-and append-level regression coverage, tracked by `rgv5`. Source inspection does not establish a live occurrence.
+When the post-CF activation check rejects a held ALLOW because the grant expired or
+changed, the verifier denies the send and records the returned ALLOW with
+`activation_expired_or_replaced`. The authorization record leaves applied outcome and
+upstream invocation unspecified: authorization alone does not establish application.
+A unit regression exercises the CFN append client's validation and receipt path.
+The opt-in `TestLiveActivationRetirementAfterCFAllow` also exercises the handler,
+file lease and delivery worker against real CF/CFN services in
+[Docker](../../demos/docker-compose/example-mas/validation.md)
+and [Minikube](../../demos/mini-kube/example-mas/validation.md).
+It controls revocation immediately after a real ALLOW and independently verifies the
+committed record. This is a handler fault-injection qualification, not a native sender
+retirement-race or production occurrence claim.
 
 ## Observation API
 
