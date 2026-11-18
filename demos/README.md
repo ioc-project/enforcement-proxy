@@ -1,4 +1,11 @@
-# Executable demos
+# IoC Enforcement Proxy demos
+
+These are application-specific developer runtimes with their own onboarding,
+application builds and verification. They continue to use `make demo` and the
+native controller recipes; they have not migrated to the generic
+[setup CLI](../cli/README.md). The CLI accepts owner-supplied MAS inputs and has
+no built-in NOA or Example MAS profile. Its optional managed CF/OXP and CE setup
+is separate from the demo-owned platform lifecycle below.
 
 - [Example MAS developer guide](docker-compose/example-mas/README.md): independent agents, MCP and real Observe SDK.
 - [Docker Compose](docker-compose/README.md): NOA Envoy, SHADi and OpenShell deployments.
@@ -33,7 +40,9 @@ make demo-help
 ```
 
 Use `adapter=shadi`, `adapter=openshell` or `infra=mini-kube` for the other profiles. Defaults are
-`adapter=envoy`, `infra=docker`, `action=up`, `images=local` and `build=true`.
+`adapter=envoy`, `infra=docker`, `action=up` and `build=true`. NOA defaults to
+`images=local`; Example MAS defaults to published images. Existing protected
+installation selections can override defaults; consult the selected demo guide.
 `build=false` reuses acquired images. Published image mode uses `images=pull`.
 
 [ADR0044](../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md)

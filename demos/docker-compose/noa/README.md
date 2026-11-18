@@ -30,8 +30,10 @@ journal RPC, settings API or local readback service. CF/OXP storage remains exte
 
 CFN supports Envoy, SHADi and OpenShell middleware audit records. The proxy pins the
 OpenShell extension from CFN PR #78 and preserves authorizations and linked response
-observations. The opt-in verifier reads these records from CFN; native OpenShell qualification
-of this integration remains pending (`hck.2`). There is no local persistence fallback. See the [OpenShell guide](openshell/README.md).
+observations. The opt-in verifier reads these records from CFN. Named native
+[OpenShell campaigns](openshell/README.md) have separate local evidence; this
+Docker NOA profile's complete current release matrix remains pending (`hck.2`).
+There is no local persistence fallback.
 
 The CFN audit checker selects the run's persisted records from CFN and validates
 exact record IDs and contents through its independent readback API. Missing,
@@ -51,7 +53,7 @@ Envoy uses the original application URLs as input. Its gateway shares the guarde
 MCP loopback namespace; the controller derives the listener, routes, clusters,
 SidecarSpec and steering. There are no demo Envoy YAML or preparer containers.
 
-Both adapters preserve the ingress caller (`noa`) and moderator
+All three adapters preserve the ingress caller (`noa`) and moderator
 (`noa-moderator`) as separate canonical agents.
 The planner receiver belongs to the moderator; it does not get another agent ID.
 For SHADi, the controller generates transport peers and credentials, verifier configuration
@@ -74,7 +76,7 @@ make demo name=noa adapter=envoy action=status
 make demo name=noa adapter=envoy action=down
 ```
 
-Use `adapter=shadi` for the other adapter. `images=pull` acquires published
+Use `adapter=shadi` or `adapter=openshell` for the other adapters. `images=pull` acquires published
 enforcement components; application wrappers and the UI still build locally.
 `build=false` reuses acquired images. `action=build` builds images without creating
 a MAS. `doctor` and `config` validate inputs without printing interpolated secrets;
@@ -177,7 +179,7 @@ The UI remains at http://localhost:18090 and
 CFN UI at http://localhost:9001. `down` retires this enrollment and stops its NOA
 workloads, retaining platform services, databases and volumes. `cf-start` lets the
 existing adapter connection recover; it does not restart an adapter manually.
-`reset` explicitly truncates only local audit records.
+`reset` explains CFN audit ownership without deleting records or other data.
 
 ## Verification and evidence
 

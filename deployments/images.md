@@ -1,5 +1,10 @@
 # Image selection
 
+This page describes the repository's demo and direct runtime launchers. The
+[setup CLI](../cli/README.md) uses published images or
+previously acquired local images; `proxy.images: local` does not build them.
+Repository demo `images=local` commands below can build from source.
+
 The NOA demo, local runtime Compose and Minikube use the same image-selection policy. Shell launchers use
 `scripts/lib/enforcement-images.sh`; the backend re-reads standalone installation policy natively. Demos and Minikube use `images=local|pull`; the standalone runtime uses the
 protected installation env's `RUNTIME_IMAGES=local|pull`:
@@ -49,7 +54,7 @@ matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
 | OpenShell middleware | `ENFORCEMENT_OPENSHELL_TAG` | `OPENSHELL_MIDDLEWARE_IMAGE` | `ioc-enforcement-openshell-middleware` | `ioc-scaling-enforcement-proxy-openshell-middleware` |
 | SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
 | Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
-| MCP ingress guard (both NOA adapters; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
+| MCP ingress guard (NOA Envoy/SHADi; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
 
 A complete image override takes precedence over registry/tag selectors, including when it contains
 a digest. Digest-pinned references can be pulled or reused; they cannot be Docker build tags.
@@ -65,7 +70,8 @@ The NOA SHADi profile builds or pulls the native MCP host once for its sender an
 It is also used by the NOA Minikube demo. Canonical Docker and Kubernetes controllers
 generate native MCP hosts for supported declared SHADi integrations.
 
-Both NOA adapters always acquire the MCP ingress guard through this resolver.
+The NOA Envoy and SHADi profiles acquire the MCP ingress guard through this resolver.
+OpenShell uses its native sandbox isolation instead.
 `images=local` builds it; `images=pull` downloads the selected published reference,
 including with `build=false`, and never silently builds it. Standalone deployments
 include it only when their optional boundary is enabled. Native CI builds and runs

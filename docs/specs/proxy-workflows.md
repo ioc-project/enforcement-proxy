@@ -4,16 +4,18 @@ Follow one request through these diagrams while watching the
 [operational logs](request-log.md#operational-console-logs). They describe the implemented
 Envoy HTTP and SHADi sender adapters, sharing the Go mediation core and the published
 [CFN enforcement contract](enforcement-contract.md). CFN selects the CE and owns evaluation;
-the proxy submits references and applies the returned disposition.
+the proxy submits references and applies the returned disposition. The third implemented adapter,
+OpenShell, has its own [middleware request/response contract](openshell-middleware.md).
 
 Deployment setup and updates are specified separately in [automatic adapter setup](adapter-setup.md):
 the owner supplies IDs once at deployment and the controller propagates them without CFN discovery.
-The shared controller generates Envoy/sidecar or SHADi configuration, scoped credentials and
+The shared controller generates Envoy/sidecar, SHADi or OpenShell configuration, scoped credentials and
 workload settings on Docker/Compose and Kubernetes. Physical qualification and bounded runtime
 gates control activation; live acceptance of rebuilt images remains separately tracked. These
 diagrams describe per-request behavior. The [deployment guide](../../deployments/README.md)
 owns setup; the [NOA guide](../../demos/docker-compose/noa/README.md) retains its dated demo
-evidence, with migration deferred to a separate PR. The [specification index](README.md)
+evidence. The generic [setup CLI](../../cli/README.md) wraps the installation paths; native demos
+retain their application runtimes and scenario checks. The [specification index](README.md)
 links the separate contracts.
 
 ## Envoy HTTP mediation

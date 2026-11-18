@@ -1,6 +1,6 @@
 # How to Contribute
 
-Thanks for your interest in contributing to `enforcement-proxy`! Here are a few
+Thanks for your interest in contributing to IoC Enforcement Proxy! Here are a few
 general guidelines on contributing and reporting bugs that we ask you to review.
 Following these guidelines helps to communicate that you respect the time of the
 contributors managing and developing this open source project. In return, they
@@ -51,8 +51,11 @@ New files get it from [addlicense](https://github.com/google/addlicense), run th
 [pre-commit](https://pre-commit.com). Install the hooks once per clone:
 
 ```sh
-pre-commit install
+sh scripts/beads/install-beads-hooks.sh
 ```
+
+The repository hooks run pre-commit checks and verify the Beads snapshot; follow
+[Beads synchronization](docs/README.md#beads-synchronization) before installing them.
 
 `make license-headers` adds missing headers to all tracked files, and CI runs the same
 check on every pull request. Vendored, generated, documentation and Helm template files
@@ -60,7 +63,7 @@ are excluded in [`.pre-commit-config.yaml`](.pre-commit-config.yaml).
 
 ## Other Ways to Contribute
 
-We welcome anyone that wants to contribute to `enforcement-proxy` to triage and
+We welcome anyone that wants to contribute to IoC Enforcement Proxy to triage and
 reply to open issues to help troubleshoot and fix existing bugs. Here is what
 you can do:
 
@@ -68,9 +71,9 @@ you can do:
   _[Reporting Issues](#reporting-issues)_ section, providing feedback to the
   issue's author on what might be missing.
 - Review existing pull requests, and testing patches against real existing
-  applications that use `enforcement-proxy`.
+  applications that use IoC Enforcement Proxy.
 - Write a test, or add a missing test case to an existing test.
 
-Thanks again for your interest on contributing to `enforcement-proxy`!
+Thanks again for your interest on contributing to IoC Enforcement Proxy!
 
 :heart:

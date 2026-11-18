@@ -2,7 +2,7 @@
 
 <!-- kind: source -->
 
-The Enforcement Proxy is the in-path enforcement component of the IoC Cognition Fabric.
+IoC Enforcement Proxy is the in-path enforcement component of Cognition Fabric.
 It calls CF for a disposition and applies it; CF owns policy-engine orchestration and context.
 This page describes the current architecture. ADRs preserve decision history; [status](status.md)
 and [roadmap](roadmap.md) are reproducible Beads views. **Accepted design is not implementation
@@ -42,7 +42,7 @@ The NOA application UI and external CF/OXP databases remain outside this removal
 | Contract | Current state | Ownership |
 |---|---|---|
 | `ioc.cf.enforcement.v1` | Published and consumed from CF's pinned Go module; blocking `GetDisposition`, reference-only | CF owns schema; proxy owns client |
-| `ioc.cf.tracing.v1` | Target; draft on a separate branch, deferred with no date; no emitter on main | CF/proxy agreement required |
+| `ioc.cf.tracing.v1` | Deferred with no date; historical draft PR #294 closed without merge; no emitter on main | CF/proxy agreement required |
 | CFN audit persistence | Pinned CF-owned append RPC with committed receipts, bounded adapter retries and independent CFN readback qualification | CF owns ingestion/storage; proxy owns delivery |
 
 The proxy has no Cognition Store or trajectory read path, CE registry or direct CE connection.
@@ -114,6 +114,7 @@ preserve mode for operator-managed Istio chains.
 | `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
+| `cli/` | Generic `ioc-scaling` CLI/Python API, canonical MAS registration or existing identities, optional CF/OXP/CE deployment, bundled Compose/Helm resources; [setup guide](../cli/README.md) |
 | SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/CFN delivery path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 
@@ -144,6 +145,23 @@ catalog, not a count of implemented data planes. ADR 0021 names AgentBridge, Env
 adapters; ADR 0045 fills the supervisor slot with OpenShell middleware. Cilium and SDK are future slots. eBPF is not a mediation adapter. The NOA
 MCP ingress guard uses it for packet isolation; external tracing signals remain a future integration. New documentation should name a concrete adapter and its evidence
 rather than infer capabilities from the flavor count.
+
+## Generic installation helper
+
+The [setup CLI](../cli/README.md) configures owner-supplied MAS workloads with Envoy,
+SHADi or OpenShell on Docker Compose or Kubernetes. It uses the same native controller
+model through bundled, provenance-pinned resources. The installed package uses published
+or prebuilt images without requiring a proxy, CF or application source checkout.
+
+It accepts existing canonical identities or registers a MAS through the management API.
+Managed CF/OXP and a CE are optional. `platform-up` starts the complete selected platform
+without MAS registration or proxy enrollment. CF/OXP storage belongs to those services;
+including their deployment recipes does not add persistence to the proxy data plane.
+
+The CLI owns installation configuration and lifecycle orchestration. The Go controllers
+own generated enforcement resources and reconciliation. MAS application deployment,
+NOA/Example MAS launchers and application-specific verification remain separate. Local
+package tests and offline manifest rendering are not live enforcement qualification.
 
 ## Operating models: white-box and black-box
 
@@ -506,7 +524,8 @@ production qualification remains pending. October's integration demo remains a d
 ## Repository map
 
 `backend/` owns Go code and external contract clients; `wasm/` the traceparent extension; `deployments/`
-containers, Compose and explicit Helm packaging; `scripts/` tooling and opt-in E2E; `sdk/` remains a placeholder.
+containers, Compose and explicit Helm packaging; `cli/` the generic setup helper and its bundled resources;
+`scripts/` tooling and opt-in E2E; `sdk/` remains a placeholder.
 The proxy frontend and its delivery tooling were removed for OSS on 2026-11-09; the NOA demo UI remains.
 `backend/bpf/` groups feature-specific kernel programs and loaders; its current feature is
 the [NOA MCP ingress guard](../backend/bpf/mcp_ingress/README.md). See [developer entry point](../README.md).

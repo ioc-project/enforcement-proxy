@@ -47,6 +47,12 @@ Check scope, image compatibility, CF trust and component health. Kubernetes
 activation requires current workload bindings, the intended identity revision and
 valid runtime grants. A running Pod alone is insufficient.
 
+For Compose, check that each selected application supplies an enabled, meaningful
+healthcheck and the supported Linux/POSIX tools and private PID namespace. Missing
+or disabled application healthchecks are rejected. OpenShell also rejects
+unsupported native Compose features such as custom application mounts and shared
+network/PID namespaces; review the supplied deployment inputs.
+
 Envoy needs its qualified release bundle and mesh prerequisites. SHADi needs
 qualified immutable host/verifier images and trust. OpenShell needs compatible
 containerd/Strict support, installed Agent Sandbox, demonstrated CNI isolation and

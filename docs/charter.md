@@ -21,7 +21,8 @@ production CE qualification remains open before claiming production semantic cov
 
 ## Alignment
 
-The project is the Enforcement node of Cognition Fabric for Scaling within the IoC BHAG. The proxy
+IoC Enforcement Proxy supplies the enforcement component of Cognition Fabric, within the
+Cognition Fabric for Scaling portfolio area of the IoC BHAG. The proxy
 applies decisions; CF supplies context and orchestrates CEs. OXP is a peer without a direct proxy
 contract. [Dependencies](dependencies.md) owns cross-project relationships.
 
