@@ -93,9 +93,10 @@ Record validation accepts these explicit local-stop combinations only with `degr
 and an allow or unspecified disposition. An `allowed` record requires attempted/completed upstream;
 `blocked` requires a CF block and no invocation; `unsupported` cannot claim an upstream invocation.
 An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
-Authorization and response-observation variants have the separate semantics below;
-the [SHADi implementation gap](shadi-verifier.md#authorization-api) records a current exception
-in post-CF gate rejection evidence.
+Authorization and response-observation variants have the separate semantics below.
+For [SHADi post-CF gate rejection](shadi-verifier.md#authorization-api), the authorization
+record retains the returned ALLOW and `activation_expired_or_replaced`, with application
+outcome and upstream invocation unspecified even though the verifier denies the send.
 
 Example semantic records (abbreviated domain values, not literal protobuf JSON):
 

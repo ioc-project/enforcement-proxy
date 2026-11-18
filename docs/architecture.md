@@ -415,9 +415,12 @@ queue is best effort, including for blocks. Independent upstream counters are re
 acceptance tests; the proxy's own `NOT_CALLED` field is not independent proof.
 
 SHADi authorization records instead describe a completed decision: applied outcome and
-upstream invocation must remain unknown. The [documented post-CF activation gap](specs/shadi-verifier.md#authorization-api)
-currently violates that record shape and loses the affected audit record while still denying
-the send. Dedicated response records link to the authorization,
+upstream invocation remain unspecified. If the [post-CF activation check](specs/shadi-verifier.md#authorization-api)
+rejects a held ALLOW, the verifier denies the send while preserving the returned disposition
+and `activation_expired_or_replaced` without asserting application or upstream execution.
+The dated Docker and Minikube evidence linked from the spec covers controlled file-lease
+revocation and independent CFN readback; native sender retirement races and production
+qualification remain separate. Dedicated response records link to the authorization,
 capture bounded/redacted replies, and do not inflate decision metrics. Historical records
 and the stricter Envoy/relay final-record semantics remain readable and unchanged.
 

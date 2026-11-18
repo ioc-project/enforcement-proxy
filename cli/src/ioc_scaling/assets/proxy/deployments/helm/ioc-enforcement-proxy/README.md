@@ -10,7 +10,7 @@ Set `operator.installationID`, explicitly select `operator.workloadNamespaces`, 
 `operator.runtime.CF_ENFORCEMENT_*` connection settings. Direct CFN audit uses the same connection,
 with `AUDIT_QUEUE_CAPACITY` and `AUDIT_RPC_TIMEOUT` bounding its volatile queue. Audit delivery
 is best effort and does not gate workload activation. `AuditCFNReachable` reports observed
-availability separately. See the [audit contract](../../../docs/specs/audit-persistence-settings.md).
+availability separately. See the [audit contract](https://github.com/ioc-project/enforcement-proxy/blob/ebc0fdd2d6e6809441d42dd265874c1fac314d0e/docs/specs/audit-persistence-settings.md).
 
 Envoy additionally requires a qualified `operator.release.bundleConfigMap` and existing
 `operator.istio.telemetryProvider`; native SHADi does not. For SHADi, supply qualified immutable
