@@ -21,6 +21,11 @@ remains the mode every other claim refers to. Body unedited.
 supersedes the native-Rust placement recorded above. The hosted mode no longer assumes an in-process
 Rust core; its sequencing and dependency remain unchanged.
 
+**Current topology clarification — 2026-11-18:** [0041](0041-shadi-sender-verifier-replaces-slim-relay.md)
+replaces the relay with trusted sender hosts; hosted mode remains deferred.
+[0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) postpones SHADi and selects
+AgentBridge on OpenShell for December. The title and original sequencing below remain historical.
+
 ## Context
 
 [0025](0025-the-agentbridge-mediates-with-slim-alone.md) settled that the relay works with SLIM alone.

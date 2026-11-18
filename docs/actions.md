@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T11:01:35Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T11:20:58Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -21,12 +21,15 @@ This is local exported work state, not live remote state or runtime verification
 | `58t.3` | Qualify a CF-selected production CE for semantic enforcement | open | P2 | rafaelsi | — |
 | `58t.9` | Define Envoy HTTP and OpenShell A2A/MCP KPI item sets and reporting | open | P2 | rafaelsi | — |
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
+| `fd0o` | Align generated Compose TLS with strict peer-binding resumption requirements | open | P2 | — | — |
 | `goak.16` | NOA: MCP pre-call event depends on a private hook of the mcp library | open | P2 | — | — |
 | `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | open | P2 | — | — |
 | `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
+| `zx55` | Align CLI dry-run flags with supported plan actions | open | P2 | — | — |
 
 ## In Progress
 

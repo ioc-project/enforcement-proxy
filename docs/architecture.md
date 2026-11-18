@@ -57,8 +57,8 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
 3. CF returns a disposition within a configured deadline. Its CE work is inside that deadline.
 4. The adapter forwards unchanged for `allow`, explicitly denies for `block`, or applies the
    static failure posture when CF fails. Fail-closed is default. Unsupported actions fail explicitly.
-5. Envoy records transport completion. SHADi records authorization separately from any later
-   host application/reply observation. Both enqueue evidence asynchronously; CFN delivery does not gate
+5. Envoy records transport completion. SHADi and OpenShell record authorization separately from
+   later host reply or supervisor response observations. All three enqueue evidence asynchronously; CFN delivery does not gate
    enforcement and may be lost. See [request log](specs/request-log.md).
 
 The synchronous decision wait is `GetDisposition`: CFN waits for the CE and its OXP context work
@@ -369,7 +369,9 @@ subsequently passed 14 cases per run on a compatible containerd host, including
 native full flow, concurrent A2A, content denial, independent MCP/model execution
 receipts, selected bypass probes, actual middleware/CFN outages and fresh recovery.
 Its source-only identity replacement and persisted CFN readback evidence retain
-that campaign's scope and do not imply public launcher or production acceptance.
+that campaign's scope. The separate [public OpenShell launcher campaign](../demos/mini-kube/noa/docs/validation.md)
+then passed two 14-case verification runs with 136 selected CFN records and a retirement/
+reattachment cycle. These native demo runs do not qualify the generic setup CLI or production.
 OpenShell placing a hook is not a universal non-bypassability rating or a guaranteed audit channel.
 
 ### 4. Kubernetes + Cilium
@@ -393,7 +395,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 
 ## Evidence
 
-**Audit boundary:** CFN owns audit storage. Envoy and SHADi enqueue final records directly
+**Audit boundary:** CFN owns audit storage. Envoy, SHADi and OpenShell enqueue records directly
 for CFN append and validate matching committed receipts. The proxy has no debug database or
 local history API. Demos read evidence independently from CFN after outage recovery. Current
 source checks do not requalify historical live deployments.
@@ -413,7 +415,9 @@ queue is best effort, including for blocks. Independent upstream counters are re
 acceptance tests; the proxy's own `NOT_CALLED` field is not independent proof.
 
 SHADi authorization records instead describe a completed decision: applied outcome and
-upstream invocation remain unknown. Dedicated response records link to the authorization,
+upstream invocation must remain unknown. The [documented post-CF activation gap](specs/shadi-verifier.md#authorization-api)
+currently violates that record shape and loses the affected audit record while still denying
+the send. Dedicated response records link to the authorization,
 capture bounded/redacted replies, and do not inflate decision metrics. Historical records
 and the stricter Envoy/relay final-record semantics remain readable and unchanged.
 
@@ -441,9 +445,9 @@ These historical results predate ADR 0047 and use a fixture, not real CF/OXP/LLM
 The current `make shadi-integration` harness uses direct CFN audit instead. Historical evidence
 is under `integration-results/shadi-verifier/`.
 
-The shared core and both adapters have reproducible controlled integration gates
+The shared core and all three adapters have reproducible controlled integration gates
 through `make integration-test`: CFN append/receipt and bounded delivery checks, real Envoy
-TLS/route binding, SHADi/direct SLIM and Envoy Go + Wasm with direct CFN audit fixture readback.
+TLS/route binding, SHADi/direct SLIM, Envoy Go + Wasm and native OpenShell with direct CFN audit fixture readback.
 Required integration suites reject skipped tests. When enabled, trusted CI requires these gates
 before image publication; external fork PRs cannot run jobs that need the private CF module credential.
 As of 2026-11-16, `PRIVATE_CFN_CI_ENABLED` pauses the private Go, ABI, container, integration

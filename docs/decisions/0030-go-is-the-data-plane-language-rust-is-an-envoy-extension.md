@@ -9,6 +9,13 @@ the coverage boundaries, the two CF contracts, and the delivery scope. **It exte
 asynchronous RPC to the Go-owned controller and is the evidence boundary for every data-plane
 implementation.
 
+**Current packaging clarification — 2026-11-18:** [0047](0047-cfn-only-audit-without-proxy-persistence.md)
+amends the journal/component packaging described below: adapters share the Go core in process
+and deliver audit records directly to CFN. There is no dedicated mediation-core service,
+proxy database or BFF. The Go mediation and Rust Envoy-extension decision remains in force;
+[0041](0041-shadi-sender-verifier-replaces-slim-relay.md) separately selects Rust sender hosts
+for SHADi transport around the Go authorization service.
+
 ## Context
 
 The repository has a working Go data plane. The Envoy adapter builds as a Go C shared library,

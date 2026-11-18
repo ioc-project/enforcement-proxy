@@ -39,7 +39,7 @@ a CE. Run `doctor` and `plan` before `up`.
 The installed package contains its deployment recipes and uses published or prebuilt
 images; it requires no external source checkout. The [CLI guide](cli/README.md) explains
 adapter prerequisites and lifecycle boundaries. Application deployment and demo verification
-remain with their owners. Package and documentation publication remain deferred.
+remain with their owners. CLI package and CLI documentation-site publication remain deferred.
 
 ## Current implementation
 

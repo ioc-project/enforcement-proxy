@@ -156,9 +156,11 @@ This profile introduces no 1 MiB content limit, 300-second retry window or new O
 
 ### Local implementation and qualification
 
-The proxy submits the typed span field through Envoy and AgentBridge without an experimental flag.
-MCP prefers `params._meta.traceparent`; A2A prefers `metadata.observe.traceparent`.
-When that carrier is absent, AgentBridge uses its resolved OTel transport context.
+The proxy submits the typed span field through Envoy, SHADi and OpenShell without an experimental flag.
+MCP `tools/call` and native A2A HTTP routes require their configured protocol carrier as detailed below.
+The current SHADi sender requires an explicit activity pair in its private IPC/API input;
+its distinct send span must share the activity trace. It does not replace a missing activity
+with transport context. See the [sender API](shadi-verifier.md#authorization-api).
 Envoy preserves the original HTTP traceparent pair. Operator-managed Istio chains can use
 the HCM active trace/span IDs through a trusted native bridge when that HTTP carrier is absent;
 the router supplies the full wire carrier later. Standalone legacy generation remains unchanged.

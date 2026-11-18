@@ -64,8 +64,10 @@ Repeat `--compose-file` for native overrides. To register instead, select
 `--infra kubernetes` and supply `--values-file proxy-values.yaml`, the provider,
 context and namespace settings. Review generated YAML before `up`.
 
-Paths in the installation YAML resolve relative to that file. `--env-file` selects
-the proxy runtime environment; `--platform-env` selects the CF/OXP environment.
+Paths in the installation YAML resolve relative to that file. Files passed directly
+to `init` flags are resolved from the current working directory and must already
+exist. `--env-file` selects the proxy runtime environment; `--platform-env` selects
+the CF/OXP environment.
 They can contain different container-facing and helper-facing addresses. Keep
 credentials in protected environment files, environment variables or Kubernetes
 Secrets. Dotenv files are parsed literally and are never evaluated as shell code.
@@ -84,16 +86,21 @@ Secrets. Dotenv files are parsed literally and are never evaluated as shell code
 | `platform.mode` | `external`, `managed` |
 | `mas.mode` | `existing`, `register` |
 | `ce.mode` | `none`, `existing`, `managed`, `custom` |
-| `proxy.images` | `pull` published images, `local` images already built/acquired |
+| `proxy.images` | Compose proxy runtime: `pull` published images, `local` images already built/acquired |
 
-`--images local` consumes existing images. Build them in their owning projects
-before running setup. Select qualified image tags or digests that implement the
-bundled runtime contract; default image names do not establish compatibility.
-Use `images` to inspect the explicit proxy image selections.
+`--images local` selects existing images for the Compose proxy runtime. It does
+not control managed CF/OXP or CE image acquisition, or Kubernetes pull policies.
+Build custom images in their owning projects before running setup. Select qualified
+image tags or digests that implement the bundled runtime contract; default image
+names do not establish compatibility. `images` lists Compose image/tag overrides;
+on Kubernetes it reports only the values file’s top-level `images` and
+`operator.image`. Inspect `operator.runtime` separately for adapter image settings.
 
 Choices are saved per installation. `up` does not invent identities or silently
-choose another cluster. Update the owner configuration and rerun `up`; private
-generated state is not an editing interface.
+choose another cluster. Update runtime settings in the owner configuration and
+rerun `up` within the recorded installation scope. Changes to that scope, including
+dependency modes and dependency deployment-file contents or paths, are rejected
+by the ownership receipt. Private generated state is not an editing interface.
 
 ## Declarative selection files
 
@@ -108,16 +115,19 @@ defaults:
     cf_address: cfn:9003
   mas:
     mode: existing
-    identity_file: identities.yaml
   ce:
     mode: none
 deployments:
   docker-compose:
+    mas:
+      identity_file: identities-compose.yaml
     proxy:
       project: travel
       compose_files: [compose.yaml]
       env_file: runtime.env
   kubernetes:
+    mas:
+      identity_file: identities-kubernetes.yaml
     kubernetes:
       provider: existing
       context: travel-dev
@@ -141,7 +151,11 @@ ioc-scaling init --non-interactive --profile ./application.yaml \
 Profile paths resolve relative to the profile file, even when the resulting
 installation is written elsewhere. Deployment and adapter sections can override
 defaults. Selection files contain declarative inputs and cannot run hooks or shell
-commands. Supply infrastructure-specific workload mappings where they differ.
+commands. Unlike starter initialization, profile initialization validates an `up`
+plan before writing the configuration, so selected input files and complete
+identities or registration mappings must already exist. It does not generate
+starter inputs. Input-file flags such as `--env-file` cannot be combined with
+`--profile`; put those paths in the selection file.
 
 ## Existing MAS
 
@@ -159,7 +173,8 @@ workload_ref: compose:travel/service:planner
 workload_ref: kubernetes:agents/Deployment:planner
 ```
 
-The workspace is `default`. Supply correct CFN membership and current physical
+The workspace is `default`. The CLI requires nonempty workload mappings; use
+`down` for retirement. Supply correct CFN membership and current physical
 workload names. The runtime does not infer registered identities from display
 names, endpoints or URLs.
 
@@ -282,6 +297,11 @@ ioc-scaling platform-stop
 not register a MAS, deploy a CE or enroll proxy workloads. `platform-stop` stops
 platform workloads while retaining databases' persistent volumes and other data.
 
+The bundled Kubernetes platform readiness check uses the selected Kubernetes API
+service proxy. Registration, workspace binding and CE association still use the
+helper-facing `platform.management_url`; expose that endpoint to the helper when
+needed. `platform-up` does not start Minikube; that step belongs to `up`.
+
 Management/OXP URLs are helper-facing. Container-facing CE endpoints can differ:
 set `ce.cfn_url` and `ce.oxp_url`; the built-in platform uses native service names.
 
@@ -294,10 +314,19 @@ set `ce.cfn_url` and `ce.oxp_url`; the built-in platform uses native service nam
 - `custom`: supply native `compose_files` or a Kubernetes `chart`/`manifests`.
   The CE implements CFN's registration, contract and readiness behavior.
 
+The managed recipe expects its CE image to consume the generated CFN/OXP,
+identity and policy environment settings, serve HTTP readiness at `/readyz` on
+port 18000 and gRPC on port 18001. Compose also requires `wget` for the generated
+healthcheck. Use `custom` for a different deployment contract. For managed
+Kubernetes CE deployment, its namespace must already exist.
+
 ```sh
 ioc-scaling ce-up
 ioc-scaling associate-ce
 ```
+
+`ce-up` starts `managed` or `custom` deployments; it does not register a MAS or
+associate the CE. Managed mode needs the canonical identity file already present.
 
 Association checks the exact MAS/workspace, selected online registration and CE
 health. Without `ce_id`, select an exact `address` and `type` (default `CASA`)
@@ -324,17 +353,35 @@ ioc-scaling down --dry-run
 ioc-scaling down
 ```
 
-Kubernetes logs require an exact `--service` deployment name. Logs are explicit
-component output and may contain application content. `request` supports bounded
-GET reads under `/api/` and redacts credential-shaped fields.
+The logs example above selects the Compose proxy controller. Kubernetes logs
+require an exact `--service` deployment name; Compose CE/platform logs also require
+a service name. Kubernetes logs and port forwarding use the selected component’s
+namespace (`operator_namespace` for `proxy`). `port-forward` is Kubernetes-only;
+replace `api` and the ports with an actual Service in that scope. Logs are explicit
+component output and may contain application content. `request` supports GET reads
+under `/api/`, with a 4 MiB response limit and no query strings, redirects or
+traversal. It redacts credential-shaped JSON fields.
 
 `plan` and lifecycle `--dry-run` preview changes without management requests,
-image acquisition or native commands. `doctor` checks local tools, input files
-and bundled resource integrity; it does not establish live service or network
-qualification. Run application-specific enforcement checks with your MAS's tools.
+image acquisition or native commands. Supported plan actions are `up`, `down`,
+`register`, `bind-workspace`, `associate-ce`, `ce-up`, `platform-up` and
+`platform-stop`; select one with `plan --action ACTION` (default `up`).
+These choices come from the [command parser](src/ioc_scaling/cli.py);
+`plan --help` lists them.
 
-`down` retires proxy bindings and stops the managed CE. It retains platform
-services, databases, volumes, MAS registrations and application data. Kubernetes
+The generated parser reference also shows `--dry-run`
+for inspection commands. This is a current parser limitation: `doctor`, `status`,
+`images`, `logs`, `request` and `port-forward` reject that flag as an unsupported
+plan action, while `config` ignores it (tracked by `zx55`). Use previews only for the lifecycle actions
+listed above.
+
+`doctor` checks local tools, input files and bundled resource integrity; it does
+not establish live service or network qualification. Inspect its `ready` field and individual checks: an unready
+diagnostic still returns exit status 0 and `ok: true`. Run application-specific
+enforcement checks with your MAS's tools.
+
+`down` retires proxy bindings and stops a `managed` or `custom` CE deployment.
+It retains platform services, databases, volumes, MAS registrations and application data. Kubernetes
 keeps the controller/shared runtime and publishes empty desired membership;
 protected interception can remain until native workload replacement. Changed
 installation/dependency scopes are rejected during retirement. Keep private state
@@ -351,9 +398,12 @@ diagnostics = setup.doctor()
 result = setup.up()
 ```
 
-`--json` emits one stdout object: `{"ok": true, "data": ...}` or
+For commands that return normally, `--json` emits one stdout object:
+`{"ok": true, "data": ...}` or
 `{"ok": false, "error": {"code": "...", "message": "..."}}`. Failures return a
-nonzero status. Native command errors omit captured output and credentials.
+nonzero status; diagnostic readiness is reported separately as described above.
+`--help` and `--version` produce plain text even with `--json`; Ctrl+C returns 130
+without an envelope. Native command errors omit captured output and credentials.
 Port forwarding runs in the foreground; its completion envelope is emitted when
 the process exits. Ctrl+C terminates that operation.
 

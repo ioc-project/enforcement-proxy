@@ -124,11 +124,21 @@ mirroring or alternate destination selection are outside its supported binding. 
 cluster's endpoints and upstream TLS trust/SAN validation for its destination workload. A matched
 cluster name alone is not an upstream certificate or proof of network isolation.
 
-The generated development Compose listener is plaintext and uses
-`allow_insecure_local: true` instead of `source_uri_san`. This opts out of source authentication
-only; cluster validation remains mandatory. Do not use that exception for production identity
-claims. Existing local specs must add these binding fields; they are not silently grandfathered.
-Existing `item_kind: http` must also migrate to `tool_call` or `l9_message`.
+The controller-generated Compose gateway uses HTTPS with required client certificates.
+Its planner assigns each source a URI SAN and projects `HTTP_CA_FILE`, `HTTP_CERT_FILE`
+and `HTTP_KEY_FILE` into that workload. Upstream TLS follows the declared application
+URL; an HTTP destination remains plaintext beyond the gateway.
+
+**Configuration gap — 2026-11-18 source audit:** the generated Compose TLS
+template does not yet set the two session-resumption-disable options required above.
+The Istio installer sets both. Compose needs the same alignment and a resumed-session
+regression check; this review did not reproduce a live connection failure. Strict
+certificate validation remains required. Follow-up: `fd0o`.
+
+Explicit local fixtures can use `allow_insecure_local: true` instead of `source_uri_san`.
+That exception opts out of source authentication only; cluster validation remains mandatory.
+It is not the generated Compose default or production identity evidence. Existing local specs
+must supply these binding fields and use `tool_call` or `l9_message`, not `item_kind: http`.
 
 The opt-in test uses real Envoy 1.38 TLS and routing with temporary certificates, a CF fixture,
 and an independently counted HTTP upstream. Build the sidecar installer, then run:

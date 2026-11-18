@@ -9,7 +9,14 @@ ioc-scaling --config setup.yaml plan
 
 `doctor` checks tools, input files and bundled resource integrity. `plan` previews
 operations without deploying services. These checks do not establish live service
-connectivity, image compatibility or enforcement.
+connectivity, image compatibility or enforcement. Inspect `doctor`’s `ready` field
+and failed checks; an unready diagnostic still exits 0 with `ok: true` in JSON mode.
+
+## Inspection commands reject `--dry-run`
+
+The parser exposes this flag for inspection commands, but their preview is not
+implemented (`config` ignores it). Use `plan --action ACTION` or lifecycle
+`--dry-run` only for the [supported plan actions](reference/cli.md#plan).
 
 ## The assistant does not appear
 
@@ -28,8 +35,10 @@ filename alone does not isolate resources.
 
 Supply the actual MAS Compose files or existing Kubernetes workloads, identity or
 registration file, runtime environment and qualified images. Setup needs no
-external source checkout. `--images pull` uses published images; `--images local`
-expects images already built/acquired. Build custom images in their owning project.
+external source checkout. For the Compose proxy runtime, `--images pull` uses
+published images and `--images local` expects images already built/acquired. These
+flags do not control Kubernetes pull policies or managed platform/CE images. Build
+custom images in their owning project.
 Check registry credentials and cluster image-pull access separately.
 
 ## Registration was interrupted
