@@ -4,8 +4,8 @@
 name: Go and container CI
 
 on:
+  # Stacked PRs need the same checks as PRs targeting main.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
