@@ -4,20 +4,13 @@ package main
 
 import (
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-proxy-entrypoint/internal/entrypoint"
 	"os"
 	"syscall"
 )
 
-func entrypoint(args []string) (string, []string) {
-	if len(args) > 0 && args[0] == "istio-iptables" {
-		path := "/usr/local/bin/pilot-agent"
-		return path, append([]string{path}, args...)
-	}
-	path := "/etc/sidecar/guard-tools/ioc-node-guard"
-	return path, append([]string{path, "supervise", "/usr/local/bin/pilot-agent"}, args...)
-}
 func main() {
-	path, args := entrypoint(os.Args[1:])
+	path, args := entrypoint.Resolve(os.Args[1:])
 	if err := syscall.Exec(path, args, os.Environ()); err != nil {
 		fmt.Fprintln(os.Stderr, "qualified proxy entrypoint unavailable")
 		os.Exit(1)

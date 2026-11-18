@@ -53,7 +53,7 @@
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "7a1f1ae8629727eff27ae7c93d6e1e3c2bca2b786d8313e5e3704ce50ddbcccd",
     "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "70ce80a678d9720175572679c7cda7adf375c00a2dee563f92805fde7e8565df",
     "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "c7cbc943dbf1e00c96af710a90f52a93e9afadf67618a716c4fb675f5a9b23ff",
-    "proxy/deployments/node-guard/README.md": "94e070ab12af978ca4dc3545d2e91c54e63404ebd877ff994a26d5108c973e31",
+    "proxy/deployments/node-guard/README.md": "4d6fd48262bd83362ffe9f3b719815312cf124ee3ca0a874e6202fc43c0ad1ef",
     "proxy/scripts/lib/enforcement-images.sh": "f0bad7959afada1e0b5529b48d726213748f9df3a578d217b956e96cc8c06453",
     "proxy/scripts/lib/literal_dotenv.py": "2e36416105e4c8d46213817e0ab9370d43ea49d1e75ec81cb9cd9b7f751f2e5c",
     "proxy/scripts/runtime/adapter_controller.py": "83dbaf0251b3b33583a96cd820cd3825839a04c365b7c9df6c0e893b64cc718c",

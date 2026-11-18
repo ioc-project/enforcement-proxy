@@ -4,10 +4,11 @@
 ARG QUALIFIED_PROXY_IMAGE
 FROM golang:1.25.9-bookworm AS entrypoint
 WORKDIR /src
-COPY backend/cmd/ioc-proxy-entrypoint/main.go ./main.go
+COPY backend/go.mod backend/go.sum ./
+COPY backend/cmd/ioc-proxy-entrypoint ./cmd/ioc-proxy-entrypoint
 ARG TARGETOS=linux
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOMAXPROCS=2 go build -trimpath -o /ioc-proxy-entrypoint main.go
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOMAXPROCS=2 go build -trimpath -o /ioc-proxy-entrypoint ./cmd/ioc-proxy-entrypoint
 FROM ${QUALIFIED_PROXY_IMAGE}
 COPY --from=entrypoint /ioc-proxy-entrypoint /usr/local/bin/ioc-proxy-entrypoint
 ENTRYPOINT ["/usr/local/bin/ioc-proxy-entrypoint"]

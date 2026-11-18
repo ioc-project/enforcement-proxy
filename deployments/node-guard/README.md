@@ -113,10 +113,17 @@ sandbox, selected HTTP policy and fail-closed middleware; it does not depend on 
 
 ## Evidence and qualification
 
-Run `go test ./internal/nodeguard ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint` from
+Run `go test ./internal/nodeguard/... ./cmd/ioc-node-guard/... ./cmd/ioc-proxy-entrypoint/...` from
 `backend`. The node-guard scripts under `scripts/integration/node_guard/` run only inside
 an isolated, disposable Linux fixture and use synthetic API identities and test keys.
 They are not installers for the host or a production cluster.
+
+The 2026-11-18 disposable arm64 platform control used Kubernetes 1.35.1, containerd
+2.2.1, Calico 3.31.3 and Istio 1.30.2. It passed 15 Envoy synthetic-CF cases, including
+allow/block, denied destination counters, missing-proof startup and proxy/helper crashes
+with recovery. Separate native SHADi synthetic IPC/kernel controls passed six cases.
+See [reproduction and exact scope](../../scripts/integration/node_guard/README.md).
+This is not full NOA/CFN/SLIM/OpenShell release qualification.
 
 Source checks and isolated Linux/veth tests do not establish qualification for a live
 Kubernetes distribution, Istio injection template, CNI chain, runtime UID mapping or

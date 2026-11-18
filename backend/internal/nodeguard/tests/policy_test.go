@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 // SPDX-License-Identifier: Apache-2.0
 
-package nodeguard
+package nodeguard_test
 
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	nodeguard "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ import (
 func TestKernelFenceHasNoDirectApplicationExit(t *testing.T) {
 	for _, mode := range []string{"envoy", "shadi-ipc"} {
 		for _, ipv6 := range []bool{false, true} {
-			p := Policy{Mode: mode, DNS: []string{"10.96.0.10", "fd00::a"}, Inbound: nil}
+			p := nodeguard.Policy{Mode: mode, DNS: []string{"10.96.0.10", "fd00::a"}, Inbound: nil}
 			if mode == "shadi-ipc" {
 				p.Inbound = []uint16{5187}
 			}
@@ -47,7 +48,7 @@ func TestKernelFenceHasNoDirectApplicationExit(t *testing.T) {
 }
 
 func TestPolicyRejectsAmbiguousOrUnboundedExceptions(t *testing.T) {
-	for _, p := range []Policy{{Mode: "unknown"}, {Mode: "envoy", DNS: []string{"0.0.0.0/0"}}, {Mode: "envoy", DNS: []string{"127.0.0.1"}}, {Mode: "envoy", DNS: []string{"::1"}}, {Mode: "envoy", Inbound: []uint16{15000}}, {Mode: "shadi-ipc", Inbound: []uint16{0}}} {
+	for _, p := range []nodeguard.Policy{{Mode: "unknown"}, {Mode: "envoy", DNS: []string{"0.0.0.0/0"}}, {Mode: "envoy", DNS: []string{"127.0.0.1"}}, {Mode: "envoy", DNS: []string{"::1"}}, {Mode: "envoy", Inbound: []uint16{15000}}, {Mode: "shadi-ipc", Inbound: []uint16{0}}} {
 		if _, err := p.Rules(false); err == nil {
 			t.Errorf("accepted unsafe policy %+v", p)
 		}
@@ -56,49 +57,49 @@ func TestPolicyRejectsAmbiguousOrUnboundedExceptions(t *testing.T) {
 
 func TestReceiptBindsSignatureAndPhysicalInstance(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	r := Receipt{GuardSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Version: 1, PodUID: "pod-1", Namespace: "team", Node: "node-1", Generation: "generation-1", NetNS: 42, Policy: Policy{Mode: "envoy", DNS: []string{"10.96.0.10"}}}
-	token, err := Sign(r, priv)
+	r := nodeguard.Receipt{GuardSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Version: 1, PodUID: "pod-1", Namespace: "team", Node: "node-1", Generation: "generation-1", NetNS: 42, Policy: nodeguard.Policy{Mode: "envoy", DNS: []string{"10.96.0.10"}}}
+	token, err := nodeguard.Sign(r, priv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Verify(token, pub, r); err != nil {
+	if err := nodeguard.Verify(token, pub, r); err != nil {
 		t.Fatal(err)
 	}
-	for _, mutate := range []func(*Receipt){func(r *Receipt) { r.PodUID = "pod-2" }, func(r *Receipt) { r.Namespace = "other" }, func(r *Receipt) { r.Node = "other" }, func(r *Receipt) { r.Generation = "other" }, func(r *Receipt) { r.NetNS++ }, func(r *Receipt) { r.Policy.Mode = "shadi-ipc" }} {
+	for _, mutate := range []func(*nodeguard.Receipt){func(r *nodeguard.Receipt) { r.PodUID = "pod-2" }, func(r *nodeguard.Receipt) { r.Namespace = "other" }, func(r *nodeguard.Receipt) { r.Node = "other" }, func(r *nodeguard.Receipt) { r.Generation = "other" }, func(r *nodeguard.Receipt) { r.NetNS++ }, func(r *nodeguard.Receipt) { r.Policy.Mode = "shadi-ipc" }} {
 		other := r
 		mutate(&other)
-		if Verify(token, pub, other) == nil {
+		if nodeguard.Verify(token, pub, other) == nil {
 			t.Fatal("receipt substitution accepted")
 		}
 	}
 	_, wrong, _ := ed25519.GenerateKey(rand.Reader)
-	if Verify(token, wrong.Public().(ed25519.PublicKey), r) == nil {
+	if nodeguard.Verify(token, wrong.Public().(ed25519.PublicKey), r) == nil {
 		t.Fatal("untrusted signer accepted")
 	}
-	if Verify(token+"x", pub, r) == nil {
+	if nodeguard.Verify(token+"x", pub, r) == nil {
 		t.Fatal("tampered receipt accepted")
 	}
 }
 
 func TestKernelCheckRejectsPrecedingOrMutatedFirewallRules(t *testing.T) {
-	p := Policy{Mode: "envoy"}
+	p := nodeguard.Policy{Mode: "envoy"}
 	rules, err := p.Rules(false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	saved := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(rules, "-I INPUT 1", "-A INPUT"), "-I OUTPUT 1", "-A OUTPUT"), "-I FORWARD 1", "-A FORWARD")
-	if err := MatchRules(saved, p, false); err != nil {
+	if err := nodeguard.MatchRules(saved, p, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{strings.Replace(saved, "-A OUTPUT -j", "-A OUTPUT -j ACCEPT\n-A OUTPUT -j", 1), strings.Replace(saved, "-A IOC_GUARD_OUT -j DROP", "-A IOC_GUARD_OUT -j ACCEPT", 1), saved + "-A OUTPUT -j IOC_GUARD_OUT\n"} {
-		if MatchRules(bad, p, false) == nil {
+		if nodeguard.MatchRules(bad, p, false) == nil {
 			t.Fatal("unsafe kernel state accepted")
 		}
 	}
 }
 
 func TestKernelCheckPreservesPerChainOrderButAllowsSaveChainOrdering(t *testing.T) {
-	p := Policy{Mode: "envoy"}
+	p := nodeguard.Policy{Mode: "envoy"}
 	rules, _ := p.Rules(false)
 	saved := strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(rules, "-I INPUT 1", "-A INPUT"), "-I OUTPUT 1", "-A OUTPUT"), "-I FORWARD 1", "-A FORWARD")
 	var in, out, other []string
@@ -112,18 +113,18 @@ func TestKernelCheckPreservesPerChainOrderButAllowsSaveChainOrdering(t *testing.
 		}
 	}
 	ordered := strings.Join(append(append(other, in...), out...), "\n")
-	if err := MatchRules(ordered, p, false); err != nil {
+	if err := nodeguard.MatchRules(ordered, p, false); err != nil {
 		t.Fatal(err)
 	}
 	out[0], out[len(out)-1] = out[len(out)-1], out[0]
-	if MatchRules(strings.Join(append(append(other, in...), out...), "\n"), p, false) == nil {
+	if nodeguard.MatchRules(strings.Join(append(append(other, in...), out...), "\n"), p, false) == nil {
 		t.Fatal("rule reordering accepted")
 	}
 }
 
 func TestDNSRulesMatchKernelCanonicalOrdering(t *testing.T) {
 	for _, ipv6 := range []bool{false, true} {
-		p := Policy{Mode: "envoy", DNS: []string{"10.96.0.10", "fd00::a"}}
+		p := nodeguard.Policy{Mode: "envoy", DNS: []string{"10.96.0.10", "fd00::a"}}
 		raw, err := p.Rules(ipv6)
 		if err != nil {
 			t.Fatal(err)
@@ -131,7 +132,7 @@ func TestDNSRulesMatchKernelCanonicalOrdering(t *testing.T) {
 		raw = strings.NewReplacer("-I INPUT 1", "-A INPUT", "-I OUTPUT 1", "-A OUTPUT", "-I FORWARD 1", "-A FORWARD").Replace(raw)
 		raw = strings.ReplaceAll(raw, "-p udp -d 10.96.0.10/32", "-d 10.96.0.10/32 -p udp")
 		raw = strings.ReplaceAll(raw, "-p udp -d fd00::a/128", "-d fd00::a/128 -p udp")
-		if err := MatchRules(raw, p, ipv6); err != nil {
+		if err := nodeguard.MatchRules(raw, p, ipv6); err != nil {
 			t.Fatal(err)
 		}
 	}

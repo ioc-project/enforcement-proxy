@@ -1,14 +1,15 @@
 // Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 // SPDX-License-Identifier: Apache-2.0
-package nodeguard
+package nodeguard_test
 
 import (
+	nodeguard "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"strings"
 	"testing"
 )
 
 func TestUntrustedReservedPortRepliesCannotSpoofProxyAdministration(t *testing.T) {
-	rules, err := (Policy{Mode: "envoy"}).Rules(false)
+	rules, err := (nodeguard.Policy{Mode: "envoy"}).Rules(false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,8 @@ hosts own SHADi/SLIM transport outside the Go backend.
 
 | Package | Current role |
 |---|---|
+| `nodeguard` | Kernel containment policy, signed receipts and admitted Pod/startup contracts |
+| `nodeguard/runtime` | CNI execution, startup verification and private proxy supervision |
 | `core/mediation` | Shared decision/failure/final-record lifecycle |
 | `core/request` | Audit domain and nonblocking writer interface |
 | `adapters/shadi` | Certificate-bound sender authorization and linked response ingestion |

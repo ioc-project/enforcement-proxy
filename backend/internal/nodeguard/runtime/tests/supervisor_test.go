@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 // SPDX-License-Identifier: Apache-2.0
-package main
+package runtime_test
 
 import (
 	"context"
 	"encoding/json"
+	guardruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard/runtime"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -27,7 +28,7 @@ func TestProxySessionClosesBeforeStartAndOnDisconnect(t *testing.T) {
 	defer listener.Close()
 	changes := make(chan bool, 16)
 	go func() {
-		_ = serveControl(listener, "generation", func(open bool) error { changes <- open; return nil })
+		_ = guardruntime.ServeControl(listener, "generation", func(open bool) error { changes <- open; return nil })
 	}()
 	expect := func(want bool) {
 		t.Helper()
@@ -48,7 +49,7 @@ func TestProxySessionClosesBeforeStartAndOnDisconnect(t *testing.T) {
 	enc, dec := json.NewEncoder(conn), json.NewDecoder(conn)
 	send := func(action string) {
 		t.Helper()
-		if err := enc.Encode(controlMessage{Action: action, Generation: "generation"}); err != nil {
+		if err := enc.Encode(guardruntime.ControlMessage{Action: action, Generation: "generation"}); err != nil {
 			t.Fatal(err)
 		}
 		var ack map[string]bool
@@ -79,15 +80,15 @@ func TestProxyConfigurationKeepsResponseFramingAndCancellation(t *testing.T) {
 		_, _ = w.Write([]byte(`{"configs":[]}`))
 	}))
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), proxyConfigurationTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	got, err := readProxyConfiguration(ctx, server.URL)
+	got, err := guardruntime.ReadProxyConfiguration(ctx, server.URL)
 	if err != nil || string(got) != `{"configs":[]}` {
 		t.Fatalf("configuration response incomplete: %s %v", got, err)
 	}
 	cancelled, stop := context.WithCancel(context.Background())
 	stop()
-	if _, err := readProxyConfiguration(cancelled, server.URL); err == nil {
+	if _, err := guardruntime.ReadProxyConfiguration(cancelled, server.URL); err == nil {
 		t.Fatal("cancelled configuration probe succeeded")
 	}
 }

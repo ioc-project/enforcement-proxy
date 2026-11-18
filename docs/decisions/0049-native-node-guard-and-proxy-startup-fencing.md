@@ -34,7 +34,15 @@ qualified transport artifacts and deliberate operational capabilities remain tru
 
 ## Verification state
 
-Implementation, source tests and isolated Linux kernel evidence are distinct from platform
-acceptance. This decision does not promote a release bundle or establish full NOA/CFN or
-live Kubernetes/OpenShell acceptance. Keep `jcry` open until the required platform evidence
-exists. See [native guard installation and limits](../../deployments/node-guard/README.md).
+On 2026-11-18, the disposable Kubernetes 1.35.1/containerd 2.2.1/Calico 3.31.3/
+Istio 1.30.2 arm64 campaign passed 15 cases with synthetic CF and independent receiver
+counters. Proxy and helper crashes showed denied windows and recovery; each receiver
+effect had both outbound and inbound CF decisions. Missing signed proof kept the
+application unstarted. A separate six-case native SHADi synthetic IPC/kernel control
+passed direct Pod/node/loopback denials and trusted-host positive controls.
+
+This closes `jcry`'s containment/boundary hardening scope. It does not promote a release,
+establish full NOA/CFN/SLIM/OpenShell qualification, or add direct-provider mediation.
+Those remain separate tracked work. New platform/artifact combinations require their
+own qualification. See [installation and limits](../../deployments/node-guard/README.md)
+and [reproducible controls](../../scripts/integration/node_guard/README.md).

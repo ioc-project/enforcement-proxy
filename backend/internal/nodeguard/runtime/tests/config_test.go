@@ -1,14 +1,15 @@
 // Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 // SPDX-License-Identifier: Apache-2.0
-package main
+package runtime_test
 
 import (
 	"encoding/json"
+	guardruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard/runtime"
 	"testing"
 )
 
 func TestCNIConfigurationKeepsReservedDNSObject(t *testing.T) {
-	var got config
+	var got guardruntime.CNIConfig
 	if err := json.Unmarshal([]byte(`{"dns":{"nameservers":["10.96.0.10"]},"dnsIPs":["10.96.0.10"]}`), &got); err != nil {
 		t.Fatal(err)
 	}
