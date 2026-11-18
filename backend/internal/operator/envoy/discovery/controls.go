@@ -105,6 +105,9 @@ func addControl(direction *envoy.DirectionSpec, control envoy.ControlRoute) {
 func (r *Discovery) addOperationalControls(ctx context.Context, ns string, deps map[string]*appsv1.Deployment, specs map[string]envoy.SidecarSpec, ingress func(string, string) (controlEndpoint, error)) error {
 	for name, spec := range specs {
 		dep := deps[name]
+		if err := addPublicIngress(dep, spec.Mediation.Inbound); err != nil {
+			return err
+		}
 		settings, err := r.Settings(ctx, dep)
 		if err != nil {
 			return err

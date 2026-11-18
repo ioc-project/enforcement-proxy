@@ -78,6 +78,16 @@ inbound cluster with a `STATIC` loopback endpoint and `ROUND_ROBIN` policy. It d
 merge an endpoint into an incompatible `ORIGINAL_DST` cluster. Qualification checks
 the active cluster type, load-balancing policy and protected backend address.
 
+Protected native Envoy workloads deny unmatched inbound requests. Administrators may
+explicitly declare public application ingress in the Pod-template annotation
+`ioc.cisco.com/public-ingress`, for example
+`[{"method":"POST","path":"/ask","port":8000}]`. Each entry selects an exact
+method/path and one declared application TCP port; arbitrary clusters, proxy/admin
+ports, wildcards and business-route shadowing are rejected. These routing-only
+capabilities do not call CF and grant no outbound access. Installation-owned ingress
+authentication and NetworkPolicy still apply. The NOA demo declares only its caller's
+`POST /ask` entry; its UI ingress policy remains restricted to `noa-ui`.
+
 ## Canonical input and native projections
 
 Updated 2026-11-09. The Docker OpenShell profile uses the canonical identity and reconciliation

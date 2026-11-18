@@ -15,6 +15,9 @@ def configure(values, env):
     values['protectedLocal'] = enabled(env)
     if not values['protectedLocal']:
         return
+    # The UI reaches this routing-only caller before its mediated business calls.
+    values['workloads']['noa'].setdefault('podAnnotations', {})['ioc.cisco.com/public-ingress'] = (
+        '[{"method":"POST","path":"/ask","port":8000}]')
     for name in WORKLOADS:
         workload = values['workloads'][name]
         workload['adoptable'] = True

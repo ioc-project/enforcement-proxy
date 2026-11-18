@@ -53,6 +53,9 @@ kind: DaemonSet
 metadata:
   name: {{ include "ep.fullname" . }}-node-guard
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ep.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ioc-node-guard
 spec:
   selector:
     matchLabels: {app.kubernetes.io/component: ioc-node-guard, app.kubernetes.io/instance: {{ .Release.Name | quote }}}
@@ -61,6 +64,9 @@ spec:
       labels: {app.kubernetes.io/component: ioc-node-guard, app.kubernetes.io/instance: {{ .Release.Name | quote }}}
       annotations: {sidecar.istio.io/inject: "false"}
     spec:
+      # Recover copied CNI credentials without invoking that CNI for the installer.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       serviceAccountName: {{ include "ep.fullname" . }}-node-guard
       nodeSelector: {kubernetes.io/os: linux}
       containers:

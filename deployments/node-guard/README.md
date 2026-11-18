@@ -19,8 +19,9 @@ The CNI installs IPv4 and IPv6 INPUT, OUTPUT and FORWARD hooks before returning 
 Application direct Pod/node/loopback/backend/admin TCP and non-DNS UDP/QUIC are denied.
 Kernel routing is denied. CNI disables namespace TCP Fast Open and CHECK verifies
 it remains disabled, preventing early SYN payload delivery to counterfeit listeners. Envoy's transparent listener 15001 and inbound listener 15006
-start behind a closed gate. Explicit proxy health on 15021, configured UDP cluster DNS,
-and bounded IPv6 neighbor discovery remain operational capabilities, not CF decisions.
+start behind a closed gate. Explicit proxy health on 15021, Istio's rewritten application
+probes on 15020, configured UDP cluster DNS, and bounded IPv6 neighbor discovery remain
+operational capabilities, not CF decisions.
 SHADi applications have no initiated network grant, including DNS or direct providers.
 
 Only the trusted proxy UID 1337 (Envoy) or trusted host UID 65532 (SHADi) has transport
@@ -78,9 +79,16 @@ Enable Helm `nodeGuard.enabled` and supply:
 - `conflist`: the exact runtime CNI filename, for example `10-calico.conflist`.
 - `operator.workloadNamespaces`: explicitly selected workload namespaces.
 - `transportImages`: immutable qualified proxy and/or trusted SHADi host images.
-- `installerImages`: immutable Go/Wasm installer images; the guard image is added automatically.
+- `installerImages`: immutable Go/Wasm installer images and the exact MCP ingress loader
+  image when using the scoped MCP guard; the node guard image is added automatically.
 - `dnsIPs`: approved cluster DNS Service and endpoint IPs, because filtering occurs after
   DNAT. Node-local DNS is unsupported. DNS endpoint changes can require workload rollout.
+
+The installer DaemonSet uses host networking with `ClusterFirstWithHostNet` DNS policy.
+Its own startup therefore does not invoke the guarded CNI, even when its installation
+namespace is also selected for workloads. After an installer Pod is replaced, it can
+start and refresh the copied API token without depending on the deleted Pod's credential.
+The DaemonSet carries the release labels so installation waits for its readiness too.
 
 The installer manages only the chosen conflist and dedicated root-owned paths under
 `/etc/cni/net.d/ioc-node-guard` and `/opt/cni/bin/ioc-node-guard`. It retains the initial

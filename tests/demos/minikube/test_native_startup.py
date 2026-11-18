@@ -38,7 +38,7 @@ class NativeStartupTest(unittest.TestCase):
             cluster.kubectl.return_value=raw
             with self.assertRaisesRegex(ValueError,'measured qualification'):
                 current.require_release_bundle(cluster,images)
-        bundle={'id':'qualified','istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':images['protected-proxy'],'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64,'nodeGuardImage':'guard@sha256:'+'d'*64,'nodeGuardPublicKey':'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='}
+        bundle={'id':'noa-qualified-v2-'+'0'*20,'istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':images['protected-proxy'],'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64,'nodeGuardImage':'guard@sha256:'+'d'*64,'nodeGuardPublicKey':'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='}
         cluster.kubectl.return_value=json.dumps({'data':{'bundle.json':json.dumps(bundle)}})
         with patch.dict(current.ENV, {'NOA_K8S_NODE_GUARD_PUBLIC_KEY': bundle['nodeGuardPublicKey']}):
             self.assertEqual(current.require_release_bundle(cluster,images),bundle)

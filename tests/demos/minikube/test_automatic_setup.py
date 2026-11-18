@@ -68,6 +68,18 @@ class CanonicalSetupTest(unittest.TestCase):
             self.assertEqual(env['AI_GATEWAY_BASE_URL'], 'https://provider.example/v1')
             self.assertNotIn('HTTP_CERT_FILE', env)
 
+    def test_public_ingress_is_limited_to_noa_caller(self):
+        _, objects = self.render('envoy')
+        deployments = [o for o in objects if o['kind'] == 'Deployment']
+        callers = []
+        for deployment in deployments:
+            template = deployment['spec']['template']
+            raw = template['metadata'].get('annotations', {}).get('ioc.cisco.com/public-ingress')
+            if raw:
+                callers.append(template['metadata']['labels']['app'])
+                self.assertEqual(json.loads(raw), [{'method': 'POST', 'path': '/ask', 'port': 8000}])
+        self.assertEqual(callers, ['noa'])
+
     def test_mcp_loopback_keeps_public_port_and_qualified_ingress_guard(self):
         values, objects = self.render('envoy')
         service = next(o for o in objects if o['kind'] == 'Service' and o['metadata']['name'] == 'noa-mcp')

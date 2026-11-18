@@ -54,6 +54,12 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 			}
 			return ValidateStartup(pod, guardImages[0], public, p.Mode)
 		}
+		if c.Name == MCPGuardInitName {
+			if !init || p.Mode != "envoy" || !slices.Contains(installers, c.Image) || !ValidMCPGuard(c, c.Image) {
+				return fmt.Errorf("unqualified MCP ingress guard")
+			}
+			return nil
+		}
 		sc := c.SecurityContext
 		var uid *int64
 		if pod.Spec.SecurityContext != nil {
