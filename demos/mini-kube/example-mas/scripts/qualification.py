@@ -10,10 +10,10 @@ import sys
 from pathlib import Path
 import helm_deploy
 import native_images
+import settings
 
 ROOT = Path(__file__).resolve().parents[4]
 OPERATOR_NAMESPACE = "ioc-example-mas-operator"
-PROXY = "docker.io/istio/proxyv2@sha256:33d4df3e5ada35be28e86fd84212cab895cd506405f3f5eb3dd4c0a33d90c881"
 ENV = {}
 IMAGE_SOURCES = {}
 command = None
@@ -144,7 +144,10 @@ def require_release_bundle(cluster, images):
             or bundle.get("istioVersion") != helm_deploy.ISTIO_VERSION
             or bundle.get("envoyVersion") != "1.38.3-dev"
             or bundle.get("abiQualified") is not True
-            or bundle.get("proxyImage") != PROXY
+            or bundle.get("proxyImage") != images["protected-proxy"]
+            or bundle.get("nodeGuardImage") != images["node-guard"]
+            or bundle.get("nodeGuardPublicKey") != ENV.get("EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY")
+            or not settings.valid_guard_authority(bundle.get("nodeGuardImage", ""), bundle.get("nodeGuardPublicKey", ""))
             or bundle.get("goImage") != images["plugin"]
             or bundle.get("wasmImage") != images["wasm"]
             or not re.fullmatch(
@@ -173,6 +176,7 @@ def ensure_release_bundle(cluster, images):
 
 def qualify_release(cluster, images):
     """Isolated ABI test phase, separate from enrollment and application builds."""
+    guard = settings.node_guard_values(images, ENV, "envoy")
     directory = (
         Path(
             ENV.get("EXAMPLE_K8S_LINUX_DIR")
@@ -190,7 +194,7 @@ def qualify_release(cluster, images):
             "--fixture-binary",
             directory / "boundaryfixture",
             "--envoy-image",
-            PROXY,
+            IMAGE_SOURCES["protected-proxy"],
         ),
         flush=True,
     )
@@ -220,7 +224,7 @@ def qualify_release(cluster, images):
     )
     measured = json.dumps(
         {
-            "proxy": PROXY,
+            "proxy": images["protected-proxy"],
             "go": images["plugin"],
             "wasm": images["wasm"],
             "filterSHA256": actual,
@@ -233,7 +237,9 @@ def qualify_release(cluster, images):
         + hashlib.sha256(measured.encode()).hexdigest()[:20],
         "istioVersion": helm_deploy.ISTIO_VERSION,
         "envoyVersion": "1.38.3-dev",
-        "proxyImage": PROXY,
+        "proxyImage": images["protected-proxy"],
+        "nodeGuardImage": guard["image"],
+        "nodeGuardPublicKey": ENV["EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY"],
         "goImage": images["plugin"],
         "wasmImage": images["wasm"],
         "wasmSHA256": wasm,

@@ -64,9 +64,6 @@ func TestCanonicalSHADiRejectsAdmittedTrustedExecutionChanges(t *testing.T) {
 		for _, c := range pod.Spec.InitContainers {
 			pod.Status.InitContainerStatuses = append(pod.Status.InitContainerStatuses, corev1.ContainerStatus{Name: c.Name, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0}}})
 		}
-		if name != verifier.Name {
-			optest.SignGuardReceipt(t, pod)
-		}
 		if err := r.Create(ctx, pod); err != nil {
 			t.Fatal(err)
 		}

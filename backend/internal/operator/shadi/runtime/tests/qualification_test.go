@@ -44,7 +44,7 @@ func TestCanonicalSHADiPlansCanonicalMCPAndPrivatePlacement(t *testing.T) {
 	if next.Spec.Template.Spec.AutomountServiceAccountToken == nil || *next.Spec.Template.Spec.AutomountServiceAccountToken {
 		t.Fatal("application has automatic API token")
 	}
-	if len(next.Spec.Template.Spec.InitContainers) != 2 || next.Spec.Template.Spec.InitContainers[0].Name != "ioc-node-guard-wait" || next.Spec.Template.Spec.InitContainers[1].Name != shadiadapter.InitName("planner-mcp") {
+	if len(next.Spec.Template.Spec.InitContainers) != 1 || next.Spec.Template.Spec.InitContainers[0].Name != shadiadapter.InitName("planner-mcp") {
 		t.Fatal("missing trusted credential wait initializer")
 	}
 	host := next.Spec.Template.Spec.Containers[1]
@@ -131,9 +131,6 @@ func TestCanonicalSHADiQualifiesOnlyMatchingReadyPhysicalGeneration(t *testing.T
 		}
 		for _, c := range pod.Spec.InitContainers {
 			pod.Status.InitContainerStatuses = append(pod.Status.InitContainerStatuses, corev1.ContainerStatus{Name: c.Name, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 0}}})
-		}
-		if name != verifier.Name {
-			optest.SignGuardReceipt(t, pod)
 		}
 		if err := r.Create(ctx, pod); err != nil {
 			t.Fatal(err)

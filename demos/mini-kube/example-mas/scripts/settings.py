@@ -3,6 +3,7 @@
 
 """Own Minikube environment and the public enforcement image policy."""
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,8 @@ ENFORCEMENT_IMAGES = {
     "plugin": "SIDECAR_IMAGE",
     "wasm": "TRACEPARENT_WASM_IMAGE",
     "operator": "OPERATOR_IMAGE",
+    "node-guard": "NODE_GUARD_IMAGE",
+    "protected-proxy": "PROTECTED_PROXY_IMAGE",
     "openshell-middleware": "OPENSHELL_MIDDLEWARE_IMAGE",
     "shadi-verifier": "SHADI_VERIFIER_IMAGE",
     "shadi-host": "SHADI_HOST_IMAGE",
@@ -159,3 +162,27 @@ def expand(value, env):
             return value
         value = rendered
     raise ValueError("Public environment interpolation is recursive")
+
+
+def valid_guard_authority(image, public):
+    try:
+        return bool(re.fullmatch(r"[^\s@]+@sha256:[a-f0-9]{64}", image)) and len(base64.b64decode(public, validate=True)) == 32
+    except (ValueError, TypeError):
+        return False
+
+
+def node_guard_values(images, env, adapter):
+    image, public = images['node-guard'], env.get('EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY', '')
+    if not valid_guard_authority(image, public):
+        raise ValueError('native contained adapters require an immutable node guard image and public signing key')
+    secret, conflist = env.get('EXAMPLE_K8S_NODE_GUARD_SIGNING_SECRET', ''), env.get('EXAMPLE_K8S_NODE_GUARD_CONFLIST', '')
+    if not secret or not conflist:
+        raise ValueError('native node guard requires an existing signing Secret and exact CNI conflist')
+    try:
+        dns = json.loads(env.get('EXAMPLE_K8S_NODE_GUARD_DNS_IPS', '[]'))
+        if not isinstance(dns, list) or not all(isinstance(ip, str) for ip in dns): raise ValueError()
+    except (ValueError, TypeError):
+        raise ValueError('EXAMPLE_K8S_NODE_GUARD_DNS_IPS must be a JSON IP array') from None
+    transports = [images['protected-proxy']] if adapter == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
+    return {'enabled': True, 'image': image, 'signingSecret': secret, 'conflist': conflist, 'dnsIPs': dns,
+            'transportImages': transports, 'installerImages': [image] + ([images['plugin'], images['wasm']] if adapter == 'envoy' else [])}

@@ -144,7 +144,11 @@ class CanonicalSetupTest(unittest.TestCase):
                 captured.update(json.loads(Path(args[args.index('-f') + 1]).read_text()))
             return ''
         cluster = Mock(context='ioc-noa-test')
-        images = {'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
+        images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
+                  'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
+                  'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
+                  'protected-proxy': guard_authority()['NOA_K8S_PROTECTED_PROXY_IMAGE'],
+                  'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
         with patch.dict(driver.ENV, {**guard_authority(), 'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
              patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
@@ -166,7 +170,11 @@ class CanonicalSetupTest(unittest.TestCase):
         driver = importlib.util.module_from_spec(spec); spec.loader.exec_module(driver)
         cluster = Mock(context='ioc-noa-test')
         cluster.kubectl.return_value = '{"items": []}'
-        images = {'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
+        images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
+                  'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
+                  'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
+                  'protected-proxy': guard_authority()['NOA_K8S_PROTECTED_PROXY_IMAGE'],
+                  'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
         env = self.owner_env('envoy') | guard_authority() | {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'}
         with patch.dict(driver.ENV, env, clear=True), patch.object(driver, 'ADAPTER', 'envoy'), \

@@ -75,15 +75,12 @@ session ID is invented, no OXP publication occurs in the reusable host, and the
 CF protobuf remains unchanged.
 
 Limits: tools-only sender gate, no receiver gate, no MLS claim, no LLM coverage.
-The NOA demos' scoped [MCP ingress guard](../../backend/bpf/mcp_ingress/README.md)
-protects the direct HTTP MCP backend. Earlier
+The NOA Envoy/SHADi demos now protect the direct HTTP MCP backend with the
+scoped [MCP ingress guard](../../backend/bpf/mcp_ingress/README.md). Earlier
 [dated runs](../../demos/mini-kube/noa/docs/validation.md) record the formerly reachable
-path. That packet boundary alone does not isolate every Python process or protect all
-A2A backend/provider sockets. The new controller-generated native contained profile
-adds the [node guard and IPC boundary](../../deployments/node-guard/README.md);
-legacy Docker SHADi remains cooperative. Sender authorization alone does not establish
-universal non-bypassability. Hosts and credential directories remain trusted.
-Response/CFN audit delivery remains bounded and best effort.
+path. This packet boundary does not isolate every Python process from every
+network path or establish universal non-bypassability. Hosts and credential
+directories are trusted. Response/CFN audit delivery remains bounded and best effort.
 
 Cancellation while queued removes only that call. Cancellation or timeout during
 an active call invalidates its upstream MCP session, preventing a pending SLIM

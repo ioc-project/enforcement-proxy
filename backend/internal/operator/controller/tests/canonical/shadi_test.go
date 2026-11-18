@@ -111,8 +111,7 @@ func shadiPhysicalFixture(t *testing.T, installer *shadiInstallerFixture) (*fixt
 			t.Fatal(err)
 		}
 		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name + "-pod", Namespace: "team", UID: types.UID(name + "-pod-uid"), Labels: dep.Spec.Template.Labels, Annotations: dep.Spec.Template.Annotations, OwnerReferences: []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: replicaSet.Name, UID: replicaSet.UID, Controller: &controller}}}, Spec: dep.Spec.Template.Spec}
-		pod.Status.InitContainerStatuses = []corev1.ContainerStatus{{Name: dep.Spec.Template.Spec.InitContainers[1].Name, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
-		fixture.SignGuardReceipt(t, pod)
+		pod.Status.InitContainerStatuses = []corev1.ContainerStatus{{Name: dep.Spec.Template.Spec.InitContainers[0].Name, State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
 		if err := r.Create(ctx, pod); err != nil {
 			t.Fatal(err)
 		}
@@ -266,7 +265,6 @@ func TestCanonicalSHADiLostCredentialAcknowledgementReplacesOnlyRevokedExactPod(
 	oldUID := pod.UID
 	pod.UID, pod.ResourceVersion = oldUID+"-replacement", ""
 	pod.Status.InitContainerStatuses[0].State = corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
-	fixture.SignGuardReceipt(t, &pod)
 	if err := base.Create(ctx, &pod); err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +343,7 @@ func TestCanonicalSHADiReconcileStagesAllConsumersAndRemainsInactiveWithoutRecei
 	if err := r.Get(ctx, types.NamespacedName{Namespace: "team", Name: "agent"}, app); err != nil {
 		t.Fatal(err)
 	}
-	if len(app.Spec.Template.Spec.InitContainers) != 2 || len(app.Spec.Template.Spec.Containers) != 2 {
+	if len(app.Spec.Template.Spec.InitContainers) != 1 || len(app.Spec.Template.Spec.Containers) != 2 {
 		t.Fatal("trusted placement not staged")
 	}
 	before := app.Spec.Template.DeepCopy()

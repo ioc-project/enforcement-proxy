@@ -111,6 +111,22 @@ runs:
         --name mcp-ingress-guard --image "${MCP_GUARD_IMAGE}" \
         --tag '${{ steps.metadata.outputs.image_tag }}'
     shell: bash
+  - name: Publish node-guard image
+    id: node_guard
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name node-guard --image "${NODE_GUARD_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
+  - name: Publish protected-proxy image
+    id: protected_proxy
+    run: |
+      python3 scripts/ci/publish-native-image.py \
+        --directory "$RUNNER_TEMP/release-images" \
+        --name protected-proxy --image "${PROTECTED_PROXY_IMAGE}" \
+        --tag '${{ steps.metadata.outputs.image_tag }}'
+    shell: bash
   - name: Package and publish Helm chart
     run: |
       chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"
@@ -128,6 +144,10 @@ runs:
         --operator-digest "${{ steps.operator.outputs.digest }}" \
         --mcp-guard-image "${MCP_GUARD_IMAGE}" \
         --mcp-guard-digest "${{ steps.mcp_guard.outputs.digest }}" \
+        --node-guard-image "${NODE_GUARD_IMAGE}" \
+        --node-guard-digest "${{ steps.node_guard.outputs.digest }}" \
+        --protected-proxy-image "${PROTECTED_PROXY_IMAGE}" \
+        --protected-proxy-digest "${{ steps.protected_proxy.outputs.digest }}" \
         --revision "$GITHUB_SHA" \
         --tag "${{ steps.metadata.outputs.image_tag }}" \
         --chart-version "${{ steps.metadata.outputs.chart_version }}"

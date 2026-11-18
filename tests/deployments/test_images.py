@@ -46,6 +46,63 @@ data:
         unrelated = rendered.replace('name: test-ioc-operator-runtime', 'name: arbitrary-identity')
         self.assertNotIn('shadiHost', self.bridge.references(unrelated))
 
+    def test_native_guard_daemonset_matches_operator_and_rejects_conflicts(self):
+        rendered = """kind: Deployment
+metadata:
+  name: test-operator
+spec:
+        - name: operator
+          image: "registry/operator:release"
+---
+kind: ConfigMap
+metadata:
+  name: test-operator-runtime
+data:
+  IOC_NODE_GUARD_IMAGE: "registry/guard@sha256:aaaa"
+---
+kind: DaemonSet
+metadata:
+  name: test-node-guard
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/component: ioc-node-guard}
+  template:
+    spec:
+      containers:
+        - name: install
+          image: "registry/guard@sha256:aaaa"
+"""
+        images = self.bridge.references(rendered)
+        self.assertEqual(images["nodeGuard"], "registry/guard@sha256:aaaa")
+        self.assertIn("daemonset/test-node-guard", images["_deployments"])
+        with self.assertRaisesRegex(ValueError, "conflicting rendered image"):
+            self.bridge.references(rendered.replace('IOC_NODE_GUARD_IMAGE: "registry/guard@sha256:aaaa"',
+                                                    'IOC_NODE_GUARD_IMAGE: "registry/other@sha256:bbbb"'))
+
+    def test_openshell_runtime_images_are_acquired_only_for_enabled_adapter(self):
+        rendered = """kind: Deployment
+metadata:
+  name: test-operator
+spec:
+        - name: operator
+          image: "registry/operator:release"
+---
+kind: ConfigMap
+metadata:
+  name: test-operator-runtime
+data:
+  OPENSHELL_CNI_QUALIFIED: "true"
+  OPENSHELL_CLIENT_IMAGE: "registry/operator@sha256:aaaa"
+  OPENSHELL_MIDDLEWARE_IMAGE: "registry/middleware@sha256:bbbb"
+  OPENSHELL_GATEWAY_IMAGE: "registry/gateway@sha256:cccc"
+  OPENSHELL_SANDBOX_IMAGE: "registry/sandbox@sha256:dddd"
+  OPENSHELL_SUPERVISOR_IMAGE: "registry/supervisor@sha256:eeee"
+"""
+        images = self.bridge.references(rendered)
+        self.assertEqual(len([key for key in images if key.startswith("openshell")]), 5)
+        disabled = self.bridge.references(rendered.replace('  OPENSHELL_CNI_QUALIFIED: "true"\n', ''))
+        self.assertFalse(any(key.startswith("openshell") for key in disabled))
+
     def test_guard_image_is_selected_only_when_rendered(self):
         rendered = '''kind: Deployment
 metadata:

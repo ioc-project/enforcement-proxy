@@ -678,9 +678,9 @@ class ExampleOpenShell(unittest.TestCase):
         cluster.kubectl.return_value = ""
         images = {
             key: "localhost:5000/" + key + "@sha256:" + "a" * 64
-            for key in ("plugin", "wasm")
+            for key in ("plugin", "wasm", "node-guard", "protected-proxy")
         }
-        sources = {"plugin": "example/plugin:local"}
+        sources = {"plugin": "example/plugin:local", "protected-proxy": "example/protected-proxy:local"}
         payload = b"selected-filter-bytes"
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "qualification/ioc_sidecar_core.so"
@@ -712,7 +712,10 @@ class ExampleOpenShell(unittest.TestCase):
                 qualification.ensure(
                     cluster,
                     images,
-                    {"EXAMPLE_K8S_LINUX_DIR": directory},
+                    {"EXAMPLE_K8S_LINUX_DIR": directory,
+                     "EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                     "EXAMPLE_K8S_NODE_GUARD_SIGNING_SECRET": "fixture-seed",
+                     "EXAMPLE_K8S_NODE_GUARD_CONFLIST": "10-calico.conflist"},
                     runner,
                     source_images=sources,
                 )

@@ -10,6 +10,14 @@ openshell:
   cniQualified: false
   agentSandboxInstalled: false
 images:
+  nodeGuard:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-node-guard
+    tag: latest
+    pullPolicy: IfNotPresent
+  protectedProxy:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-protected-proxy
+    tag: latest
+    pullPolicy: IfNotPresent
   envoy:
     repository: envoyproxy/envoy
     tag: contrib-v1.38.0

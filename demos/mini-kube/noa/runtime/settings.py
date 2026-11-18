@@ -19,6 +19,7 @@ RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_QUEUE_CAPACITY',
                 'AUDIT_CAPTURE_MAX_BYTES', 'AUDIT_REDACT_PATTERNS',
                 'LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')
 ENFORCEMENT_IMAGES = {'plugin': 'SIDECAR_IMAGE', 'wasm': 'TRACEPARENT_WASM_IMAGE',
+                      'node-guard': 'NODE_GUARD_IMAGE', 'protected-proxy': 'PROTECTED_PROXY_IMAGE',
                       'operator': 'OPERATOR_IMAGE', 'shadi-verifier': 'SHADI_VERIFIER_IMAGE',
                       'shadi-host': 'SHADI_HOST_IMAGE', 'slim-mcp-host': 'SLIM_MCP_HOST_IMAGE',
                       'mcp-guard': 'MCP_GUARD_IMAGE', 'openshell-middleware': 'OPENSHELL_MIDDLEWARE_IMAGE'}

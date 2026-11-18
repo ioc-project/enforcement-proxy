@@ -42,7 +42,7 @@ on the local trusted Debian base. Package `/fixture` on the local Python base so
 Build the derivative proxy from the exact qualified base pinned by
 `scripts/integration/istio_trace_bridge_e2e.py`; copy the compiled dispatcher to
 `/usr/local/bin/ioc-proxy-entrypoint` and use that entrypoint, as in
-`deployments/node-guard/Dockerfile.proxy`. Use the actual local Go/Wasm installer
+`deployments/docker/Dockerfile.ioc-protected-proxy`. Use the actual local Go/Wasm installer
 artifacts; record the Go filter and Wasm checksums. Do not claim that the fixture
 itself provides release ABI qualification.
 
@@ -142,14 +142,8 @@ platform success or synthetic CF behavior as real CF/CE/OXP/model qualification.
 
 ## SHADi IPC platform control
 
-`shadi_campaign.py` exercises a selected synthetic trusted transport, exact signed
-startup barrier, designated-group IPC and independent Pod/node/loopback receiver
-counters in the same authorized disposable lab. The sole existing installer must
-already select its namespace and immutable fixture transport image. It does not
-install or reconfigure the CNI itself. See the
-[2026-11-18 scope and evidence](../../../integration-results/envoy-protected-egress-20261118/native-shadi-platform/README.md).
-This is a synthetic transport/kernel control; Rust unit evidence is separate,
-and it is not full SLIM/CFN/NOA qualification.
+The adapter-specific SHADi campaign is delivered in the dependent SHADi PR.
+Generic IPC/kernel fixtures remain part of the shared guard checks.
 
 ## Ownership and cleanup
 

@@ -1,7 +1,7 @@
 {{/* Copyright (c) 2026 Cisco Systems, Inc. and its affiliates */}}
 {{/* SPDX-License-Identifier: Apache-2.0 */}}
 {{- if .Values.nodeGuard.enabled }}
-{{- $image := required "nodeGuard.image requires an immutable guard image" .Values.nodeGuard.image }}
+{{- $image := .Values.nodeGuard.image | default (include "ep.image" .Values.images.nodeGuard) }}
 {{- if not (regexMatch "^[^@ ]+@sha256:[a-f0-9]{64}$" $image) }}{{ fail "nodeGuard.image must use a sha256 digest" }}{{ end }}
 {{- $namespaces := required "operator.workloadNamespaces required for node guard" .Values.operator.workloadNamespaces }}
 {{- $secret := required "nodeGuard.signingSecret required (seed key, base64 Ed25519 seed)" .Values.nodeGuard.signingSecret }}

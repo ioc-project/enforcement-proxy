@@ -30,9 +30,6 @@ func SHADiFixture(t *testing.T) (*shadiruntime.Runtime, reconciler.IdentityConfi
 	_ = rbacv1.AddToScheme(c.Scheme())
 	r.Config.Installation = "installation"
 	r.Config.WorkloadNamespaces = []string{"team"}
-	uid, yes, no := int64(10001), true, false
-	app.Spec.Template.Spec.SecurityContext = &corev1.PodSecurityContext{RunAsUser: &uid, RunAsGroup: &uid, RunAsNonRoot: &yes}
-	app.Spec.Template.Spec.Containers[0].SecurityContext = &corev1.SecurityContext{RunAsNonRoot: &yes, AllowPrivilegeEscalation: &no, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}
 	app.Spec.Template.Spec.Containers[0].Env = []corev1.EnvVar{{Name: "MCP_SERVER_URL", Value: "http://tool-service:8001/mcp"}, {Name: "SHADI_MCP_HOST_SERVICE", Value: "planner-mcp"}, {Name: "SHADI_MCP_TOOLS", Value: `["calculate"]`}}
 	if err := c.Update(ctx, app); err != nil {
 		t.Fatal(err)
@@ -68,7 +65,5 @@ func SHADiFixture(t *testing.T) (*shadiruntime.Runtime, reconciler.IdentityConfi
 	for _, key := range []string{"SHADI_HOST_IMAGE", "SHADI_MCP_HOST_IMAGE", "SHADI_VERIFIER_IMAGE"} {
 		images[key] = "registry/qualified@sha256:" + strings.Repeat("a", 64)
 	}
-	images["IOC_NODE_GUARD_IMAGE"] = cfg.Release.NodeGuardImage
-	images["IOC_NODE_GUARD_PUBLIC_KEY"] = cfg.Release.NodeGuardPublicKey
 	return r, ids, plan, opts, deps, images
 }

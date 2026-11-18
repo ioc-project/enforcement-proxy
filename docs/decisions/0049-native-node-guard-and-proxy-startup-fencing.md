@@ -32,6 +32,13 @@ No business database, audit spool or user query API is introduced. Keys, receipt
 private readiness state are technical controller/runtime state. Root/node owners,
 qualified transport artifacts and deliberate operational capabilities remain trusted.
 
+## Implementation split (2026-11-18)
+
+PR #396 delivers Envoy and shared node infrastructure. SHADi adapter integration,
+UID/socket permissions and provider mediation are delivered in a dependent PR.
+The decisions and historical combined-branch measurements below retain their scope;
+this split does not claim a new live qualification.
+
 ## Verification state
 
 On 2026-11-18, the disposable Kubernetes 1.35.1/containerd 2.2.1/Calico 3.31.3/
