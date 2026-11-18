@@ -1,0 +1,2 @@
+# Preserve pinned installation resources verbatim.
+cli/src/ioc_scaling/assets/** -whitespace

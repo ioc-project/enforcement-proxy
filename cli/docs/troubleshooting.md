@@ -1,0 +1,69 @@
+# Troubleshooting
+
+## Start with local checks
+
+```sh
+ioc-scaling --config setup.yaml doctor
+ioc-scaling --config setup.yaml plan
+```
+
+`doctor` checks tools, input files and bundled resource integrity. `plan` previews
+operations without deploying services. These checks do not establish live service
+connectivity, image compatibility or enforcement.
+
+## The assistant does not appear
+
+Prompts require a terminal on stdin and stdout. With redirected output, `--json`
+or `--non-interactive`, supply choices such as `--adapter` and `--infra` explicitly.
+Use `NO_COLOR=1` or `--no-color` to disable colors.
+
+## Configuration already exists
+
+`init` preserves an existing configuration and its inputs. Inspect that YAML to
+continue, or select a different `--config` path for another installation. Set
+native Compose projects, namespaces and release names deliberately; a new YAML
+filename alone does not isolate resources.
+
+## Input files or images are missing
+
+Supply the actual MAS Compose files or existing Kubernetes workloads, identity or
+registration file, runtime environment and qualified images. Setup needs no
+external source checkout. `--images pull` uses published images; `--images local`
+expects images already built/acquired. Build custom images in their owning project.
+Check registry credentials and cluster image-pull access separately.
+
+## Registration was interrupted
+
+Retain the creation receipt and canonical identities. If the management service
+created the MAS but its response was lost, run
+`ioc-scaling register --recover-mas-id EXACT_OWNED_MAS_ID`. Deleting private state
+and repeating registration can create another MAS.
+
+[Read the identity and recovery guide](guide/identities.md).
+
+## Activation does not complete
+
+Check scope, image compatibility, CF trust and component health. Kubernetes
+activation requires current workload bindings, the intended identity revision and
+valid runtime grants. A running Pod alone is insufficient.
+
+Envoy needs its qualified release bundle and mesh prerequisites. SHADi needs
+qualified immutable host/verifier images and trust. OpenShell needs compatible
+containerd/Strict support, installed Agent Sandbox, demonstrated CNI isolation and
+digest-qualified client/middleware images. Its evidence flags are assertions about
+prerequisites you established, not installation switches.
+
+Keep private state intact. See [infrastructure requirements](guide/infrastructure.md)
+and [inspection commands](guide/lifecycle.md).
+
+## Platform is running but the MAS is not registered
+
+`platform-up` manages CF/OXP only. Use `register` for registration, `ce-up` and
+`associate-ce` for the optional CE, or `up` for the configured setup lifecycle.
+`platform-stop` stops platform workloads while retaining persistent data.
+
+## Installing the CLI and building docs
+
+Install from the monorepo root using `make cli-install` or
+`python3 -m pip install ./cli`. Build local docs with `make cli-docs` after installing
+the docs extras. Package and site publication remain deferred.

@@ -275,3 +275,24 @@ minikube-down:
 	KUBERNETES_VALUES="$(KUBERNETES_VALUES)" \
 	KUBERNETES_PURGE="$(KUBERNETES_PURGE)" \
 		bash scripts/deploy/minikube-enforcement-proxy.sh uninstall
+
+# Installable setup helper. All package commands are owned here.
+CLI_PYTHON ?= $(CURDIR)/cli/.venv/bin/python
+.PHONY: cli-install cli-test cli-check cli-build cli-docs cli-docs-serve
+cli-install:
+	python3 -m venv cli/.venv
+	"$(CLI_PYTHON)" -m pip install -e './cli[dev]'
+cli-test:
+	cd cli && PYTHONPATH=src "$(CLI_PYTHON)" -m unittest discover -s tests -v
+cli-check: cli-test
+	"$(CLI_PYTHON)" -m compileall -q cli/src/ioc_scaling
+	git diff --check
+cli-build:
+	cd cli && "$(CLI_PYTHON)" -m build
+	"$(CLI_PYTHON)" -m twine check cli/dist/*.whl cli/dist/*.tar.gz
+cli-docs:
+	"$(CLI_PYTHON)" cli/scripts/docs_content.py
+	cd cli && "$(CLI_PYTHON)" -m zensical build --clean --strict
+cli-docs-serve:
+	"$(CLI_PYTHON)" cli/scripts/docs_content.py
+	cd cli && "$(CLI_PYTHON)" -m zensical serve

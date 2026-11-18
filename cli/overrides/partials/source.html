@@ -1,0 +1,7 @@
+{# Private repositories cannot use the theme's anonymous GitHub statistics API. #}
+<a href="{{ config.repo_url }}" title="GitHub repository" class="md-source">
+  <div class="md-source__icon md-icon" aria-hidden="true">
+    {% include ".icons/fontawesome/brands/github.svg" %}
+  </div>
+  <div class="md-source__repository">{{ config.repo_name }}</div>
+</a>

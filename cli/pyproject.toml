@@ -1,0 +1,45 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ioc-scaling"
+dynamic = ["version"]
+description = "Configure IoC Scaling platforms, MAS identities and enforcement adapters"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0,<7", "questionary>=2.1,<3"]
+classifiers = [
+    "Private :: Do Not Upload",
+    "Environment :: Console",
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+]
+
+[project.optional-dependencies]
+dev = ["build>=1.2,<2", "twine>=6,<7"]
+docs = ["zensical==0.0.74"]
+
+[project.urls]
+Repository = "https://github.com/ioc-project/enforcement-proxy"
+Issues = "https://github.com/ioc-project/enforcement-proxy/issues"
+
+[project.scripts]
+ioc-scaling = "ioc_scaling.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+ioc_scaling = ["assets/**/*", "assets/platform/.env.example"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["**/__pycache__/*", "**/*.pyc"]
+
+[tool.setuptools.dynamic]
+version = {attr = "ioc_scaling.__version__"}

@@ -1,0 +1,37 @@
+{{- /*
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+
+{{- if .Values.stack.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-scripts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+data:
+{{ include "platform.platformConfigs" . | nindent 2 }}
+{{- range $kind := list "postgres" "clickhouse" "rabbitmq" }}
+{{- $template := include "platform.initTemplate" (dict "root" $ "kind" $kind) }}
+{{- $revision := printf "%s%s" (include "platform.platformConfigs" $) $template | sha256sum | trunc 10 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ if eq $kind "postgres" }}platform-postgres-init{{ else }}oxp-{{ $kind }}-init{{ end }}-{{ $revision }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: ioc-platform
+    app.kubernetes.io/instance: {{ $.Release.Name | quote }}
+    app.kubernetes.io/managed-by: Helm
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  template:
+{{ $template | nindent 4 }}
+{{- end }}
+{{- end }}

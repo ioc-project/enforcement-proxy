@@ -1,0 +1,54 @@
+{
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "grpc": {
+          "endpoint": "0.0.0.0:4317"
+        },
+        "http": {
+          "endpoint": "0.0.0.0:4318"
+        }
+      }
+    }
+  },
+  "exporters": {
+    "clickhouse": {
+      "endpoint": "tcp://clickhouse-server:9000",
+      "database": "default",
+      "username": "${env:CLICKHOUSE_USERNAME}",
+      "password": "${env:CLICKHOUSE_PASSWORD}",
+      "async_insert": false,
+      "sending_queue": {
+        "enabled": true,
+        "num_consumers": 1,
+        "queue_size": 64
+      },
+      "retry_on_failure": {
+        "enabled": true,
+        "initial_interval": "1s",
+        "max_interval": "5s",
+        "max_elapsed_time": "60s"
+      }
+    }
+  },
+  "service": {
+    "pipelines": {
+      "traces": {
+        "receivers": [
+          "otlp"
+        ],
+        "exporters": [
+          "clickhouse"
+        ]
+      },
+      "logs": {
+        "receivers": [
+          "otlp"
+        ],
+        "exporters": [
+          "clickhouse"
+        ]
+      }
+    }
+  }
+}

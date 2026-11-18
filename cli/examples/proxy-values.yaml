@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Merge with qualified adapter images and installation-owned CF trust.
+operator:
+  image:
+    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
+    digest: sha256:REPLACE_WITH_QUALIFIED_OPERATOR_DIGEST
+  # Envoy only:
+  release:
+    bundleConfigMap: REPLACE_WITH_QUALIFIED_ENVOY_RELEASE_CONFIGMAP
+  istio:
+    telemetryProvider: REPLACE_WITH_EXISTING_TELEMETRY_PROVIDER
+  runtime:
+    CF_ENFORCEMENT_TIMEOUT: 2s
+    CF_ENFORCEMENT_ALLOW_PLAINTEXT: 'false'
+    AUDIT_QUEUE_CAPACITY: '256'
+    AUDIT_RPC_TIMEOUT: 2s
+    # SHADi only:
+    SHADI_HOST_IMAGE: REPLACE_WITH_QUALIFIED_HOST_DIGEST_REFERENCE
+    SHADI_MCP_HOST_IMAGE: REPLACE_WITH_QUALIFIED_MCP_HOST_DIGEST_REFERENCE
+    SHADI_VERIFIER_IMAGE: REPLACE_WITH_QUALIFIED_VERIFIER_DIGEST_REFERENCE
+    # OpenShell only; both images require immutable sha256 references.
+    OPENSHELL_CLIENT_IMAGE: REPLACE_WITH_QUALIFIED_CLIENT_DIGEST_REFERENCE
+    OPENSHELL_MIDDLEWARE_IMAGE: REPLACE_WITH_QUALIFIED_MIDDLEWARE_DIGEST_REFERENCE
+    # Optional existing same-namespace Secret with ca.crt/tls.crt/tls.key:
+    OPENSHELL_CF_TLS_SECRET: ''
+# The helper enables OpenShell for that adapter. These flags are evidence,
+# not provisioning switches: leave false until the native prerequisites hold.
+openshell:
+  enabled: false
+  cniQualified: false
+  agentSandboxInstalled: false

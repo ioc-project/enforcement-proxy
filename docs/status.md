@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-16T10:52:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T10:42:26Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-49 active, 17 blocked, 12 deferred and 372 closed records.
+49 active, 17 blocked, 12 deferred and 375 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -37,13 +37,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `fmb1` | Start the complete managed platform and verify checkout-independent CLI flows | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `55mb` | Migrate the embedded setup CLI to the current CFN-only runtime contract | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `obmv` | Integrate setup CLI package into the proxy monorepo | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `o6oy` | Reconcile main documentation, Beads and automation configuration | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `y6ms` | Organize backend packages and tests recursively | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `x93o` | Add native OpenShell integration CI and split reusable workflows | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `wryo` | Implement Kubernetes OpenShell adapter through native v0.1.6 driver | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `w48w` | Validate full PR381 native Docker OpenShell flow | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `p9qn` | Run Docker NOA live qualification across adapters and onboarding variants | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `kzcj` | Align stacked OpenShell PR380 with latest PR381 base | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `h2m3` | Pause private CFN CI on main instead of only PR381 | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

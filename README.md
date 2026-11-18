@@ -3,6 +3,19 @@
 The Enforcement node of the IoC Cognition Fabric: hold an in-scope interaction, ask CF for a
 `Disposition`, apply it and record the result. CF owns policy and CE orchestration.
 
+## Setup CLI
+
+The generic [setup CLI and Python API](cli/README.md) configure your MAS with
+Envoy, SHADi or OpenShell on Compose or Kubernetes, using published images and
+bundled deployment resources. No external source checkout is required. Supply
+your native MAS files or deployed workloads and identities/registration inputs;
+optionally provision CF/OXP and a CE.
+
+Run `make cli-install`, then `cli/.venv/bin/ioc-scaling init`. Inspect with
+`doctor` and `plan` before `up`. The [CLI guide](cli/README.md) lists adapter
+prerequisites, local image use and lifecycle boundaries. Package and documentation
+publication remain deferred.
+
 ## Current implementation
 
 The OSS proxy has no frontend, database, BFF, settings API or local audit query service.

@@ -1,0 +1,14 @@
+{
+  "repository": "cisco-eti/ioc-scaling-setup",
+  "revision": "9cff93f564dfdf6969e65a232751cf1b12148e3a",
+  "destination": "cli/",
+  "bundled_proxy_revision": "ebc0fdd2d6e6809441d42dd265874c1fac314d0e",
+  "notes": [
+    "Generic Python CLI/API imported into the proxy monorepo; standalone scaffolding removed.",
+    "Root Makefile, CI, agent policy and license are canonical; version is defined once.",
+    "Package/executable are ioc-scaling and Python module is ioc_scaling.",
+    "Application-specific integrations, demo assets, application source builds and campaigns are excluded.",
+    "Published-image setup uses only bundled runtime/platform resources plus explicitly supplied owner deployment/identity inputs.",
+    "Native runtime and standalone CF/OXP recipe transformations are recorded with checksums in asset provenance."
+  ]
+}
