@@ -23,11 +23,16 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
+- [Example MAS Docker](../../demos/docker-compose/example-mas/README.md) and
+  [Minikube](../../demos/mini-kube/example-mas/README.md): small A2A/MCP application
+  with Envoy, SHADi and OpenShell profiles, independent destination counters and
+  CFN readback. Each directory owns its dated validation evidence.
+
 - [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy, SHADi or OpenShell setup; see its validation guide for measured evidence.
 
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
-  Envoy governs 16 A2A/MCP/LLM routes emitted by the MAS through a controller-generated outbound
+  Envoy governs configured A2A/MCP/LLM routes emitted by the MAS through a controller-generated outbound
   gateway. The former SHADi proposal fixture is retired from the NOA demo. See
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
@@ -42,9 +47,11 @@ SHADi harnesses remain for its later release.
 The public `make demo name=noa adapter=openshell infra=mini-kube` launcher supports
 `up`, `attach`, `verify`, focused `mcp-verify` and `down`. Its complete six-role
 owner artifact projects to five native sandboxes: moderator, three specialists and
-MCP server. The `noa` caller remains routing-only ingress. The dated generic
-Kubernetes campaign passed 14 real CF/OXP cases per run; a public launcher revision
-requires its own recorded evidence. Production and release qualification remain separate.
+MCP server. The `noa` caller remains routing-only ingress. The
+[2026-11-13 public launcher campaign](../../demos/mini-kube/noa/docs/validation.md)
+passed 14 real CF/OXP cases twice and a subsequent `down` → `attach`/MCP check.
+The earlier generic Kubernetes campaign remains separately recorded. These are local
+results for their named revisions; production and release qualification remain separate.
 The SHADi profile's governed A2A paths use direct trusted SHADi hosts and sender authorization;
 The NOA Envoy profile uses authenticated HTTP routes. Both deliver audit records directly to CFN through bounded volatile queues.
 The native MCP relay is retired. The NOA SHADi profile separately authorizes experimental
@@ -69,3 +76,10 @@ actual OXP references, linked middleware records and exact persisted CFN readbac
 The [2026-11-13 generic Kubernetes campaign](../../demos/mini-kube/noa/docs/validation.md)
 records native compatible-host execution; `hck.2` retains its remaining release
 qualification scope. No local persistence fallback exists.
+
+## Generic MAS setup
+
+The [setup CLI](../../cli/README.md) configures owner-supplied MAS workloads and identities
+with the native enforcement controllers. It ships no NOA or Example MAS profiles. The
+[current demo entry points](../../demos/README.md) still own application deployment,
+scenario-specific bootstrap and verification; their integration with the CLI is separate work.

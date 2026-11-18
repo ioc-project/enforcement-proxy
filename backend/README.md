@@ -1,6 +1,6 @@
 # backend/
 
-Go enforcement adapters, controller and CF-owned clients. The OSS proxy has no local database,
+Go enforcement adapters, controller and CF-owned clients for IoC Enforcement Proxy. The OSS proxy has no local database,
 BFF, settings/query API or proxy-owned protobuf service. CFN owns audit persistence.
 
 ## Implemented components
@@ -76,6 +76,8 @@ bindings. Tests that need live CF are opt-in; fixture success is not production 
 Configure [backend/.env.sample](.env.sample) in the process environment for native debugging
 with `go run ./cmd/ioc-shadi-verifier`. Go does not load `.env` automatically.
 Use root `make dev action=doctor` and `make dev action=up` for the controller-managed runtime;
-its protected environment selects the adapter and identity file. CFN remains external.
+its protected environment selects the adapter and identity file. CFN remains external
+to the proxy runtime. The [setup CLI](../cli/README.md) provides image-based
+installation with optional managed CF/OXP and CE services; it does not build this Go module.
 See the [deployment guide](../deployments/README.md), [operator guide](../deployments/helm/ioc-enforcement-proxy/operator.md)
 and [architecture](../docs/architecture.md).

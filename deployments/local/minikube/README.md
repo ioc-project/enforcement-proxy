@@ -4,7 +4,7 @@ This installs the canonical identity controller in an existing Minikube profile.
 The controller is named `ioc-enforcement-proxy-operator`, matching the Compose component pattern.
 See the [chart component names](../../helm/ioc-enforcement-proxy/README.md#component-names).
 Protected controller configuration and Secrets retain their installation scope.
-The same operator reconciles Envoy and SHADi identities; it generates adapter
+The same operator reconciles Envoy, SHADi and opt-in OpenShell identities; it generates adapter
 resources, routes and credentials from scoped workloads and their supported
 connection settings. It does not install a sample MAS or read CFN registrations.
 
@@ -15,7 +15,12 @@ and replace every placeholder with the owner's existing canonical IDs and exact
 Kubernetes workload references. The local
 [operator values](operator.values.yaml) provide reusable development settings.
 Envoy also requires the installed Istio telemetry provider and qualified release
-bundle. The selected workload namespaces must already exist.
+bundle. The selected workload namespaces must already exist. For native OpenShell, use
+a compatible containerd/Strict profile with Agent Sandbox installed and qualified
+CNI enforcement; supply the immutable images and settings from the
+[OpenShell operator guide](../../helm/ioc-enforcement-proxy/operator.md#experimental-native-openshell).
+The [setup CLI](../../../cli/README.md) provides a separate generic Minikube
+entry point with bundled resources; these Make commands operate on the checkout.
 
 ```sh
 make minikube-image-refs KUBERNETES_VALUES=/absolute/path/installation.yaml
@@ -24,8 +29,9 @@ make minikube-status
 ```
 
 `images=local|pull` selects local builds or qualified published images.
-`build=false` reuses local images. Image inspection and Helm rendering do not
-contact Docker or apply cluster resources. `run` prepares images, loads them,
+`build=false` reuses local images. Image listing renders Helm without acquiring images
+or applying resources. Unless `KUBERNETES_CF_ADDRESS` is supplied, it can query the
+selected Minikube profile to resolve the host CF address. `run` prepares images, loads them,
 installs the controller and waits for the release. Audit delivery uses the external CFN connection;
 there are no proxy database, journal-server or BFF services to provision or forward.
 
@@ -43,6 +49,13 @@ already be available to the workload nodes under their exact qualified reference
 (or pullable according to the bundle's policy). The offline image list does not
 read that external bundle or claim to prepare it. The controller refuses adoption
 until the actual native artifacts and physical Pods are qualified.
+
+The image helper does not enumerate or acquire the `OPENSHELL_*_IMAGE` runtime
+references. Prepare those exact digests separately on the workload nodes, or ensure
+the generated Pods can pull them. Its digest-loading path uses `minikube docker-env`
+and requires a Docker-runtime profile; it cannot stage digests into OpenShell's
+containerd profile. The application-specific NOA and Example MAS launchers have
+their own containerd image staging.
 
 The controller qualifies each physical Pod and uses protected binding grants.
 Both the verifier and trusted SHADi sender hosts enforce generation leases;

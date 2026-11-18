@@ -75,11 +75,15 @@ session ID is invented, no OXP publication occurs in the reusable host, and the
 CF protobuf remains unchanged.
 
 Limits: tools-only sender gate, no receiver gate, no MLS claim, no LLM coverage.
-The NOA demo uses a loopback MCP backend and a separate guard against direct
-MCP ingress. That guard does not isolate every Python process or protect direct
-A2A backend/provider sockets. Sender authorization alone does not establish
-containment against a compromised agent. Hosts and credential directories are
-trusted. Response/CFN audit delivery remains bounded and best effort.
+The NOA demos' scoped [MCP ingress guard](../../backend/bpf/mcp_ingress/README.md)
+protects the direct HTTP MCP backend. Earlier
+[dated runs](../../demos/mini-kube/noa/docs/validation.md) record the formerly reachable
+path. That packet boundary alone does not isolate every Python process or protect all
+A2A backend/provider sockets. The new controller-generated native contained profile
+adds the [node guard and IPC boundary](../../deployments/node-guard/README.md);
+legacy Docker SHADi remains cooperative. Sender authorization alone does not establish
+universal non-bypassability. Hosts and credential directories remain trusted.
+Response/CFN audit delivery remains bounded and best effort.
 
 Cancellation while queued removes only that call. Cancellation or timeout during
 an active call invalidates its upstream MCP session, preventing a pending SLIM
@@ -98,7 +102,8 @@ Tests and Clippy run during the image build.
 
 ## Prebuilt Image
 
-After a successful main-branch CI run, the publication workflow builds
+When private-module CI and publication are enabled, a successful qualified
+main-branch run publishes
 `ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host` for
 `linux/amd64` and `linux/arm64`. Tags follow the repository's date/short-SHA,
 `sha-<full-commit>` and `latest` convention. Pin a commit tag or image digest
@@ -120,3 +125,5 @@ digest references require pull or reuse. Implicit pull policy defaults to `never
 the launcher's acquisition. Remove an older `.env` assignment of the local image when
 registry/tag selectors should apply. See [image selection](../../deployments/images.md).
 A PR branch does not publish images; this workflow publishes only after merge to main.
+The [CI availability notice](../../scripts/README.md#ci-availability) records the
+current publication gate; a green public workflow alone does not advance these images.

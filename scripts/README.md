@@ -1,7 +1,10 @@
 # scripts/
 
 Developer, documentation and runtime helpers, grouped by responsibility. Run commands
-from the repository root; the Make targets remain the main entry points.
+from the repository root; the Make targets are the development entry points.
+Generic image-based MAS installation uses the [setup CLI](../cli/README.md);
+its Python package and bundled resources live in `cli/`. Demo launchers below
+retain their application-specific native runtimes.
 
 | Helper | Purpose |
 |---|---|
@@ -40,8 +43,9 @@ logs to the implemented Envoy and SHADi paths.
 
 Use `make dev action=up|doctor|config|build|status|logs|down` with `RUNTIME_ENV`
 selecting the protected installation env. That file owns `RUNTIME_ADAPTER`,
-`RUNTIME_IDENTITY_FILE` and `RUNTIME_IMAGES`; there are no parallel adapter/image
-CLI selectors. The owner supplies one canonical identity YAML and existing native
+`RUNTIME_IDENTITY_FILE` and `RUNTIME_IMAGES`; this native launcher has no parallel adapter/image
+selectors. The generic `ioc-scaling init` command separately records its selections
+in installation YAML and supplies the native inputs. The owner supplies one canonical identity YAML and existing native
 Compose context (`COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_ENV_FILES`).
 The backend compiles and continuously reloads private setup; no owner setup JSON,
 route table, host registry or flavor variable is required.
@@ -126,15 +130,18 @@ qualification, receiver authorization, universal containment or governed model t
 ## Documentation generation
 
 ```sh
-bd export -o .beads/issues.jsonl
+python3 scripts/beads/main_sync.py export
 python3 scripts/docs/generate_docs.py
 make docs-beads-check
 ```
 
-Only export after local Dolt/export reconciliation. Normal sync uses `bd dolt pull/push` under the
-active authorization policy. Never overwrite an export containing records absent from local Dolt.
-The generator reads the export, not the database, and makes no network calls or issue mutations.
-Generated pages are snapshots; pending remote sync means other checkouts may still differ.
+Synchronize against the committed main snapshot with
+`python3 scripts/beads/main_sync.py sync` before task edits, then use the guarded
+export above. Local Dolt is disposable; the retired `refs/dolt/data` pull/push
+workflow is not a source of truth. The generator reads the committed-format export,
+not the database, and makes no network calls or issue mutations. See
+[Beads synchronization](../docs/README.md#beads-synchronization) for prerequisites,
+conflict handling and publication boundaries.
 
 ## Reproducible integration gates
 
@@ -206,8 +213,9 @@ replacement for the controlled acceptance suite, and is excluded from the defaul
 
 ## Kubernetes Envoy qualification
 
-The [chart guide](../deployments/helm/ioc-enforcement-proxy/README.md) owns the explicit install
-commands and ADR 0035 qualification checklist. Kubernetes qualification requires real CF and a
+The [chart guide](../deployments/helm/ioc-enforcement-proxy/README.md) owns native installation
+inputs; the [deployment specification](../docs/specs/helm-adapter-selection.md) owns
+the release qualification requirements. Kubernetes qualification requires real CF and a
 production CE profile. The Compose fixture tooling above remains useful for adapter regression,
 but its output must not be presented as Kubernetes or production CF/CE qualification.
 
@@ -239,7 +247,7 @@ workflow GitHub discovers for a tag event.
 Create a version tag such as `0.0.1-alpha` (optional `v` prefix is preserved in the
 image tag). The tagged commit must be an ancestor of main and have a successful
 main-push CI run whose GHCR publication job completed successfully. Promotion
-waits up to 40 minutes for that publication, then copies the ten exact
+waits up to 40 minutes for that publication, then copies the nine exact
 `sha-<commit>` image indexes to the version tag and verifies all digests. It does
 not rebuild images, change `latest`, or version the Helm chart. An existing
 version tag pointing to different content fails before promotion begins.

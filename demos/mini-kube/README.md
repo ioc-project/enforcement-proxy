@@ -1,5 +1,10 @@
 # Minikube demos
 
+These application-specific `make demo` launchers own their native workloads and
+qualification. They have not migrated to the generic
+[setup CLI](../../cli/README.md), which accepts user-supplied Kubernetes workloads
+and values rather than built-in demo profiles.
+
 The [NOA demo](noa/README.md) deploys its own native Helm application and platform
 resources. The shared operator consumes protected canonical identity ConfigMaps
 and generates Istio Envoy, native SHADi or OpenShell integration. Kubernetes setup does not

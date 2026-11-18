@@ -14,10 +14,8 @@ This is local exported work state, not live remote state or runtime verification
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
-| `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
-| `zx55` | Align CLI dry-run flags with supported plan actions | open | P2 | — | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
 
 ## Deferred
@@ -98,6 +96,7 @@ This is local exported work state, not live remote state or runtime verification
 | `nqbn` | Investigate live polling on dashboard and audit lists | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `p6g` | DISAGREEMENT: is the interceptor SDK a data path or a product? | closed | P2 | — | — |
 | `qljy` | Investigate intermittent native Envoy activation rejection during live Minikube qualification | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `s9lx` | Align NOA UI planner and conversation card heights | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
@@ -106,6 +105,7 @@ This is local exported work state, not live remote state or runtime verification
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `zfx1` | Keep optional Go cache export from blocking CI builds | closed | P2 | rafaelsi | — |
+| `zx55` | Align CLI dry-run flags with supported plan actions | closed | P2 | — | — |
 | `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | rafaelsi | — |
 | `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | closed | P3 | rafaelsi | — |
 | `are` | [Discussion] Use cases / demos of integration | closed | P3 | jdiaconu | — |

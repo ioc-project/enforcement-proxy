@@ -1,8 +1,9 @@
 # Demo scenario - 20 October 2026: an SRE MAS under sender authorization
 
 **Historical scenario:** Rafael retired the SRE demo implementation on 2026-10-13;
-the executable demo set now contains only NOA (the Financial Assistant demo was removed on 2026-10-14). The scenario and
-dated qualification below remain a historical record, not a current runnable profile.
+the Financial Assistant demo was removed on 2026-10-14. Current runnable applications are
+[NOA and Example MAS](../../demos/README.md). The scenario and dated qualification below
+remain a historical record, not a current runnable profile.
 
 **Category: source.** ADRs [0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md)
 and [0034](../decisions/0034-demo-profiles-and-permitted-claims.md) own the scenario

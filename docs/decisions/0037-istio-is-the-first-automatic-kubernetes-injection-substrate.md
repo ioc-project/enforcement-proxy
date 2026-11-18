@@ -6,6 +6,13 @@ automatic Kubernetes injection to re-enter as an independent workstream after th
 explicit deployment. It does not add injection to the December release gate or replace the
 explicit Helm path.
 
+**Current implementation clarification — 2026-11-18:** scoped Istio adoption is implemented.
+[0044](0044-automatic-adapter-discovery-and-continuous-reconciliation.md) replaces the original
+MAS discovery/manual setup inputs with supplied canonical identities and native workload
+reconciliation; [0047](0047-cfn-only-audit-without-proxy-persistence.md) removes the internal
+journal in favor of direct CFN delivery. The original context below records the September
+baseline. See [automatic setup](../specs/adapter-setup.md) for current behavior and qualification.
+
 ## Context
 
 The explicit Kubernetes package from `9xf.3` now proves the Envoy composition: the Go mediation

@@ -2,6 +2,11 @@
 
 [Back to the run guide](../README.md)
 
+Dated sections preserve the architecture, commands and results of each named run.
+Earlier local journal/database and gateway evidence does not describe the current
+direct-CFN runtime. These are native `make demo`/backend campaigns, not validation
+of the generic setup CLI. Current commands and prerequisites are in the run guide.
+
 ## Public OpenShell Make launcher (2026-11-13)
 
 The public `make demo name=noa adapter=openshell infra=mini-kube` path now owns
@@ -915,8 +920,8 @@ uses a CF contract fixture and remains separate from the real CF/OXP NOA evidenc
 
 | Check | Remaining evidence / limit |
 |---|---|
-| Public verification coverage | Public Minikube `verify` covers A2A and native MCP for both adapters. The 2026-11-04 runs above exercised the real CFN/CE/OXP stack; lifecycle drivers and generated evidence remain local and ignored. |
-| Further lifecycle variants | Both Minikube adapter-switch directions, shared identity/policy across adapters, real MAS bootstrap, external-YAML attach and replacement-ID watcher cycles passed. Management UI form interactions and fresh standalone CE administration remain separate. |
+| Public verification coverage | Envoy and SHADi `verify` cover their declared A2A/MCP paths. OpenShell `verify` adds selected HTTP/1.x model routes, independent receiver counts and opted-in outages; `mcp-verify` is narrower. The 2026-11-13 public campaigns above retain their exact evidence scope. |
+| Further lifecycle variants | The dated campaigns record shared identities, bootstrap, external-YAML attachment and replacement-ID watcher cycles for all three adapters. The public OpenShell launcher also passed retirement/reattachment with retained platform state. Management UI form interactions and fresh standalone CE administration remain separate. |
 | Activity correlation | Native Envoy span/event references and SHADi request-trace journal correlations passed with real execution receipts. The CFN tracing RPC and broader distributed-trace contract remain outside scope. |
 | Broader availability | The current launcher provisions the qualified capacity and bounded collector retry defaults. Node/data recovery and complete adapter campaigns passed. Universal cold-start or long-running availability remains unqualified; earlier context races, telemetry loss and resource failures remain preserved evidence. |
 | OXP semantics | Resolve/verify the packaged MAS lookup, Session IO links, grouping minimum/sample evidence, cost correctness and actual semantic outputs described above. Embedding authorization is no longer the blocker. |
@@ -936,9 +941,11 @@ make demo name=noa adapter=envoy infra=mini-kube action=doctor
 
 Rendering does not apply manifests or expose credential values. Envoy startup checks
 the current Linux plugin against the exact pinned Istio binary and gateway binary.
-Automatic startup waits for the three current operator `ProxyReady` bindings and
-for the gateway and native applications. SHADi waits for its verifier, receivers
-and applications; it does not require Istio.
+Automatic startup waits for current canonical identities, qualified physical
+participants and unexpired operator grants, together with application readiness.
+SHADi waits for its verifier, receivers and applications; it does not require
+Istio. OpenShell additionally qualifies the actual native sandbox/supervisor
+instances and keeps the five source Deployments stopped.
 
 ## Live acceptance checks
 
@@ -947,6 +954,10 @@ After startup, with the matching adapter:
 ```sh
 make demo name=noa adapter=envoy infra=mini-kube action=verify
 make demo name=noa adapter=shadi infra=mini-kube action=verify
+# Requires the independent model receiver configured in the run guide:
+NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true make demo name=noa adapter=openshell infra=mini-kube action=verify
+# Focused MCP and CFN readback without model/outage checks:
+make demo name=noa adapter=openshell infra=mini-kube action=mcp-verify
 ```
 
 | Adapter | Required evidence |
@@ -979,7 +990,8 @@ CFN restoration runs in `finally`.
 ```text
 integration-results/noa-mini-kube-<run-id>/evidence.json
 integration-results/noa-mini-kube-shadi-<run-id>/evidence.json
-integration-results/noa/mcp-shadi-<run-id>/evidence.json
+integration-results/noa-mini-kube-shadi-mcp-<run-id>/evidence.json
+integration-results/noa-mini-kube-openshell-<run-id>/evidence.json
 ```
 
 Inspect the top-level `passed`, each successful case and any failed preliminary
@@ -995,11 +1007,15 @@ verification excludes LLM enforcement probes and records this scope explicitly.
 Earlier dated LLM results above belong to their former gateway setup. SHADi governs
 ingress/A2A and native MCP sender authorization, while LLM calls remain direct.
 Native MCP allow/block, CFN outage and recovery were checked separately as above.
+OpenShell governs selected inspected HTTP/1.x A2A/MCP/model egress with independent
+execution counters; browser ingress, opaque TLS and other protocols remain outside
+its coverage. Its native qualification is recorded in the 2026-11-13 campaigns above.
 Development CF plaintext exceptions are explicit; policy and audit share the same
-CF connection. There is no proxy journal service. Production identity, general bypass resistance,
-NetworkPolicy and semantic CASA remain outside this evidence. The scoped eBPF
-MCP init guard is installed and measured above; no host propagator, DaemonSet,
-NetworkPolicy or production qualification is claimed.
+CF connection. There is no proxy journal service. Production identity, general bypass
+resistance and semantic CASA remain outside this evidence. The scoped eBPF MCP
+init guard and the named campaigns' Calico policy checks establish only their
+measured boundaries; they do not qualify arbitrary CNIs or production deployments.
+No host propagator or DaemonSet is installed.
 The full analysis
 workers are configured by default; runs with `NOA_K8S_ANALYSIS_WORKERS=false`
 qualify enforcement only, not the omitted analysis pipeline.

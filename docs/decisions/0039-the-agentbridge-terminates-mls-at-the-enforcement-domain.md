@@ -7,6 +7,13 @@ consequence becomes an accepted position with stated guarantees, and the charter
 The relay design, the [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)
 coverage boundary and the [0035](0035-proposed-delivery-sequencing.md) December scope are unchanged.
 
+**Current topology clarification — 2026-11-18:** this review records the former terminating
+relay. [0041](0041-shadi-sender-verifier-replaces-slim-relay.md) replaces that topology with
+trusted sender hosts and direct peer SLIM transport. Its production MLS, credential custody
+and bypass guarantees require separate qualification; this historical owner review does not
+qualify the replacement. [0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md)
+postpones SHADi beyond December.
+
 ## Context
 
 `-02j.4` (opened 2026-07-30, due 2026-09-25) asked for a security review of the trade 0010 took:

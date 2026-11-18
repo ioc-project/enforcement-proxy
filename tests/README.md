@@ -16,7 +16,7 @@ credential cleanup requires Linux root and otherwise skips.
 | `tooling/` | Developer commands, CI, documentation generation and publication helpers |
 | `support/` | Shared fixtures, including the fake CFN management plane |
 
-Run all Python tests, including every group:
+Run all repository Python tests under `tests/`, including every group below:
 
 ```sh
 make python-test
@@ -33,6 +33,10 @@ python3 -m unittest discover -s tests/deployments -t .
 python3 -m unittest discover -s tests/tooling -t .
 python3 -m unittest tests.deployments.test_kubernetes_chart
 ```
+
+The setup CLI has its own package suite under `cli/tests/`. Run `make cli-check`
+with the CLI development environment installed; it is separate from `make python-test`.
+See the [CLI development guide](../cli/README.md).
 
 Keep `__init__.py` in each test directory so recursive discovery includes it.
 Use module invocations rather than executing test files directly. Put shared

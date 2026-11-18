@@ -122,9 +122,12 @@ Secret in each selected workload namespace with `ca.crt`, `tls.crt`, `tls.key`.
 Only middleware mounts it at `/run/cfn-tls`. Set the corresponding shared
 `CF_ENFORCEMENT_TLS_*_FILE` paths to those files. Audit delivery remains best
 effort and does not gate activation. The pinned CFN contract supports middleware
-authorization and linked response records; integrated native-flow qualification remains separate.
+authorization and linked response records. Named local native campaigns establish scoped
+CFN readback evidence; release-profile audit qualification remains under `hck.2`.
 `AuditCFNReachable` is explicitly `Unknown` after qualification because this controller does not
 probe that endpoint; schema support is separate from live CFN audit readback evidence.
+
+<a id="native-qualification-2026-11-10"></a>
 
 ### Native qualification — 2026-11-10
 

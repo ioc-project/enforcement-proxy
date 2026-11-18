@@ -20,6 +20,9 @@ from .resources import materialize_platform, verify
 from .state import locked, save
 
 
+PLAN_ACTIONS = ('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop')
+
+
 class Setup:
     def __init__(self, config, *, progress=None):
         self.config = config if isinstance(config, Config) else Config.load(config)

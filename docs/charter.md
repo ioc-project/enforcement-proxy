@@ -21,7 +21,8 @@ production CE qualification remains open before claiming production semantic cov
 
 ## Alignment
 
-The project is the Enforcement node of Cognition Fabric for Scaling within the IoC BHAG. The proxy
+IoC Enforcement Proxy supplies the enforcement component of Cognition Fabric, within the
+Cognition Fabric for Scaling portfolio area of the IoC BHAG. The proxy
 applies decisions; CF supplies context and orchestrates CEs. OXP is a peer without a direct proxy
 contract. [Dependencies](dependencies.md) owns cross-project relationships.
 
@@ -30,8 +31,11 @@ contract. [Dependencies](dependencies.md) owns cross-project relationships.
 **Audit boundary:** CFN stores audit records. Under [ADR 0047](decisions/0047-cfn-only-audit-without-proxy-persistence.md),
 the OSS proxy has no UI, database, BFF, settings API or local history. Adapters deliver directly
 through bounded volatile queues. Local debug persistence has been removed. OpenShell audit
-variants use the published CFN extension and shared append client; native-flow qualification
-remains separate (`hck.2`). Audit availability does not disable enforcement. Production transport/release qualification remain open (`hck.1`, `vpf.2`).
+variants use the published CFN extension and shared append client, with named local native
+campaigns recorded in the [audit specification](specs/audit-persistence-settings.md#implementation-and-acceptance).
+Release-profile audit qualification remains open (`hck.2`). Audit availability does not disable
+enforcement. Production CFN/CE compatibility and transport/packaging qualification remain open
+(`hck.1`, `vpf.2`).
 
 **Accepted delivery:** working prototype and demo on **2026-12-15** under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md):
 Sidecar (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter that

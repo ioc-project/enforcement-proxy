@@ -2,9 +2,10 @@
 
 <!-- kind: source -->
 
-Updated 2026-11-09. The middleware and Docker integration are on main through PR #371,
-with canonical external-identity integration through PR #373. Named local qualification is scoped
-below; merging or publishing images does not establish production or December release acceptance.
+Updated 2026-11-18. The middleware, Docker integration and experimental native Kubernetes
+integration are on main. Both platforms use canonical deployment identities, native sandbox
+provisioning and bounded generation gates. Named local qualification is scoped below; merging or
+publishing images does not establish production or December release acceptance.
 [ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) owns accepted
 scope; the [LLM amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
 
@@ -173,7 +174,17 @@ selection. The verifier uses that reference and expected ID, so equal strings ac
 kinds do not collide in a raw-ID role dictionary.
 The [migration contract](adapter-setup.md#contract-for-the-demos-reorganization-migration) lists
 the required changes for the separate demos repository. External-identity adoption has offline
-regression coverage; the complete live onboarding/switching matrix remains pending.
+regression coverage and named live evidence in the
+[NOA Minikube](../../demos/mini-kube/noa/docs/validation.md),
+[example-mas Docker](../../demos/docker-compose/example-mas/validation.md) and
+[example-mas Minikube](../../demos/mini-kube/example-mas/validation.md) campaigns. Docker
+example-mas also exercised adapter switching and native retirement/re-enrollment. These bounded
+results do not complete the full ADR 0044 acceptance matrix or production/release qualification.
+
+The [generic setup CLI](../../cli/README.md) also enrolls owner-supplied OpenShell applications on
+Compose or Kubernetes using bundled installation assets and published images. It does not install
+all upstream prerequisites or establish isolation merely by selecting OpenShell. Native demos
+continue to own their application runtimes and scenario verification.
 
 The [automatic setup contract](adapter-setup.md) remains canonical: supplied existing MAS/member
 IDs, native deployment context and protected installation policy, never CFN name/URL lookup or an
@@ -195,6 +206,8 @@ their existing 1 MiB limit.
 mode). The command consumes `OPENSHELL_MIDDLEWARE_CONFIG`,
 `OPENSHELL_MIDDLEWARE_TLS_CERT_FILE`, `OPENSHELL_MIDDLEWARE_TLS_KEY_FILE`,
 `OPENSHELL_MIDDLEWARE_ADDRESS` (default `:15090`) and `OPENSHELL_MIDDLEWARE_TIMEOUT` (default `3s`).
+The middleware timeout must exceed `CF_ENFORCEMENT_TIMEOUT` and be at most `30s`;
+invalid values or a non-fail-closed runtime prevent startup.
 Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
 `OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME`. Shared CF transport and audit queue configuration follows
 [CFN delivery](audit-persistence-settings.md); middleware listener/JWT trust is separate from CFN

@@ -2,11 +2,14 @@
 
 <!-- kind: source -->
 
-Status: accepted contract under [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md),
-amended on 2026-11-18 by [ADR 0048](../decisions/0048-envoy-protected-workloads-deny-network-bypass.md)
-for untrusted-agent containment. Earlier live campaigns do not qualify the new protected profile.
+Status: accepted contract, aligned with main on 2026-11-18 under
+[ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md),
+amended by [ADR 0048](../decisions/0048-envoy-protected-workloads-deny-network-bypass.md)
+and [ADR 0049](../decisions/0049-native-node-guard-and-proxy-startup-fencing.md)
+for protected-route and native process-start containment. Earlier live campaigns do not
+qualify the new protected profile; its dated controls have separate evidence.
 The shared `ioc-operator` now has Docker/Compose and Kubernetes reconciliation paths for
-Envoy/sidecar and SHADi. Code, offline validation and live qualification are separate evidence;
+Envoy/sidecar, SHADi and experimental native OpenShell. Code, offline validation and live qualification are separate evidence;
 Beads `lqyw` tracks the runtime acceptance matrix.
 
 **Docker OpenShell on main - 2026-11-09:** Docker `RUNTIME_ADAPTER=openshell` uses
@@ -39,6 +42,14 @@ contains the controller, installation environment sample and
 [identity template](../../deployments/compose/enforcement-proxy-runtime/identities.yaml.sample).
 The [Helm chart](../../deployments/helm/ioc-enforcement-proxy/README.md) installs the Kubernetes controller.
 
+The [generic setup CLI](../../cli/README.md) wraps these installation paths with bundled resources
+and published images. It accepts existing canonical identities or explicitly registers a MAS
+through the management API, and can provision CF/OXP and manage an optional CE. Those management
+operations are separate from the controller's discovery and reconciliation contract below.
+Image-based enrollment requires no source checkout. Owners still supply native application
+Compose files or existing Kubernetes workloads and adapter prerequisites; the CLI ships no
+built-in demo profiles and does not own application runtimes or scenario verification.
+
 Docker watches projected lifecycle events and performs periodic complete observations. A durable
 multi-installation supervisor handles configuration replacement, removal and restart. Selected
 Linux application images require the supported POSIX integration: `/bin/sh`, `/bin/sleep`,
@@ -56,7 +67,7 @@ no MCP session affinity; other adapters retain their existing replica behavior.
 
 Kubernetes discovers exact workload owners, Services, EndpointSlices and Pods. It propagates the
 identity envelope, generates profiles and qualified per-Pod bindings, and stages trusted SHADi
-hosts or native Istio integration according to the selected adapter. Runtime gates recheck the
+hosts, native Istio integration or OpenShell sandboxes according to the selected adapter. Runtime gates recheck the
 current generation before CF and immediately before releasing an ALLOW. Leases expire within
 30 seconds of lost authoritative observation. Audit delivery health is reported separately and
 never gates enforcement. Live Docker and Minikube acceptance must be recorded for the rebuilt
@@ -114,7 +125,8 @@ in that repository were modified by this implementation.
 ## Ownership and boundary
 
 The deployment owner supplies existing canonical MAS, agent and MCP server IDs once. A shared
-controller propagates them to workloads and generates the complete Envoy + sidecar or SHADi setup.
+controller propagates them to workloads and generates the selected Envoy + sidecar, SHADi or
+OpenShell setup.
 Endpoints, routes and runtime integration come from platform discovery, existing application
 connection settings and reusable installation policy. The controller watches these inputs for updates.
 
@@ -227,6 +239,7 @@ independent identity resolution or generate fallback aliases.
 | Envoy + Go sidecar filter | Complete listeners, clusters/endpoints, matches/rewrites, TLS, filter composition, mounts and `SidecarSpec` with MAS/source/destination IDs and physical caller bindings. |
 | SHADi trusted hosts | Host roles, executor/IPC integration, peer and transport settings, credentials, supported routes, preconnect and verifier address. |
 | SHADi Go verifier | Trusted certificate-to-MAS/member registry, source/destination routes, protocol/tool constraints, credentials and shared runtime settings. |
+| OpenShell gateway, sandboxes and middleware | Native sandbox UUID-to-canonical identity mappings, inspected HTTP routes, authenticated middleware registration, workload policy, startup dependencies and bounded activation. |
 | Shared mediation and audit | Exact configured logical identity envelope, separate from activity, session, transport and correlation references. |
 
 Application code need not consume these environment variables; supported wrappers/adapters consume
@@ -332,7 +345,8 @@ fail-closed middleware. Neither the SHADi review nor OpenShell source review is 
 
 Docker uses one Envoy gateway per MAS; Kubernetes/Minikube uses an injected Istio Envoy per adopted
 workload Pod. SHADi uses one verifier deployment per MAS and trusted hosts for its supported
-workloads. One installation controller manages them all, preserving per-MAS isolation. A shared
+workloads. OpenShell uses native sandboxes with generated gateway/middleware resources and
+qualified sandbox bindings. One installation controller manages them all, preserving per-MAS isolation. A shared
 workload spanning unrelated MAS cannot be adopted without a supported distinguishing identity boundary.
 
 The controller stages immutable workload settings, adapter configuration and credentials, verifies

@@ -9,6 +9,7 @@ import sys
 from . import __version__
 from .config import ADAPTERS, INFRASTRUCTURES, Config, initialize
 from .errors import SetupError
+from .api import PLAN_ACTIONS
 
 
 class Parser(argparse.ArgumentParser):
@@ -22,7 +23,7 @@ def parser():
     common.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Emit a JSON success/error envelope')
     common.add_argument('--non-interactive', action='store_true', default=argparse.SUPPRESS, help='Never prompt; require explicit choices')
     common.add_argument('--no-color', action='store_true', default=argparse.SUPPRESS, help='Disable terminal colors')
-    result = Parser(prog='ioc-scaling', parents=[common], description='Install IoC Scaling components around a MAS.')
+    result = Parser(prog='ioc-scaling', parents=[common], description='Set up a MAS with IoC Enforcement Proxy.')
     result.add_argument('--version', action='version', version=__version__)
     commands = result.add_subparsers(dest='command', required=True, parser_class=Parser)
     init = commands.add_parser('init', parents=[common], help='Write starter installation configuration')
@@ -61,9 +62,10 @@ def parser():
         'request': 'Read a management API path using configured authentication',
     }.items():
         sub = commands.add_parser(command, parents=[common], help=help_text)
-        sub.add_argument('--dry-run', action='store_true', help='Preview without writes, API calls or image acquisition')
+        if command == 'plan' or command in PLAN_ACTIONS:
+            sub.add_argument('--dry-run', action='store_true', help='Preview without writes, API calls or image acquisition')
         if command == 'plan':
-            sub.add_argument('--action', dest='plan_action', default='up', choices=('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop'))
+            sub.add_argument('--action', dest='plan_action', default='up', choices=PLAN_ACTIONS)
         if command in ('register', 'up'):
             sub.add_argument('--recover-mas-id', help='Exact MAS ID from an ambiguous owned creation')
         if command in ('logs', 'port-forward'):

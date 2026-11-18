@@ -1,4 +1,8 @@
-# Installation runtime
+# IoC Enforcement Proxy installation runtime
+
+The [setup CLI](../../../cli/README.md) bundles a versioned copy of this runtime
+for image-based MAS enrollment. This guide documents direct use from a source
+checkout; application Compose files and canonical identities remain owner inputs.
 
 This folder has one Compose recipe for the controller, generated Envoy, SHADi or OpenShell
 components. Adapters send audit directly to CFN through bounded volatile queues. The recipe
@@ -125,7 +129,9 @@ Live adapter, trust, CF/CE and failure-matrix qualification is separate.
 
 ## OpenShell Docker Profile
 
-OpenShell is Docker-only. The operator image packages upstream CLI v0.1.6 at
+This Compose profile uses OpenShell's Docker driver. Native Kubernetes setup is
+documented in the [operator guide](../../helm/ioc-enforcement-proxy/operator.md#experimental-native-openshell).
+The operator image packages upstream CLI v0.1.6 at
 `ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`, with fixed amd64/arm64 archive
 checksums. No Go SDK or host OpenShell/Go/Rust toolchain is needed. The shared
 operator image retains its existing SHADi identity helper; OpenShell starts no

@@ -1,5 +1,10 @@
 # Image selection
 
+This page describes the repository's demo and direct runtime launchers. The
+[setup CLI](../cli/README.md) uses published images or
+previously acquired local images; `proxy.images: local` does not build them.
+Repository demo `images=local` commands below can build from source.
+
 The NOA demo, local runtime Compose and Minikube use the same image-selection policy. Shell launchers use
 `scripts/lib/enforcement-images.sh`; the backend re-reads standalone installation policy natively. Demos and Minikube use `images=local|pull`; the standalone runtime uses the
 protected installation env's `RUNTIME_IMAGES=local|pull`:
@@ -7,14 +12,19 @@ protected installation env's `RUNTIME_IMAGES=local|pull`:
 ```sh
 make demo name=noa images=local
 make dev action=up # RUNTIME_IMAGES=local in the installation env
-make minikube-run adapter=envoy images=local
+make minikube-run images=local KUBERNETES_VALUES=/absolute/path/installation.yaml
 
 make demo name=noa images=pull
 make dev action=up # RUNTIME_IMAGES=pull in the installation env
-make minikube-run adapter=shadi images=pull
+make minikube-run images=pull KUBERNETES_VALUES=/absolute/path/installation.yaml
 ```
 
-`local` is the default. The launchers build the selected enforcement adapter and controller images at `dev`.
+The direct Minikube helper takes adapter selection from `operator.identities` in
+`KUBERNETES_VALUES`; `adapter=` is a demo selector and does not select its adapter.
+
+`local` is the default for NOA and direct deployment launchers; Example MAS defaults
+to `pull`. With local building enabled, the launchers build the selected enforcement
+adapter and controller images at `dev`.
 They never publish these builds. `build=false` reuses existing local images;
 Minikube still loads them from the host into its selected profile. Private CF Go module builds
 require `GITHUB_TOKEN` as a BuildKit secret.
@@ -49,7 +59,7 @@ matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
 | OpenShell middleware | `ENFORCEMENT_OPENSHELL_TAG` | `OPENSHELL_MIDDLEWARE_IMAGE` | `ioc-enforcement-openshell-middleware` | `ioc-scaling-enforcement-proxy-openshell-middleware` |
 | SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
 | Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
-| MCP ingress guard (both NOA adapters; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
+| MCP ingress guard (NOA Envoy/SHADi; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
 
 A complete image override takes precedence over registry/tag selectors, including when it contains
 a digest. Digest-pinned references can be pulled or reused; they cannot be Docker build tags.
@@ -65,7 +75,8 @@ The NOA SHADi profile builds or pulls the native MCP host once for its sender an
 It is also used by the NOA Minikube demo. Canonical Docker and Kubernetes controllers
 generate native MCP hosts for supported declared SHADi integrations.
 
-Both NOA adapters always acquire the MCP ingress guard through this resolver.
+The NOA Envoy and SHADi profiles acquire the MCP ingress guard through this resolver.
+OpenShell uses its native sandbox isolation instead.
 `images=local` builds it; `images=pull` downloads the selected published reference,
 including with `build=false`, and never silently builds it. Standalone deployments
 include it only when their optional boundary is enabled. Native CI builds and runs
@@ -101,8 +112,8 @@ even with `images=pull`; the selected plugin is extracted from its image, not re
 Its SHADi application wrapper is built for `linux/amd64`, matching the published MAS.
 
 ```sh
-ENFORCEMENT_SIDECAR_TAG=<published-tag> make minikube-run images=pull
-KUBERNETES_ENV=/path/to/ioc-scale-cf-deployment/.env make minikube-image-refs images=pull
+ENFORCEMENT_OPERATOR_TAG=<published-tag> make minikube-run images=pull KUBERNETES_VALUES=/path/to/installation.yaml
+KUBERNETES_ENV=/path/to/ioc-scale-cf-deployment/.env make minikube-image-refs images=pull KUBERNETES_VALUES=/path/to/installation.yaml
 make minikube-run images=pull KUBERNETES_VALUES=/path/to/overrides.yaml
 ```
 
@@ -118,8 +129,12 @@ its native artifacts must already be available or pullable under the bundle's po
 image helper does not read that external cluster ConfigMap.
 Disabled components are not built or loaded. Enabling `operator.enabled` in final
 values includes `operator.image` in this same build/pull/load/refresh pipeline;
-the image remains omitted when the option is off. `make minikube-image-refs` inspects these references
-without building, pulling, loading or deploying anything. `minikube-deploy images=pull` acquires and
+the image remains omitted when the option is off. The helper does not enumerate OpenShell's
+runtime image fields; prepare those separately or ensure the generated Pods can pull them.
+`make minikube-image-refs` inspects these references without building, pulling, loading
+or deploying anything. It can query the selected Minikube profile to resolve the host CF
+address; set `KUBERNETES_CF_ADDRESS` explicitly to avoid that probe.
+`minikube-deploy images=pull` acquires and
 loads the images before Helm installation; local deploy assumes the images were already loaded.
 The helper verifies that imported tags are present before deploying. On Docker-runtime Minikube,
 digest-pinned references are pulled directly into the node's Docker engine using the host Docker CLI

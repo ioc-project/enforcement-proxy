@@ -1,4 +1,11 @@
-# Executable demos
+# IoC Enforcement Proxy demos
+
+These are application-specific developer runtimes with their own onboarding,
+application builds and verification. They continue to use `make demo` and the
+native controller recipes; they have not migrated to the generic
+[setup CLI](../cli/README.md). The CLI accepts owner-supplied MAS inputs and has
+no built-in NOA or Example MAS profile. Its optional managed CF/OXP and CE setup
+is separate from the demo-owned platform lifecycle below.
 
 - [Example MAS developer guide](docker-compose/example-mas/README.md): independent agents, MCP and real Observe SDK.
 - [Docker Compose](docker-compose/README.md): NOA Envoy, SHADi and OpenShell deployments.
@@ -19,10 +26,11 @@ ingress. Full verification requires an independent model receiver counter and ex
 outage opt-in; focused `mcp-verify` needs neither. Audit goes directly to CFN with no
 local fallback.
 
-The [dated native campaign](mini-kube/noa/docs/validation.md) passed 14 real CF/OXP
-cases per run through the generic Kubernetes backend, including independent execution
-and persisted audit checks. That evidence retains its recorded entry point and
-revision; it does not by itself qualify a new public launcher revision or production use.
+The [2026-11-13 public launcher campaign](mini-kube/noa/docs/validation.md#public-openshell-make-launcher-2026-11-13)
+passed 14 real CF/OXP cases twice, including independent execution and persisted audit
+checks, then exercised `down` → `attach` and focused MCP verification. The validation
+record also preserves the earlier generic Kubernetes backend campaign. Each result
+qualifies its recorded revision and local environment, not production use.
 
 ```sh
 make demo name=noa adapter=envoy infra=docker action=doctor
@@ -33,7 +41,9 @@ make demo-help
 ```
 
 Use `adapter=shadi`, `adapter=openshell` or `infra=mini-kube` for the other profiles. Defaults are
-`adapter=envoy`, `infra=docker`, `action=up`, `images=local` and `build=true`.
+`adapter=envoy`, `infra=docker`, `action=up` and `build=true`. NOA defaults to
+`images=local`; Example MAS defaults to published images. Existing protected
+installation selections can override defaults; consult the selected demo guide.
 `build=false` reuses acquired images. Published image mode uses `images=pull`.
 
 [ADR0044](../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md)

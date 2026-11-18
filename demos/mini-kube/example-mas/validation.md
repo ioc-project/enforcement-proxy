@@ -65,3 +65,36 @@ The profile was stopped after the campaign to run Docker Compose separately.
 Its PVCs, CFN/OXP data, provisioning receipt and protected inputs were retained.
 The NOA profile was also preserved. Generated identities, private environments,
 receipts and live evidence remain ignored and are excluded from the PR.
+
+## SHADi authorization audit regression — 2026-11-18
+
+The existing `ioc-example-mas-live-20261113` profile was recovered without
+removing PVCs or changing canonical identities. A stale RabbitMQ Pod in Unknown
+state was recreated. Optional OXP analysis workers were disabled through
+`EXAMPLE_K8S_ANALYSIS_WORKERS=false`; CFN/OXP, demo CE and the complete example
+application remained real services. The public launcher activated SHADi using
+the corrected `ioc-rgv5-verifier:20261118` image. Run
+`example-mas-minikube-35e48d6a53b04336927639316c215212` passed native SHADi
+ALLOW/BLOCK, current Pod execution counters and independent committed CFN readback.
+
+The opt-in `TestLiveActivationRetirementAfterCFAllow` ran as isolated Kubernetes
+Jobs against that native CFN. A previously stored activity was first rejected
+as a test input because CF now returned BLOCK; it was not counted as a regression
+result. With a fresh ALLOW activity from the successful MAS run:
+
+- The original handler, compiled through a Go source overlay, denied authorization
+  but failed append validation with `InvalidArgument: authorization alone cannot
+  assert application`; the real delivery worker classified and dropped the record.
+- The corrected handler received ALLOW for the same activity, detected the revoked
+  file lease, returned HTTP 503/deny without an activation proof, and committed
+  record `cd7cbd39-e995-4afe-8fa1-c402e0d37411`. Independent CFN HTTP readback
+  confirmed ALLOW, `activation_expired_or_replaced`, the authorization link and
+  unspecified application/upstream fields.
+
+Ignored manifests, test logs, source/image provenance and actual stored record
+are under `integration-results/rgv5-live-20261118/`, including `k8s-readback.json`.
+This fault harness uses authenticated-host test input and a controlled file lease
+inside a Job. It does not inject a controller/ConfigMap retirement race into the
+native SLIM sender or qualify Kubernetes gate-watch timing. The normal MAS run
+separately qualifies native SHADi transport without the injected fault. These
+local observations are not production or release acceptance.

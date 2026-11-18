@@ -9,7 +9,14 @@ ioc-scaling --config setup.yaml plan
 
 `doctor` checks tools, input files and bundled resource integrity. `plan` previews
 operations without deploying services. These checks do not establish live service
-connectivity, image compatibility or enforcement.
+connectivity, image compatibility or enforcement. Inspect `doctor`’s `ready` field
+and failed checks; an unready diagnostic still exits 0 with `ok: true` in JSON mode.
+
+## Inspection commands reject `--dry-run`
+
+Inspection commands do not support previews and reject this flag as an argument
+error. Use `plan --action ACTION` or lifecycle `--dry-run` for the
+[supported plan actions](reference/cli.md#plan).
 
 ## The assistant does not appear
 
@@ -28,8 +35,10 @@ filename alone does not isolate resources.
 
 Supply the actual MAS Compose files or existing Kubernetes workloads, identity or
 registration file, runtime environment and qualified images. Setup needs no
-external source checkout. `--images pull` uses published images; `--images local`
-expects images already built/acquired. Build custom images in their owning project.
+external source checkout. For the Compose proxy runtime, `--images pull` uses
+published images and `--images local` expects images already built/acquired. These
+flags do not control Kubernetes pull policies or managed platform/CE images. Build
+custom images in their owning project.
 Check registry credentials and cluster image-pull access separately.
 
 ## Registration was interrupted
@@ -46,6 +55,12 @@ and repeating registration can create another MAS.
 Check scope, image compatibility, CF trust and component health. Kubernetes
 activation requires current workload bindings, the intended identity revision and
 valid runtime grants. A running Pod alone is insufficient.
+
+For Compose, check that each selected application supplies an enabled, meaningful
+healthcheck and the supported Linux/POSIX tools and private PID namespace. Missing
+or disabled application healthchecks are rejected. OpenShell also rejects
+unsupported native Compose features such as custom application mounts and shared
+network/PID namespaces; review the supplied deployment inputs.
 
 Envoy needs its qualified release bundle and mesh prerequisites. SHADi needs
 qualified immutable host/verifier images and trust. OpenShell needs compatible

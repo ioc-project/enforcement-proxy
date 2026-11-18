@@ -1,30 +1,38 @@
-# wasm/
+# Traceparent Wasm extension
 
-A Rust proxy-wasm plugin that injects a **missing** W3C `traceparent` header at the
-Envoy AUTHN phase so a request can be correlated end-to-end.
+A Rust Proxy-Wasm extension used before the IoC Enforcement Proxy Go filter.
+The implemented `ioc-traceparent` crate builds to `wasm32-unknown-unknown`.
+It supplies header correlation only; it has no CF client, disposition handling,
+audit delivery or trace exporter.
 
-> **Status:** implemented as `ioc-traceparent`, built to `wasm32-unknown-unknown` and
-> loaded by the Compose runtime before the Go mediation filter.
+## Configuration and composition
 
-## Role
+- Default/`inject` mode adds a missing `traceparent` only when it can derive a
+  valid trace ID from `x-request-id`. It leaves existing carriers unchanged.
+  This mode supports the standalone legacy Envoy composition.
+- `preserve` mode makes no header changes, including when `traceparent` is absent.
+  Controller-generated Compose gateways use this mode with application-owned carriers.
+  Operator-managed Istio chains also use this mode, then the native active-span header
+  bridge, the Go filter and the router. Go consumes and strips the bridge headers;
+  the router propagates the HCM tracer's actual carrier and sampling flags.
 
-- Ensure every in-scope request carries a `traceparent` for correlation, creating one
-  only when it is absent.
-- Provides header correlation only. No current plugin emits content or traces into CF ingestion.
-  Full tracing is deferred; header propagation is part of the Envoy composition under ADR 0030.
-- **Applies no `Disposition`.** The disposition comes from a Cognition Engine over the Enforcing CF
-  APIs and is applied by the mediating component — the Envoy Go HTTP filter on this flavor
-  ([ADR 0001](../docs/decisions/0001-mediation-and-disposition-at-the-mas-boundary.md)).
+Plugin configuration accepts `inject`, `preserve`, or JSON such as
+`{"mode":"preserve"}`. Empty configuration selects injection; malformed or unknown
+configuration is rejected. Native Observe activity references remain
+application-owned and distinct from transport correlation.
 
-## Build and composition
+CF supplies dispositions, which the Go mediation filter applies. This extension
+makes no policy decisions. Full CF tracing remains deferred; see
+[architecture](../docs/architecture.md) and the
+[Istio bridge regression](../scripts/README.md#istio-active-span-bridge-regression).
 
-`deployments/docker/Dockerfile.traceparent-wasm` builds the Rust crate and the
-one-shot Compose installer copies `ioc_traceparent.wasm` into Envoy's read-only
-Wasm volume. It is installed before the Go filter on both the inbound and
-outbound listeners. The module has no CF client, disposition handling, or audit
-journal dependency; Envoy remains the proxy and Go remains the mediator.
+## Build
 
-Its plugin shape follows `../ioc-proxy/wasm/traceparent_injector`: a small
-`RootContext`/`HttpContext` extension that adds only a missing header. This
-artifact remains Envoy-native rather than adopting that repository's Istio
+`deployments/docker/Dockerfile.traceparent-wasm` builds the crate and packages
+`ioc_traceparent.wasm` in an installer image. Compose and Kubernetes mount the
+installed artifact read-only for Envoy. The installation controller owns its
+placement and mode in generated filter chains.
+
+The original plugin shape follows `../ioc-proxy/wasm/traceparent_injector`.
+This artifact remains Envoy-native; it does not install that repository's
 `WasmPlugin` packaging or eBPF components.

@@ -5,6 +5,19 @@
 This file owns project-level relationships. Beads owns issue dependencies, status, assignees and
 dates. An external library dependency is distinct from needing an upstream feature or agreement.
 
+## Repository ownership
+
+[Cognition Fabric](https://github.com/cisco-eti/cognition-fabric) groups the CF APIs,
+CFN runtime, management API/UI and CE samples. OXP and the shared Deployment repository
+remain separate. The proxy consumes the versioned contracts pinned in its dependency
+manifests; historical module paths and contract links identify those exact revisions.
+A repository move alone does not change the consumed wire contract.
+
+The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
+provisioning. Its installed image-based flows require native MAS inputs, tools and image
+access, but no external source checkout. Source-build workflows in the CF repository
+have their own shared Deployment checkout requirement.
+
 ## Relationship taxonomy
 
 `depends on` names a required provider; `blocks` is used only for an actual prerequisite;
@@ -33,7 +46,7 @@ transport dependency. Adapters use CFN-owned audit append directly; the proxy ha
 |---|---|---|---|
 | P1 | L9 schemas → proxy | Jean | Reference-only CF submit limits body-schema coupling; unknown L9 fields are not copied into `extra`. New metadata requires registry review. A real schema-change qualification remains `ses`; generic HTTP mediation does not prove semantic compatibility |
 | P2 | CF tracing → proxy | Jean/Rafael | Deferred with no date; historical PR #294 closed without merge (verified 2026-10-28); future adoption or continued-hold communication remains `-rn7` |
-| P3 | CF enforcement → proxy | Jean/Rafael | GetDisposition is published/consumed; configurable timeout and NOA measurements accepted (`2my.6` closed). CFN audit delivery/readback is implemented for Envoy and SHADi (`hck.3`); OpenShell variants from CFN PR #78 are adopted; `hck.2` retains native-flow qualification; production transport/release qualification remains separate; the OSS proxy has no UI/DB/BFF or local debug persistence (ADR 0047) |
+| P3 | CF enforcement → proxy | Jean/Rafael | GetDisposition and CFN audit are published/consumed by Envoy, SHADi and OpenShell. Named local native campaigns establish scoped delivery/readback evidence; `hck.2` retains release-profile OpenShell audit qualification, with production CFN/CE compatibility and transport/packaging under `hck.1` and `vpf.2`. Configurable timeout/NOA measurements were accepted (`2my.6` closed). The proxy has no UI/DB/BFF or local debug persistence (ADR 0047) |
 | P4 | Proxy → production CE enforcement | Jean | Production CE integration is a December target; Demo CE exercises configured identity/content rules without production semantic qualification |
 | P5 | Proxy → Detective Investigations enforcement | Jean | Target consumer; no new integration proof recorded |
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
@@ -42,7 +55,7 @@ transport dependency. Adapters use CFN-owned audit append directly; the proxy ha
 | P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Rust SHADi hosts and the shared Go verifier run direct SLIM sender authorization; bounded real CF/OXP demo evidence exists; production MLS and steering/ACL validation remain. Postponed from December by ADR 0045: A2A is done; MCP support is in progress with the SHADi maintainers and extends past December |
 | P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Upstream SHADi supplies the A2A sender verifier hook; optional worker containment adds no mediation coverage. Follows SHADi's later release |
 | P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; the historical Go relay did not prove a supported hosted seam |
-| P12 | NVIDIA OpenShell → OpenShell flavor and AgentBridge | Corentin (Jean: architecture sponsor) | December runtime and AgentBridge host under ADR 0045 through RFC 0009 supervisor middleware. Research-preview, HTTP/1.x-only contract pinned to official v0.1.6 (`ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`); Go adapter and Docker planner are on main with scoped local CF/OXP evidence. The [contract](specs/openshell-middleware.md) records TLS/JWT authentication, fail-closed behavior and limits. No upstream engagement or production/release qualification recorded |
+| P12 | NVIDIA OpenShell → OpenShell flavor and AgentBridge | Corentin (Jean: architecture sponsor) | December runtime and AgentBridge host under ADR 0045 through RFC 0009 supervisor middleware. Research-preview, HTTP/1.x-only contract pinned to official v0.1.6 (`ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`); Go adapter, Docker planner and native Kubernetes operator are on main with scoped local CF/OXP evidence. The [contract](specs/openshell-middleware.md) records TLS/JWT authentication, fail-closed behavior and limits. No upstream engagement or production/release qualification recorded |
 
 Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11
 and with the OpenShell maintainers for P12.
@@ -86,8 +99,11 @@ active merge dependency.
 
 ## Retired dependencies
 
-OXP trace ingestion was replaced by CF ingestion (ADR 0009). Direct Cognition Store reads were
-removed from proxy responsibilities; CEs/CF own context. A proxy-owned eBPF loader is retired (0018).
+The original full OXP tracing path was replaced by the deferred CF tracing target (ADR 0009).
+Current optional Envoy boundary publication sends proposed-activity spans through OTLP;
+it does not implement that CF tracing RPC or query OXP. Direct Cognition Store reads were
+removed from proxy responsibilities; CEs/CF own context. The proxy-owned eBPF tracing loader
+is retired (0018); the scoped NOA MCP ingress guard is a separate packet-isolation feature.
 Native Rust data-plane hosting was superseded by Go (0030). Historical ADRs retain those decisions.
 
 ## Roadmap and Feature Dependencies
