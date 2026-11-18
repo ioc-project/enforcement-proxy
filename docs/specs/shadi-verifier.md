@@ -77,7 +77,7 @@ starting the decision budget: it emits `a2a.message.sent` and, as its child, the
 `tool.started`, and references that event's current task span. Reusable enforcement
 forwards the bounded ID; it does not publish content. Missing fields retain the legacy behavior.
 
-The JSON request is references only. New hosts set `application_evidence=true`
+New hosts set `application_evidence=true`
 to receive `returned_disposition` and `degradation_reason` in the verdict, retaining
 receipts for classified denials/failures. Requests without that flag retain the
 legacy response shape, including its strict Rust decoder compatibility.
@@ -113,7 +113,8 @@ Only HTTP 200 with the matching evaluation ID, a valid authorization-record UUID
 and `decision: "allow"` permits sending. Explicit denial, unsupported CF actions,
 invalid references, overload, deadline, TLS/HTTP failure and malformed replies all
 fail closed. The host owns a bounded queue and one reusable mTLS HTTP client on a
-dedicated worker. The total five-second deadline includes queue wait. A delayed
+dedicated worker. Its default five-second total deadline includes queue wait; the reusable
+Rust configuration accepts a positive budget up to 30 seconds. A delayed
 approval cannot resume a timed-out caller. The Go adapter bounds concurrent work
 and uses its existing CF deadline inside a four-second request budget.
 
@@ -137,6 +138,19 @@ observation before the sender stops reading. This reserve does not extend the
 decision deadline or guarantee observation delivery if the HTTP connection fails.
 This is not a deadline for later LLM execution or reply observation and adds no
 field to the CF protobuf.
+
+When the post-CF activation check rejects a held ALLOW because the grant expired or
+changed, the verifier denies the send and records the returned ALLOW with
+`activation_expired_or_replaced`. The authorization record leaves applied outcome and
+upstream invocation unspecified: authorization alone does not establish application.
+A unit regression exercises the CFN append client's validation and receipt path.
+The opt-in `TestLiveActivationRetirementAfterCFAllow` also exercises the handler,
+file lease and delivery worker against real CF/CFN services in
+[Docker](../../demos/docker-compose/example-mas/validation.md)
+and [Minikube](../../demos/mini-kube/example-mas/validation.md).
+It controls revocation immediately after a real ALLOW and independently verifies the
+committed record. This is a handler fault-injection qualification, not a native sender
+retirement-race or production occurrence claim.
 
 ## Observation API
 
@@ -245,10 +259,13 @@ Unit, mTLS, CF-owned codec/client and direct-delivery fixture checks cover the a
 live production CFN persistence and transport qualification remain separate. The isolated SHADi integration also tests Linux cleanup across
 root setup and nonroot runner ownership, including setup failure, without changing
 runtime key ownership or `0600` permissions.
-Container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners,
+When private CI is enabled, container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners,
 and the race detector separately on native AMD64. Runtime binaries cross-compile
 with CGO disabled; test stages execute on the target architecture and do not inherit
-the runtime compilation stage. Runtime images remain dual-architecture.
+the runtime compilation stage. Runtime image packaging targets both architectures. These private
+jobs and publication are currently paused unless `PRIVATE_CFN_CI_ENABLED=true`; see
+[CI availability](../../scripts/README.md#ci-availability). Public CI success alone does not
+establish that these tests ran or that current-main images were published.
 The [2026-10-08 demo qualification](../../demos/docker-compose/noa/README.md)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or

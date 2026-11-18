@@ -149,7 +149,7 @@ The upstream smoke workload used `python:3.12-slim-bookworm` and the upstream su
 it does not qualify those mutable tags for installation. Its existing sandbox policy used
 Landlock `best_effort`; this smoke does not qualify the operator's `hard_requirement` policy.
 The Docker Desktop host limitation is recorded in the
-[CFN ingestion qualification](../../../demos/docker-compose/noa/openshell/README.md).
+[CFN ingestion qualification](https://github.com/ioc-project/enforcement-proxy/blob/ebc0fdd2d6e6809441d42dd265874c1fac314d0e/demos/docker-compose/noa/openshell/README.md).
 The public operator configuration
 continues to require immutable image digests. This run does not establish an end-to-end
 controller migration with live CF policy decisions, audit receipt delivery or production readiness.
@@ -182,7 +182,7 @@ unchanged `main` comparison also passed. This timing sensitivity is not an
 end-to-end Envoy or CF result.
 
 The repeatable opt-in suite is
-[`backend/tests/integration/openshell/native_test.go`](../../../backend/tests/integration/openshell/native_test.go).
+[`backend/tests/integration/openshell/native_test.go`](https://github.com/ioc-project/enforcement-proxy/blob/ebc0fdd2d6e6809441d42dd265874c1fac314d0e/backend/tests/integration/openshell/native_test.go).
 Against an existing client Pod with protected gateway credentials and a running disposable
 sandbox, set `KUBECONFIG`, `TEST_OPENSHELL_KUBECONTEXT`, `TEST_OPENSHELL_NAMESPACE`,
 `TEST_OPENSHELL_CLIENT_POD` and `TEST_OPENSHELL_SANDBOX`. Optional CLI path/gateway alias

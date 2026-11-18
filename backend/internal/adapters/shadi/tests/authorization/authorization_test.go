@@ -13,7 +13,10 @@ import (
 	"testing"
 	"time"
 
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"github.com/google/uuid"
+	"google.golang.org/grpc"
 
 	shadi "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
 	support "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/tests/internal/testsupport"
@@ -273,5 +276,57 @@ func TestMCPResponseUsesExistingLinkedCaptureWithoutAnotherDecision(t *testing.T
 	r := store.Values[0]
 	if r.Protocol != "mcp" || r.Authorization != nil || r.ResponseObservation.AuthorizationRecordID != event.AuthorizationRecordID || len(r.ResponseObservation.ResponseForm.Body) > 16 {
 		t.Fatalf("invalid reply %+v", r)
+	}
+}
+
+type retiredGate struct {
+	support.ActiveGate
+	retired bool
+}
+
+func (g *retiredGate) CheckCheckpoint(token uint64) error {
+	if g.retired {
+		return runtimegate.ErrInactive
+	}
+	return g.ActiveGate.CheckCheckpoint(token)
+}
+
+type auditRPC struct {
+	cfpb.EnforcementClient
+	record *cfpb.AuditRecord
+}
+
+func (r *auditRPC) AppendAuditRecord(_ context.Context, in *cfpb.AppendAuditRecordRequest, _ ...grpc.CallOption) (*cfpb.AppendAuditRecordResponse, error) {
+	r.record = in.Record
+	return &cfpb.AppendAuditRecordResponse{AuditRecordId: in.Record.AuditRecordId}, nil
+}
+func TestRetiredActivationAfterAllowProducesAppendableAuthorization(t *testing.T) {
+	gate := &retiredGate{}
+	store := new(support.Records)
+	client := support.CFFunc(func(context.Context, cf.Request) (req.Action, error) {
+		gate.retired = true
+		return req.ActionAllow, nil
+	})
+	h, err := shadi.NewHandler(support.Config(), mediation.Service{CF: client, Store: store}, 4096, 100*time.Millisecond, shadi.Dependencies{ActivationGate: gate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := support.Request()
+	event.ApplicationEvidence = true
+	w := support.Serve(h, "/evaluate", event, "spiffe://test/sender")
+	var response shadi.Response
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != 503 || response.Decision != "deny" || response.Activation != nil || response.ReturnedDisposition != req.ActionAllow || response.DegradationReason != "activation_expired_or_replaced" || len(store.Values) != 1 {
+		t.Fatalf("response %d %s records=%d", w.Code, w.Body, len(store.Values))
+	}
+	record := store.Values[0]
+	rpc := &auditRPC{}
+	if err := cf.NewForClient(rpc, time.Second).(cf.AuditClient).AppendAuditRecord(context.Background(), record); err != nil {
+		t.Fatalf("append authorization: %v", err)
+	}
+	if rpc.record == nil || rpc.record.GetAuditRecordId() != response.AuthorizationRecordID || rpc.record.GetAuthorization().GetEvaluationId() != event.EvaluationID || rpc.record.GetReturnedDisposition() != cfpb.DispositionAction_DISPOSITION_ACTION_ALLOW || rpc.record.GetAppliedOutcome() != cfpb.AppliedOutcome_APPLIED_OUTCOME_UNSPECIFIED || rpc.record.GetUpstreamInvocation() != cfpb.UpstreamInvocationState_UPSTREAM_INVOCATION_STATE_UNSPECIFIED || rpc.record.GetDegradationReason() != "activation_expired_or_replaced" {
+		t.Fatalf("invalid append: %v", rpc.record)
 	}
 }

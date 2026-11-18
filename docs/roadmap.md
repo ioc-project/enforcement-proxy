@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T11:14:34Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T14:26:40Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -57,7 +57,7 @@ also includes its explicitly selected delivery tasks, including the OpenShell ep
 | `02j.1` | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | closed | P1 | copasseron | 2026-11-27 |
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | deferred | P1 | copasseron | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
-| `qri3.5` | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | in_progress | P1 | copasseron | — |
+| `qri3.5` | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | closed | P1 | copasseron | — |
 
 Historical relay acceptance and SHADi integration qualification are distinct from December delivery,
 which ADR 0045 moves to AgentBridge on OpenShell. A2A-only evidence does not close MCP acceptance. The reference-demo data path is

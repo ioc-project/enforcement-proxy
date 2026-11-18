@@ -29,8 +29,9 @@ make minikube-status
 ```
 
 `images=local|pull` selects local builds or qualified published images.
-`build=false` reuses local images. Image inspection and Helm rendering do not
-contact Docker or apply cluster resources. `run` prepares images, loads them,
+`build=false` reuses local images. Image listing renders Helm without acquiring images
+or applying resources. Unless `KUBERNETES_CF_ADDRESS` is supplied, it can query the
+selected Minikube profile to resolve the host CF address. `run` prepares images, loads them,
 installs the controller and waits for the release. Audit delivery uses the external CFN connection;
 there are no proxy database, journal-server or BFF services to provision or forward.
 
@@ -48,6 +49,13 @@ already be available to the workload nodes under their exact qualified reference
 (or pullable according to the bundle's policy). The offline image list does not
 read that external bundle or claim to prepare it. The controller refuses adoption
 until the actual native artifacts and physical Pods are qualified.
+
+The image helper does not enumerate or acquire the `OPENSHELL_*_IMAGE` runtime
+references. Prepare those exact digests separately on the workload nodes, or ensure
+the generated Pods can pull them. Its digest-loading path uses `minikube docker-env`
+and requires a Docker-runtime profile; it cannot stage digests into OpenShell's
+containerd profile. The application-specific NOA and Example MAS launchers have
+their own containerd image staging.
 
 The controller qualifies each physical Pod and uses protected binding grants.
 Both the verifier and trusted SHADi sender hosts enforce generation leases;

@@ -78,7 +78,7 @@ sequenceDiagram
     end
     envoy->>audit: Enqueue final audit record at response or stream completion
     audit->>cfn: Asynchronous AppendAuditRecord on shared CF client
-    cfn-->>audit: Matching committed receipt, or bounded retry/failure
+    cfn-->>audit: Matching committed receipt, or retry/failure
 ```
 
 An unconfigured route continues without this mediation workflow. For a configured route, local
@@ -239,7 +239,7 @@ sequenceDiagram
         end
     end
     audit->>cfn: Asynchronous AppendAuditRecord for each record
-    cfn-->>audit: Matching committed receipt, or bounded retry/failure
+    cfn-->>audit: Matching committed receipt, or retry/failure
 ```
 
 SHADi requires fail-closed. CFN BLOCK returns a successful authorization RPC exchange with

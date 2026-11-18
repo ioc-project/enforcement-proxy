@@ -11,7 +11,8 @@ audit delivery or trace exporter.
   valid trace ID from `x-request-id`. It leaves existing carriers unchanged.
   This mode supports the standalone legacy Envoy composition.
 - `preserve` mode makes no header changes, including when `traceparent` is absent.
-  Operator-managed Istio chains use this mode, then the native active-span header
+  Controller-generated Compose gateways use this mode with application-owned carriers.
+  Operator-managed Istio chains also use this mode, then the native active-span header
   bridge, the Go filter and the router. Go consumes and strips the bridge headers;
   the router propagates the HCM tracer's actual carrier and sampling flags.
 

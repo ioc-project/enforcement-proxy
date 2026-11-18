@@ -14,8 +14,10 @@ is deployed.
 Set `operator.installationID`, explicitly select `operator.workloadNamespaces`, and supply
 `operator.runtime.CF_ENFORCEMENT_*` connection settings. Direct CFN audit uses the same connection,
 with `AUDIT_QUEUE_CAPACITY` and `AUDIT_RPC_TIMEOUT` bounding its volatile queue. Audit delivery
-is best effort and does not gate workload activation. `AuditCFNReachable` reports observed
-availability separately. See the [audit contract](../../../docs/specs/audit-persistence-settings.md).
+is best effort and does not gate workload activation. `AuditCFNReachable` reports Envoy's
+observed availability separately; SHADi and OpenShell report `Unknown` after qualification
+because their controllers do not probe CFN audit reachability. See the
+[audit contract](../../../docs/specs/audit-persistence-settings.md).
 
 Envoy additionally requires a qualified `operator.release.bundleConfigMap` and existing
 `operator.istio.telemetryProvider`; native SHADi does not. For SHADi, supply qualified immutable

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T11:14:34Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T14:26:40Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -12,6 +12,8 @@ This is local exported work state, not live remote state or runtime verification
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
+| `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | in_progress | P1 | Rafael Silva (rafaelsi) | — |
+| `fd0o` | Align generated Compose TLS with strict peer-binding resumption requirements | open | P2 | — | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
@@ -94,6 +96,7 @@ This is local exported work state, not live remote state or runtime verification
 | `nqbn` | Investigate live polling on dashboard and audit lists | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `p6g` | DISAGREEMENT: is the interceptor SDK a data path or a product? | closed | P2 | — | — |
 | `qljy` | Investigate intermittent native Envoy activation rejection during live Minikube qualification | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `s9lx` | Align NOA UI planner and conversation card heights | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
@@ -102,6 +105,7 @@ This is local exported work state, not live remote state or runtime verification
 | `ypu` | Do not mark Envoy local reset or timeout replies as completed upstream responses | closed | P2 | — | — |
 | `z1x` | Honor cancellation and release native resources in local A2A compatibility server | closed | P2 | — | — |
 | `zfx1` | Keep optional Go cache export from blocking CI builds | closed | P2 | rafaelsi | — |
+| `zx55` | Align CLI dry-run flags with supported plan actions | closed | P2 | — | — |
 | `11l` | RISK: Beads hooks are not installed consistently across clones | closed | P3 | rafaelsi | — |
 | `60tu` | Investigate intermittent parallel frontend E2E worker shutdown | closed | P3 | rafaelsi | — |
 | `are` | [Discussion] Use cases / demos of integration | closed | P3 | jdiaconu | — |

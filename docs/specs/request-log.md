@@ -12,9 +12,9 @@ settings, audit queries or proxy-owned audit protobufs.
 
 | Field | Meaning / current availability |
 |---|---|
-| Audit record ID | UUID minted by the core; stable for delivery retries; not the proposed CF item ID |
-| Recorded at | Current core timestamp taken when mediation starts; not a durable-persistence or upstream-completion timestamp |
-| Trace ID | Correlation supplied by the adapter; HTTP preserves/creates traceparent. Not unique per item |
+| Audit record ID | UUID minted by the core for decisions, by the trusted SHADi host for its response observations, or by OpenShell middleware for its response observations; stable for delivery retries |
+| Recorded at | Core timestamp when authorization/mediation starts; response observations use their completion time (host-supplied for SHADi). Never a durable-persistence timestamp |
+| Trace ID | Correlation supplied by the adapter; HTTP preserves the original carrier, uses the trusted Istio bridge when enabled, or generates context in legacy chains. Not unique per item |
 | Activity span ID | Exact protected activity span sent to CF, paired with Trace ID. Empty for historical writers or unavailable references; never reconstructed or replaced with a proxy span |
 | Mediation item ID | Optional schema field; not populated by the current core or carried by published CF request |
 | Episode URN | Optional schema field for future L9 correlation; not populated by current HTTP classification |
@@ -23,8 +23,8 @@ settings, audit queries or proxy-owned audit protobufs.
 | Extra | Registered metadata sent to CF, retained in the audit record |
 | Submitted form | Legacy field name: captured **observed message**, not the reference-only wire request sent to CF |
 | Returned disposition | CF action when available; unspecified for CF failure |
-| Applied outcome | Allowed, blocked, degraded or unsupported |
-| Upstream invocation | Not called, attempted, completed; attempted is not proof of successful execution |
+| Applied outcome | Allowed, blocked, degraded or unsupported for final mediation and host application observations; unspecified for authorization and OpenShell response observations |
+| Upstream invocation | Not called, attempted, completed for final mediation and host application observations; unspecified for authorization and OpenShell response observations. Attempted is not proof of successful execution |
 | Reason / deciding CF identity | Optional; current CF response does not supply reason or deciding-CE identity |
 | Degradation reason | Static posture plus classified CF error trigger, or final local rejection/cancellation |
 | Modified/injected forms | Schema slots for deferred semantics; current mediation does not populate them |
@@ -73,10 +73,10 @@ original message was empty. Do not claim full forensic reconstruction from trunc
 When an allow is applied, the original is forwarded; there is no separate populated applied-form field. For block,
 there is no upstream applied form. Never fabricate a CE reason, attestation or identity.
 
-The returned CF disposition is preserved independently of the final adapter outcome. A CF `allow`
+For Envoy final mediation, the returned CF disposition is preserved independently of the final adapter outcome. A CF `allow`
 does not prove that forwarding occurred: Envoy rechecks peer binding and any configured
-[generation gate](enforcement-contract.md#envoy-sidecar-generation-gate) after CF, and every adapter
-can observe cancellation or teardown before invoking upstream. Those final records retain `allow`,
+[generation gate](enforcement-contract.md#envoy-sidecar-generation-gate) after CF, and can
+observe cancellation or teardown before invoking upstream. Those final records retain `allow`,
 use `degraded` with `local_validation` or `canceled_before_upstream`, and declare `not_called`.
 Cancellation before a fail-open invocation likewise uses `canceled_before_upstream`, with an
 unspecified CF disposition; the final cancellation reason replaces the provisional CF-error reason.
@@ -93,6 +93,10 @@ Record validation accepts these explicit local-stop combinations only with `degr
 and an allow or unspecified disposition. An `allowed` record requires attempted/completed upstream;
 `blocked` requires a CF block and no invocation; `unsupported` cannot claim an upstream invocation.
 An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
+Authorization and response-observation variants have the separate semantics below.
+For [SHADi post-CF gate rejection](shadi-verifier.md#authorization-api), the authorization
+record retains the returned ALLOW and `activation_expired_or_replaced`, with application
+outcome and upstream invocation unspecified even though the verifier denies the send.
 
 Example semantic records (abbreviated domain values, not literal protobuf JSON):
 

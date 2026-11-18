@@ -204,6 +204,8 @@ their existing 1 MiB limit.
 mode). The command consumes `OPENSHELL_MIDDLEWARE_CONFIG`,
 `OPENSHELL_MIDDLEWARE_TLS_CERT_FILE`, `OPENSHELL_MIDDLEWARE_TLS_KEY_FILE`,
 `OPENSHELL_MIDDLEWARE_ADDRESS` (default `:15090`) and `OPENSHELL_MIDDLEWARE_TIMEOUT` (default `3s`).
+The middleware timeout must exceed `CF_ENFORCEMENT_TIMEOUT` and be at most `30s`;
+invalid values or a non-fail-closed runtime prevent startup.
 Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
 `OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME`. Shared CF transport and audit queue configuration follows
 [CFN delivery](audit-persistence-settings.md); middleware listener/JWT trust is separate from CFN

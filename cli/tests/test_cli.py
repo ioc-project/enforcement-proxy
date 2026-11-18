@@ -100,6 +100,36 @@ class CLITest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(json.loads(result.stdout)['error']['code'], 'arguments')
 
+    def test_inspection_help_and_parser_reject_dry_run(self):
+        for command in ('config', 'doctor', 'status', 'images', 'logs', 'request', 'port-forward'):
+            with self.subTest(command=command):
+                help_result = self.cli(command, '--help')
+                self.assertEqual(help_result.returncode, 0)
+                self.assertNotIn('--dry-run', help_result.stdout)
+                args = [command, '/api/example'] if command == 'request' else [command]
+                result = self.cli('--json', *args, '--dry-run')
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(json.loads(result.stdout)['error']['code'], 'arguments')
+                self.assertIn('unrecognized arguments', json.loads(result.stdout)['error']['message'])
+                self.assertEqual(result.stderr, '')
+                self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_lifecycle_and_plan_help_expose_dry_run(self):
+        for command in ('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop', 'plan'):
+            with self.subTest(command=command):
+                result = self.cli(command, '--help')
+                self.assertEqual(result.returncode, 0)
+                self.assertIn('--dry-run', result.stdout)
+
+    def test_plan_dry_run_preserves_selected_action(self):
+        target = self.root / 'setup.yaml'
+        result = self.cli('--json', 'init', '--adapter', 'envoy', '--infra', 'docker-compose', '--config', str(target))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        normal = self.cli('--json', '--config', str(target), 'plan', '--action', 'down')
+        preview = self.cli('--json', '--config', str(target), 'plan', '--action', 'down', '--dry-run')
+        self.assertEqual(preview.returncode, 0, preview.stdout)
+        self.assertEqual(json.loads(preview.stdout), json.loads(normal.stdout))
+
 
 if __name__ == '__main__':
     unittest.main()

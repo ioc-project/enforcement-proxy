@@ -29,7 +29,9 @@ class DemoComposeTest(unittest.TestCase):
     def render_noa(self, adapter, overrides=None, cf_compose=None, cf_env=None):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            base = directory / "compose.yaml"
+            project_directory = directory / "deploy" if cf_compose and cf_compose.parent.name == "deploy" else directory
+            project_directory.mkdir(exist_ok=True)
+            base = project_directory / "compose.yaml"
             if cf_compose:
                 shutil.copy(cf_compose, base)
                 shutil.copy(cf_env, directory / ".env")
@@ -50,7 +52,7 @@ class DemoComposeTest(unittest.TestCase):
             values.update(overrides or {})
             settings = directory / "integration.env"
             settings.write_text("".join(f"{key}={value}\n" for key, value in values.items()))
-            command = ["docker", "compose", "--project-name", "noa-test", "--project-directory", str(directory),
+            command = ["docker", "compose", "--project-name", "noa-test", "--project-directory", str(project_directory),
                        "--profile", adapter, "--profile", "demo-ce", "--profile", "ui"]
             if cf_env:
                 command += ["--env-file", str(cf_env)]

@@ -53,6 +53,30 @@ class OperationTest(unittest.TestCase):
                 self.assertTrue(any('bash' in str(c) if infra == 'docker-compose' else c[0] == 'helm' for c in commands))
                 self.assertEqual(before, sorted(str(p.relative_to(self.root)) for p in self.root.rglob('*')))
 
+    def test_all_previews_and_unsupported_actions_have_no_side_effects(self):
+        actions = ('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop')
+        unsupported = ('config', 'doctor', 'status', 'images', 'logs', 'request', 'port-forward')
+        setup = self.setup()
+        before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        with patch('subprocess.run', side_effect=AssertionError('native command in preview')), \
+             patch('urllib.request.OpenerDirector.open', side_effect=AssertionError('network in preview')):
+            for action in actions:
+                with self.subTest(action=action):
+                    value = copy.deepcopy(self.data)
+                    if action.startswith('platform-'):
+                        value['platform'].update(mode='managed', env_file='runtime.env')
+                    if action == 'ce-up':
+                        value['ce'] = {'mode': 'custom', 'compose_files': ['app.yaml']}
+                    selected = self.setup(value)
+                    self.assertEqual(selected.run(action, dry_run=True), selected.run('plan', dry_run=True, plan_action=action))
+            for action in unsupported:
+                with self.subTest(action=action):
+                    with self.assertRaisesRegex(SetupError, 'unsupported plan action') as caught:
+                        setup.run(action, dry_run=True)
+                    self.assertEqual(caught.exception.code, 'arguments')
+        self.assertEqual(before, {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()})
+        self.assertFalse(setup.config.state.exists())
+
     def test_external_platform_and_ce_are_never_started_or_stopped(self):
         self.data['ce'] = {'mode': 'existing', 'ce_id': 'external-ce'}
         for action in ('up', 'down'):
