@@ -147,7 +147,7 @@ startup barrier, designated-group IPC and independent Pod/node/loopback receiver
 counters in the same authorized disposable lab. The sole existing installer must
 already select its namespace and immutable fixture transport image. It does not
 install or reconfigure the CNI itself. See the
-[2026-11-18 scope and evidence](../../../integration-results/envoy-protected-egress-20261118/native-shadi-platform/README.md).
+[2026-11-18 scope and evidence](../../../deployments/node-guard/README.md#evidence-and-qualification).
 This is a synthetic transport/kernel control; Rust unit evidence is separate,
 and it is not full SLIM/CFN/NOA qualification.
 
