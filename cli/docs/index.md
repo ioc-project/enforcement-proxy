@@ -8,7 +8,7 @@ hide:
 
 # Your agents.<br>Your infrastructure.<br><span>One setup flow.</span>
 
-Connect your multi-agent system to IoC Scaling. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/OXP.
+Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/OXP.
 
 [Get started →](guide/installation.md){ .md-button .md-button--primary }
 [Explore the CLI](reference/cli.md){ .md-button }

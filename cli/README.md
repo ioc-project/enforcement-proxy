@@ -1,9 +1,12 @@
-# IoC Scaling CLI
+# IoC Enforcement Proxy CLI
 
-Configure a multi-agent system (MAS) with the IoC Scaling Enforcement Proxy.
+Configure a multi-agent system (MAS) with the IoC Enforcement Proxy.
 Choose Envoy, SHADi or OpenShell on Docker Compose or Kubernetes, connect an
 existing CF/OXP platform or deploy a managed stack, and optionally manage a
 Cognition Engine (CE).
+
+The command and Python distribution are named `ioc-scaling`; the Python import
+is `ioc_scaling`.
 
 The package includes a CLI, a Python API and versioned installation resources.
 Setup uses published container images and bundled deployment assets; it does not
@@ -207,6 +210,14 @@ controller generates adapter routes, credentials, bindings and workload steering
 persistent state lives in its native Docker volume. Supply the actual application
 services and supported transport integration in your Compose files.
 
+Selected Linux application images need the supported POSIX tools and process
+metadata (`/bin/sh`, `/bin/sleep`, `/bin/readlink` and `/proc`), a private PID
+namespace and an effective application healthcheck from the image or Compose
+service. The controller generates adapter probes and waits for application
+readiness before activation. OpenShell replaces enrolled containers with native
+sandboxes and rejects unsupported Compose features, including custom application
+mounts and network/PID sharing; arbitrary Compose compatibility is not implied.
+
 ## Kubernetes and Minikube
 
 Set `kubernetes.context`, `namespace`, `operator_namespace` and `release`
@@ -227,8 +238,8 @@ middleware images. Set `openshell.cniQualified` and
 `kubernetes.provider: minikube` starts the selected local profile with configured
 resources (defaults: 6 CPUs and 8192 MiB; OpenShell: 8 CPUs and 10240 MiB).
 OpenShell startup selects containerd and Kubernetes v1.35.1 with Calico; it does
-not install Agent Sandbox or establish Strict support and network isolation. Adapter prerequisites and release qualification remain
-explicit inputs.
+not install Agent Sandbox or establish Strict support and network isolation.
+Adapter prerequisites and release qualification remain explicit inputs.
 
 After Helm applies, `up` waits for the desired workload bindings, current identity
 revision, observed/applied generation and unexpired runtime grants. A running Pod

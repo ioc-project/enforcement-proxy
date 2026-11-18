@@ -1,7 +1,7 @@
 # Docker Compose demos
 
 [NOA](noa/README.md) runs the published moderator, three specialists, native MCP
-and Observe SDK with Envoy or SHADi. The launcher overlays the configured sibling
+and Observe SDK with Envoy, SHADi or OpenShell. The launcher overlays the configured sibling
 CF/OXP deployment and enrolls its native context through the
 [public runtime](../../deployments/compose/enforcement-proxy-runtime/README.md).
 
@@ -13,6 +13,7 @@ the public runtime without the NOA application or its bootstrap files.
 ```sh
 make demo name=noa adapter=envoy infra=docker
 make demo name=noa adapter=shadi infra=docker
+make demo name=noa adapter=openshell infra=docker
 ```
 
 The backend generates all adapter routes, clusters, SidecarSpec, hosts and
@@ -23,7 +24,13 @@ retained. Installation policy stays in the demo's protected `.env`.
 
 Envoy covers outbound A2A/MCP/LLM and leaves UI-to-MAS direct. SHADi covers ingress
 and A2A, plus experimental fork-backed native MCP `tools/call`; LLM stays direct.
-Neither profile implies universal containment, receiver enforcement or MLS.
+OpenShell selects configured inspected HTTP/1.x A2A/MCP/model requests in native
+sandboxes; browser ingress remains unmediated. See its
+[profile guide](noa/openshell/README.md) for prerequisites and verification.
+These profiles do not imply universal containment, receiver enforcement or MLS.
+
+These demo launchers retain their native application runtimes; they are not
+built-in integrations of the generic [setup CLI](../../cli/README.md).
 
 See the [unified launcher](../README.md#single-entry-point),
 [NOA verification guide](noa/README.md#what-verify-proves) and

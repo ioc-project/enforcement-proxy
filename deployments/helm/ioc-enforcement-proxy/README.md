@@ -1,4 +1,9 @@
-# Canonical adapter installation
+# IoC Enforcement Proxy Helm installation
+
+The [setup CLI](../../../cli/README.md) bundles a versioned copy of this chart
+and combines owner values with canonical identities. This guide covers the native
+chart contract; a separately managed CF/OXP stack and CE can also be selected
+through the CLI. Neither path deploys your application workloads for you.
 
 This chart deploys the installation controller. The controller owns complete per-MAS Envoy/Istio
 or SHADi configuration, plus an opt-in experimental native OpenShell adapter,

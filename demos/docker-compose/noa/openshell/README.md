@@ -115,10 +115,11 @@ provider with verified HTTPS; restore the normal model URL afterward. Without th
 a real-provider ALLOW can be demonstrated but the complete non-execution suite cannot pass.
 Evidence is retained under ignored `integration-results/noa/openshell-*/evidence.json`.
 
-The current external-identity integration has regression coverage, without a complete new live
-campaign. The historical runs below do not qualify the full external-onboarding, three-adapter
-switching and sandbox-recreation matrix against real CF/CE/OXP. Run both bootstrap modes and
-the full live matrix before claiming that acceptance.
+The [2026-11-09 external-identity campaign](../README.md#openshell-external-identity-docker-qualification-2026-11-09)
+covered bootstrap, attachment, three-adapter switching and sandbox recreation with
+real CF/CE/OXP under the earlier local-audit architecture. It does not qualify
+those lifecycle cases after the direct-CFN audit change. The controlled ingestion
+run below likewise does not replace a complete native Docker NOA campaign.
 
 ### CFN ingestion qualification (2026-11-10)
 

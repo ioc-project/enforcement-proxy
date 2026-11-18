@@ -5,6 +5,19 @@
 This file owns project-level relationships. Beads owns issue dependencies, status, assignees and
 dates. An external library dependency is distinct from needing an upstream feature or agreement.
 
+## Repository ownership
+
+[Cognition Fabric](https://github.com/cisco-eti/cognition-fabric) groups the CF APIs,
+CFN runtime, management API/UI and CE samples. OXP and the shared Deployment repository
+remain separate. The proxy consumes the versioned contracts pinned in its dependency
+manifests; historical module paths and contract links identify those exact revisions.
+A repository move alone does not change the consumed wire contract.
+
+The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
+provisioning. Its installed image-based flows require native MAS inputs, tools and image
+access, but no external source checkout. Source-build workflows in the CF repository
+have their own shared Deployment checkout requirement.
+
 ## Relationship taxonomy
 
 `depends on` names a required provider; `blocks` is used only for an actual prerequisite;
@@ -42,7 +55,7 @@ transport dependency. Adapters use CFN-owned audit append directly; the proxy ha
 | P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Rust SHADi hosts and the shared Go verifier run direct SLIM sender authorization; bounded real CF/OXP demo evidence exists; production MLS and steering/ACL validation remain. Postponed from December by ADR 0045: A2A is done; MCP support is in progress with the SHADi maintainers and extends past December |
 | P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Upstream SHADi supplies the A2A sender verifier hook; optional worker containment adds no mediation coverage. Follows SHADi's later release |
 | P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; the historical Go relay did not prove a supported hosted seam |
-| P12 | NVIDIA OpenShell → OpenShell flavor and AgentBridge | Corentin (Jean: architecture sponsor) | December runtime and AgentBridge host under ADR 0045 through RFC 0009 supervisor middleware. Research-preview, HTTP/1.x-only contract pinned to official v0.1.6 (`ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`); Go adapter and Docker planner are on main with scoped local CF/OXP evidence. The [contract](specs/openshell-middleware.md) records TLS/JWT authentication, fail-closed behavior and limits. No upstream engagement or production/release qualification recorded |
+| P12 | NVIDIA OpenShell → OpenShell flavor and AgentBridge | Corentin (Jean: architecture sponsor) | December runtime and AgentBridge host under ADR 0045 through RFC 0009 supervisor middleware. Research-preview, HTTP/1.x-only contract pinned to official v0.1.6 (`ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`); Go adapter, Docker planner and native Kubernetes operator are on main with scoped local CF/OXP evidence. The [contract](specs/openshell-middleware.md) records TLS/JWT authentication, fail-closed behavior and limits. No upstream engagement or production/release qualification recorded |
 
 Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11
 and with the OpenShell maintainers for P12.

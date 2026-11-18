@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ioc-scaling"
 dynamic = ["version"]
-description = "Configure IoC Scaling platforms, MAS identities and enforcement adapters"
+description = "Configure MAS identities, enforcement adapters and optional platforms for IoC Enforcement Proxy"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0,<7", "questionary>=2.1,<3"]

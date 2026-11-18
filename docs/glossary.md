@@ -3,6 +3,13 @@
 Project terminology. Current behavior is defined in the [architecture](architecture.md) and
 [specifications](specs/README.md); historical ADR wording does not override those descriptions.
 
+## IoC Enforcement Proxy
+
+The public project name. Its adapters apply CF dispositions and send evidence to CFN;
+its installation controllers configure supported workloads. The generic setup helper is
+packaged as `ioc-scaling` (`ioc_scaling` in Python). Legacy technical identifiers are
+explained in the [naming convention](README.md#project-naming).
+
 ## A2A
 
 Agent-to-agent protocol. The AgentBridge sender hosts authorize A2A before direct point-to-point SLIM sends. MCP is a separate native JSON-RPC-over-SLIM profile; neither profile establishes L9 group support.
@@ -50,7 +57,7 @@ with the [CF](#cf) and [OXP](#oxp) T3s.
 
 ## Audit record
 
-Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy, SHADi and OpenShell; native OpenShell qualification (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
+Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy, SHADi and OpenShell; named local OpenShell campaigns establish scoped evidence; release qualification (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
 
 ## BFF
 
@@ -72,8 +79,9 @@ A workload without the project’s application instrumentation. The prototype ca
 
 ## Blast radius
 
-A charter section: the consequence of success, failure, or being wrong. For this project it is
-widened by `modify` and `inject`, which can silently alter an agent conversation.
+A charter section: the consequence of success, failure, or being wrong. Current allow/block
+enforcement can deny or delay configured interactions. Deferred `modify` and `inject` would
+add the ability to alter interaction content.
 
 ## Bypass / non-bypassability
 
@@ -89,7 +97,7 @@ Cognition Engine: policy/context processing reached and orchestrated by CF. The 
 
 ## CF
 
-Cognition Fabric: the proxy’s fabric counterparty, owning context and CE orchestration. Published Enforcement is consumed; full tracing remains deferred.
+Cognition Fabric: the proxy’s fabric counterparty, owning context and CE orchestration. Its [monorepo](https://github.com/cisco-eti/cognition-fabric) contains the APIs, CFN runtime and management plane. Published Enforcement is consumed; full tracing remains deferred.
 
 ## CF ingestion
 
@@ -113,7 +121,7 @@ on other CEs' findings, so insights compound and *prior findings enrich the next
 
 **The proxy does not read it.** `Publish` / `Retrieve-Notify` is a CE-side exchange inside
 [CF](#cf); the proxy has no fabric read path. Enforcement is published; tracing is deferred,
-and CFN audit delivery uses its published ingestion API, with the OpenShell variant extension still pending. The former
+and CFN audit delivery uses its published ingestion API, including the adopted OpenShell middleware variants. The former
 question of which CF surface exposes the Store (`ioc-scaling-enforcement-proxy-ezb`) is therefore
 not this T3's to answer — retired 2026-07-30.
 
@@ -172,7 +180,7 @@ Retired proxy component under ADR 0018. Not a current command, DaemonSet or impl
 
 ## Enforcement contract
 
-CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Pre-decision evidence and exact call/session binding are confirmed complete. Workspace is no longer a pending agreement; configurable timeout and NOA measurements were accepted by Rafael on 2026-10-28 (`2my.6` closed). Proposed response enrichment, the OpenShell CFN audit extension and production release qualification remain open; Envoy/SHADi audit delivery is implemented.
+CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Pre-decision evidence and exact call/session binding are confirmed complete. Workspace is no longer a pending agreement; configurable timeout and NOA measurements were accepted by Rafael on 2026-10-28 (`2my.6` closed). Proposed response enrichment and production release qualification remain open. Direct CFN audit delivery, including OpenShell middleware variants, is implemented for Envoy, SHADi and OpenShell.
 
 ## Enforcement Proxy
 
@@ -286,7 +294,7 @@ under ADR 0040.
 
 ## OpenShell
 
-NVIDIA's sandboxed agent runtime. Its supervisor owns the sandbox network namespace and routes egress through a proxy that can call supervisor middleware. Under ADR 0045 it is the December non-Kubernetes runtime flavor and hosts AgentBridge agents. The research-preview v0.1.6 middleware contract is pinned; main implements the Go adapter and Docker planner with scoped local real CF/OXP evidence, not production or release/SLO acceptance.
+NVIDIA's sandboxed agent runtime. Its supervisor owns the sandbox network namespace and routes egress through a proxy that can call supervisor middleware. Under ADR 0045 it supplies the December supervisor runtime and hosts AgentBridge agents. The research-preview v0.1.6 middleware contract is pinned; main implements the Go adapter, Docker planner and Kubernetes operator/Agent Sandbox integration with scoped local real CF/OXP evidence. Production and release/SLO acceptance remain separate.
 
 ## OpenTelemetry-based SDK
 
@@ -296,7 +304,7 @@ Instrumentation producing application traces; separate from the interceptor SDK.
 
 Shared automatic setup controller for Docker/Compose and Kubernetes. It reconciles supplied
 canonical identities, profiles, physical bindings and activation leases. Docker supports Envoy,
-SHADi and OpenShell; Kubernetes supports Istio Envoy and SHADi. Scoped local qualification is
+SHADi and OpenShell; Kubernetes supports Istio Envoy, SHADi and native OpenShell through Agent Sandbox. Scoped local qualification is
 documented; production and release qualification remain separate. Adapters share the Go mediation
 core in process and deliver audit records directly to CFN; there is no separate audit service. See [automatic setup](specs/adapter-setup.md).
 
@@ -365,7 +373,7 @@ W3C trace context header. The Go filter preserves/creates it and the Rust extens
 
 ## Tracing contract
 
-Deferred ioc.cf.tracing.v1 target. A separate draft exists; no current proxy emitter implements it.
+Deferred ioc.cf.tracing.v1 target. Historical draft PR #294 closed without merge; no current proxy emitter implements it.
 
 ## Trajectory
 
@@ -373,7 +381,7 @@ Fabric-owned reconstruction of related interactions. The proxy does not fetch tr
 
 ## Wasm injector
 
-Implemented Rust Envoy extension for a missing traceparent. It neither calls CF nor applies policy nor journals evidence.
+Implemented Rust Envoy extension with legacy missing-header injection and preserve mode for operator-managed Istio chains. It neither calls CF nor applies policy nor emits audit evidence.
 
 ## White-box
 

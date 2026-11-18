@@ -134,8 +134,10 @@ The Go Envoy filter and SHADi verifier use `slog` with the same format controls 
 `NO_COLOR` to disable console colors. Console outcomes are green for `ALLOW`, red for `DENY`,
 and yellow for `DEGRADED`, `UNSUPPORTED` or `CANCELED`. Invalid format/level settings fail configuration.
 These controls are independent of Envoy's native `--log-level`. Compose forwards them to the
-proxy processes; Helm exposes `proxy.logging.format`, `proxy.logging.level` and
-`proxy.logging.noColor`.
+proxy processes. The controller chart uses `operator.runtime.LOG_FORMAT` and
+`operator.runtime.LOG_LEVEL`; the former `proxy.logging.*` values are removed.
+Generated SHADi/OpenShell runtime environments do not project `NO_COLOR` from that map;
+do not assume every adapter packaging path forwards every process setting.
 
 | Stage | Meaning |
 |---|---|
@@ -185,8 +187,9 @@ qualification. Named demo campaigns must separately verify the run's records thr
 
 ## Sender authorization and reply variants
 
-`AuditRecord.observation` is an additive oneof: `authorization` (field 24) or
-`response_observation` (field 25). Absence preserves the existing final-mediation
+`AuditRecord.observation` is an additive oneof with SHADi `authorization` (field 24) and
+`response_observation` (field 25), and OpenShell `middleware_authorization` (field 27) and
+`middleware_response_observation` (field 28). Absence preserves the existing final-mediation
 semantics above, including Envoy's upstream-invocation validation.
 
 Optional boundary publication diagnostics use `boundary_evidence` (field 26), outside
@@ -207,7 +210,7 @@ A response observation records the sender's terminal response or error. It links
 to `authorization_record_id` and repeats the evaluation/message and activity/send
 identities. It includes start/completion timestamps, latency, a dedicated optional
 `response_form`, and a bounded error classification. It never declares a second
-CF decision or a receiver gate. new hosts repeat the received disposition and report its application in the existing
+CF decision or a receiver gate. New hosts repeat the received disposition and report its application in the existing
 `applied_outcome`/`upstream_invocation` fields: allowed with attempted/completed
 transport, blocked with no invocation, or degraded/unsupported with no invocation.
 An allowed transport error remains allowed/attempted, matching Envoy semantics; a
@@ -226,6 +229,17 @@ The host asserts the correlation; the adapter does not synchronously query the
 storage service to validate that the linked authorization survived best-effort
 delivery. Neither the private endpoint's acknowledgement nor a response implies
 lossless delivery.
+
+### OpenShell middleware variants
+
+Middleware authorization retains the authenticated gateway/sandbox/request context, evaluation ID,
+activity reference when available and bounded request capture. Local admission rejection can have
+no activity reference or CF call. Applied outcome and upstream invocation remain unspecified.
+A middleware response observation has its own audit ID and links to the authorization; it records
+HTTP status, terminal event and whether the bounded response body was observed and stream-complete.
+It does not establish application execution or client delivery. See the
+[OpenShell audit contract](openshell-middleware.md#cfn-audit-compatibility) for authentication,
+correlation, capture limits and named native readback evidence.
 
 ## Activity reference compatibility
 

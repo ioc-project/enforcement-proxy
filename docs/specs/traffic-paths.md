@@ -31,7 +31,7 @@ and native connection origin; bounded integrated Kubernetes identity qualificati
 is recorded in the contract, with production CF/CE and CFN audit transport qualification separate. See [binding requirements](enforcement-contract.md#the-key-registry).
 
 The [automatic setup flow](adapter-setup.md) generates this explicit route table for supported
-Docker/Compose applications from deployment-supplied IDs and connection settings. It uses no CFN
+Docker/Compose and Kubernetes applications from deployment-supplied IDs and connection settings. It uses no CFN
 registry lookup or SDK/OXP correlation. Its local generation gate must also pass before CF and
 before forwarding, including when CF failure posture is fail-open. See the
 [sidecar gate contract](enforcement-contract.md#envoy-sidecar-generation-gate).
@@ -57,6 +57,10 @@ selects `RUNTIME_ADAPTER=envoy|shadi|openshell` and the canonical identity file.
 the application context; the backend descriptor is internal generated state. The controller
 generates routes, credentials and application/host settings, and reloads authoritative inputs.
 The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec or SHADi registry.
+The [generic setup CLI](../../cli/README.md) wraps native Compose enrollment and Kubernetes Helm
+installation with bundled assets and published images, optional CF/OXP provisioning and optional
+CE management. It needs no source checkout for image-based setup. Application workloads,
+transport integration and adapter prerequisites remain owner inputs; the CLI ships no demo profiles.
 
 The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
 `ADAPTER=shadi|envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
@@ -83,7 +87,8 @@ multiple independent MAS installations; each owns a separate Compose project and
 Scaled instances share their declared logical ID and receive distinct physical credential bindings.
 
 The automatic Kubernetes deployment uses native per-workload Istio Envoy
-injection for supported HTTP paths, or generated SHADi hosts and a per-MAS verifier. Protected
+injection for supported HTTP paths, generated SHADi hosts and a per-MAS verifier, or experimental
+native OpenShell sandboxes with authenticated middleware. Protected
 identity ConfigMaps select exact owners. The controller creates the adapter profiles, credentials
 and bindings; manual approvals and Compose-derived Kubernetes gateways are removed.
 
@@ -91,8 +96,11 @@ The [NOA Docker](../../demos/docker-compose/noa/README.md) and
 [NOA Minikube](../../demos/mini-kube/noa/README.md) demos use this automatic workflow
 with independent native topology. Explicit onboarding captures canonical IDs, while
 existing-MAS adoption requires the complete owner artifact. Historical qualification
-retains its original scope; named post-migration Envoy/SHADi campaigns are recorded in those guides.
-OpenShell's complete live switching and external-onboarding matrix remains pending.
+retains its original scope; named Envoy/SHADi/OpenShell campaigns are recorded in those guides.
+Independent [example-mas Docker](../../demos/docker-compose/example-mas/validation.md) and
+[Minikube](../../demos/mini-kube/example-mas/validation.md) runs add external-onboarding and scoped
+lifecycle evidence, including Docker adapter switching. They do not complete the full live
+acceptance matrix or qualify every adapter transition.
 
 Unsupported protocols and opaque HTTPS are recorded as coverage limitations. Neither environment
 can claim full activation from incomplete qualification. Unit tests and offline rendering verify
@@ -111,9 +119,11 @@ ingestion; propagation is not export and does not provide CF the held message bo
 
 ## Boundaries / needs design
 
-TLS interception, CONNECT and other opaque transports remain out of scope. SLIM is handled as an
-endpoint rather than network ciphertext interception. The trusted sender host authorizes
-A2A before transport; there is no external receiver gate or governed agent-to-LLM HTTPS.
+The Go adapters do not intercept opaque TLS or CONNECT. OpenShell owns TLS termination for its
+selected inspected HTTP/1.x routes; that profile does not cover arbitrary encrypted egress.
+SLIM is handled as an endpoint rather than network ciphertext interception. The trusted SHADi
+sender host authorizes A2A before transport; that profile has no external receiver gate or
+governed agent-to-LLM HTTPS.
 The [native MCP/SLIM relay](mcp-mediation.md) is retired. NOA SHADi separately authorizes
 experimental native MCP `tools/call`; initialization/discovery and LLM remain ungoverned.
 NOA Envoy mediates configured MCP/LLM HTTP requests. L9 group traffic remains deferred.

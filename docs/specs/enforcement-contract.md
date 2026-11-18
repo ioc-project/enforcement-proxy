@@ -2,7 +2,7 @@
 
 Current wire authority: CF-owned `api/proto/enforcement/v1/enforcement.proto` in
 `github.com/cisco-eti/ioc-scale-cfn-svc`, consumed at
-`v0.0.0-20261002175228-d7525b9bf322` by [backend/go.mod](../../backend/go.mod).
+`v0.0.0-20261110112402-a4db709ea43d` by [backend/go.mod](../../backend/go.mod).
 Use CF-generated types. The activity span is published; response enrichment below remains a proposal.
 
 ## The three tiers
@@ -22,8 +22,10 @@ A deterministic external CE is permitted for the integration profile in
 
 ## Published contract
 
-`ioc.cf.enforcement.v1.Enforcement` publishes only `GetDisposition`, a blocking,
-reference-only call under [ADR 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md).
+`ioc.cf.enforcement.v1.Enforcement/GetDisposition` is the blocking,
+reference-only decision call under [ADR 0011](../decisions/0011-enforcement-submit-is-reference-only-blocking-and-proto-first.md).
+The same published service also exposes `AppendAuditRecord` for
+[direct audit delivery](audit-persistence-settings.md); it is not another decision operation.
 
 | Request field | Meaning |
 |---|---|
@@ -45,10 +47,10 @@ Its commented `reserved 3` is not an active protobuf reservation.
 [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) and the
 [adapter setup specification](adapter-setup.md) select deployment-supplied canonical MAS, agent and
 MCP server IDs, propagated to workloads and generated adapter configuration. The shared controller implements this flow for
-Docker/Compose and Kubernetes with both adapters. The Docker launcher compiles a private
+Docker/Compose and Kubernetes with Envoy, SHADi and experimental native OpenShell. The Docker launcher compiles a private
 enrollment descriptor from the native Compose context and protected installation environment;
-Kubernetes uses protected identity ConfigMaps. Renderers produce full Envoy/sidecar or SHADi host/verifier
-configuration, credentials and workload settings from one desired generation. Selected instances
+Kubernetes uses protected identity ConfigMaps. Renderers produce Envoy/sidecar, SHADi host/verifier
+or native OpenShell configuration, credentials and workload settings from one desired generation. Selected instances
 must pass physical qualification and runtime generation gates. There is no manual registry or
 static-route deployment fallback. Live qualification of the rebuilt adapters remains separate.
 The controller performs no CFN registry read, name/URL resolution or membership validation.
@@ -268,7 +270,7 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | `ioc.slim.source` | Enforcement Proxy | Source SLIM name triple | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
 | `ioc.slim.destination` | Enforcement Proxy | Destination SLIM name triple **as addressed by the caller** — the governed name, not the AgentBridge's own. A CE reasoning about reach needs to know who the caller meant to talk to, not that the relay answered | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
 | `ioc.slim.session_id` | Enforcement Proxy | Identity of a terminated caller-side SLIM session in the historical relay profile | opaque string | Allocated — 0031; required for legacy SLIM submissions, omitted by `shadi_verifier` |
-| `ioc.adapter` | Enforcement Proxy | Hosted sender-verifier profile; no SLIM session is exposed by this upstream extension | `shadi_verifier` | ADR 0041; this profile omits `ioc.slim.session_id`, requires SLIM source/destination and preserves relay validation for records without this profile |
+| `ioc.adapter` | IoC Enforcement Proxy | Hosted adapter profile | `shadi_verifier` \| `openshell_middleware` | SHADi requires `ioc.transport=slim` and SLIM source/destination, but omits `ioc.slim.session_id` (ADR 0041). OpenShell requires `ioc.transport=http` and authenticated sandbox mapping. Other SLIM profiles retain legacy session validation |
 | `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; not populated by the current point-to-point A2A sender profile; group traffic is deferred (`-02j.2`) |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
 | `ioc.observe.message_id` | Enforcement Proxy | Observe SDK message ID that pairs a protocol send with its receive (A2A `messageId`, MCP JSON-RPC `id`) | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
@@ -280,7 +282,8 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs
 before the RPC. SLIM submissions require source and destination; only the registered
 `shadi_verifier` profile omits a session ID. Other SLIM submissions retain strict
-legacy session validation. The
+legacy session validation. The `openshell_middleware` profile is accepted only with HTTP transport;
+it does not permit SLIM addressing metadata. The
 shared mediation core preserves `Extra`. The unused earlier enforcement wrapper has been removed.
 Envoy route `item_kind` accepts only `l9_message`
 or `tool_call`; the shared core derives `ioc.item.kind` from that canonical value. Existing

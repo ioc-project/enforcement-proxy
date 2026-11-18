@@ -2,7 +2,7 @@
 
 <!-- kind: source -->
 
-Updated 2026-11-16. The chart installs the canonical identity controller, which generates
+Updated 2026-11-18. The chart installs the canonical identity controller, which generates
 adapter resources. CFN owns audit persistence; the chart has no mediation-core or database.
 Manually configured Envoy proxies and SHADi verifiers are not rendered. [Automatic setup](adapter-setup.md) owns the reconciliation contract;
 Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from offline tests.
@@ -17,6 +17,10 @@ with the required label and schema. Each identity configuration selects its adap
 There is no global adapter selector or manual `envoyConfig`, `sidecarSpec` or `shadi.config` input.
 The [identity example](../../deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml)
 and [operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md) define the inputs.
+The [generic setup CLI](../../cli/README.md) can merge canonical identities and owner-provided
+values into its bundled chart, target an explicit existing cluster or Minikube profile, and wait
+for current workload bindings and runtime grants. It uses published images without a source
+checkout; application workloads and adapter prerequisites remain owner inputs.
 
 ```yaml
 operator:
@@ -44,13 +48,15 @@ Secret remains separate from gateway and middleware trust.
 
 ## External services and trust
 
-CF and OXP remain external. The chart does not provision their identities, policies, credentials
+CF and OXP remain external to this proxy chart. The chart does not provision their identities, policies, credentials
 or databases. Adapters deliver audit records directly through CF's published append operation,
 sharing the configured CF client and transport with dispositions. See
 [CFN audit persistence](audit-persistence-settings.md) and
 [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md).
 No audit destination mode, proxy BFF/settings service or local database is installed. Production
 transport/profile qualification remains separate (`vpf.2`).
+The generic CLI may provision CF/OXP through a separate bundled platform chart and manage an
+optional CE. Those resources and their databases belong to the platform/CE, not this proxy chart.
 
 Platform RBAC is limited to explicit namespaces. Applications do not receive controller credentials
 or signer keys. Trusted runtime consumers receive only their generated identity and read-only

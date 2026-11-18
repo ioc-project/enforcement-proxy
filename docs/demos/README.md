@@ -69,3 +69,10 @@ actual OXP references, linked middleware records and exact persisted CFN readbac
 The [2026-11-13 generic Kubernetes campaign](../../demos/mini-kube/noa/docs/validation.md)
 records native compatible-host execution; `hck.2` retains its remaining release
 qualification scope. No local persistence fallback exists.
+
+## Generic MAS setup
+
+The [setup CLI](../../cli/README.md) configures owner-supplied MAS workloads and identities
+with the native enforcement controllers. It ships no NOA or Example MAS profiles. The
+[current demo entry points](../../demos/README.md) still own application deployment,
+scenario-specific bootstrap and verification; their integration with the CLI is separate work.

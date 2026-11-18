@@ -4,7 +4,7 @@ This installs the canonical identity controller in an existing Minikube profile.
 The controller is named `ioc-enforcement-proxy-operator`, matching the Compose component pattern.
 See the [chart component names](../../helm/ioc-enforcement-proxy/README.md#component-names).
 Protected controller configuration and Secrets retain their installation scope.
-The same operator reconciles Envoy and SHADi identities; it generates adapter
+The same operator reconciles Envoy, SHADi and opt-in OpenShell identities; it generates adapter
 resources, routes and credentials from scoped workloads and their supported
 connection settings. It does not install a sample MAS or read CFN registrations.
 
@@ -15,7 +15,12 @@ and replace every placeholder with the owner's existing canonical IDs and exact
 Kubernetes workload references. The local
 [operator values](operator.values.yaml) provide reusable development settings.
 Envoy also requires the installed Istio telemetry provider and qualified release
-bundle. The selected workload namespaces must already exist.
+bundle. The selected workload namespaces must already exist. For native OpenShell, use
+a compatible containerd/Strict profile with Agent Sandbox installed and qualified
+CNI enforcement; supply the immutable images and settings from the
+[OpenShell operator guide](../../helm/ioc-enforcement-proxy/operator.md#experimental-native-openshell).
+The [setup CLI](../../../cli/README.md) provides a separate generic Minikube
+entry point with bundled resources; these Make commands operate on the checkout.
 
 ```sh
 make minikube-image-refs KUBERNETES_VALUES=/absolute/path/installation.yaml
