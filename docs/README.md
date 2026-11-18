@@ -116,6 +116,12 @@ when the authorized Git commit reaches main.
 ## Publication
 
 [.tome/wiki.md](../.tome/wiki.md) owns ingestion rules and points to these sources.
+The [TOME project](https://grid.outshift.io/projects/enforcement-proxy/tome) is connected
+to this repository. Native auto-ingest was verified enabled on 2026-11-18 with a daily
+00:00 UTC schedule. It replaces the proposed repository-owned ingest webhook; it does
+not provide a per-merge trigger. Manage the schedule in
+[TOME settings](https://grid.outshift.io/projects/enforcement-proxy/tome/settings?tab=auto-ingest).
+
 The Confluence publisher reads the same Markdown; offline rendering is available before an
 authorized publish. Generated-view checks must pass in publication CI. Editing local sources does
 not update already-published Confluence pages, and no external publication is implied by validation.
