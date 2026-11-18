@@ -45,6 +45,11 @@ budget covering shared connection acquisition and append; it does not reset that
 connection acquisition. The CF client makes one append per queue attempt. `AUDIT_RPC_TIMEOUT`
 controls this budget independently of the disposition deadline.
 
+Retries have no total attempt or elapsed-time limit while the worker remains running.
+A transiently failing record occupies the single worker until success, permanent rejection or
+shutdown; later records remain queued and can cause overflow. The queue capacity bounds waiting
+records, with at most one additional record in flight. It does not bound total outage duration.
+
 Retry transient failures, including `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `RESOURCE_EXHAUSTED`,
 `ABORTED`, `INTERNAL` and `UNKNOWN`. Permanently invalid, unsupported or unauthorized records
 (`INVALID_ARGUMENT`, `UNIMPLEMENTED`, `FAILED_PRECONDITION`, `PERMISSION_DENIED`,

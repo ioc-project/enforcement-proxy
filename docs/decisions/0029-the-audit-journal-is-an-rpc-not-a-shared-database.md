@@ -11,6 +11,11 @@ argument applies equally to the Go data plane. Extends the proxy's **own** `ioc.
 `-06w.1` (AuditRecord v1), which
 [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) put on the critical path.
 
+**Supersession clarification — 2026-11-18:** [0047](0047-cfn-only-audit-without-proxy-persistence.md)
+supersedes this proxy-owned journal RPC, audit schema and dedicated service. Current adapters
+append directly to CFN through its published contract; the proxy service, database and query APIs
+have been removed. The original decision and its dated implementation notes are preserved below.
+
 ## Context
 
 **Naming update — 2026-10-12:** the executable, image and deployment component are

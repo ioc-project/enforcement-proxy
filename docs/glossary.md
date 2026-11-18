@@ -71,7 +71,9 @@ is [IoC](#ioc).
 
 ## Beads
 
-Durable project work tracking through bd and local Dolt. JSONL is a passive export, not the normal synchronization channel.
+Durable project work tracking through `bd`. The `.beads/issues.jsonl` snapshot on `main`
+is authoritative and is the cross-checkout synchronization channel; local Dolt is a
+disposable working copy. Use the guarded [synchronization workflow](README.md#beads-synchronization).
 
 ## Black-box
 
@@ -101,7 +103,11 @@ Cognition Fabric: the proxy’s fabric counterparty, owning context and CE orche
 
 ## CF ingestion
 
-Fabric-side acceptance/indexing of content or events. No current proxy component emits to it. Pre-decision availability and exact call/session binding were confirmed proven by Rafael on 2026-10-28 (`2my.4`, `3aam` closed); production release and CFN audit-persistence qualification remain separate.
+Fabric-side acceptance/indexing of content or events. The proxy does not implement the
+deferred CF tracing RPC. It does append audit records directly to CFN; optional Envoy
+boundary routes publish proposed-activity spans through OTLP before CF evaluation.
+Pre-decision availability and exact call/session binding were confirmed proven by Rafael
+on 2026-10-28 (`2my.4`, `3aam` closed); production release qualification remains separate.
 
 ## Cilium
 
@@ -111,8 +117,8 @@ Deferred deployment target. Whether it can mediate the required items or only ob
 
 A Cognition Engine associated with the Cognition Store and the fabric. Like every other
 [CE](#ce) it is reached by **CF**, not by the proxy — its placement inside the fabric changes nothing
-about the proxy's single outbound
-[Enforcement contract](#enforcement-contract).
+about the proxy's CF-owned
+[Enforcement contract](#enforcement-contract) and audit append API.
 
 ## Cognition Store
 
@@ -146,7 +152,10 @@ Optional SHADI-based reach restriction for sandboxed workers, distinct from send
 
 ## Delegation vs transparent interception
 
-Delegation changes client routing/configuration; transparent interception changes deployment routing. The demo repoints the caller. The supervisor target selects transparent redirection only.
+Delegation changes client routing/configuration; transparent interception changes deployment
+routing. Current paths differ: Compose Envoy rewrites configured destinations, Istio redirects
+selected workload traffic, and OpenShell owns sandbox egress. The SHADi host authorizes sends
+before direct SLIM transport. See [traffic paths](specs/traffic-paths.md) for each boundary.
 
 ## Detective Agent
 
@@ -314,7 +323,9 @@ A charter section: the plausible graduation paths that may emerge from the work.
 
 ## OXP
 
-Observability peer in the Area. No direct proxy contract; any future trace export terminates at CF.
+Observability peer in the Area. The proxy does not query OXP for context. Optional Envoy
+boundary publication uses a configured OTLP endpoint, which the demos route to OXP;
+this is distinct from the deferred CF tracing RPC. CF/CE owns context retrieval.
 
 ## Request log
 

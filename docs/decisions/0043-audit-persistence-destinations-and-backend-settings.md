@@ -27,6 +27,11 @@ queue and requires both receipts in dual mode. CF owns the external schema and v
 The dated pending statements above record the original decision state; production TLS/packaging
 qualification remains separate under `vpf.2`.
 
+**Supersession clarification — 2026-11-18:** [0047](0047-cfn-only-audit-without-proxy-persistence.md)
+supersedes the four modes, settings API and proxy-owned storage described below. Current code
+removes those facilities and delivers directly to CFN through bounded volatile queues.
+The original decision, defaults and dated implementation observations are historical.
+
 ## Context
 
 Every current Envoy/SHADi writer sends its audit records through the internal journal RPC.

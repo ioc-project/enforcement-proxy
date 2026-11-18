@@ -26,10 +26,11 @@ ingress. Full verification requires an independent model receiver counter and ex
 outage opt-in; focused `mcp-verify` needs neither. Audit goes directly to CFN with no
 local fallback.
 
-The [dated native campaign](mini-kube/noa/docs/validation.md) passed 14 real CF/OXP
-cases per run through the generic Kubernetes backend, including independent execution
-and persisted audit checks. That evidence retains its recorded entry point and
-revision; it does not by itself qualify a new public launcher revision or production use.
+The [2026-11-13 public launcher campaign](mini-kube/noa/docs/validation.md#public-openshell-make-launcher-2026-11-13)
+passed 14 real CF/OXP cases twice, including independent execution and persisted audit
+checks, then exercised `down` → `attach` and focused MCP verification. The validation
+record also preserves the earlier generic Kubernetes backend campaign. Each result
+qualifies its recorded revision and local environment, not production use.
 
 ```sh
 make demo name=noa adapter=envoy infra=docker action=doctor

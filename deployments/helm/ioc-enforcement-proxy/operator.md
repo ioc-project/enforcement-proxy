@@ -126,6 +126,8 @@ authorization and linked response records; integrated native-flow qualification 
 `AuditCFNReachable` is explicitly `Unknown` after qualification because this controller does not
 probe that endpoint; schema support is separate from live CFN audit readback evidence.
 
+<a id="native-qualification-2026-11-10"></a>
+
 ### Native qualification — 2026-11-10
 
 The implementation follows the [official v0.1.6 Kubernetes driver contract](https://docs.nvidia.com/openshell/v0.1.6/how-it-works/sandboxes/runtimes#kubernetes-driver).

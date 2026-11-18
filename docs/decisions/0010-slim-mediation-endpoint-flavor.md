@@ -26,6 +26,12 @@ rejection of disabling MLS on governed sessions stands. The mediation argument i
 > [the enforcement contract](../specs/enforcement-contract.md) and
 > [architecture](../architecture.md).
 
+**Current topology clarification — 2026-11-18:** [0041](0041-shadi-sender-verifier-replaces-slim-relay.md)
+replaces this historical terminating relay with SHADi sender authorization and direct peer SLIM
+transport. [0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md) postpones SHADi
+and selects AgentBridge A2A/MCP on OpenShell for December. The original trade below is retained
+as history; it is not a description of the current transport or release scope.
+
 ## Context
 
 Every flavor in [0007](0007-deployment-flavors.md) is HTTP-shaped, and the
