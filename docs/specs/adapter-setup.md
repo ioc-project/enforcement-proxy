@@ -333,7 +333,7 @@ Actual Kubernetes distribution, runtime, injection, proxy restart and CNI propag
 still requires live platform evidence. Isolated Linux/veth and generated-configuration tests do
 not qualify an arbitrary cluster or supply full NOA/CFN acceptance.
 
-The separately delivered native SHADi contained profile requires the same node proof before credentials or activation,
+The native SHADi contained profile requires the same node proof before credentials or activation,
 with explicit application/host UID separation and no application-initiated network exits. Local
 executors use qualified loopback. Direct providers and activity-export HTTP need a trusted IPC
 publisher or HTTP mediator and remain blocked. Legacy Docker/cooperative SHADi retains its

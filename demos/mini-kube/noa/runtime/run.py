@@ -56,7 +56,7 @@ for key, legacy in (("node-guard", "NOA_K8S_NODE_GUARD_IMAGE"), ("protected-prox
         IMAGE_SOURCES[key] = ENV[legacy]
 if ADAPTER == "shadi":
     import shadi
-    LOCAL_IMAGES = ("chat", "operator", *shadi.IMAGES)
+    LOCAL_IMAGES = ("chat", "operator", "node-guard", *shadi.IMAGES)
     IMAGE_SOURCES["shadi-mas"] = ENV.get("NOA_K8S_IMAGE_SHADI_MAS") or shadi.IMAGES["shadi-mas"]
 elif ADAPTER == "openshell":
     import openshell_runtime as openshell
@@ -255,7 +255,7 @@ def build_identity_binary(directory):
 
 
 def build_local(directory):
-    if ADAPTER == "envoy":
+    if ADAPTER in ("envoy", "shadi"):
         if not ENV.get("GITHUB_TOKEN"):
             raise ValueError("GITHUB_TOKEN is required for local private-module product builds")
         command("docker", "build", "--secret", "id=github_token,env=GITHUB_TOKEN",
@@ -308,7 +308,7 @@ def build_openshell_app():
 def enforcement_keys():
     if ADAPTER == "openshell":
         return ("operator", "openshell-middleware")
-    shared = ("node-guard",) if ADAPTER == "envoy" else ()
+    shared = ("node-guard",)
     return shared + (("plugin", "wasm", "operator", "mcp-guard", "protected-proxy") if ADAPTER == "envoy" else
                      ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"))
 
@@ -759,7 +759,7 @@ def activate(cluster, images, mas_id):
     if ADAPTER == "shadi":
         operator_values["runtime"].update(SHADI_HOST_IMAGE=images["shadi-host"], SHADI_MCP_HOST_IMAGE=images["slim-mcp-host"], SHADI_VERIFIER_IMAGE=images["shadi-verifier"])
     values = {"fullnameOverride": names.prefix(ENV) + "-enforcement", "operator": operator_values}
-    if ADAPTER == 'envoy':
+    if ADAPTER in ('envoy','shadi'):
         values['nodeGuard']=node_guard_values(images)
         operator_values['runtime'].update(IOC_NODE_GUARD_IMAGE=values['nodeGuard']['image'], IOC_NODE_GUARD_PUBLIC_KEY=ENV['NOA_K8S_NODE_GUARD_PUBLIC_KEY'])
     if ADAPTER == "openshell":

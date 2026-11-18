@@ -240,7 +240,7 @@ def operator(cluster, images, env, ids):
             "identities": {SOURCE: identity.entry(ids, adapter)},
         },
     }
-    if adapter == "envoy":
+    if adapter in ("envoy", "shadi"):
         values["nodeGuard"] = settings.node_guard_values(images, env, adapter)
         runtime.update(IOC_NODE_GUARD_IMAGE=values["nodeGuard"]["image"],
                        IOC_NODE_GUARD_PUBLIC_KEY=env["EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY"])

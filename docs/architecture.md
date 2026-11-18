@@ -96,8 +96,9 @@ insufficient. Native opaque HTTPS is blocked rather than claimed as inspected. E
 capabilities and trusted public ingress remain outside business CF; legacy pass-through profiles
 carry no containment guarantee. [ADR 0049](decisions/0049-native-node-guard-and-proxy-startup-fencing.md)
 adds a chained CNI, signed physical startup receipts and closed proxy-instance kernel gates to the
-new native Envoy profile. SHADi-specific IPC containment, trusted-host credential separation
-and provider mediation are delivered in the dependent SHADi PR. Legacy Docker SHADi remains cooperative. The [node guard guide](../deployments/node-guard/README.md) separates
+new native profile. Native SHADi uses IPC-only application networking and separate trusted-host
+UID/credential custody; direct provider/activity HTTP requires a trusted mediator. Legacy Docker
+SHADi remains cooperative. The [node guard guide](../deployments/node-guard/README.md) separates
 source/kernel fixture evidence from pending platform qualification.
 Cross-organization guarantees require qualified identities, credential custody and traffic steering
 for the actual deployment (`4fo`, `t5u`, `8gt`). Historical relay/channel admission assumptions

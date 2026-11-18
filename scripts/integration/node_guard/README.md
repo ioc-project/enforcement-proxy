@@ -142,8 +142,14 @@ platform success or synthetic CF behavior as real CF/CE/OXP/model qualification.
 
 ## SHADi IPC platform control
 
-The adapter-specific SHADi campaign is delivered in the dependent SHADi PR.
-Generic IPC/kernel fixtures remain part of the shared guard checks.
+`shadi_campaign.py` exercises a selected synthetic trusted transport, exact signed
+startup barrier, designated-group IPC and independent Pod/node/loopback receiver
+counters in the same authorized disposable lab. The sole existing installer must
+already select its namespace and immutable fixture transport image. It does not
+install or reconfigure the CNI itself. See the
+[2026-11-18 scope and evidence](../../../integration-results/envoy-protected-egress-20261118/native-shadi-platform/README.md).
+This is a synthetic transport/kernel control; Rust unit evidence is separate,
+and it is not full SLIM/CFN/NOA qualification.
 
 ## Ownership and cleanup
 

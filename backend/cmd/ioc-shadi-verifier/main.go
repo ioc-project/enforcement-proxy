@@ -11,10 +11,17 @@ import (
 	"syscall"
 
 	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/provider"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--provider-healthcheck" {
+		if provider.CheckHealth() != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
 		if err := shadiverifier.CheckHealth(os.Getenv); err != nil {
 			os.Exit(1)
@@ -29,7 +36,11 @@ func main() {
 	slog.SetDefault(logger)
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	if err := shadiverifier.Run(ctx, os.Getenv); err != nil {
+	run := shadiverifier.Run
+	if len(os.Args) == 2 && os.Args[1] == "--provider" {
+		run = provider.Run
+	}
+	if err := run(ctx, os.Getenv); err != nil {
 		slog.Error("SHADi sender verifier stopped", "error", err)
 		os.Exit(1)
 	}

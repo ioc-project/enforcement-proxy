@@ -247,6 +247,20 @@ private Unix-socket frontend accepts only held body, registered destination and
 published activity; it is not mounted into sandboxed workers. It is operator-owned
 IPC, not an untrusted public API.
 
+## Native contained application profile
+
+The generated native profile now requires the [node guard](../../deployments/node-guard/README.md)
+and signed Pod/generation/netns/artifact proof before credential installation or activation.
+Applications use an explicit nonroot UID distinct from trusted host UID 65532, cannot mount
+transport/control credentials, and have no initiated network exit. Private trusted-host IPC is
+the business path. Kernel ingress denies direct external backend sockets; qualified HTTP
+executors use loopback. This does not add receiver-side CF enforcement or LLM coverage.
+
+Direct providers and application activity/telemetry HTTP exporters are blocked until an explicit
+trusted IPC publisher or HTTP mediator supplies that path. Existing Docker sender-host recipes
+remain cooperative; the CNI does not protect Docker workloads. OpenShell retains its own sandbox.
+The new source/isolated Linux evidence is not a new live NOA/CFN/Kubernetes acceptance campaign.
+
 ## Limits and Verification
 
 Sender authorization does not prove delivery, execution, receiver enforcement,
@@ -270,3 +284,20 @@ The [2026-10-08 demo qualification](../../demos/docker-compose/noa/README.md)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or
 Kubernetes qualification from those bounded demo runs.
+
+### Native provider mediator implementation (2026-11-18, draft)
+
+The verifier image includes `--provider`, a private Unix HTTP listener at
+`/run/provider/http.sock`. Native planning derives exact provider routes from canonical
+external destinations and the declared `OPENAI_BASE_URL` / `AI_GATEWAY_BASE_URL`.
+The operator installs a separate trusted sidecar with read-only application access to
+that socket, bounded requests and the same activation authority. Every accepted
+request passes CF authorization before the configured upstream call; redirects,
+arbitrary proxy destinations and unsupported framing are rejected.
+
+Application clients must explicitly use the generated `IOC_SHADI_PROVIDER_*` URL and
+Unix socket contract. Existing NOA provider clients have not yet been adapted to this
+contract. Direct application sockets remain denied. This draft implementation has
+offline coverage; integrated provider acceptance and production qualification remain
+pending. The owner stopped the disposable live campaign before acceptance and
+requested configuration organization only; no live success is claimed.

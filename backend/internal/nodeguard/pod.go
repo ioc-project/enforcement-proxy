@@ -28,11 +28,14 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 	for _, v := range pod.Spec.Volumes {
 		volumes[v.Name] = v
 	}
-	protected, ipc := map[string]bool{}, map[string]bool{}
+	protected, ipc, providerIPC := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, c := range pod.Spec.Containers {
 		if c.Name == "istio-proxy" || c.Name == HelperName || p.Mode == "shadi-ipc" && slices.Contains(transports, c.Image) {
 			for _, m := range c.VolumeMounts {
 				protected[m.Name] = true
+				if p.Mode == "shadi-ipc" && m.MountPath == "/run/provider" && volumes[m.Name].EmptyDir != nil {
+					providerIPC[m.Name] = true
+				}
 				if p.Mode == "shadi-ipc" && m.MountPath == "/run/host" && volumes[m.Name].EmptyDir != nil {
 					ipc[m.Name] = true
 				}
@@ -100,7 +103,7 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 			return nil
 		}
 		for _, mount := range c.VolumeMounts {
-			if mount.Name == ControlVolume || mount.Name == ToolsVolume || protected[mount.Name] && !(ipc[mount.Name] && (mount.MountPath == "/run/mcp" || mount.MountPath == "/run/host")) {
+			if mount.Name == ControlVolume || mount.Name == ToolsVolume || protected[mount.Name] && !(ipc[mount.Name] && (mount.MountPath == "/run/mcp" || mount.MountPath == "/run/host") || providerIPC[mount.Name] && mount.MountPath == "/run/provider" && mount.ReadOnly) {
 				return fmt.Errorf("untrusted process mounts protected transport state")
 			}
 			v, exists := volumes[mount.Name]

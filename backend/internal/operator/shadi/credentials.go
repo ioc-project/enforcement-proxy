@@ -20,7 +20,7 @@ const CredentialWait = "from pathlib import Path; import time\nwhile not Path('/
 
 const CredentialInstallScript = `import os,sys,tarfile
 from pathlib import Path
-allowed={'host.json','mcp.json','seed','did','members','ca.crt','client.crt','client.key','mcp-secret'}
+allowed={'provider.json','host.json','mcp.json','seed','did','members','ca.crt','client.crt','client.key','mcp-secret'}
 seen=set();root=Path('/credentials')
 archive=tarfile.open(fileobj=sys.stdin.buffer,mode='r|*')
 for item in archive:
@@ -68,7 +68,7 @@ func CredentialArchive(files map[string][]byte) (*bytes.Buffer, error) {
 
 func CredentialFile(name string) bool {
 	switch name {
-	case "host.json", "mcp.json", "seed", "did", "members", "ca.crt", "client.crt", "client.key", "mcp-secret":
+	case "provider.json", "host.json", "mcp.json", "seed", "did", "members", "ca.crt", "client.crt", "client.key", "mcp-secret":
 		return true
 	}
 	return false

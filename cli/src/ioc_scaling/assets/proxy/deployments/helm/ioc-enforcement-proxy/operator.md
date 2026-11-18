@@ -259,7 +259,7 @@ New Envoy release bundles require `nodeGuardImage` and the installation's public
 namespaces, with an existing signing Secret and exact CNI conflist. The generated trusted
 helper requires NET_ADMIN; application containers do not receive it. Use the qualified proxy
 derivative so Istio validation dispatches normally and runtime proxy starts under the supervisor.
-The dependent SHADi PR adds native runtime `IOC_NODE_GUARD_IMAGE` and `IOC_NODE_GUARD_PUBLIC_KEY`;
+Native SHADi also requires runtime `IOC_NODE_GUARD_IMAGE` and `IOC_NODE_GUARD_PUBLIC_KEY`;
 its application UID must differ from host UID 65532 and networking is IPC-only. Direct providers
 and application HTTP exporters require explicit trusted mediation. See [installation and evidence](../../node-guard/README.md).
 These prerequisites are not retroactively qualified by the historical campaigns above.

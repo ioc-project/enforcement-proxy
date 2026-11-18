@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
+	providerconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/provider/configuration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
 )
@@ -41,10 +42,12 @@ type SHADiHost struct {
 	Identity       shadiverifier.Host `json:"identity"`
 }
 type SHADiPlan struct {
-	Hosts    map[string]SHADiHost  `json:"hosts"`
-	Routes   []shadiverifier.Route `json:"routes"`
-	Verifier WorkloadOverride      `json:"verifier"`
-	Coverage []string              `json:"coverage"`
+	Hosts         map[string]SHADiHost             `json:"hosts"`
+	Routes        []shadiverifier.Route            `json:"routes"`
+	Verifier      WorkloadOverride                 `json:"verifier"`
+	Providers     map[string]providerconfig.Config `json:"providers,omitempty"`
+	ProviderHosts map[string]string                `json:"provider_hosts,omitempty"`
+	Coverage      []string                         `json:"coverage"`
 }
 
 // BuildSHADiPlan consumes supported application connections and the actual
@@ -317,6 +320,9 @@ func BuildSHADiPlan(ids declaration.IdentityConfig, model ComposeModel, opts SHA
 				p.SHADi.Hosts[hostKey] = receiver
 			}
 		}
+	}
+	if err := buildSHADiProviders(&p, ids, model, byService, opts); err != nil {
+		return HTTPPlan{}, err
 	}
 	uniqueRoutes := []shadiverifier.Route{}
 	routeKeys := map[string]string{}
