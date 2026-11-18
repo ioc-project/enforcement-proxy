@@ -5,7 +5,7 @@
 FROM golang:1.25.9-bookworm AS build
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
-ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
+ENV GOPRIVATE=github.com/cisco-eti/*,github.com/ioc-project/* GONOSUMDB=github.com/cisco-eti/*,github.com/ioc-project/*
 RUN --mount=type=secret,id=github_token,required=true \
     git config --global url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf "https://github.com/" && \
     go mod download && git config --global --unset-all url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf

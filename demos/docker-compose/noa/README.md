@@ -16,7 +16,7 @@ and a complete canonical identity artifact. See [ADR0044](../../../docs/decision
 
 ## Contract with the CF stack
 
-Keep a sibling `ioc-scale-cf-deployment` checkout with its configured `.env`.
+Keep a sibling `cognition-fabric` checkout with its configured `.env`.
 `DEMO_CFN_DEPLOYMENT_ROOT` overrides its path, including from a Git worktree.
 The launcher validates [cf-contract.json](cf-contract.json) against the rendered
 CF services, endpoints and OXP settings before starting anything. Set

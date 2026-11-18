@@ -6,7 +6,7 @@ package application_test
 import (
 	"context"
 	"encoding/json"
-	cf "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	cf "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/tests/fixtures/composedfixture/internal/application"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"

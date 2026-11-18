@@ -9,7 +9,7 @@ import (
 
 	"errors"
 	"fmt"
-	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"google.golang.org/protobuf/proto"
 
 	"net"
@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"

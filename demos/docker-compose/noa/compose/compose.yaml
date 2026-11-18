@@ -3,7 +3,7 @@
 
 # ---------------------------------------------------------------------------
 # NOA common overlay (adapter=envoy, adapter=shadi and adapter=openshell)
-# Overlay on ioc-scale-cf-deployment/docker-compose.yml, layered before the adapter overlay
+# Overlay on cognition-fabric/deploy/docker-compose.yml, layered before the adapter overlay
 # (compose.envoy.yaml, compose.shadi.yaml or compose.openshell.yaml). It adds shared services to CF + OXP
 # stack (whose own oxp-api is not redefined here): the CE settings, the realtime events (the MAS exports OTLP
 # logs to the OTel collector, which also forwards them to the OXP event exporter; the exporter normalizes

@@ -110,14 +110,12 @@ docs-beads-check:
 	python3 scripts/docs/check_docs_beads_consistency.py
 
 cf-stack-up:
-	@test -d ../ioc-scale-cf-deployment || { echo "missing sibling checkout: ../ioc-scale-cf-deployment" >&2; exit 2; }
-	@test -f ../ioc-scale-cf-deployment/.env || { echo "missing CF configuration: ../ioc-scale-cf-deployment/.env" >&2; exit 2; }
-	docker compose --project-directory ../ioc-scale-cf-deployment -f ../ioc-scale-cf-deployment/docker-compose.yml up -d
+	@test -f ../cognition-fabric/.env || { echo "missing CF configuration: ../cognition-fabric/.env" >&2; exit 2; }
+	docker compose --project-directory ../cognition-fabric/deploy --env-file ../cognition-fabric/.env -f ../cognition-fabric/deploy/docker-compose.yml up -d
 
 cf-stack-down:
-	@test -d ../ioc-scale-cf-deployment || { echo "missing sibling checkout: ../ioc-scale-cf-deployment" >&2; exit 2; }
-	@test -f ../ioc-scale-cf-deployment/.env || { echo "missing CF configuration: ../ioc-scale-cf-deployment/.env" >&2; exit 2; }
-	docker compose --project-directory ../ioc-scale-cf-deployment -f ../ioc-scale-cf-deployment/docker-compose.yml down
+	@test -f ../cognition-fabric/.env || { echo "missing CF configuration: ../cognition-fabric/.env" >&2; exit 2; }
+	docker compose --project-directory ../cognition-fabric/deploy --env-file ../cognition-fabric/.env -f ../cognition-fabric/deploy/docker-compose.yml down
 
 # The Go adapter authorizes senders; the reusable Rust host owns SLIM transport.
 SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:$(if $(ENFORCEMENT_SHADI_TAG),$(ENFORCEMENT_SHADI_TAG),dev)

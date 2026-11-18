@@ -7,7 +7,7 @@ set -Eeuo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 common_dir="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)"
 primary_root="$(dirname "$common_dir")"
-cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/ioc-scale-cf-deployment}"
+cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/cognition-fabric}"
 usage() {
   cat <<'HELP'
 usage: make demo name=noa|example-mas adapter=envoy|shadi|openshell infra=docker|mini-kube action=<action>
@@ -50,7 +50,9 @@ case "$action" in up|doctor|config|images|build|verify|mcp-verify|status|logs|do
 demo_root="$repo_root/demos/docker-compose/noa"
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 [[ -f "$demo_env_file" ]] || { echo "Copy $demo_root/.env.example to $demo_env_file" >&2; exit 2; }
-[[ -f "$cfn_deployment_root/docker-compose.yml" && -f "$cfn_deployment_root/.env" ]] || { echo "Missing configured CF deployment: $cfn_deployment_root" >&2; exit 2; }
+cf_compose_dir="$cfn_deployment_root"
+[[ ! -f "$cfn_deployment_root/deploy/docker-compose.yml" ]] || cf_compose_dir="$cfn_deployment_root/deploy"
+[[ -f "$cf_compose_dir/docker-compose.yml" && -f "$cfn_deployment_root/.env" ]] || { echo "Missing configured CF deployment: $cfn_deployment_root" >&2; exit 2; }
 owner_adapter="$("$python" "$repo_root/scripts/lib/literal_dotenv.py" --key RUNTIME_ADAPTER "$demo_env_file")"
 explicit_adapter="$adapter"
 adapter="${adapter:-${owner_adapter:-envoy}}"
@@ -112,7 +114,7 @@ export COMPOSE_PROJECT_NAME="$cf_project"
 native_files=()
 while IFS= read -r file; do native_files+=(-f "$file"); done < <(context_key COMPOSE_FILE | "$python" -c 'import os,sys; print("\n".join(sys.stdin.read().strip().split(os.pathsep)))')
 compose() {
-  "$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --exec docker compose --project-directory "$cfn_deployment_root" --project-name "$cf_project" \
+  "$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --exec docker compose --project-directory "$cf_compose_dir" --project-name "$cf_project" \
     --profile demo-ce --profile ui --profile "$adapter" \
     --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" \
     "${native_files[@]}" \

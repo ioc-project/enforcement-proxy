@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 
-	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditdelivery"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"

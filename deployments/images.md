@@ -37,7 +37,7 @@ their own upstream image settings and are outside this enforcement image selecto
 ## Registry, tags and complete references
 
 Published images use `CF_REGISTRY` (default `ghcr.io/cisco-eti`) and per-service tags (default `latest`),
-matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
+matching the Cognition Fabric deployment. Local tags default to `dev`.
 
 | Component | Tag selector | Complete image override | Local repository | Published repository under `CF_REGISTRY` |
 |---|---|---|---|---|
@@ -102,7 +102,7 @@ Its SHADi application wrapper is built for `linux/amd64`, matching the published
 
 ```sh
 ENFORCEMENT_SIDECAR_TAG=<published-tag> make minikube-run images=pull
-KUBERNETES_ENV=/path/to/ioc-scale-cf-deployment/.env make minikube-image-refs images=pull
+KUBERNETES_ENV=/path/to/cognition-fabric/.env make minikube-image-refs images=pull
 make minikube-run images=pull KUBERNETES_VALUES=/path/to/overrides.yaml
 ```
 

@@ -50,7 +50,8 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         identity = directory / 'identities.json'
     owned = identity == directory / 'identities.json'
     directory = directory if owned else demo / '.local/external'
-    files = [cf / 'docker-compose.yml', demo / 'compose/compose.yaml', demo / f'compose/compose.{adapter}.yaml']
+    cf_compose = cf / 'deploy/docker-compose.yml' if (cf / 'deploy/docker-compose.yml').is_file() else cf / 'docker-compose.yml'
+    files = [cf_compose, demo / 'compose/compose.yaml', demo / f'compose/compose.{adapter}.yaml']
     if os.environ.get('DEMO_COMPOSE_OVERRIDE'):
         files.append(Path(os.environ['DEMO_COMPOSE_OVERRIDE']).resolve(strict=True))
     elif values.get('COMPOSE_FILE'):

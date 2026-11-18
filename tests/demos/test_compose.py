@@ -255,11 +255,12 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_real_cf_compose_services_and_volumes_are_preserved(self):
         candidates = ([Path(os.environ["DEMO_CFN_DEPLOYMENT_ROOT"])] if os.getenv("DEMO_CFN_DEPLOYMENT_ROOT")
-                      else [parent / "ioc-scale-cf-deployment" for parent in ROOT.parents])
+                      else [parent / "cognition-fabric" for parent in ROOT.parents])
         cf = next((path for path in candidates if path.is_dir()), candidates[0])
-        if not (cf / "docker-compose.yml").is_file() or not (cf / ".env.example").is_file():
+        compose = cf / "deploy/docker-compose.yml" if (cf / "deploy/docker-compose.yml").is_file() else cf / "docker-compose.yml"
+        if not compose.is_file() or not (cf / ".env.example").is_file():
             self.skipTest("CF checkout required for actual native stack rendering")
-        model = self.render_noa("envoy", cf_compose=cf / "docker-compose.yml", cf_env=cf / ".env.example")
+        model = self.render_noa("envoy", cf_compose=compose, cf_env=cf / ".env.example")
         self.assertIn("ioc-scale-db", model["services"])
         self.assertIn("ioc_scale_db_data", model["volumes"])
         self.assertNotIn("postgres", model["services"])

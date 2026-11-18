@@ -23,8 +23,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GOPRIVATE: github.com/cisco-eti/*
-  GONOSUMDB: github.com/cisco-eti/*
+  GOPRIVATE: github.com/cisco-eti/*,github.com/ioc-project/*
+  GONOSUMDB: github.com/cisco-eti/*,github.com/ioc-project/*
   REGISTRY: ghcr.io
   OPERATOR_DOCKER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator-docker
   OPERATOR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator

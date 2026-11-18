@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	cf "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	cf "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"go.opentelemetry.io/otel/trace"
 	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/grpc"

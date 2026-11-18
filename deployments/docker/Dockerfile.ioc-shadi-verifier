@@ -4,13 +4,13 @@
 
 ARG GO_VERSION=1.25.9
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS source
-ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
+ENV GOPRIVATE=github.com/cisco-eti/*,github.com/ioc-project/* GONOSUMDB=github.com/cisco-eti/*,github.com/ioc-project/*
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
 RUN --mount=type=secret,id=github_token,required=true \
     export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
       GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$(cat /run/secrets/github_token)" | base64 -w0)" \
-      GOPRIVATE=github.com/cisco-eti/* && go mod download
+      GOPRIVATE=github.com/cisco-eti/*,github.com/ioc-project/* && go mod download
 COPY backend/ ./
 
 FROM source AS build
@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 
 # Keep test execution on the target platform; only runtime binaries cross-compile.
 FROM golang:${GO_VERSION}-bookworm AS test-source
-ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
+ENV GOPRIVATE=github.com/cisco-eti/*,github.com/ioc-project/* GONOSUMDB=github.com/cisco-eti/*,github.com/ioc-project/*
 WORKDIR /src
 COPY --from=source /go/pkg/mod /go/pkg/mod
 COPY --from=source /src ./

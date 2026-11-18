@@ -137,6 +137,13 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                    if make else ["/bin/bash", str(self.script), "noa", action, adapter, "docker"])
         return subprocess.run(command, cwd=self.repo, env=self.env | env, text=True, capture_output=True, timeout=30)
 
+    def test_monorepo_deployment_uses_root_env_and_deploy_compose(self):
+        (self.cf / 'deploy').mkdir()
+        (self.cf / 'docker-compose.yml').rename(self.cf / 'deploy/docker-compose.yml')
+        result = self.run_demo()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(str(self.cf / 'deploy/docker-compose.yml') in call for call in self.calls()))
+
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
 

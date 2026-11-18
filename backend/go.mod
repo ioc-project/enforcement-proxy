@@ -3,10 +3,11 @@ module github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend
 go 1.25.9
 
 require (
-	github.com/cisco-eti/ioc-scale-cfn-svc v0.0.0-20261110112402-a4db709ea43d
 	github.com/envoyproxy/envoy v1.38.0
 	github.com/go-logr/logr v1.4.4
 	github.com/google/uuid v1.6.0
+	github.com/ioc-project/cognition-fabric/api v1.0.0
+	github.com/ioc-project/cognition-fabric/cfn v1.0.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/prometheus/client_golang v1.23.2
 	github.com/prometheus/client_model v0.6.2
@@ -67,7 +68,7 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.27.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.3 // indirect
-	go.yaml.in/yaml/v3 v3.0.4 // indirect
+	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/net v0.58.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect

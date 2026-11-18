@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T10:42:26Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T11:10:10Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -37,6 +37,7 @@ This is local exported work state, not live remote state or runtime verification
 | `qri3.3` | Implement the Go OpenShell middleware service | in_progress | P1 | copasseron | — |
 | `qri3.4` | Package the OpenShell profile and AgentBridge-on-OpenShell demo | in_progress | P1 | copasseron | — |
 | `qri3.5` | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | in_progress | P1 | copasseron | — |
+| `vnwy` | Migrate Cognition Fabric integration to ioc-project | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work
 

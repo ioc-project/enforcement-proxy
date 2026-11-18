@@ -1,8 +1,8 @@
 # Spec — Enforcement contract
 
-Current wire authority: CF-owned `api/proto/enforcement/v1/enforcement.proto` in
-`github.com/cisco-eti/ioc-scale-cfn-svc`, consumed at
-`v0.0.0-20261002175228-d7525b9bf322` by [backend/go.mod](../../backend/go.mod).
+Wire authority: CF-owned `api/enforcement/proto/enforcement/v1/enforcement.proto` in
+`github.com/ioc-project/cognition-fabric`. The future `api/v1.0.0` module is specified in
+[backend/go.mod](../../backend/go.mod); publication and compatibility qualification are pending.
 Use CF-generated types. The activity span is published; response enrichment below remains a proposal.
 
 ## The three tiers

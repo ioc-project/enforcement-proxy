@@ -62,7 +62,7 @@ Environment:
   ENFORCEMENT_PLATFORM      Build architecture (default: this host's; same name as in the CF stack)
   GITHUB_TOKEN              Required by build for the private CF Go module
 
-CF is expected from the ioc-scale-cf-deployment stack on this host (host.minikube.internal:9003, plaintext).
+CF is expected from the cognition-fabric stack on this host (host.minikube.internal:9003, plaintext).
 EOF
 }
 

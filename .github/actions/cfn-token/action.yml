@@ -41,5 +41,5 @@ runs:
       with:
         app-id: ${{ env.GITHUB_APP_ID }}
         private-key: ${{ env.GITHUB_APP_PRIVATE_KEY }}
-        owner: cisco-eti
-        repositories: ioc-scale-cfn-svc
+        owner: ioc-project
+        repositories: cognition-fabric
