@@ -161,8 +161,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if proofErr != nil {
 			decision.Allow = false
 			err = runtimegate.ErrInactive
-			decision.Record.AppliedOutcome = req.OutcomeBlocked
-			decision.Record.UpstreamInvocation = req.UpstreamNotCalled
 			decision.Record.DegradationReason = "activation_expired_or_replaced"
 		} else {
 			activation = &grant
