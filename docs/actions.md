@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T13:14:04Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-18T14:25:17Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -47,6 +47,5 @@ This is local exported work state, not live remote state or runtime verification
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
 | 6an0 | Configure and qualify GitHub Projects enrollment for the current organization | Explicit blocked status; inspect issue |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |
-| qpc | Trigger Tome ingestion after merges to main | Explicit blocked status; inspect issue |
 
 P3 and deferred work remain in Beads; readiness is not a new delivery commitment.
