@@ -22,7 +22,7 @@ def parser():
     common.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Emit a JSON success/error envelope')
     common.add_argument('--non-interactive', action='store_true', default=argparse.SUPPRESS, help='Never prompt; require explicit choices')
     common.add_argument('--no-color', action='store_true', default=argparse.SUPPRESS, help='Disable terminal colors')
-    result = Parser(prog='ioc-scaling', parents=[common], description='Install IoC Scaling components around a MAS.')
+    result = Parser(prog='ioc-scaling', parents=[common], description='Set up a MAS with IoC Enforcement Proxy.')
     result.add_argument('--version', action='version', version=__version__)
     commands = result.add_subparsers(dest='command', required=True, parser_class=Parser)
     init = commands.add_parser('init', parents=[common], help='Write starter installation configuration')

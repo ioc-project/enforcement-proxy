@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [project]
-site_name = "IoC Scaling"
-site_description = "Set up your multi-agent system, connect enforcement and own your infrastructure."
+site_name = "IoC Enforcement Proxy"
+site_description = "Set up your multi-agent system with the IoC Enforcement Proxy on Docker Compose or Kubernetes."
 repo_url = "https://github.com/ioc-project/enforcement-proxy"
 repo_name = "ioc-project/enforcement-proxy"
 extra_css = ["assets/ioc.css"]

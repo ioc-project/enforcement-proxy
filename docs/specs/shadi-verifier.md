@@ -117,10 +117,12 @@ dedicated worker. The total five-second deadline includes queue wait. A delayed
 approval cannot resume a timed-out caller. The Go adapter bounds concurrent work
 and uses its existing CF deadline inside a four-second request budget.
 
-The reusable host neither publishes content nor reads OXP. Demo instrumentation
-publishes the exact held message as a completed proposed-activity span, waits for
-visibility, then supplies that activity pair. This preserves the published CF
-protobuf without treating the unfinished send span as content already available.
+The reusable host neither publishes content nor reads OXP. Current NOA instrumentation publishes
+Observe events before the decision budget and supplies the active activity pair and optional event
+reference. The historical custom completed proposed-span publisher and OXP visibility polling were
+removed on 2026-10-14. The CE owns evidence retrieval; forwarding an activity reference alone does
+not establish pre-decision visibility or completeness. See the
+[activity evidence contract](enforcement-contract.md#activity-identity-and-evidence).
 
 The private API also accepts optional `decision_deadline_ms`, an integer Unix
 timestamp in milliseconds. The NOA caller supplies the same field at the top

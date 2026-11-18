@@ -1,4 +1,10 @@
-# Deployment packaging
+# IoC Enforcement Proxy deployment packaging
+
+For generic MAS setup, start with the [setup CLI](../cli/README.md). It uses
+published images and bundled resources for Envoy, SHADi or OpenShell on Docker
+Compose or Kubernetes, with optional managed CF/OXP and CE deployment. Supply
+your native application workloads and adapter prerequisites. The recipes below
+are the repository-owned deployment components and direct development entry points.
 
 One installation controller generates adapter setup from declared canonical IDs
 and existing supported application connections. No deployment input contains
@@ -11,7 +17,7 @@ The implemented setup below does not imply release qualification.
 ## Automatic setup
 
 [Identity and installation environment templates](compose/enforcement-proxy-runtime/README.md) cover
-Docker Envoy and SHADi. The backend compiles private setup from the existing native
+Docker Envoy, SHADi and OpenShell. The backend compiles private setup from the existing native
 Compose context, owner identities and installation environment; persistent
 supervisor state supports multiple enrolled projects. IDs are opaque, owner-supplied
 MAS/agent/MCP/provider values. `workspace` is fixed to `default`; exact local
@@ -118,7 +124,7 @@ mirroring or alternate destination selection are outside its supported binding. 
 cluster's endpoints and upstream TLS trust/SAN validation for its destination workload. A matched
 cluster name alone is not an upstream certificate or proof of network isolation.
 
-The shipped Compose listener is plaintext, so its sample explicitly sets
+The generated development Compose listener is plaintext and uses
 `allow_insecure_local: true` instead of `source_uri_san`. This opts out of source authentication
 only; cluster validation remains mandatory. Do not use that exception for production identity
 claims. Existing local specs must add these binding fields; they are not silently grandfathered.

@@ -7,6 +7,8 @@ This file owns ingestion rules, not a duplicate architecture or implementation s
 
 | Information | Canonical source | Rendering rule |
 |---|---|---|
+| Public project name | `docs/README.md#project-naming` | Use IoC Enforcement Proxy; preserve technical identifiers |
+| Setup CLI | `cli/README.md` | Generic MAS inputs and installation lifecycle; application demos remain separate |
 | Project purpose/commitments/KPIs | `docs/charter.md` | Preserve the required heading structure; proposed scope changes do not change commitments |
 | Current architecture and implementation evidence | `docs/architecture.md` | Separate accepted targets, code on main, branch-only work and actual runtime proof |
 | Behavioral contracts | `docs/specs/*.md` | Preserve requirement/proposal/implementation-gap distinctions |

@@ -1,4 +1,4 @@
-# Documentation
+# IoC Enforcement Proxy documentation
 
 Start with [architecture](architecture.md) for current components and evidence, then
 [charter](charter.md) for commitments and [specifications](specs/README.md) for behavior.
@@ -7,6 +7,16 @@ The [setup CLI documentation](../cli/README.md) is maintained with the Python pa
 under `cli/`; its generic MAS guides and parser reference are built locally with
 `make cli-docs`. The CLI uses bundled resources and published images; it has no
 built-in application integrations. Package/site publication remains deferred.
+
+## Project naming
+
+The public project name is **IoC Enforcement Proxy**. Use it in titles, introductory
+prose and published documentation. The repository is
+[`ioc-project/enforcement-proxy`](https://github.com/ioc-project/enforcement-proxy).
+The setup package/command remains `ioc-scaling`, with Python module `ioc_scaling`.
+Existing Go module paths, container image names, Helm identifiers and Beads IDs are
+technical interfaces; their historical `ioc-scaling-enforcement-proxy` prefix is not
+the public project title. Versioned source links and ADR history retain their provenance.
 
 ## Ownership and sources of truth
 
