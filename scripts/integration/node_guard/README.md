@@ -125,7 +125,7 @@ allow, CF block, unknown path/method, literal Pod IP, loopback backend, Envoy
 admin, direct CF/node, UDP and QUIC. Crash cases stop the exact caller proxy and
 helper containers through the dedicated node's CRI while application requests
 continue; successful responses must match independent receiver effects and CF
-calls. Each crash must have an observed denied window and successful recovery.
+calls. Each crash must have an observed denied window and successful recovery. The default post-crash recovery window is 30 seconds; `--recovery-timeout` can select a separately reported bound (up to 300 seconds). Each recovery records elapsed time and the selected bound. Keep failed shorter-window results when measuring delayed recovery; a later pass does not establish the shorter recovery objective.
 
 For the missing-proof control, create a separate synthetic namespace outside CNI
 selection. Copy the exact trusted wait init and downward receipt projection into

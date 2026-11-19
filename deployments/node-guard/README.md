@@ -95,7 +95,7 @@ The installer manages only the chosen conflist and dedicated root-owned paths un
 conflist backup and refreshes its private API token. Its Kubernetes Role is namespace
 scoped and permits only get/patch Pod. The runtime nodes need host `nsenter`, iptables
 and ip6tables with the required owner/conntrack/hop-limit matches. CNI versions 0.4.0,
-1.0.0 and 1.1.0 are supported. The generated trusted helper requires a namespace security
+1.0.0 and 1.1.0 are supported. The installer rejects unsupported conflists before writing credentials, binaries or the chain. CNI `STATUS` and `GC` succeed without removing live kernel fences; fences belong to the sandbox namespace lifetime. The generated trusted helper requires a namespace security
 policy permitting that specific root/NET_ADMIN component; application privileges remain
 restricted. Install/qualify the node component before enrolling protected workloads.
 

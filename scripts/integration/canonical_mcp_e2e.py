@@ -140,6 +140,17 @@ class Installation:
     def container(self, service, running=True):
         ids = docker('ps', '-q' if running else '-aq', '--filter', 'label=com.docker.compose.project=' + self.project,
                      '--filter', 'label=com.docker.compose.service=' + service).split()
+        if not ids and self.adapter == 'envoy' and service in ('caller', 'peer', 'tools'):
+            # Observe the generated replica through its canonical identity; the
+            # logical source services are intentionally disabled by containment.
+            member = next(m for m in self.identities['workloads'] if m['workload_ref'].endswith('/service:' + service))
+            key = 'MCP_SERVER_ID' if member['kind'] == 'mcp_server' else 'AGENT_ID'
+            expected = member['mcp_server_id' if key == 'MCP_SERVER_ID' else 'agent_id']
+            candidates = docker('ps', '-q' if running else '-aq', '--filter', 'label=com.docker.compose.project=' + self.project).split()
+            for candidate in candidates:
+                values = json.loads(docker('inspect', '--format', '{{json .Config.Env}}', candidate))
+                if key + '=' + expected in values:
+                    ids.append(candidate)
         if len(ids) != 1:
             raise RuntimeError('expected exactly one scoped ' + service + ' instance')
         return ids[0]
@@ -148,7 +159,10 @@ class Installation:
         return 'http://' + docker('port', self.container(service), str(port) + '/tcp')
 
     def effects(self):
-        return read_json(self.endpoint('tools', 8080) + '/counts')['upstream'].get('/mcp/tools/call', 0)
+        # Trusted test observation reads the backend's independent counter from
+        # its own namespace; isolated bridges grant no host publication path.
+        raw = docker('exec', self.container('tools'), '/fixture', '--counts')
+        return json.loads(raw)['upstream'].get('/mcp/tools/call', 0)
 
     def references(self):
         return read_json(self.endpoint('fixture', 8080) + '/requests') or []
@@ -277,9 +291,18 @@ def main():
             report['cases'].append('CFN append outage preserves independent Active enforcement and real allow/block effects; volatile queue recovers')
             baseline_b = second.active()
             baseline_control_b = second.reader.read_json(second.generated / 'control/control.json')
+            fenced_ids = [first.container(name) for name in ('caller', 'peer', 'tools')]
+            references_before_revocation = len(first.references())
             first.identity_file.write_text('{invalid owner identity')
             wait(lambda: first.reader.read_json(first.generated / 'control/control.json')['revoked'], 'invalid first leaf revoked', 30)
-            report['calls'].append(first.call('allow', local_block=True))
+            if args.adapter == 'envoy':
+                # Physical Envoy containment stops compromised/invalid members;
+                # absence of a running process is the enforced deny result.
+                wait(lambda: all(docker('inspect', '--format', '{{.State.Running}}', cid) == 'false'
+                                 for cid in fenced_ids), 'invalid Envoy membership processes stopped', 30)
+                assert len(first.references()) == references_before_revocation, 'revoked processes emitted CF requests'
+            else:
+                report['calls'].append(first.call('allow', local_block=True))
             report['calls'].append(second.call('allow'))
             time.sleep(7)
             assert second.active()['generation'] == baseline_b['generation'], 'unrelated invalid leaf rolled healthy MAS'

@@ -37,9 +37,9 @@ type EnvoyNetworkObservation struct {
 	Containers   []string          `json:"containers"`
 }
 
-const EnvoyGatewayRoutingCommand = `for file in /proc/sys/net/ipv4/ip_forward /proc/sys/net/ipv4/conf/all/accept_source_route /proc/sys/net/ipv4/conf/default/accept_source_route /proc/sys/net/ipv6/conf/all/forwarding; do IFS= read -r value < "$file" || exit 1; [ "$value" = 0 ] || exit 1; done; printf '%s\n' routing-disabled`
+const EnvoyGatewayRoutingCommand = `for file in /proc/sys/net/ipv4/ip_forward /proc/sys/net/ipv4/conf/all/accept_source_route /proc/sys/net/ipv4/conf/default/accept_source_route /proc/sys/net/ipv6/conf/all/forwarding; do value=$(cat "$file") || exit 1; [ "$value" = 0 ] || exit 1; done; printf '%s\n' routing-disabled`
 
-const envoyNetworkProjection = `{"id":{{json .Id}},"name":{{json .Name}},"driver":{{json .Driver}},"internal":{{json .Internal}},"ipv6":{{json .EnableIPv6}},"options":{{json .Options}},"installation":{{json (index .Labels "ioc.cisco.com/envoy-containment")}},"application":{{json (index .Labels "ioc.cisco.com/application")}},"project":{{json (index .Labels "com.docker.compose.project")}},"key":{{json (index .Labels "com.docker.compose.network")}},"gateways":[{{range $i,$config := .IPAM.Config}}{{if $i}},{{end}}{{json $config.Gateway}}{{end}}],"containers":[{{$first := true}}{{range $id,$container:=.Containers}}{{if $first}}{{$first = false}}{{else}},{{end}}{{json $id}}{{end}}]}`
+const EnvoyNetworkProjection = `{"id":{{json .Id}},"name":{{json .Name}},"driver":{{json .Driver}},"internal":{{json .Internal}},"ipv6":{{json .EnableIPv6}},"options":{{json .Options}},"installation":{{json (index .Labels "ioc.cisco.com/envoy-containment")}},"application":{{json (index .Labels "ioc.cisco.com/application")}},"project":{{json (index .Labels "com.docker.compose.project")}},"key":{{json (index .Labels "com.docker.compose.network")}},"gateways":[{{range $i,$config := .IPAM.Config}}{{if $i}},{{end}}{{json (index $config "Gateway")}}{{end}}],"containers":[{{$first := true}}{{range $id,$container:=.Containers}}{{if $first}}{{$first = false}}{{else}},{{end}}{{json $id}}{{end}}]}`
 
 func (d *DockerRuntime) stopUnsafeEnvoyApplications(ctx context.Context, plan planmodel.HTTPPlan, cause error) error {
 	if plan.EnvoyContainment == nil {
@@ -133,7 +133,7 @@ func (d *DockerRuntime) verifyEnvoyContainment(ctx context.Context, plan planmod
 		expectedNetworks[id] = service
 		networkIDs = append(networkIDs, id)
 	}
-	raw, err := d.Execute(ctx, "qualify Envoy isolated network objects", docker.ReadTimeout, append([]string{"network", "inspect", "--format", envoyNetworkProjection}, networkIDs...)...)
+	raw, err := d.Execute(ctx, "qualify Envoy isolated network objects", docker.ReadTimeout, append([]string{"network", "inspect", "--format", EnvoyNetworkProjection}, networkIDs...)...)
 	if err != nil {
 		return err
 	}
@@ -249,7 +249,43 @@ func (d *DockerRuntime) verifyEnvoyNamespaceCotenants(ctx context.Context, candi
 	const projection = `{"id":{{json .Id}},"name":{{json .Name}},"namespace_mode":{{json .HostConfig.NetworkMode}}}`
 	raw, err = d.Execute(ctx, "inspect Docker network namespace associations", docker.ReadTimeout, append([]string{"container", "inspect", "--format", projection}, ids...)...)
 	if err != nil {
-		return err
+		// A disappearing unrelated --rm container is not evidence of boundary
+		// drift. Re-list once, require that every protected participant remains,
+		// and inspect the fresh complete inventory. Other errors fail closed.
+		latest, listErr := d.Execute(ctx, "recheck Docker network namespace associations", docker.ReadTimeout, "container", "ls", "--no-trunc", "--quiet")
+		if listErr != nil {
+			return errors.Join(err, listErr)
+		}
+		fresh := strings.Fields(string(latest))
+		present := map[string]bool{}
+		for _, id := range fresh {
+			if !contract.ContainerID.MatchString(id) || present[id] {
+				return errors.New("invalid refreshed namespace inventory")
+			}
+			present[id] = true
+		}
+		for _, item := range candidates {
+			if !present[item.ID] {
+				return errors.New("protected container disappeared during namespace inspection")
+			}
+		}
+		if !present[owner.ID] {
+			return errors.New("protected namespace owner disappeared")
+		}
+		removed := false
+		for _, id := range ids {
+			if !present[id] {
+				removed = true
+			}
+		}
+		if !removed {
+			return err
+		}
+		ids = fresh
+		raw, err = d.Execute(ctx, "inspect refreshed Docker network namespace associations", docker.ReadTimeout, append([]string{"container", "inspect", "--format", projection}, ids...)...)
+		if err != nil {
+			return err
+		}
 	}
 	type association struct {
 		ID   string `json:"id"`

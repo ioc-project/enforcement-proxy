@@ -372,10 +372,13 @@ func TestDockerRuntimeInspectTemplateFiltersActualOutput(t *testing.T) {
 	if !reflect.DeepEqual(item.Environment, []string{"MAS_ID=canonical-mas", "AGENT_ID=canonical-agent"}) || len(item.Args) != 0 || item.Path != "" {
 		t.Fatal("inspect discarded needed identity or emitted application command")
 	}
+	host := input["HostConfig"].(map[string]any)
+	delete(host, "Sysctls")
+	delete(host, "Devices")
 	delete(input["State"].(map[string]any), "Health")
 	output.Reset()
 	if err := format.Execute(&output, input); err != nil {
-		t.Fatalf("container without healthcheck broke runtime projection: %v", err)
+		t.Fatalf("container without healthcheck, sysctls or devices broke runtime projection: %v", err)
 	}
 	if err := json.Unmarshal(output.Bytes(), &item); err != nil || item.Health != "" {
 		t.Fatalf("absent healthcheck did not reach runtime qualification as empty health: %v", err)
