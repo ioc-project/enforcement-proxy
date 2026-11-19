@@ -163,6 +163,14 @@ func (r *Barrier) expectedHash(ctx context.Context, workload string) (string, er
 		return "", fmt.Errorf("participant has no generated mediated profile")
 	}
 	profile := string(r.Plan.Source.UID) + "\x00" + r.Plan.Revision + "\x00" + string(dep.UID) + "\x00" + raw
+	providers, err := (&discovery.Discovery{Reader: r.Reader, Config: r.Config}).ProviderTLS(ctx, dep)
+	if err != nil {
+		return "", err
+	}
+	if len(providers) > 0 {
+		encoded, _ := json.Marshal(providers)
+		profile += "\x00" + string(encoded)
+	}
 	return common.ConfigurationHash(profile, runtime.Data, r.Config.Release), nil
 }
 

@@ -95,6 +95,11 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 	ticks := map[string]string{}
 	items := []observation.Inspection{}
 	index := 0
+	configFiles := slices.Clone(setup.Files)
+	for _, file := range plan.Replicas.ComposeFiles {
+		configFiles = append(configFiles, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, file))
+	}
+	configFiles = append(configFiles, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json"))
 	for _, service := range contract.SortedNames(plan.Replicas.Startup) {
 		index++
 		id := fmt.Sprintf("%064x", index)
@@ -102,7 +107,7 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 		yes, no := true, false
 		privatePIDMode := ""
 		processTmpfs := planmodel.ReplicaProcessTmpfsOptions
-		item := observation.Inspection{ID: id, ImageID: plan.Replicas.Model.Services[service].ImageID, Project: setup.Project, Service: service, WorkingDir: setup.ProjectDirectory, ConfigFiles: strings.Join(append(slices.Clone(setup.Files), filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json")), ","), Oneoff: "false", State: "running", Running: &yes, Health: "healthy", Errored: &no, StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), NetworkMode: "project_default", PIDMode: &privatePIDMode, StartupTmpfs: &processTmpfs, TmpfsTargets: []string{planmodel.ReplicaProcessDirectory}, Networks: []docker.Network{{Name: "project_default", IPAddress: "10.0.0.2"}}, Path: "/bin/sh", Args: []string{"/ioc-startup/start.sh"}}
+		item := observation.Inspection{ID: id, ImageID: plan.Replicas.Model.Services[service].ImageID, Project: setup.Project, Service: service, WorkingDir: setup.ProjectDirectory, ConfigFiles: strings.Join(configFiles, ","), Oneoff: "false", State: "running", Running: &yes, Health: "healthy", Errored: &no, StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), NetworkMode: "project_default", PIDMode: &privatePIDMode, StartupTmpfs: &processTmpfs, TmpfsTargets: []string{planmodel.ReplicaProcessDirectory}, Networks: []docker.Network{{Name: "project_default", IPAddress: "10.0.0.2"}}, Path: "/bin/sh", Args: []string{"/ioc-startup/start.sh"}}
 		want := plan.Workloads[service]
 		if service == setup.GatewayService && plan.SHADi != nil {
 			want = plan.SHADi.Verifier
@@ -757,5 +762,50 @@ func TestSHADiMCPDiscoveryIPCBecomesReadyBeforeReceiverApplications(t *testing.T
 				}
 			}
 		})
+	}
+}
+
+func TestDockerReplicaNativeSourceFragmentsAreOrderedAndPartOfExactProvenance(t *testing.T) {
+	plan, setup := buildReplicaFixture(t)
+	plan.Replicas.ComposeFiles = []string{"replica-source-000.yaml", "replica-source-001.yaml"}
+	runtime, plan, _ := replicaRuntimePlanFixture(t, plan, setup)
+	original := runtime.Executor
+	observed := false
+	runtime.Executor = func(ctx context.Context, command docker.Command) ([]byte, error) {
+		if command.Args[0] == "compose" {
+			var files []string
+			for i, value := range command.Args {
+				if value == "-f" {
+					files = append(files, command.Args[i+1])
+				}
+			}
+			expected := slices.Clone(setup.Files)
+			for _, file := range plan.Replicas.ComposeFiles {
+				expected = append(expected, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, file))
+			}
+			expected = append(expected, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json"))
+			if !slices.Equal(files, expected) {
+				t.Fatalf("native source fragment order changed: %v", files)
+			}
+			observed = true
+		}
+		return original(ctx, command)
+	}
+	if err := runtime.StageReplicaFences(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if !observed {
+		t.Fatal("did not query scoped physical services")
+	}
+	prior := runtime.Executor
+	runtime.Executor = func(ctx context.Context, command docker.Command) ([]byte, error) {
+		raw, err := prior(ctx, command)
+		if command.Args[0] == "container" {
+			raw = []byte(strings.ReplaceAll(string(raw), "replica-source-000.yaml", "replica-source-999.yaml"))
+		}
+		return raw, err
+	}
+	if err := runtime.VerifyReplicaFences(context.Background(), plan); err == nil {
+		t.Fatal("changed source inheritance provenance was accepted")
 	}
 }

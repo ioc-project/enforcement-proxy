@@ -401,23 +401,15 @@ def up(cluster, directory, llm_env=None):
         for name in local_images:
             images[name] = native_images.push_local(cluster, command, name, images[name], url)
         print("Loading CF/OXP infrastructure images into the demo profile", flush=True)
-        cached = set(command("minikube", "image", "ls", "-p", cluster.context).splitlines())
-        def canonical(image):
-            if '/' not in image:
-                return 'docker.io/library/' + image
-            first = image.split('/')[0]
-            return image if '.' in first or ':' in first or first == 'localhost' else 'docker.io/' + image
         for key in sorted(deployment_image_keys() - set(local_images)):
             image = images[key]
-            if ADAPTER == "openshell":
-                # Immutable staging also handles cached AMD64 private CF artifacts
-                # on ARM64 containerd, which minikube image load silently skips.
-                metadata = command("docker", "image", "inspect", image, check=False)
-                if not metadata.strip() or metadata.strip() == '[]':
-                    command("docker", "pull", image)
-                images[key] = native_images.push_local(cluster, command, key, image, url)
-            elif image not in cached and canonical(image) not in cached:
-                command("minikube", "image", "load", "-p", cluster.context, image)
+            # Use the same immutable, explicit-platform import for every adapter.
+            # minikube image load silently skips cached foreign-architecture CF
+            # artifacts on ARM64 containerd.
+            metadata = command("docker", "image", "inspect", image, check=False)
+            if not metadata.strip() or metadata.strip() == '[]':
+                command("docker", "pull", image)
+            images[key] = native_images.push_local(cluster, command, key, image, url)
     namespace = obj("Namespace", NAMESPACE, namespace=NAMESPACE)
     cluster.apply([namespace])
     existing = cluster.kubectl("-n", NAMESPACE, "get", "secret", "demo-credentials", "-o", "json", "--ignore-not-found")

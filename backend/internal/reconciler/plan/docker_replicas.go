@@ -6,7 +6,9 @@ package plan
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -23,13 +25,14 @@ import (
 // It never adds an independently declared logical member or a synthetic ID.
 // Changing the startup protocol must invalidate active desired input before
 // new immutable scripts or readiness receipts can be installed.
-const DockerStartupIntegrationRevision = "posix-pidns-nonce-v3"
+const DockerStartupIntegrationRevision = "posix-pidns-nonce-v4-source-inheritance"
 
 const ReplicaProcessDirectory = "/ioc-startup/process"
 
 const ReplicaProcessTmpfsOptions = "rw,nosuid,nodev,noexec,size=4096,mode=1777"
 
 type ReplicaExpansion struct {
+	ComposeFiles     []string
 	EnvoyContainment *DockerEnvoyContainment
 	Model            ComposeModel
 	ReplicaSources   map[string]string
@@ -48,6 +51,7 @@ type ReplicaSlot struct {
 }
 
 type ReplicaOptions struct {
+	ComposeFiles                                                    []string
 	Bootstrap, Installation, Epoch, OutputDirectory, GatewayService string
 	EnvoyContainment                                                bool
 	GatewayHost                                                     string
@@ -321,9 +325,38 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 					privateMounts = append(privateMounts, mount)
 				}
 			}
-			if len(privateMounts) > 0 {
+
+			if base.NativePathsResolved {
+				envFiles := base.EnvFiles
+				if envFiles == nil {
+					envFiles = []json.RawMessage{}
+				}
+				spec["env_file"] = composeReplace{Value: envFiles}
+				labelFiles := base.LabelFiles
+				if labelFiles == nil {
+					labelFiles = []string{}
+				}
+				spec["label_file"] = composeReplace{Value: labelFiles}
+				mounts := []any{}
+				for _, raw := range base.NativeVolumes {
+					var mount map[string]any
+					if err := json.Unmarshal(raw, &mount); err != nil {
+						return nil, errors.New("invalid normalized owner mount")
+					}
+					for _, replacement := range privateMounts {
+						if mount["target"] == replacement.Target {
+							mount["source"] = replacement.Source
+						}
+					}
+					mounts = append(mounts, mount)
+				}
+				// Use the full normalized mount list so relative source paths
+				// retain native project-directory semantics and all mount options.
+				spec["volumes"] = mounts
+			} else if len(privateMounts) > 0 {
 				spec["volumes"] = privateMounts
 			}
+
 			controlledEnv := map[string]string{}
 			if _, app := owners[original]; app {
 				for _, setting := range []string{"SHADI_HOST_SERVICE", "SHADI_RECEIVER_SERVICE", "SHADI_MCP_HOST_SERVICE"} {
@@ -405,6 +438,9 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 		if err := prepareDockerEnvoyContainment(exp, model, opts); err != nil {
 			return nil, err
 		}
+	}
+	if err := prepareReplicaInheritance(exp, opts.ComposeFiles); err != nil {
+		return nil, err
 	}
 	slices.Sort(exp.OriginalServices)
 	return exp, nil
@@ -501,13 +537,16 @@ func MergeReplicaOverride(plan HTTPPlan, exp *ReplicaExpansion, outputDirectory 
 				combined[key] = values
 			case "volumes":
 				mounts := []any{}
-				if prior, ok := combined[key].([]VolumeMount); ok {
+				switch prior := combined[key].(type) {
+				case []VolumeMount:
 					for _, mount := range prior {
 						mounts = append(mounts, mount)
 					}
+				case []any:
+					mounts = append(mounts, prior...)
 				}
 				if next, ok := value.([]any); ok {
-					mounts = append(mounts, next...)
+					mounts = mergeReplicaMounts(mounts, next...)
 				}
 				combined[key] = mounts
 			default:
@@ -571,8 +610,12 @@ func MergeReplicaOverride(plan HTTPPlan, exp *ReplicaExpansion, outputDirectory 
 				volumes = append(volumes, m)
 			}
 		}
-		volumes = append(volumes, VolumeMount{Type: "bind", Source: fence.ScriptPath, Target: "/ioc-startup/start.sh", ReadOnly: true}, VolumeMount{Type: "bind", Source: fence.ControlDirectory, Target: "/etc/ioc/startup", ReadOnly: true})
-		service["volumes"] = volumes
+		volumes = mergeReplicaMounts(volumes, VolumeMount{Type: "bind", Source: fence.ScriptPath, Target: "/ioc-startup/start.sh", ReadOnly: true}, VolumeMount{Type: "bind", Source: fence.ControlDirectory, Target: "/etc/ioc/startup", ReadOnly: true})
+		if exp.Model.Services[name].NativePathsResolved {
+			service["volumes"] = composeReplace{Value: volumes}
+		} else {
+			service["volumes"] = volumes
+		}
 	}
 	if len(exp.Volumes) > 0 {
 		volumes, _ := root["volumes"].(map[string]any)
@@ -586,6 +629,21 @@ func MergeReplicaOverride(plan HTTPPlan, exp *ReplicaExpansion, outputDirectory 
 			volumes[name] = value
 		}
 		root["volumes"] = volumes
+	}
+	// External extends references can name Compose's implicit default network.
+	// Declare it explicitly before Compose validates the merged physical services.
+	for _, service := range exp.Model.Services {
+		if _, usesDefault := service.Networks["default"]; usesDefault {
+			networks, _ := root["networks"].(map[string]any)
+			if networks == nil {
+				networks = map[string]any{}
+			}
+			if _, exists := networks["default"]; !exists {
+				networks["default"] = map[string]any{}
+			}
+			root["networks"] = networks
+			break
+		}
 	}
 	if exp.EnvoyContainment != nil {
 		networks, _ := root["networks"].(map[string]any)
@@ -651,3 +709,111 @@ func replicaStaticAddress(service ComposeService) bool {
 }
 
 type DockerStartupFence = startup.Fence
+
+// ReplicaComposeArtifact identifies reference-only native inheritance fragments.
+func ReplicaComposeArtifact(name string) bool {
+	if len(name) != len("replica-source-000.yaml") || !strings.HasPrefix(name, "replica-source-") || !strings.HasSuffix(name, ".yaml") {
+		return false
+	}
+	for _, c := range name[len("replica-source-") : len("replica-source-")+3] {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// Compose resolves extends before merging -f inputs. Give each native source
+// its own reference-only fragment, in source order, then apply our controls last.
+// Reading only the service keys prevents resolved owner values entering artifacts.
+func prepareReplicaInheritance(exp *ReplicaExpansion, sources []string) error {
+	if len(sources) == 0 {
+		return nil
+	} // Pure model callers do not publish native Compose input.
+	if len(sources) > 999 {
+		return errors.New("too many native Compose sources")
+	}
+	inherited := map[string]bool{}
+	for index, source := range sources {
+		if !filepath.IsAbs(source) || filepath.Clean(source) != source {
+			return errors.New("absolute native Compose source required")
+		}
+		raw, err := os.ReadFile(source)
+		if err != nil {
+			return fmt.Errorf("read native Compose source: %w", err)
+		}
+		var document struct {
+			Services map[string]yaml.Node `yaml:"services"`
+			Include  yaml.Node            `yaml:"include"`
+		}
+		if yaml.Unmarshal(raw, &document) != nil {
+			return errors.New("invalid native Compose source")
+		}
+		if document.Include.Kind != 0 {
+			return errors.New("native Compose include is unsupported for physical replica inheritance; declare selected services in the scoped Compose files")
+		}
+		services := map[string]any{}
+		for physical, original := range exp.ReplicaSources {
+			if _, exists := document.Services[original]; exists {
+				services[physical] = map[string]any{"extends": map[string]string{"file": source, "service": original}}
+				inherited[physical] = true
+			}
+		}
+		for physical, original := range exp.HostSources {
+			if _, exists := document.Services[original]; exists {
+				services[physical] = map[string]any{"extends": map[string]string{"file": source, "service": original}}
+				inherited[physical] = true
+			}
+		}
+		name := fmt.Sprintf("replica-source-%03d.yaml", index)
+		exp.Files[name], err = yaml.Marshal(map[string]any{"services": services})
+		if err != nil {
+			return err
+		}
+		exp.ComposeFiles = append(exp.ComposeFiles, name)
+	}
+	for physical := range exp.ReplicaSources {
+		if !inherited[physical] {
+			return errors.New("physical workload lacks an authoritative native Compose source")
+		}
+		delete(exp.Services[physical], "extends")
+	}
+	for physical := range exp.HostSources {
+		if !inherited[physical] {
+			return errors.New("physical host lacks an authoritative native Compose source")
+		}
+		delete(exp.Services[physical], "extends")
+	}
+	return nil
+}
+
+// Compose merges volume entries by container target. Preserve that behavior when
+// the final path-corrected list replaces the inherited source fragments.
+func mergeReplicaMounts(prior []any, next ...any) []any {
+	target := func(value any) string {
+		switch mount := value.(type) {
+		case VolumeMount:
+			return mount.Target
+		case map[string]any:
+			name, _ := mount["target"].(string)
+			return name
+		}
+		return ""
+	}
+	for _, mount := range next {
+		found := false
+		if name := target(mount); name != "" {
+			for index, existing := range prior {
+				if target(existing) == name {
+					prior[index] = mount
+					found = true
+					break
+				}
+			}
+		}
+		if !found {
+			prior = append(prior, mount)
+		}
+	}
+	return prior
+}

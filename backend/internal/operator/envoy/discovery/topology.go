@@ -22,6 +22,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
 )
 
@@ -270,6 +271,9 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 		if err != nil {
 			return nil, nil, nil, err
 		}
+		if _, err := contract.ParseProviderTLS(dep.Spec.Template.Annotations[contract.ProviderTLSAnnotation], settings); err != nil {
+			return nil, nil, nil, err
+		}
 		sa := dep.Spec.Template.Spec.ServiceAccountName
 		if sa == "" {
 			sa = "default"
@@ -359,7 +363,7 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 		mediated += count
 		// Identity propagation also applies to route-free declared members. Keep
 		// their lack of mediated coverage explicit through qualification and status.
-		if count == 0 {
+		if count == 0 && !OperationalOnly(spec) {
 			unsupported[name] = append(unsupported[name], "NoSupportedMediatedConnection")
 		}
 		for _, direction := range []struct {
@@ -380,4 +384,37 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 		return nil, nil, nil, common.DiagnosticError("deployment has no supported declared connections")
 	}
 	return profiles, members, unsupported, nil
+}
+
+// OperationalOnly identifies an explicit contained public caller with no
+// business connections. Controls never become CF-authorized business routes.
+func OperationalOnly(spec envoy.SidecarSpec) bool {
+	if spec.Mediation == nil || spec.Mediation.Inbound == nil || spec.Mediation.Outbound == nil {
+		return false
+	}
+	if len(spec.Mediation.Inbound.Routes)+len(spec.Mediation.Outbound.Routes) != 0 {
+		return false
+	}
+	// Only the explicit NOA public caller integration qualifies as operational-only.
+	// Telemetry/probes alone cannot turn an arbitrary route-free member Active.
+	public := false
+	for _, c := range spec.Mediation.Inbound.ControlRoutes {
+		if c.Method == "POST" && c.Path == "/ask" && c.SourceURISAN == "" {
+			public = true
+		}
+	}
+	if !public {
+		return false
+	}
+	for _, ask := range spec.Mediation.Outbound.ControlRoutes {
+		if ask.Method != "POST" || ask.Path != "/ask" {
+			continue
+		}
+		for _, ready := range spec.Mediation.Outbound.ControlRoutes {
+			if ready.Method == "GET" && ready.Path == "/ready" && ready.UpstreamCluster == ask.UpstreamCluster {
+				return true
+			}
+		}
+	}
+	return false
 }

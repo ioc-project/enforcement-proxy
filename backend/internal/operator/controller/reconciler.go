@@ -211,9 +211,17 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	if err := validateParsedProfileRuntime(parsedProfile, values.Data, r.Config.AllowInsecureDevelopment); err != nil {
 		return r.reporter().Fail(ctx, b, "InvalidRuntime")
 	}
+	providers, err := r.envoyDiscovery().ProviderTLS(ctx, dep)
+	if err != nil {
+		return r.reporter().Fail(ctx, b, "InvalidProviderTLS", err)
+	}
+	providerJSON, _ := json.Marshal(providers)
 	hashProfile := raw
 	if r.canonical != nil {
 		hashProfile = string(r.canonical.source.UID) + "\x00" + r.canonical.revision + "\x00" + string(dep.UID) + "\x00" + raw
+	}
+	if len(providers) > 0 {
+		hashProfile += "\x00" + string(providerJSON)
 	}
 	cfgHash := common.ConfigurationHash(hashProfile, values.Data, r.Config.Release)
 	if localBinding != nil && len(localBinding.Pods) > 0 && localBinding.ConfigurationHash != cfgHash {
@@ -264,6 +272,9 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 		}
 	}
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name + "-profile", Namespace: dep.Namespace, Labels: map[string]string{ownerLabel: name}}, Data: map[string]string{"sidecar-spec.yaml": raw}}
+	if len(providers) > 0 {
+		cm.Data["provider-tls.json"] = string(providerJSON)
+	}
 	if localBinding != nil {
 		localBinding.ConfigurationHash = cfgHash
 		rendered, _ := json.Marshal(localBinding)
@@ -287,7 +298,10 @@ func (r *Reconciler) adopt(ctx context.Context, mas *unstructured.Unstructured, 
 	if r.canonical != nil {
 		resourceConfig.RuntimeActivation = &runtimegate.KubernetesConfig{Namespace: dep.Namespace, Binding: name, BindingUID: string(b.GetUID()), Epoch: r.Config.Installation + ":" + string(b.GetUID()), Generation: cfgHash, PodUIDPath: "/etc/sidecar/pod/uid", TokenPath: "/etc/sidecar/api/token", CAPath: "/etc/sidecar/api/ca.crt"}
 	}
-	for _, object := range desiredResources(dep.Namespace, name, values.Data, resourceConfig, requiresInboundTLS(parsedProfile)) {
+	resources := desiredResources(dep.Namespace, name, values.Data, resourceConfig, requiresInboundTLS(parsedProfile))
+	resources = append(resources, install.ProviderTLSResources(dep.Namespace, name, providers)...)
+	resources = append(resources, install.InboundTLSPortResources(dep.Namespace, name, parsedProfile)...)
+	for _, object := range resources {
 		if err := (&install.Store{Client: r}).Upsert(ctx, object, name); err != nil {
 			return r.reporter().Fail(ctx, b, "IstioResourceFailure")
 		}

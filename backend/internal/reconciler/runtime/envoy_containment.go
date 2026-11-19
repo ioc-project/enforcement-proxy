@@ -392,7 +392,7 @@ func (d *DockerRuntime) stageEnvoyTrustedIngressPeers(ctx context.Context, plan 
 	if len(peers) == 0 {
 		return nil
 	}
-	args, err := d.composeArgs(d.overridePath(plan))
+	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 	if err != nil {
 		return err
 	}

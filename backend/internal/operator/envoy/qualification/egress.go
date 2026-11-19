@@ -173,6 +173,10 @@ func ValidEgressContainment(raw []byte, bindings ...string) bool {
 									valid = false
 								}
 							}
+						case "envoy.filters.network.rbac":
+							if !tlsBlackholeOnly(chain) || !safeBlackholeRBAC(filter) {
+								valid = false
+							}
 						default:
 							// This pinned native Istio metadata filter cannot open upstream
 							// connections. Any other network extension needs separate qualification.

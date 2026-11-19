@@ -262,7 +262,7 @@ func (d *DockerRuntime) replicaCandidates(ctx context.Context, plan planmodel.HT
 		return nil, errors.New("physical startup plan is absent")
 	}
 	services := contract.SortedNames(plan.Replicas.Startup)
-	args, err := d.composeArgs(d.overridePath(plan))
+	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +324,7 @@ func (d *DockerRuntime) replicaCandidates(ctx context.Context, plan planmodel.HT
 }
 
 func (d *DockerRuntime) validateReplicaCandidate(item observation.Inspection, plan planmodel.HTTPPlan, healthy bool) error {
-	files := append(slices.Clone(d.Setup.Files), d.overridePath(plan))
+	files := d.appliedComposeFiles(plan)
 	if item.Project != d.Setup.Project || item.WorkingDir != d.Setup.ProjectDirectory || !slices.Equal(strings.Split(item.ConfigFiles, ","), files) || !strings.EqualFold(item.Oneoff, "false") {
 		return errors.New("startup candidate has conflicting Compose provenance")
 	}
@@ -519,7 +519,7 @@ func (d *DockerRuntime) EnsureReplicaDependencies(ctx context.Context, plan plan
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	for _, name := range order {
-		args, err := d.composeArgs(d.overridePath(plan))
+		args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 		if err != nil {
 			return err
 		}
@@ -553,7 +553,7 @@ func (d *DockerRuntime) EnsureReplicaDependencies(ctx context.Context, plan plan
 }
 func (d *DockerRuntime) VerifyReplicaDependencies(ctx context.Context, plan planmodel.HTTPPlan, requirements map[string]string) error {
 	names := contract.SortedNames(requirements)
-	args, err := d.composeArgs(d.overridePath(plan))
+	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 	if err != nil {
 		return err
 	}

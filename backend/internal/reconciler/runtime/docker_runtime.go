@@ -59,10 +59,30 @@ func (d *DockerRuntime) Model(ctx context.Context) (planmodel.ComposeModel, stri
 	if json.Unmarshal(raw, &model) != nil || model.Name != d.Setup.Project || len(model.Services) == 0 {
 		return planmodel.ComposeModel{}, "", errors.New("Docker returned an invalid scoped Compose model")
 	}
+
+	// Resolve path references separately, without loading env-file values. Native
+	// extends rebases paths per source; the final slot overrides must retain the
+	// owner's original project-directory resolution instead.
+	pathRaw, err := d.Execute(ctx, "read native Compose path references", docker.ReadTimeout, append(args, "config", "--no-env-resolution", "--format", "json")...)
+	if err != nil {
+		return planmodel.ComposeModel{}, "", fmt.Errorf("native Compose path observation requires config --no-env-resolution (packaged Compose 5.1.4+): %w", err)
+	}
+	var pathModel planmodel.ComposeModel
+	if json.Unmarshal(pathRaw, &pathModel) != nil || pathModel.Name != model.Name || len(pathModel.Services) != len(model.Services) {
+		return planmodel.ComposeModel{}, "", errors.New("Docker returned invalid native Compose path references")
+	}
 	for name, service := range model.Services {
 		if !contract.ServiceName(name) {
 			return planmodel.ComposeModel{}, "", errors.New("Docker returned an invalid Compose service")
 		}
+		paths, exists := pathModel.Services[name]
+		if !exists {
+			return planmodel.ComposeModel{}, "", errors.New("native Compose path reference service is absent")
+		}
+		service.NativePathsResolved = true
+		service.EnvFiles = paths.EnvFiles
+		service.LabelFiles = paths.LabelFiles
+		service.NativeVolumes = paths.NativeVolumes
 		selected := map[string]string{}
 		for _, key := range observation.EnvironmentKeys() {
 			if value, present := service.Environment[key]; present {
@@ -76,7 +96,7 @@ func (d *DockerRuntime) Model(ctx context.Context) (planmodel.ComposeModel, stri
 		}
 		model.Services[name] = service
 	}
-	digest := sha256.Sum256(raw)
+	digest := sha256.Sum256(append(raw, pathRaw...))
 	return model, hex.EncodeToString(digest[:]), nil
 }
 
@@ -96,7 +116,7 @@ func (d *DockerRuntime) Apply(ctx context.Context, plan planmodel.HTTPPlan, over
 	if overridePath != d.overridePath(plan) {
 		return errors.New("Compose override does not match the selected generation")
 	}
-	args, err := d.composeArgs(overridePath)
+	args, err := d.composeArgs(overridePath, d.replicaComposeFiles(plan)...)
 	if err != nil {
 		return err
 	}
@@ -240,7 +260,7 @@ func (d *DockerRuntime) planServices(plan planmodel.HTTPPlan) ([]string, error) 
 	return append([]string{d.Setup.GatewayService}, workloads...), nil
 }
 
-func (d *DockerRuntime) composeArgs(override string) ([]string, error) {
+func (d *DockerRuntime) composeArgs(override string, inheritance ...string) ([]string, error) {
 	if !contract.ServiceName(d.Setup.Project) || !filepath.IsAbs(d.Setup.ProjectDirectory) || len(d.Setup.Files) == 0 {
 		return nil, errors.New("complete scoped Compose installation required")
 	}
@@ -253,6 +273,9 @@ func (d *DockerRuntime) composeArgs(override string) ([]string, error) {
 			return nil, errors.New("invalid Compose file path")
 		}
 		args = append(args, "-f", d.resolvePath(path))
+	}
+	for _, file := range inheritance {
+		args = append(args, "-f", file)
 	}
 	if override != "" {
 		args = append(args, "-f", override)
@@ -348,7 +371,7 @@ func (d *DockerRuntime) verifyApplied(ctx context.Context, plan planmodel.HTTPPl
 	if err != nil {
 		return "", err
 	}
-	args, err := d.composeArgs(d.overridePath(plan))
+	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 	if err != nil {
 		return "", err
 	}
@@ -483,11 +506,7 @@ func (d *DockerRuntime) verifyNamespaces(ctx context.Context, expected map[strin
 }
 
 func (d *DockerRuntime) verifyContainer(item observation.Inspection, plan planmodel.HTTPPlan) error {
-	configFiles := make([]string, 0, len(d.Setup.Files)+1)
-	for _, file := range d.Setup.Files {
-		configFiles = append(configFiles, d.resolvePath(file))
-	}
-	configFiles = append(configFiles, d.overridePath(plan))
+	configFiles := d.appliedComposeFiles(plan)
 	if item.Project != d.Setup.Project || item.WorkingDir != d.Setup.ProjectDirectory || !slices.Equal(strings.Split(item.ConfigFiles, ","), configFiles) || !strings.EqualFold(item.Oneoff, "false") {
 		return errors.New("container does not match applied Compose ownership and generation")
 	}
@@ -854,4 +873,22 @@ func (d *DockerRuntime) EngineIdentity(ctx context.Context) (string, error) {
 
 func ValidDaemonIdentity(identity string) bool {
 	return identity != "" && len(identity) <= 1024 && identity == strings.TrimSpace(identity) && !strings.ContainsAny(identity, "\x00\r\n")
+}
+
+func (d *DockerRuntime) replicaComposeFiles(plan planmodel.HTTPPlan) []string {
+	var files []string
+	if plan.Replicas != nil {
+		for _, file := range plan.Replicas.ComposeFiles {
+			files = append(files, filepath.Join(filepath.Dir(d.overridePath(plan)), file))
+		}
+	}
+	return files
+}
+func (d *DockerRuntime) appliedComposeFiles(plan planmodel.HTTPPlan) []string {
+	files := make([]string, 0, len(d.Setup.Files)+1)
+	for _, file := range d.Setup.Files {
+		files = append(files, d.resolvePath(file))
+	}
+	files = append(files, d.replicaComposeFiles(plan)...)
+	return append(files, d.overridePath(plan))
 }

@@ -311,7 +311,7 @@ class ContainerdQualificationTests(unittest.TestCase):
         args=command.call_args.args
         self.assertIn('ctr',args);self.assertIn('run',args);self.assertIn('--rm',args)
         self.assertNotIn('docker',args);self.assertNotIn('--net-host',args);self.assertNotIn('--cni',args)
-        self.assertEqual(args[-3:],('/bin/sh','-ec','sha256sum /ioc_sidecar_core.so'))
+        self.assertEqual(args[-3:],('/bin/sh','-ec',"'sha256sum /ioc_sidecar_core.so'"))
 
 
 class RetainedNativeBindingTests(unittest.TestCase):

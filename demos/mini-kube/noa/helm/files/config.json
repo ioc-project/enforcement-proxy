@@ -102,7 +102,7 @@
       "destinations": [
         "${noa.llm}"
       ],
-      "pattern": "(?i)(?:^|[^0-9.]|(?:^|[^0-9])\\.)\\b(?:\\d{4}[ -]?){3}\\d{1,4}\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}",
+      "pattern": "(?i)(?:^|[^0-9.]|(?:^|[^0-9])\\.)\\b(?:\\d{13,16}|\\d{4}[ -]\\d{4}[ -]\\d{4}[ -]\\d{1,4})\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}",
       "evidence": "llm_input"
     },
     {

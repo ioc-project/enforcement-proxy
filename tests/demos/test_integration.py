@@ -13,6 +13,7 @@ import tempfile
 import json
 import asyncio
 import base64
+import hashlib
 import tomllib
 
 
@@ -322,11 +323,14 @@ class DockerVerificationScopeTest(unittest.TestCase):
 class DeploymentRecoveryReadinessTest(unittest.TestCase):
     services = ('noa', 'noa-moderator', 'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp')
 
-    def exercise(self, states, *, timeout=8):
+    def exercise(self, states, *, timeout=8, adapter="envoy"):
         module = load('enforcement')
+        identities = test_identity()
         now = [0.0]
         attempts, calls = [], []
         current = [None]
+        def identifier(role, generation):
+            return hashlib.sha256((role + "|" + generation).encode()).hexdigest()
         def run(argv, **options):
             calls.append(argv)
             self.assertGreater(options['timeout'], 0)
@@ -342,26 +346,48 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
                 if row.get('context_unready'):
                     row['consumed'] = True
                     raise subprocess.CalledProcessError(1, argv, stderr='secret must not escape')
+                row['context_checked'] = True
                 value = ''
             elif argv[:2] == ['docker', 'ps']:
+                self.assertIn('--no-trunc', argv)
+                self.assertIn('label=com.docker.compose.project=owned-project', argv)
+                self.assertIn('label=com.docker.compose.oneoff=False', argv)
                 if current[0] is None or current[0].get('consumed'):
                     current[0] = dict(states[min(len(attempts), len(states)-1)])
                     attempts.append(current[0])
                 row = current[0]
                 suffix = row.get('generation', 'old')
-                if row.get('replace') and row.get('inspected'):
+                if ((row.get('replace') and row.get('inspected'))
+                        or row.get('replace_after_context') and row.get('context_checked')):
                     suffix = 'replacement'
                     row['consumed'] = True
-                value = '\n'.join(json.dumps({'id': role + '-' + suffix, 'service': role}) for role in self.services)
+                candidates = [(role, identifier(role, suffix), 'arbitrary-physical-' + str(index) if adapter == 'envoy' else role)
+                              for index, role in enumerate(self.services)]
+                if row.get('ambiguous'):
+                    candidates.append(('noa-mcp', identifier('noa-mcp', 'duplicate'), 'another-physical-slot'))
+                if row.get('short_id'):
+                    role, full, native = candidates[0]
+                    candidates[0] = (role, full[:12], native)
+                row['candidates'] = candidates
+                value = '\n'.join(json.dumps({'id': full, 'service': native}) for role, full, native in candidates)
             elif argv[:2] == ['docker', 'inspect']:
                 row = current[0]
                 row['inspected'] = True
-                value = json.dumps([{'Id': role + '-' + row.get('generation', 'old'),
-                    'Config': {'Labels': {'com.docker.compose.project': 'owned-project',
-                                         'com.docker.compose.service': role}},
-                    'State': {'Running': True, 'Health': {'Status': 'unhealthy' if row.get('unhealthy') == role else 'healthy'}}}
-                    for role in self.services])
-                if row.get('unhealthy'):
+                self.assertEqual(argv[2:], [full for role, full, native in row['candidates']])
+                inspected = []
+                for role, full, native in row['candidates']:
+                    alias = 'noa-caller' if role == 'noa' else role
+                    canonical, _ = identities.route(alias, alias)
+                    key = 'MCP_SERVER_ID' if role == 'noa-mcp' else 'AGENT_ID'
+                    inspected.append({'Id': identifier(role, 'stale') if row.get('stale_inspect') else full,
+                        'Config': {'Labels': {'com.docker.compose.project': row.get('observed_project', 'owned-project'),
+                                             'com.docker.compose.service': native,
+                                             'com.docker.compose.oneoff': row.get('oneoff', 'False')},
+                                   'Env': ['MAS_ID=' + row.get('mas_id', identities.mas_id),
+                                           'WORKSPACE=' + row.get('workspace', 'default'), key + '=' + canonical]},
+                        'State': {'Running': True, 'Health': {'Status': 'unhealthy' if row.get('unhealthy') == role else 'healthy'}}})
+                value = json.dumps(inspected)
+                if row.get('unhealthy') or row.get('ambiguous') or row.get('stale_inspect'):
                     row['consumed'] = True
             else:
                 self.assertEqual(argv, ['bash', str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'status'])
@@ -379,12 +405,33 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
             now[0] += seconds
         with patch.dict(os.environ, {'RUNTIME_ENV': '/owner.env', 'COMPOSE_PROJECT_NAME': 'owned-project',
                                     'RUNTIME_STATE_DIRECTORY': '/stale-export'}, clear=True), \
-                patch.object(module, 'load_deployment_identity', return_value=type('Identity', (), {'mas_id': 'canonical-mas'})()), \
+                patch.object(module, 'ADAPTER', adapter), \
+                patch.object(module, 'load_deployment_identity', return_value=identities), \
                 patch.object(module.subprocess, 'run', side_effect=run), \
                 patch.object(module.time, 'monotonic', side_effect=lambda: now[0]), \
                 patch.object(module.time, 'sleep', side_effect=sleep):
             module.wait_deployment_ready(timeout=timeout)
         return attempts, calls
+
+    def test_canonical_physical_slots_pass_with_batch_inspections_and_shadi_logical_slots_still_pass(self):
+        for adapter in ('envoy', 'shadi'):
+            with self.subTest(adapter=adapter):
+                attempts, calls = self.exercise([{}], adapter=adapter)
+                self.assertEqual(len(attempts), 1)
+                inspections = [call for call in calls if call[:2] == ['docker', 'inspect']]
+                self.assertEqual(len(inspections), 3)
+                self.assertTrue(all(len(call[2:]) == 6 for call in inspections))
+
+    def test_ambiguous_or_stale_physical_ids_cannot_pass_and_recovery_is_reread(self):
+        for state in ({'ambiguous': True}, {'stale_inspect': True}, {'replace_after_context': True}):
+            with self.subTest(state=state):
+                attempts, _ = self.exercise([state, {'generation': 'replacement'}])
+                self.assertEqual(len(attempts), 2)
+        for state in ({'short_id': True}, {'ambiguous': True}, {'stale_inspect': True},
+                      {'mas_id': 'another-mas'}, {'workspace': 'another-workspace'},
+                      {'observed_project': 'another-project'}, {'oneoff': 'True'}):
+            with self.subTest(state=state), self.assertRaisesRegex(AssertionError, 'qualified demo readiness'):
+                self.exercise([state], timeout=3)
 
     def test_healthy_workloads_do_not_pass_before_current_installation_is_active(self):
         attempts, calls = self.exercise([{'active': False}, {'active': True}])

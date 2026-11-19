@@ -21,11 +21,7 @@ func (d *DockerRuntime) VerifySHADi(ctx context.Context, plan planmodel.HTTPPlan
 	return d.verifyApplied(ctx, plan)
 }
 func (d *DockerRuntime) verifySHADiContainer(item observation.Inspection, plan planmodel.HTTPPlan) error {
-	configFiles := []string{}
-	for _, file := range d.Setup.Files {
-		configFiles = append(configFiles, d.resolvePath(file))
-	}
-	configFiles = append(configFiles, d.overridePath(plan))
+	configFiles := d.appliedComposeFiles(plan)
 	if item.Project != d.Setup.Project || item.WorkingDir != d.Setup.ProjectDirectory || !slices.Equal(strings.Split(item.ConfigFiles, ","), configFiles) || !strings.EqualFold(item.Oneoff, "false") {
 		return errors.New("SHADi container ownership or applied generation differs")
 	}

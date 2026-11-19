@@ -62,6 +62,19 @@ Sharing a network namespace does not share that process identity; a reboot canno
 old receipt by reusing kernel namespace numbers. Host/shared
 PID namespaces are unsupported. Recreated instances cannot reuse a prior startup receipt. Original Compose
 services remain the authoritative logical references; replicas share the supplied member ID.
+
+Physical Docker slots inherit each captured native Compose file in its original order through
+reference-only generated fragments, followed by the controller's final overrides. Compose retains
+owner environment and env-file values, platform, readiness and security settings; generated
+fragments contain source paths and service references, never copies of those owner values.
+The applied generation's provenance includes these fragments. Native service-level `extends`
+remains resolved by Compose. Top-level `include` is currently unsupported for physical replica
+inheritance and fails explicitly, including when a captured file partially overrides an included
+service; selected services must be defined in the captured native files. A separate native
+`config --no-env-resolution` observation supplies only env-file and label-file references and normalized mount
+metadata, preserving project-directory path resolution when native files live in other directories.
+No env-file values are copied into generated artifacts.
+
 OpenShell currently requires one replica per MCP service because its TCP ingress tunnels have
 no MCP session affinity; other adapters retain their existing replica behavior.
 
@@ -279,6 +292,10 @@ when the MAS has at least one supported connection. Kubernetes qualifies its act
 generation through the same owner, admission, artifact and lease checks. Its coverage remains zero
 with `NoSupportedMediatedConnection`, `Qualified=false` and a non-`Active` phase; a physical lease
 does not establish mediated coverage. Generated empty route tables deny unclassified HTTP; only their explicit operational controls may pass without business CF. Legacy tables with omitted `unmatched_action` retain pass-through and carry no containment guarantee.
+The explicit native NOA caller is an operational-only exception: its declared public POST `/ask`
+and outbound POST `/ask` plus GET `/ready` controls qualify the contained routing integration.
+Its coverage reports `mediated: 0, operationalOnly: true`; it does not acquire business CF semantics.
+Telemetry/probes alone do not qualify an arbitrary route-free member.
 An entirely route-free nonempty MAS is rejected. An empty member list remains desired removal.
 
 
@@ -300,7 +317,9 @@ The NOA `NOA_MODERATOR_URL` convention preserves only its public `/ask` and read
 native receiver controls require the ingress caller's service-account certificate. Health controls
 come from exact declared HTTP probes. These integrations do not create additional canonical agents.
 
-Production Docker Envoy adoption requires Compose replacement-tag support and Docker isolated
+Production Docker Envoy adoption requires Compose with verified native env-file reference
+preservation (`config --no-env-resolution`; packaged Compose v5.1.4) and replacement tags,
+and Docker isolated
 internal bridge support (Docker 28+; packet probe evidence here uses 29.9.3). Singleton and replicated
 application processes use private bridges with IPv6 disabled and no bridge gateway. Only the
 trusted gateway namespace owner and explicit trusted ingress peers may share a bridge. MCP no
@@ -321,11 +340,32 @@ active HTTP forwarding manager must contain the qualified Go chain, with only pi
 health/metrics exceptions. Egress policy permits TCP subject to that interception and UDP53 only
 to kube-system/kube-dns Pods. It is not a standalone TCP destination allow-list. Node-local/external
 DNS, TCP DNS fallback, arbitrary UDP/QUIC and uninspectable application TLS are unsupported here.
+An explicit inspected provider transport can originate verified TLS after HTTP inspection. The
+Pod annotation `ioc.cisco.com/provider-tls-origination` is a JSON map from a supported provider
+setting to its original HTTPS URL. Its matching application setting must use HTTP port 80 at the
+same DNS host and path. The controller generates binding-owned ServiceEntry HTTP-to-TLS port
+steering and a workload-scoped DestinationRule with SIMPLE TLS, exact SNI/SAN and system CA
+verification. The original URL enters the physical configuration hash. Qualification requires the
+active DNS cluster's exact endpoint/port, verified TLS context and active file-root SDS trust when
+used by pinned Istio; warming or absent configuration cannot release the lease. Opaque application
+HTTPS remains unsupported and blocked. This is TLS origination, not TLS interception. Native NOA
+Envoy setup derives this declaration and HTTP application setting from the configured real HTTPS
+provider; no per-owner route file is needed.
 Protected filters cannot be disabled or overridden per route. Traceparent Wasm fails closed;
 each active ECDS instance must resolve to the pinned module without alternate fallback code. Unknown HTTP/network/listener
 extensions, UDP listeners, request mirroring and internal redirect/cluster plugins fail qualification.
+A pre-existing unscoped internal mesh DestinationRule is compatible only in its minimal
+certificate-bound form: exact same-namespace selected Service DNS host, one live Deployment owner,
+`ISTIO_MUTUAL`, and its exact actual service-account SAN. Extra transport/routing knobs, external
+or wildcard hosts, ambiguous owners and mismatched certificates cannot use this exception.
 Additional selecting Egress policies are additive and fail qualification; ingress-only policies
 remain independent. A status bit or an Istio REGISTRY_ONLY setting is insufficient network evidence.
+
+The sidecar process shares one Kubernetes activation poller across HCM configurations only when
+the full binding identity, epoch/generation, Pod/token/CA projection paths and resolved API server
+are identical. Each HCM holds an independent reference; closing it invalidates its held admissions
+without revoking siblings, and the last reference closes the poller/transport. Sharing does not
+change the 30-second lease bound, API-error revocation or same-revision reactivation rejection.
 
 The new native profile requires the [node guard](../../deployments/node-guard/README.md)
 and the qualified derivative proxy image ([ADR 0049](../decisions/0049-native-node-guard-and-proxy-startup-fencing.md)).

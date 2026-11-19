@@ -91,7 +91,7 @@ def checksum(cluster, command, image, filename):
         # ctr creates a fresh network namespace; no CNI or host network is used.
         args = ['sudo', 'ctr', '-n', 'k8s.io', 'run', '--rm', image,
                 'ioc-noa-checksum-' + uuid.uuid4().hex, '/bin/sh', '-ec',
-                'sha256sum ' + shlex.quote(filename)]
+                shlex.quote('sha256sum ' + shlex.quote(filename))]
     else:
         args = ['docker', 'run', '--rm', '--network', 'none', '--entrypoint', 'sha256sum', image, filename]
     return command('minikube', 'ssh', '-p', cluster.context, '--', *args)

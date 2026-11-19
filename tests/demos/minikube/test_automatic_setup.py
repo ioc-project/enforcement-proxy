@@ -65,8 +65,23 @@ class CanonicalSetupTest(unittest.TestCase):
             app = values['workloads'][name]['podSpec']['containers'][0]
             env = {e['name']: e.get('value') for e in app['env']}
             self.assertEqual(env['MCP_SERVER_URL'], 'http://noa-mcp:8001/mcp')
-            self.assertEqual(env['AI_GATEWAY_BASE_URL'], 'https://provider.example/v1')
+            self.assertEqual(env['AI_GATEWAY_BASE_URL'], 'http://provider.example/v1')
+            declaration = values['workloads'][name]['podAnnotations']['ioc.cisco.com/provider-tls-origination']
+            self.assertEqual(json.loads(declaration), {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'})
             self.assertNotIn('HTTP_CERT_FILE', env)
+
+    def test_envoy_preserves_original_provider_tls_port(self):
+        original = 'https://provider.example:8443/v1'
+        values = chart_values.values(env=self.owner_env('envoy') | {'AI_GATEWAY_BASE_URL': original})
+        workload = values['workloads']['noa-moderator']
+        environment = {entry['name']: entry.get('value') for entry in workload['podSpec']['containers'][0]['env']}
+        self.assertEqual(environment['AI_GATEWAY_BASE_URL'], 'http://provider.example/v1')
+        self.assertEqual(json.loads(workload['podAnnotations']['ioc.cisco.com/provider-tls-origination']),
+                         {'AI_GATEWAY_BASE_URL': original})
+
+    def test_envoy_refuses_secret_bearing_provider_topology(self):
+        with self.assertRaisesRegex(ValueError, 'without credentials'):
+            chart_values.values(env=self.owner_env('envoy') | {'AI_GATEWAY_BASE_URL': 'https://user:password@provider.example/v1'})
 
     def test_public_ingress_is_limited_to_noa_caller(self):
         _, objects = self.render('envoy')

@@ -69,7 +69,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         'RUNTIME_IDENTITY_RECEIPT': str(directory / 'provisioning-receipt.json') if owned else '',
         'RUNTIME_IDENTITY_PROJECTION': '{}',
         'RUNTIME_STATE_DIRECTORY': str(state),
-        'RUNTIME_CONTROLLER_NAME': 'ioc-scale-demo-noa-enforcement-operator',
+        'RUNTIME_CONTROLLER_NAME': (values.get('DEMO_CONTAINER_PREFIX') or 'ioc-scale-demo-noa') + '-enforcement-operator',
         'RUNTIME_CONTROLLER_PROJECT': json.loads((demo / 'cf-contract.json').read_text())['project'],
         'COMPOSE_PROJECT_NAME': json.loads((demo / 'cf-contract.json').read_text())['project'],
         'COMPOSE_PROFILES': '',

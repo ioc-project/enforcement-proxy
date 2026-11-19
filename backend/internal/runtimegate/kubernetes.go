@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -44,16 +45,17 @@ type KubernetesGrant struct {
 }
 
 type KubernetesGate struct {
-	mu            sync.Mutex
-	cfg           KubernetesConfig
-	client        *http.Client
-	cancel        context.CancelFunc
-	now           func() time.Time
-	done          chan struct{}
-	observed      KubernetesGrant
-	deadline      time.Time
-	active        bool
-	invalidations uint64
+	mu                   sync.Mutex
+	cfg                  KubernetesConfig
+	client               *http.Client
+	cancel               context.CancelFunc
+	now                  func() time.Time
+	done                 chan struct{}
+	observed             KubernetesGrant
+	deadline             time.Time
+	active               bool
+	lastObservationCause string
+	invalidations        uint64
 }
 
 func NewKubernetes(cfg KubernetesConfig) (*KubernetesGate, error) {
@@ -121,43 +123,66 @@ func (g *KubernetesGate) Refresh(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	err := g.observe(ctx)
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if err != nil {
-		g.mu.Lock()
 		g.invalidateLocked()
-		g.mu.Unlock()
+		cause := "observation"
+		if rejected, ok := err.(kubernetesObservationError); ok {
+			cause = string(rejected)
+		}
+		if cause != g.lastObservationCause {
+			slog.Warn("Kubernetes activation observation rejected", "stage", "runtime_activation.observation_rejected", "cause", cause, "namespace", g.cfg.Namespace, "binding", g.cfg.Binding)
+		}
+		g.lastObservationCause = cause
+		return ErrInactive
 	}
-	return err
+	g.lastObservationCause = ""
+	return nil
 }
+
+// These internal categories never expose transport errors, response bodies or
+// projection paths. Refresh retains the public ErrInactive contract.
+type kubernetesObservationError string
+
+func (kubernetesObservationError) Error() string     { return ErrInactive.Error() }
+func rejectKubernetesObservation(cause string) error { return kubernetesObservationError(cause) }
+
 func (g *KubernetesGate) observe(ctx context.Context) error {
 	token, err := os.ReadFile(g.cfg.TokenPath)
 	if err != nil || len(token) > 16384 {
-		return ErrInactive
+		return rejectKubernetesObservation("token_projection")
 	}
 	uid, err := os.ReadFile(g.cfg.PodUIDPath)
 	if err != nil || len(uid) > 1024 {
-		return ErrInactive
+		return rejectKubernetesObservation("pod_projection")
 	}
 	podUID := strings.TrimSpace(string(uid))
 	if podUID == "" {
-		return ErrInactive
+		return rejectKubernetesObservation("pod_projection")
 	}
 	endpoint := fmt.Sprintf("%s/apis/ioc.cisco.com/v1alpha1/namespaces/%s/mediationbindings/%s", g.cfg.Server, g.cfg.Namespace, g.cfg.Binding)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return ErrInactive
+		return rejectKubernetesObservation("api_request")
 	}
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
 	resp, err := g.client.Do(req)
 	if err != nil {
-		return ErrInactive
+		cause := "api_transport"
+		var timedOut net.Error
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) || (errors.As(err, &timedOut) && timedOut.Timeout()) {
+			cause = "api_timeout"
+		}
+		return rejectKubernetesObservation(cause)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return ErrInactive
+		return rejectKubernetesObservation("api_status")
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
 	if err != nil || len(raw) > 1<<20 {
-		return ErrInactive
+		return rejectKubernetesObservation("api_response")
 	}
 	var binding struct {
 		Metadata struct {
@@ -170,23 +195,26 @@ func (g *KubernetesGate) observe(ctx context.Context) error {
 	}
 	if json.Unmarshal(raw, &binding) != nil || binding.Metadata.UID != g.cfg.BindingUID ||
 		(len(binding.Metadata.DeletionTimestamp) != 0 && string(binding.Metadata.DeletionTimestamp) != "null") {
-		return ErrInactive
+		return rejectKubernetesObservation("binding_identity")
 	}
 	grant := binding.Status.Gate
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
 	if grant.Revision == 0 || grant.Revision < g.observed.Revision {
-		return ErrInactive
+		return rejectKubernetesObservation("revision_rollback")
 	}
 	if grant.Revision == g.observed.Revision {
 		if !reflect.DeepEqual(grant, g.observed) {
 			g.invalidateLocked()
-			return ErrInactive
+			return rejectKubernetesObservation("revision_mutation")
 		}
 		// An unchanged API response cannot renew either deadline or a revoked state.
-		if !g.active || !now.Before(g.deadline) || !now.Before(grant.ExpiresAt) {
-			return ErrInactive
+		if !now.Before(g.deadline) || !now.Before(grant.ExpiresAt) {
+			return rejectKubernetesObservation("lease_expired")
+		}
+		if !g.active {
+			return rejectKubernetesObservation("awaiting_renewal")
 		}
 		return nil
 	}
@@ -198,7 +226,18 @@ func (g *KubernetesGate) observe(ctx context.Context) error {
 	}
 	g.deadline = now.Add(remaining)
 	if !g.active {
-		return ErrInactive
+		cause := "pod_not_admitted"
+		switch {
+		case grant.Revoked:
+			cause = "revoked"
+		case grant.Epoch != g.cfg.Epoch:
+			cause = "epoch_mismatch"
+		case grant.Generation != g.cfg.Generation:
+			cause = "generation_mismatch"
+		case !now.Before(grant.ExpiresAt):
+			cause = "lease_expired"
+		}
+		return rejectKubernetesObservation(cause)
 	}
 	return nil
 }

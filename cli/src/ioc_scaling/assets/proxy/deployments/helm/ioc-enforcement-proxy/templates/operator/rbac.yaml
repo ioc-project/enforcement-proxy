@@ -90,7 +90,7 @@ rules:
     resources: [networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [networking.istio.io]
-    resources: [envoyfilters, proxyconfigs]
+    resources: [envoyfilters, proxyconfigs, serviceentries, destinationrules]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [extensions.istio.io]
     resources: [wasmplugins]

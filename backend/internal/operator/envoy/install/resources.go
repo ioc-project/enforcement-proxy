@@ -15,6 +15,8 @@ import (
 
 var ResourceGVKs = []schema.GroupVersionKind{{Group: "networking.istio.io", Version: "v1alpha3", Kind: "EnvoyFilter"}, {Group: "extensions.istio.io", Version: "v1alpha1", Kind: "WasmPlugin"}, {Group: "networking.istio.io", Version: "v1beta1", Kind: "ProxyConfig"}, {Group: "telemetry.istio.io", Version: "v1", Kind: "Telemetry"}, {Group: "networking.k8s.io", Version: "v1", Kind: "NetworkPolicy"}}
 
+func init() { ResourceGVKs = append(ResourceGVKs, ProviderServiceGVK, ProviderRuleGVK) }
+
 func DesiredResources(namespace, binding string, values map[string]string, cfg common.Config, inboundTLS ...bool) []*unstructured.Unstructured {
 	selector := map[string]interface{}{ownerLabel: binding}
 	objects := []*unstructured.Unstructured{}
