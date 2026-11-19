@@ -70,6 +70,7 @@ are historical.
 | [0048 — Envoy protected workloads deny network bypass](0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
 | [0048 — Proposed cooperative MasLab authorization adapter](0048-proposed-maslab-authorization-adapter.md) | Proposed |
 | [0049 — Native node guard and proxy instance startup fencing](0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
+| [0049 — Proposed stdio transport for MasLab MCP tools](0049-proposed-maslab-stdio-tool-transport.md) | Proposed |
 
 ## Superseded
 

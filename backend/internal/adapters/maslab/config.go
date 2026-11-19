@@ -88,8 +88,8 @@ func (c Config) Validate() error {
 		if r.Kind != "delegation" && r.Kind != "tool" && r.Kind != "release" {
 			return errors.New("unsupported route kind")
 		}
-		if r.Transport != "http" {
-			return errors.New("routes require explicit http operation transport")
+		if !validOperationTransport(r.Kind, r.Transport) {
+			return errors.New("delegation/release require http; tools require http or stdio")
 		}
 		if (r.Kind == "tool" && !validID(r.Tool)) || (r.Kind != "tool" && r.Tool != "") {
 			return errors.New("only tool routes require an exact tool name")
@@ -97,4 +97,8 @@ func (c Config) Validate() error {
 		seen[r] = true
 	}
 	return nil
+}
+
+func validOperationTransport(kind, transport string) bool {
+	return transport == "http" || (kind == "tool" && transport == "stdio")
 }

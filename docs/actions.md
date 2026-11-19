@@ -39,6 +39,7 @@ This is local exported work state, not live remote state or runtime verification
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `bwuz` | Standardize published proxy image names on ioc-<component> | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 | `ijdf` | Prepare a reference-only MasLab authorization adapter | in_progress | P2 | beryder | — |
+| `ra6u` | Propose stdio metadata for MasLab MCP tool authorization | in_progress | P2 | beryder | — |
 | `vnwy` | Migrate Cognition Fabric integration to ioc-project | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 | `x2dt` | Review and refresh MasLab proxy PRs 383 and 388 | in_progress | P2 | beryder | — |
 
@@ -53,5 +54,6 @@ This is local exported work state, not live remote state or runtime verification
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
 | 6an0 | Configure and qualify GitHub Projects enrollment for the current organization | Explicit blocked status; inspect issue |
 | gxf | DISAGREEMENT: does Cilium mediate, or only observe? | edg.1 |
+| ra6u | Propose stdio metadata for MasLab MCP tool authorization | ijdf |
 
 P3 and deferred work remain in Beads; readiness is not a new delivery commitment.

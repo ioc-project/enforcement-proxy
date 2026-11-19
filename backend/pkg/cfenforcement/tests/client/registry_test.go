@@ -94,11 +94,30 @@ func TestOpenShellAdapterIsHTTPOnly(t *testing.T) {
 }
 
 func TestMasLabAdapterRejectsUnsupportedCarriers(t *testing.T) {
-	for _, transport := range []string{cfenforcement.TransportHTTP, cfenforcement.TransportSLIM, "stdio", "in_process"} {
+	for _, transport := range []string{cfenforcement.TransportHTTP, cfenforcement.TransportSLIM, "in_process"} {
 		extra := map[string]string{cfenforcement.KeyTransport: transport, cfenforcement.KeyAdapter: cfenforcement.AdapterMasLab}
 		_, err := cfenforcement.ValidateExtra(extra)
 		if (err == nil) != (transport == cfenforcement.TransportHTTP) {
 			t.Fatalf("MasLab transport %q: %v", transport, err)
+		}
+	}
+}
+
+func TestStdioRequiresMasLabToolProfile(t *testing.T) {
+	for _, adapter := range []string{"", cfenforcement.AdapterMasLab, cfenforcement.AdapterSHADIVerifier, cfenforcement.AdapterOpenShellMiddleware} {
+		for _, kind := range []string{"", cfenforcement.ItemKindToolCall, cfenforcement.ItemKindL9Message} {
+			extra := map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportStdio}
+			if adapter != "" {
+				extra[cfenforcement.KeyAdapter] = adapter
+			}
+			if kind != "" {
+				extra[cfenforcement.KeyItemKind] = kind
+			}
+			_, err := cfenforcement.ValidateExtra(extra)
+			allowed := adapter == cfenforcement.AdapterMasLab && kind == cfenforcement.ItemKindToolCall
+			if (err == nil) != allowed {
+				t.Fatalf("stdio adapter=%q kind=%q: %v", adapter, kind, err)
+			}
 		}
 	}
 }

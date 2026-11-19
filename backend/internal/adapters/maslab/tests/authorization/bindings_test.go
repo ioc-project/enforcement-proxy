@@ -128,7 +128,7 @@ func TestOperationTransportMatrix(t *testing.T) {
 					route.Tool = "write"
 				}
 				c.Routes = []maslab.Route{route}
-				allowed := transport == "http"
+				allowed := transport == "http" || kind == "tool"
 				if !allowed {
 					if c.Validate() == nil {
 						t.Fatal("unsupported configured combination accepted")
@@ -175,8 +175,8 @@ func TestUnregisteredOrUnsupportedTransportsNeverReachCF(t *testing.T) {
 	in.Kind = "tool"
 	in.Tool = "write"
 	in.Transport = "stdio"
-	if w := support.Serve(h, in, "spiffe://test/sender"); w.Code != http.StatusBadRequest {
-		t.Fatalf("unsupported tool transport: %d", w.Code)
+	if w := support.Serve(h, in, "spiffe://test/sender"); w.Code != http.StatusForbidden {
+		t.Fatalf("unregistered transport: %d", w.Code)
 	}
 	if calls.Load() != 0 {
 		t.Fatalf("invalid calls submitted to CF: %d", calls.Load())
