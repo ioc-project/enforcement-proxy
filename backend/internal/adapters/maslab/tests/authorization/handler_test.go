@@ -145,12 +145,55 @@ func TestInvalidRequestsDoNotReachCF(t *testing.T) {
 	}
 }
 
+func TestUnsupportedActionsRetainAuditClassification(t *testing.T) {
+	for action, response := range map[req.Action]*api.GetDispositionResponse{
+		req.ActionModify: {Action: api.GetDispositionResponse_ACTION_MODIFY},
+		req.ActionInject: {Action: api.GetDispositionResponse_ACTION_INJECT},
+	} {
+		for _, kind := range []string{"delegation", "tool", "release"} {
+			t.Run(string(action)+"/"+kind, func(t *testing.T) {
+				var calls atomic.Int64
+				h, store := support.Handler(t, func(context.Context, *api.GetDispositionRequest) (*api.GetDispositionResponse, error) {
+					calls.Add(1)
+					return response, nil
+				}, time.Second)
+				in := support.Request()
+				in.Kind = kind
+				if kind == "tool" {
+					in.Tool = "write"
+				}
+				w := support.Serve(h, in, "spiffe://test/sender")
+				var out maslab.Response
+				if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+					t.Fatal(err)
+				}
+				if w.Code != http.StatusServiceUnavailable || out.Decision != "deny" || out.EvaluationID != in.EvaluationID || calls.Load() != 1 {
+					t.Fatalf("response=%d %s calls=%d", w.Code, w.Body, calls.Load())
+				}
+				if len(store.Values) != 1 {
+					t.Fatalf("got %d audit records, want one", len(store.Values))
+				}
+				record := store.Values[0]
+				if record.ReturnedDisposition != action || record.DegradationReason != "unsupported_disposition" {
+					t.Fatalf("unsupported CF action lost its audit classification: %+v", record)
+				}
+				if record.ID != out.AuthorizationRecordID || record.Authorization == nil || record.Authorization.EvaluationID != in.EvaluationID || record.Authorization.MessageID != in.EvaluationID || record.Authorization.SendTraceID != in.SendTraceID || record.Authorization.SendSpanID != in.SendSpanID {
+					t.Fatalf("incorrect authorization correlation: %+v", record)
+				}
+				if record.AppliedOutcome != req.OutcomeUnspecified || record.UpstreamInvocation != req.UpstreamUnspecified {
+					t.Fatalf("authorization claimed application execution: %+v", record)
+				}
+			})
+		}
+	}
+}
+
 func TestDeadlineCancellationAndUnsupportedActionNeverAllow(t *testing.T) {
-	for _, mode := range []string{"deadline", "cancel", "error", "unsupported"} {
+	for _, mode := range []string{"deadline", "cancel", "error", "unsupported", "unrecognized"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			h, _ := support.Handler(t, func(c context.Context, _ *api.GetDispositionRequest) (*api.GetDispositionResponse, error) {
+			h, store := support.Handler(t, func(c context.Context, _ *api.GetDispositionRequest) (*api.GetDispositionResponse, error) {
 				switch mode {
 				case "cancel":
 					cancel()
@@ -161,6 +204,8 @@ func TestDeadlineCancellationAndUnsupportedActionNeverAllow(t *testing.T) {
 					return &api.GetDispositionResponse{Action: api.GetDispositionResponse_ACTION_ALLOW}, nil
 				case "error":
 					return nil, errors.New("private service detail")
+				case "unrecognized":
+					return &api.GetDispositionResponse{}, nil
 				default:
 					return &api.GetDispositionResponse{Action: api.GetDispositionResponse_ACTION_MODIFY}, nil
 				}
@@ -169,6 +214,23 @@ func TestDeadlineCancellationAndUnsupportedActionNeverAllow(t *testing.T) {
 			w := support.ServeRaw(ctx, h, http.MethodPost, "/evaluate", raw, "spiffe://test/sender")
 			if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "allow") || strings.Contains(w.Body.String(), "private") {
 				t.Fatalf("failure allowed or leaked details: %d %s", w.Code, w.Body)
+			}
+			if len(store.Values) != 1 {
+				t.Fatalf("got %d audit records, want one", len(store.Values))
+			}
+			switch mode {
+			case "deadline", "cancel":
+				if store.Values[0].DegradationReason != "authorization_deadline_or_cancellation" {
+					t.Fatalf("lost deadline/cancellation classification: %+v", store.Values[0])
+				}
+			case "error":
+				if store.Values[0].DegradationReason != "posture=fail_closed trigger=cf_error" {
+					t.Fatalf("lost CF error classification: %+v", store.Values[0])
+				}
+			case "unrecognized":
+				if !strings.Contains(store.Values[0].DegradationReason, cf.ErrUnsupportedAction.Error()) {
+					t.Fatalf("lost existing unsupported-action classification: %+v", store.Values[0])
+				}
 			}
 		})
 	}

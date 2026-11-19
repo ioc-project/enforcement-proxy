@@ -215,6 +215,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		SendSpanID:   in.SendSpanID,
 		LatencyMs:    time.Since(started).Milliseconds(),
 	}
+	if errors.Is(err, mediation.ErrUnsupportedDisposition) && decision.Record.DegradationReason == "" {
+		decision.Record.DegradationReason = "unsupported_disposition"
+	}
 	if recordErr := h.core.RecordFinal(context.WithoutCancel(ctx), decision.Record); recordErr != nil {
 		slog.Error("MasLab authorization audit enqueue failed", "error", recordErr)
 	}
