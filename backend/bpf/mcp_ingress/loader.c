@@ -1,3 +1,9 @@
+/*
+ * Copyright 2026 Cisco Systems, Inc. and its affiliates
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* Map-free ELF loader. tc's legacy ELF loader mounts bpffs even for map-free
  * objects, requiring SYS_ADMIN. Load and attach through kernel APIs instead. */
 #define _GNU_SOURCE
