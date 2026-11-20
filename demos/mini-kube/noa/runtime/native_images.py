@@ -1,9 +1,11 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 """Node-runtime aware immutable local artifact staging."""
+import hashlib
 import json
 from pathlib import Path
 import re
+import tarfile
 import tempfile
 
 
@@ -53,6 +55,24 @@ def push_local(cluster, command, key, source, registry):
     return reference
 
 
+def saved_config_digest(command, image_id, platform):
+    # Docker's image ID may name an index. The selected platform's saved config
+    # bytes have the same content address as the registry manifest's config.
+    with tempfile.TemporaryDirectory(prefix="ioc-noa-proxy-config-") as directory:
+        archive = Path(directory) / "image.tar"
+        command("docker", "image", "save", "--platform", platform, "-o", archive, image_id)
+        try:
+            with tarfile.open(archive, "r:") as image:
+                with image.extractfile("manifest.json") as manifest_file:
+                    manifest = json.load(manifest_file)
+                if not isinstance(manifest, list) or len(manifest) != 1:
+                    raise ValueError()
+                with image.extractfile(manifest[0]["Config"]) as config:
+                    return "sha256:" + hashlib.sha256(config.read()).hexdigest()
+        except (KeyError, OSError, ValueError, TypeError, tarfile.TarError):
+            raise ValueError("proxy qualification requires one saved platform config") from None
+
+
 def qualification_source(cluster, command, source, loaded, namespace):
     """Bind the ABI process to the immutable artifact selected for the cluster."""
     if not isinstance(loaded, str) or not re.fullmatch(r"[^\s@]+@sha256:[a-f0-9]{64}", loaded):
@@ -61,26 +81,35 @@ def qualification_source(cluster, command, source, loaded, namespace):
         metadata = json.loads(command("docker", "image", "inspect", source))
         if not isinstance(metadata, list) or len(metadata) != 1:
             raise ValueError()
-        image_id = metadata[0]["Id"]
+        image = metadata[0]
+        image_id = image["Id"]
         if not isinstance(image_id, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
             raise ValueError()
+        parts = [image["Os"], image["Architecture"]]
+        if image.get("Variant"):
+            parts.append(image["Variant"])
+        if not all(isinstance(part, str) and re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", part) for part in parts):
+            raise ValueError()
+        platform = "/".join(parts)
     except (ValueError, KeyError, TypeError):
-        raise ValueError("proxy qualification requires one immutable source image ID") from None
+        raise ValueError("proxy qualification requires one immutable source image ID and platform") from None
+    source_digest = saved_config_digest(command, image_id, platform)
+    manifest_args = ("crane", "manifest", "--platform", platform)
     if loaded.startswith("localhost:5000/"):
         with cluster.forward("demo-registry", 5000, namespace) as registry:
             reference = registry.removeprefix("http://") + "/" + loaded.removeprefix("localhost:5000/")
-            raw = command("crane", "manifest", "--insecure", reference)
+            raw = command(*manifest_args, "--insecure", reference)
     else:
-        raw = command("crane", "manifest", loaded)
+        raw = command(*manifest_args, loaded)
     try:
-        loaded_id = json.loads(raw)["config"]["digest"]
+        loaded_digest = json.loads(raw)["config"]["digest"]
+        if not isinstance(loaded_digest, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", loaded_digest):
+            raise ValueError()
     except (ValueError, KeyError, TypeError):
-        raise ValueError("loaded proxy requires an immutable single-platform manifest") from None
-    if loaded_id != image_id:
+        raise ValueError("loaded proxy requires an immutable platform manifest") from None
+    if loaded_digest != source_digest:
         raise ValueError("loaded proxy differs from the selected source image")
-    # Use the content-addressed ID so a concurrent source retag cannot change
-    # the tested artifact after the comparison.
-    return image_id
+    return image_id, platform
 
 
 def checksum(cluster, command, image, filename):

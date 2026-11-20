@@ -510,13 +510,13 @@ def qualify_release(cluster, images=None):
     guard_image,guard_public=images['node-guard'],ENV.get('NOA_K8S_NODE_GUARD_PUBLIC_KEY','')
     if not valid_guard_authority(guard_image,guard_public):
         raise ValueError('qualification requires the explicit node guard authority and derivative proxy image; ABI-only evidence is insufficient')
-    proxy_image = native_images.qualification_source(cluster, command, IMAGE_SOURCES['protected-proxy'],
-                                                     images['protected-proxy'], OPERATOR_NAMESPACE)
+    proxy_image, proxy_platform = native_images.qualification_source(
+        cluster, command, IMAGE_SOURCES['protected-proxy'], images['protected-proxy'], OPERATOR_NAMESPACE)
     directory = Path(ENV.get('NOA_K8S_LINUX_DIR') or ROOT / 'integration-results/noa-mini-kube-build') / 'qualification'
     prepare_qualification(directory)
     print(command(sys.executable, ROOT / 'scripts/integration/boundary_envoy_e2e.py',
                   '--plugin', directory / 'ioc_sidecar_core.so', '--fixture-binary', directory / 'boundaryfixture',
-                  '--envoy-image', proxy_image), flush=True)
+                  '--envoy-image', proxy_image, '--envoy-platform', proxy_platform), flush=True)
     for name in ('plugin', 'wasm'):
         if not re.fullmatch(r'[^\s]+@sha256:[a-f0-9]{64}', images.get(name, '')):
             raise ValueError('explicit qualification requires the exact loaded immutable native artifacts')
