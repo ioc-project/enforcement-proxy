@@ -59,7 +59,7 @@ func (d *DockerRuntime) StageReplicaFences(ctx context.Context, plan planmodel.H
 	namespaces := map[string]bool{}
 	for _, service := range contract.SortedNames(candidates) {
 		item := candidates[service]
-		raw, err := d.Execute(ctx, "read bound PID 1 startup metadata", docker.ReadTimeout, "exec", item.ID, "/bin/sh", "-c", observation.ProcessIdentityCommand)
+		raw, err := d.Execute(ctx, "read bound PID 1 startup metadata", d.replicaObservationTimeout(), "exec", item.ID, "/bin/sh", "-c", observation.ProcessIdentityCommand)
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ func (d *DockerRuntime) waitReceiverStage(ctx context.Context, plan planmodel.HT
 		if healthy {
 			for _, service := range contract.SortedNames(selected) {
 				expected := receipts[service]
-				raw, err := d.Execute(ctx, "verify staged receiver PID 1", docker.ReadTimeout, "exec", expected.ContainerID, "/bin/sh", "-c", observation.ProcessIdentityCommand)
+				raw, err := d.Execute(ctx, "verify staged receiver PID 1", d.replicaObservationTimeout(), "exec", expected.ContainerID, "/bin/sh", "-c", observation.ProcessIdentityCommand)
 				if err != nil {
 					return err
 				}
@@ -211,7 +211,7 @@ func (d *DockerRuntime) VerifyReplicaFences(ctx context.Context, plan planmodel.
 	}
 	for _, service := range contract.SortedNames(candidates) {
 		item := candidates[service]
-		raw, err := d.Execute(ctx, "verify bound PID 1 startup metadata", docker.ReadTimeout, "exec", item.ID, "/bin/sh", "-c", observation.ProcessIdentityCommand)
+		raw, err := d.Execute(ctx, "verify bound PID 1 startup metadata", d.replicaObservationTimeout(), "exec", item.ID, "/bin/sh", "-c", observation.ProcessIdentityCommand)
 		if err != nil {
 			return err
 		}
@@ -257,21 +257,22 @@ func (d *DockerRuntime) WaitReplicaHealthy(ctx context.Context, plan planmodel.H
 	}
 }
 
+func (d *DockerRuntime) replicaObservationTimeout() time.Duration {
+	if d.Setup.Adapter == "envoy" {
+		return envoyContainerObservationTimeout
+	}
+	return docker.ReadTimeout
+}
+
 func (d *DockerRuntime) replicaCandidates(ctx context.Context, plan planmodel.HTTPPlan, healthy bool) (map[string]observation.Inspection, error) {
 	if plan.Replicas == nil || len(plan.Replicas.Startup) == 0 {
 		return nil, errors.New("physical startup plan is absent")
 	}
 	services := contract.SortedNames(plan.Replicas.Startup)
-	args, err := d.composeArgs(d.overridePath(plan))
+	ids, err := d.selectedComposeContainers(ctx, plan, "list startup-fenced services", services)
 	if err != nil {
 		return nil, err
 	}
-	args = append(args, "ps", "--all", "--quiet")
-	raw, err := d.Execute(ctx, "list startup-fenced services", docker.ReadTimeout, append(args, services...)...)
-	if err != nil {
-		return nil, err
-	}
-	ids := strings.Fields(string(raw))
 	if len(ids) != len(services) {
 		return nil, errors.New("physical generation has the wrong replica count")
 	}
@@ -289,7 +290,7 @@ func (d *DockerRuntime) replicaCandidates(ctx context.Context, plan planmodel.HT
 	desktopMounts := strings.TrimSpace(string(daemonOS)) == "Docker Desktop"
 	slices.Sort(ids)
 	format := observation.InspectFormat(d.Setup.GatewayService, services...)
-	raw, err = d.Execute(ctx, "inspect startup-fenced generation", docker.ReadTimeout, append([]string{"container", "inspect", "--format", format}, ids...)...)
+	raw, err := d.Execute(ctx, "inspect startup-fenced generation", d.replicaObservationTimeout(), append([]string{"container", "inspect", "--format", format}, ids...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +325,7 @@ func (d *DockerRuntime) replicaCandidates(ctx context.Context, plan planmodel.HT
 }
 
 func (d *DockerRuntime) validateReplicaCandidate(item observation.Inspection, plan planmodel.HTTPPlan, healthy bool) error {
-	files := append(slices.Clone(d.Setup.Files), d.overridePath(plan))
+	files := d.appliedComposeFiles(plan)
 	if item.Project != d.Setup.Project || item.WorkingDir != d.Setup.ProjectDirectory || !slices.Equal(strings.Split(item.ConfigFiles, ","), files) || !strings.EqualFold(item.Oneoff, "false") {
 		return errors.New("startup candidate has conflicting Compose provenance")
 	}
@@ -519,7 +520,7 @@ func (d *DockerRuntime) EnsureReplicaDependencies(ctx context.Context, plan plan
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 	for _, name := range order {
-		args, err := d.composeArgs(d.overridePath(plan))
+		args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 		if err != nil {
 			return err
 		}
@@ -553,7 +554,7 @@ func (d *DockerRuntime) EnsureReplicaDependencies(ctx context.Context, plan plan
 }
 func (d *DockerRuntime) VerifyReplicaDependencies(ctx context.Context, plan planmodel.HTTPPlan, requirements map[string]string) error {
 	names := contract.SortedNames(requirements)
-	args, err := d.composeArgs(d.overridePath(plan))
+	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 	if err != nil {
 		return err
 	}

@@ -68,6 +68,12 @@ func runCNI() error {
 	if command == "VERSION" {
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{"cniVersion": "1.1.0", "supportedVersions": []string{"0.4.0", "1.0.0", "1.1.0"}})
 	}
+	// These commands own no disposable allocation: kernel fences survive GC and
+	// DEL until the sandbox network namespace is destroyed. STATUS is local;
+	// Pod API availability is checked for each selected ADD/CHECK.
+	if command == "STATUS" || command == "GC" {
+		return nil
+	}
 	if command != "ADD" && command != "CHECK" {
 		return fmt.Errorf("unsupported CNI command")
 	}

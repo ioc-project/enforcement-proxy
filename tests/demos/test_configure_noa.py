@@ -55,6 +55,13 @@ class ConfigureNoaTest(unittest.TestCase):
         self.assertEqual(context["COMPOSE_FILE"].split(os.pathsep)[-1], str(override))
         self.assertFalse(shared.exists())
 
+    def test_controller_uses_the_same_owner_prefix_as_demo_containers(self):
+        self.owner.write_text("DEMO_CONTAINER_PREFIX=team-noa\n")
+        with patch.dict(os.environ, {}, clear=True):
+            context = configure.configure(self.owner, self.repo, self.cf, "envoy", preview=True)
+        self.assertEqual(context["RUNTIME_CONTROLLER_NAME"], "team-noa-enforcement-operator")
+        self.assertEqual(context["DEMO_CONTAINER_PREFIX"], "team-noa")
+
     def test_preview_computes_native_context_without_changing_owner_or_creating_state(self):
         original = self.owner.read_bytes()
         with patch.dict(os.environ, {}, clear=True):

@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Native Minikube configuration
 
 Environment precedence is the native `config/.env` (or the explicitly selected
@@ -157,3 +162,28 @@ execution counter. Focused `mcp-verify` needs neither setting.
 `AI_GATEWAY_BASE_URL` connection declaration. CF/OXP workers retain the primary
 `AI_GATEWAY_BASE_URL`; this keeps an application-specific upstream receiver
 independent from analysis-worker model calls during qualification.
+
+### Envoy inspected provider TLS
+
+Native Envoy setup derives `ioc.cisco.com/provider-tls-origination` from the configured real HTTPS
+provider URL and steers the application to the same host/path over HTTP inside the protected Pod
+path. The operator generates HTTP ServiceEntry transport steering and a workload-scoped
+DestinationRule that originates TLS with system CA trust and exact SNI/SAN validation. The original
+provider URL is bound into the physical generation. Business admission waits for active cluster
+and TLS trust qualification. Direct opaque application HTTPS remains blocked. The routing-only
+NOA caller reports zero business routes with `operationalOnly: true`; `/ask` stays an explicit
+operational ingress capability rather than a fabricated A2A event.
+
+### Model tool-result card formats
+
+The demo model rule `NOA_LLM_SENSITIVE_DATA_EXPOSURE` recognizes 13–16 continuous
+card digits or complete groups of four followed by one to four digits, separated
+at every boundary by spaces or hyphens (including mixed spaces/hyphens). Arbitrary
+partial groupings are outside this demo rule; it is not universal DLP. Passport,
+password and decimal boundaries retain their existing behavior. This avoids
+mistaking the numeric tail of a generated LangChain content-block UUID for a card
+inside an otherwise neutral tool result. SDK events, Observe IDs and CE matching
+remain unchanged. The same model rule is mirrored in Docker configuration and
+native configuration/provisioning. Refresh binds the updated default policy to the existing explicit
+canonical identity artifact; it does not create replacement identities or rewrite historical
+provisioning receipt hashes.

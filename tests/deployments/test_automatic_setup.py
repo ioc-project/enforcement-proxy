@@ -42,7 +42,10 @@ class AutomaticSetupTests(unittest.TestCase):
 
     def test_same_compose_owns_controller_and_pinned_tooling_target(self):
         source=(ROOT/'deployments/docker/Dockerfile.ioc-operator').read_text()
-        self.assertIn('FROM docker:27.5.1-cli AS docker-tools',source)
+        self.assertIn('FROM docker:29.5.2-cli AS docker-tools',source)
+        self.assertIn('config --no-env-resolution --format json',source)
+        self.assertIn("grep -F '\"env_file\"'",source)
+        self.assertIn("if grep -F 'IOC_COMPOSE_REFERENCE_PROBE'",source)
         self.assertIn('FROM operator-base AS docker-runtime',source)
         self.assertIn('FROM operator-base AS runtime',source)
         self.assertIn('/usr/local/libexec/docker/cli-plugins/docker-compose',source)
@@ -69,6 +72,9 @@ class AutomaticSetupTests(unittest.TestCase):
         crd=next(o for o in docs if o['kind']=='CustomResourceDefinition')
         status=crd['spec']['versions'][0]['schema']['openAPIV3Schema']['properties']['status']['properties']
         self.assertIn('coverage',status)
+        coverage=status['coverage']['properties']
+        self.assertEqual(coverage['operationalOnly'], {'type':'boolean'})
+        self.assertEqual(coverage['mediated']['type'], 'integer')
         gate=status['runtimeGate']['properties']
         self.assertTrue({'epoch','generation','revision','revoked','expires_at','pods'}<=set(gate))
 
@@ -134,7 +140,7 @@ class AutomaticSetupTests(unittest.TestCase):
                 match=re.search(r'COPY\s+--from=(\S+)',line)
                 if match:stages[current]['copies'].add(match.group(1))
         public_bases={'golang:1.25.9-bookworm','rust:1.98.1-bookworm',
-                      'python:3.12-slim-bookworm','docker:27.5.1-cli'}
+                      'python:3.12-slim-bookworm','docker:29.5.2-cli'}
         def prerequisites(name,seen=None):
             seen=set() if seen is None else seen
             if name in seen:return set()
@@ -153,8 +159,8 @@ class AutomaticSetupTests(unittest.TestCase):
                 bases=prerequisites(target)
                 self.assertIn('rust:1.98.1-bookworm',bases)
                 self.assertIn('golang:1.25.9-bookworm',bases)
-        self.assertNotIn('docker:27.5.1-cli',prerequisites('runtime'))
-        self.assertIn('docker:27.5.1-cli',prerequisites('docker-runtime'))
+        self.assertNotIn('docker:29.5.2-cli',prerequisites('runtime'))
+        self.assertIn('docker:29.5.2-cli',prerequisites('docker-runtime'))
         self.assertNotIn('SHADI_HOST_IMAGE',source)
         # The operator packages the small identity CLI, never a placeholder or
         # the full transport host. The host target reuses its compiled deps.

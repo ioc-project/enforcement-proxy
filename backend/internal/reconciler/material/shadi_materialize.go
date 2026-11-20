@@ -270,7 +270,7 @@ func shadiDirectories(plan planmodel.HTTPPlan) map[string]fs.FileMode {
 	}
 	if plan.Replicas != nil {
 		for name := range plan.Replicas.Files {
-			if shadiReplicaArtifactPath(name) {
+			if shadiReplicaArtifactPath(name) && !planmodel.ReplicaComposeArtifact(name) {
 				dirs["startup"] = 0755
 				dirs[filepath.ToSlash(filepath.Dir(name))] = 0755
 			}
@@ -532,5 +532,5 @@ func issueSHADiTransports(plan planmodel.HTTPPlan, binary string) (map[string]SH
 
 func shadiReplicaArtifactPath(name string) bool {
 	parts := strings.Split(name, "/")
-	return len(parts) == 3 && parts[0] == "startup" && contract.ServiceName(parts[1]) && parts[2] == "start.sh" && fs.ValidPath(name)
+	return planmodel.ReplicaComposeArtifact(name) || len(parts) == 3 && parts[0] == "startup" && contract.ServiceName(parts[1]) && parts[2] == "start.sh" && fs.ValidPath(name)
 }

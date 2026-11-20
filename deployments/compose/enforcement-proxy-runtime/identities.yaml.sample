@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Replace every REPLACE_* selector and supply the existing canonical IDs.
 # Empty IDs intentionally keep the unmodified template inactive.
 workspace: default

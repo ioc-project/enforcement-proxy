@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-18T16:05:58Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-20T09:14:02Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-45 active, 13 blocked, 12 deferred and 388 closed records.
+46 active, 13 blocked, 12 deferred and 390 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -15,6 +15,7 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `18wi` | Run live deployment matrix for PR 396 review fixes | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `7i7d` | Mediate native SHADi provider HTTP through trusted IPC and qualify local integration | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 
@@ -34,13 +35,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `c6ph` | Fix and qualify Envoy NOA Compose and Minikube for PR396 | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `z5or` | Fix Envoy PR 396 offline review regressions | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `fuz1` | Consolidate current documentation and remaining release tracking | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `qpc` | Use native TOME ingestion instead of a repository webhook | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `bbj7` | Align architecture audit summary after SHADi fix and reconcile local Beads | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `qri3.5` | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | closed | P1 | copasseron | — |
-| `qri3.4` | Package the OpenShell profile and AgentBridge-on-OpenShell demo | closed | P1 | copasseron | — |
-| `qri3.3` | Implement the Go OpenShell middleware service | closed | P1 | copasseron | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

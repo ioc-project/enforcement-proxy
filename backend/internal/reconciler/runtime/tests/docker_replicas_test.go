@@ -95,6 +95,11 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 	ticks := map[string]string{}
 	items := []observation.Inspection{}
 	index := 0
+	configFiles := slices.Clone(setup.Files)
+	for _, file := range plan.Replicas.ComposeFiles {
+		configFiles = append(configFiles, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, file))
+	}
+	configFiles = append(configFiles, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json"))
 	for _, service := range contract.SortedNames(plan.Replicas.Startup) {
 		index++
 		id := fmt.Sprintf("%064x", index)
@@ -102,7 +107,7 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 		yes, no := true, false
 		privatePIDMode := ""
 		processTmpfs := planmodel.ReplicaProcessTmpfsOptions
-		item := observation.Inspection{ID: id, ImageID: plan.Replicas.Model.Services[service].ImageID, Project: setup.Project, Service: service, WorkingDir: setup.ProjectDirectory, ConfigFiles: strings.Join(append(slices.Clone(setup.Files), filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json")), ","), Oneoff: "false", State: "running", Running: &yes, Health: "healthy", Errored: &no, StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), NetworkMode: "project_default", PIDMode: &privatePIDMode, StartupTmpfs: &processTmpfs, TmpfsTargets: []string{planmodel.ReplicaProcessDirectory}, Networks: []docker.Network{{Name: "project_default", IPAddress: "10.0.0.2"}}, Path: "/bin/sh", Args: []string{"/ioc-startup/start.sh"}}
+		item := observation.Inspection{ID: id, ImageID: plan.Replicas.Model.Services[service].ImageID, Project: setup.Project, Service: service, WorkingDir: setup.ProjectDirectory, ConfigFiles: strings.Join(configFiles, ","), Oneoff: "false", State: "running", Running: &yes, Health: "healthy", Errored: &no, StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), NetworkMode: "project_default", PIDMode: &privatePIDMode, StartupTmpfs: &processTmpfs, TmpfsTargets: []string{planmodel.ReplicaProcessDirectory}, Networks: []docker.Network{{Name: "project_default", IPAddress: "10.0.0.2"}}, Path: "/bin/sh", Args: []string{"/ioc-startup/start.sh"}}
 		want := plan.Workloads[service]
 		if service == setup.GatewayService && plan.SHADi != nil {
 			want = plan.SHADi.Verifier
@@ -121,6 +126,8 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 	runtime := &dockerruntime.DockerRuntime{Setup: setup}
 	runtime.Executor = func(_ context.Context, command docker.Command) ([]byte, error) {
 		switch command.Args[0] {
+		case "info":
+			return []byte("Linux"), nil
 		case "compose":
 			if !slices.Contains(command.Args, "ps") {
 				return nil, fmt.Errorf("unexpected mutation")
@@ -130,8 +137,15 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 				ids = append(ids, item.ID)
 			}
 			return []byte(strings.Join(ids, "\n")), nil
-		case "info":
-			return []byte("Linux"), nil
+		case "ps":
+			if !slices.Contains(command.Args, "label=com.docker.compose.project="+setup.Project) || !slices.Contains(command.Args, "label=com.docker.compose.oneoff=False") || !slices.Contains(command.Args, "--no-trunc") {
+				return nil, fmt.Errorf("unscoped physical inventory")
+			}
+			rows := []string{strings.Repeat("f", 64) + " unrelated-service"}
+			for _, item := range items {
+				rows = append(rows, item.ID+" "+item.Service)
+			}
+			return []byte(strings.Join(rows, "\n")), nil
 		case "container":
 			var output strings.Builder
 			for _, item := range items {
@@ -757,5 +771,36 @@ func TestSHADiMCPDiscoveryIPCBecomesReadyBeforeReceiverApplications(t *testing.T
 				}
 			}
 		})
+	}
+}
+
+func TestDockerReplicaNativeSourceFragmentsAreOrderedAndPartOfExactProvenance(t *testing.T) {
+	plan, setup := buildReplicaFixture(t)
+	plan.Replicas.ComposeFiles = []string{"replica-source-000.yaml", "replica-source-001.yaml"}
+	runtime, plan, _ := replicaRuntimePlanFixture(t, plan, setup)
+	original := runtime.Executor
+	observed := false
+	runtime.Executor = func(ctx context.Context, command docker.Command) ([]byte, error) {
+		if command.Args[0] == "ps" && slices.Contains(command.Args, "label=com.docker.compose.project="+setup.Project) {
+			observed = true
+		}
+		return original(ctx, command)
+	}
+	if err := runtime.StageReplicaFences(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if !observed {
+		t.Fatal("did not query scoped physical services")
+	}
+	prior := runtime.Executor
+	runtime.Executor = func(ctx context.Context, command docker.Command) ([]byte, error) {
+		raw, err := prior(ctx, command)
+		if command.Args[0] == "container" {
+			raw = []byte(strings.ReplaceAll(string(raw), "replica-source-000.yaml", "replica-source-999.yaml"))
+		}
+		return raw, err
+	}
+	if err := runtime.VerifyReplicaFences(context.Background(), plan); err == nil {
+		t.Fatal("changed source inheritance provenance was accepted")
 	}
 }

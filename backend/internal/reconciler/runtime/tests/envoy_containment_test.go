@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"text/template"
 	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/docker"
@@ -408,5 +410,89 @@ func TestEnvoyDependencyPreparationRecreatesGatewayNamespaceOwnerAndGuard(t *tes
 	}
 	if !slices.Equal(recreated, []string{"anchor", "guard"}) {
 		t.Fatal("namespace owner and its completed guard were not recreated in order")
+	}
+}
+
+func TestEnvoyGatewayRoutingCommandReadsAndRejectsUnsafeValues(t *testing.T) {
+	dir := t.TempDir()
+	cmd := dockerruntime.EnvoyGatewayRoutingCommand
+	paths := []string{"/proc/sys/net/ipv4/ip_forward", "/proc/sys/net/ipv4/conf/all/accept_source_route", "/proc/sys/net/ipv4/conf/default/accept_source_route", "/proc/sys/net/ipv6/conf/all/forwarding"}
+	for i, path := range paths {
+		file := filepath.Join(dir, fmt.Sprintf("sysctl-%d", i))
+		if err := os.WriteFile(file, []byte("0\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd = strings.Replace(cmd, path, file, 1)
+	}
+	out, err := exec.Command("/bin/sh", "-c", cmd).Output()
+	if err != nil || strings.TrimSpace(string(out)) != "routing-disabled" {
+		t.Fatalf("safe values rejected: %s, %v", out, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sysctl-2"), []byte("1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("/bin/sh", "-c", cmd).Run(); err == nil {
+		t.Fatal("unsafe source routing accepted")
+	}
+}
+
+func TestEnvoyNetworkProjectionAllowsOmittedGateway(t *testing.T) {
+	format, err := template.New("inspect").Option("missingkey=error").Funcs(template.FuncMap{"json": func(value any) string { raw, _ := json.Marshal(value); return string(raw) }}).Parse(dockerruntime.EnvoyNetworkProjection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := map[string]any{"Id": "id", "Name": "private", "Driver": "bridge", "Internal": true, "EnableIPv6": false, "Options": map[string]string{}, "Labels": map[string]string{}, "IPAM": map[string]any{"Config": []map[string]any{{"Subnet": "10.0.0.0/24"}}}, "Containers": map[string]any{}}
+	var output bytes.Buffer
+	if err := format.Execute(&output, input); err != nil {
+		t.Fatalf("isolated network without Gateway: %v", err)
+	}
+	var observed dockerruntime.EnvoyNetworkObservation
+	if err := json.Unmarshal(output.Bytes(), &observed); err != nil || !slices.Equal(observed.Gateways, []string{""}) {
+		t.Fatalf("invalid omitted gateway projection: %s, %v", output.String(), err)
+	}
+}
+
+func TestEnvoyNamespaceInventoryToleratesOnlyConfirmedUnrelatedRemoval(t *testing.T) {
+	for _, scenario := range []string{"unrelated-removed", "protected-removed", "persistent-error", "new-cotenant"} {
+		t.Run(scenario, func(t *testing.T) {
+			runtime, plan, drift, stopped := containedReplicaRuntimeFixture(t)
+			base := runtime.Executor
+			failed := false
+			runtime.Executor = func(ctx context.Context, command docker.Command) ([]byte, error) {
+				global := command.Args[0] == "container" && command.Args[1] == "ls" && slices.Contains(command.Args, "--quiet") && len(command.Args) == 4
+				inspect := command.Args[0] == "container" && command.Args[1] == "inspect" && strings.Contains(command.Args[3], "namespace_mode")
+				if global {
+					raw, err := base(ctx, command)
+					if !failed {
+						return append(raw, []byte("\n"+strings.Repeat("e", 64))...), err
+					}
+					if scenario == "protected-removed" {
+						fields := strings.Fields(string(raw))
+						return []byte(strings.Join(fields[1:], "\n")), err
+					}
+					if scenario == "new-cotenant" {
+						*drift = "namespace-cotenant"
+						return base(ctx, command)
+					}
+					return raw, err
+				}
+				if inspect && (!failed || scenario == "persistent-error") {
+					failed = true
+					return nil, fmt.Errorf("removed fixture")
+				}
+				return base(ctx, command)
+			}
+			err := runtime.StageReplicaFences(context.Background(), plan)
+			if scenario == "unrelated-removed" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if *stopped {
+					t.Fatal("unrelated removal stopped applications")
+				}
+			} else if err == nil || !*stopped {
+				t.Fatalf("unsafe/incomplete inventory did not fail closed: %v", err)
+			}
+		})
 	}
 }

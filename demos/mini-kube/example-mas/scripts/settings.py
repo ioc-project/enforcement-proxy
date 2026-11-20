@@ -185,4 +185,4 @@ def node_guard_values(images, env, adapter):
         raise ValueError('EXAMPLE_K8S_NODE_GUARD_DNS_IPS must be a JSON IP array') from None
     transports = [images['protected-proxy']] if adapter == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
     return {'enabled': True, 'image': image, 'signingSecret': secret, 'conflist': conflist, 'dnsIPs': dns,
-            'transportImages': transports, 'installerImages': [image] + ([images['plugin'], images['wasm']] if adapter == 'envoy' else [])}
+            'transportImages': transports, 'installerImages': [image] + ([images['plugin'], images['wasm'], images['mcp-guard']] if adapter == 'envoy' else [])}

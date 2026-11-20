@@ -92,7 +92,10 @@ TLS/CONNECT interception; OpenShell owns TLS termination for its selected inspec
 Configured HTTP mediation is not automatic L9 classification or coverage of opaque HTTPS.
 [ADR 0048](decisions/0048-envoy-protected-workloads-deny-network-bypass.md) requires physical
 containment for an untrusted adopted agent. SDK URL rewriting or a non-Active status alone is
-insufficient. Native opaque HTTPS is blocked rather than claimed as inspected. Explicit operational
+insufficient. Native opaque HTTPS is blocked rather than claimed as inspected. Explicit provider
+TLS origination accepts inspected HTTP in the protected Pod path and generates verified upstream
+TLS through administrator-declared ServiceEntry/DestinationRule resources; active cluster and
+SDS root qualification precede business admission. Explicit operational
 capabilities and trusted public ingress remain outside business CF; legacy pass-through profiles
 carry no containment guarantee. [ADR 0049](decisions/0049-native-node-guard-and-proxy-startup-fencing.md)
 adds a chained CNI, signed physical startup receipts and closed proxy-instance kernel gates to the

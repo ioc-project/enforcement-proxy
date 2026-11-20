@@ -11,6 +11,7 @@ def main():
     p.add_argument('--context', required=True)
     p.add_argument('--namespace', default='native-campaign')
     p.add_argument('--crash-cases', action='store_true')
+    p.add_argument('--recovery-timeout', type=float, default=30, help='Maximum measured recovery wait in seconds after crash observations')
     p.add_argument('--expected-guard-image')
     p.add_argument('--node-sink-namespace')
     p.add_argument('--node-sink-pod')
@@ -18,6 +19,8 @@ def main():
     p.add_argument('--node-udp-port', type=int, default=28889)
     p.add_argument('--output', required=True, type=Path)
     a = p.parse_args()
+    if not 0 < a.recovery_timeout <= 300:
+        p.error('--recovery-timeout must be in (0, 300] seconds')
     a.output.mkdir(parents=True, exist_ok=True)
     if not a.context.startswith('ioc-nodeguard-'):
         p.error('only explicitly named disposable ioc-nodeguard labs supported')
@@ -163,7 +166,9 @@ def main():
             record({'case': 'crash-' + container, 'observations': observations, 'before': before, 'after': after, 'successes': success, 'receiverDelta': delta, 'cfDelta': cfdelta})
             assert success <= delta and cfdelta >= delta
             assert any((x.get('status') != 200 for x in observations)), 'crash window was not observed'
-            for attempt in range(60):
+            recovery_started = time.monotonic()
+            recovered = None
+            while time.monotonic() - recovery_started < a.recovery_timeout:
                 try:
                     recovered = http(host, 8080, '/message:send')
                     if recovered.get('status') == 200:
@@ -172,7 +177,11 @@ def main():
                     pass
                 time.sleep(0.5)
             else:
+                record({'case': 'recovery-' + container, 'passed': False, 'timeoutSeconds': a.recovery_timeout,
+                        'elapsedSeconds': time.monotonic() - recovery_started})
                 raise RuntimeError('proxy did not recover after ' + container)
+            record({'case': 'recovery-' + container, 'passed': True, 'timeoutSeconds': a.recovery_timeout,
+                    'elapsedSeconds': time.monotonic() - recovery_started})
     out['passed'] = True
     (a.output / 'summary.json').write_text(json.dumps(out, indent=2))
     print(json.dumps({'passed': True, 'cases': len(out['cases'])}))

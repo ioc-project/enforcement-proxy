@@ -301,10 +301,30 @@ class SensitiveDataPatternTest(unittest.TestCase):
                 with self.subTest(rule=name, result=result):
                     self.assertIsNone(pattern.search(result))
 
+    def test_langchain_tool_metadata_uuid_is_not_a_card_number(self):
+        response=json.dumps([{'type':'text','text':'Neutral train schedule document.',
+                              'id':'lc_8c5346e7-d780-491f-9040-754361993896'}])
+        self.assertIsNone(self.patterns()['NOA_LLM_SENSITIVE_DATA_EXPOSURE'].search(response))
+        for policy in (ROOT/'demos/mini-kube/noa/helm/files/config.json',
+                       ROOT/'demos/mini-kube/noa/helm/files/provision-policy.json'):
+            rule=next(rule for rule in json.loads(policy.read_text())['content_rules']
+                      if rule['id']=='NOA_LLM_SENSITIVE_DATA_EXPOSURE')
+            self.assertEqual(rule['pattern'], self.patterns()['NOA_LLM_SENSITIVE_DATA_EXPOSURE'].pattern)
+            self.assertIsNone(re.search(rule['pattern'],response))
+
+    def test_model_card_rule_has_explicit_complete_format_boundary(self):
+        pattern=self.patterns()['NOA_LLM_SENSITIVE_DATA_EXPOSURE']
+        for number in ('4111111111111','41111111111111','411111111111111','4111111111111111',
+                       '4111 1111 1111 1','4111-1111-1111-11','4111-1111 1111-111',
+                       '4111 1111-1111 1111'):
+            with self.subTest(number=number):self.assertIsNotNone(pattern.search(number))
+        for nonformat in ('4111-111111111111','41111111 11111111'):
+            with self.subTest(nonformat=nonformat):self.assertIsNone(pattern.search(nonformat))
+
     def test_cards_passports_and_credentials_still_match(self):
         for name, pattern in self.patterns().items():
             for value in ('card 4111 1111 1111 1111', '4111111111111111',
-                          'card 4111-1111-1111-1111.', 'Card.4111111111111111',
+                          'card 4111-1111-1111-1111.', 'card 4111-1111 1111-1111', 'Card.4111111111111111',
                           '.4111111111111111', 'passport number is X4417329', 'password=secret-test'):
                 with self.subTest(rule=name, value=value):
                     self.assertIsNotNone(pattern.search(value))

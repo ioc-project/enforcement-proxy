@@ -171,3 +171,38 @@ func TestLateBlockLogsCancellationWithoutClaimingApplication(t *testing.T) {
 		t.Fatalf("late block logged as applied: %s", output.String())
 	}
 }
+
+func TestInitialActivationRejectionLogsSafeStageWithoutCF(t *testing.T) {
+	var output bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
+	defer slog.SetDefault(previous)
+	cb := support.Callbacks{Result: make(chan int, 1)}
+	client := support.CaptureCF{Requests: make(chan cf.Request, 1)}
+	f := envoy.NewHTTPFilter(envoy.Config{Routes: support.RouteConfig(), Mediation: mediation.Service{CF: client, Store: &support.Store{}}}, cb)
+	f.DecodeHeaders(support.Headers{":path": "/v1/chat", "authorization": "Bearer private-token"}, true)
+	if code := support.AwaitActivationReply(t, cb.Result); code != 403 {
+		t.Fatalf("missing activation returned %d", code)
+	}
+	f.OnDestroy()
+	if len(client.Requests) != 0 {
+		t.Fatal("initial activation rejection called CF")
+	}
+	if strings.Contains(output.String(), "private-token") {
+		t.Fatal("credential leaked")
+	}
+	decoder := json.NewDecoder(&output)
+	for decoder.More() {
+		var event map[string]any
+		if decoder.Decode(&event) != nil {
+			t.Fatal("invalid log")
+		}
+		if event["stage"] == "enforcement.validation_rejected" {
+			if event["cause"] != "activation" {
+				t.Fatalf("wrong rejection stage: %v", event)
+			}
+			return
+		}
+	}
+	t.Fatal("initial activation failure is silent")
+}

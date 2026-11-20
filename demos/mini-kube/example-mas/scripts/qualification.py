@@ -140,7 +140,7 @@ def require_release_bundle(cluster, images):
         bundle = json.loads(json.loads(raw)["data"]["bundle.json"])
         if (
             not isinstance(bundle.get("id"), str)
-            or not bundle["id"]
+            or not re.fullmatch(r"example-mas-qualified-v2-[a-f0-9]{20}", bundle["id"])
             or bundle.get("istioVersion") != helm_deploy.ISTIO_VERSION
             or bundle.get("envoyVersion") != "1.38.3-dev"
             or bundle.get("abiQualified") is not True
@@ -177,6 +177,9 @@ def ensure_release_bundle(cluster, images):
 def qualify_release(cluster, images):
     """Isolated ABI test phase, separate from enrollment and application builds."""
     guard = settings.node_guard_values(images, ENV, "envoy")
+    proxy_image = native_images.qualification_source(
+        cluster, command, IMAGE_SOURCES["protected-proxy"], images["protected-proxy"], OPERATOR_NAMESPACE
+    )
     directory = (
         Path(
             ENV.get("EXAMPLE_K8S_LINUX_DIR")
@@ -194,7 +197,7 @@ def qualify_release(cluster, images):
             "--fixture-binary",
             directory / "boundaryfixture",
             "--envoy-image",
-            IMAGE_SOURCES["protected-proxy"],
+            proxy_image,
         ),
         flush=True,
     )
@@ -233,7 +236,7 @@ def qualify_release(cluster, images):
         sort_keys=True,
     )
     bundle = {
-        "id": "example-mas-qualified-"
+        "id": "example-mas-qualified-v2-"
         + hashlib.sha256(measured.encode()).hexdigest()[:20],
         "istioVersion": helm_deploy.ISTIO_VERSION,
         "envoyVersion": "1.38.3-dev",

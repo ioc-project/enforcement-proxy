@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # IoC Enforcement Proxy deployment packaging
 
 For generic MAS setup, start with the [setup CLI](../cli/README.md). It uses
@@ -51,7 +56,8 @@ The canonical operator Dockerfile has `runtime` for Kubernetes and `docker-runti
 for Docker. Both compile the dedicated `ioc-shadi-identity` executable from this checkout
 using the pinned upstream identity implementation and include its native runtime. Neither requires a separately built/published SHADi
 host image. The Docker target additionally bundles Docker CLI/Compose from fixed
-`docker:27.5.1-cli`.
+`docker:29.5.2-cli` (Compose v5.1.4). Its build verifies `config --no-env-resolution`,
+required to retain native file references without copying owner env-file values.
 CI builds both operator targets and `shadi-runtime` on the same native builder per
 architecture. The host extends the helper build's compiled dependencies, so it is built
 once per architecture. Integration jobs depend only on the required amd64 image group;

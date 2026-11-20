@@ -125,7 +125,10 @@ func (p Policy) Rules(ipv6 bool) (string, error) {
 		}
 	}
 	if p.Mode == "envoy" {
-		b.WriteString("-A IOC_GUARD_IN -p tcp -m tcp --dport 15006 -j IOC_GUARD_READY\n-A IOC_GUARD_IN -p tcp -m tcp --dport 15021 -j ACCEPT\n")
+		// Istio rewrites kubelet application probes to pilot-agent on 15020.
+		// This inbound exception leaves application OUTPUT and reserved-port
+		// reply ownership checks intact, including the probe server's identity.
+		b.WriteString("-A IOC_GUARD_IN -p tcp -m tcp --dport 15006 -j IOC_GUARD_READY\n-A IOC_GUARD_IN -p tcp -m tcp --dport 15020 -j ACCEPT\n-A IOC_GUARD_IN -p tcp -m tcp --dport 15021 -j ACCEPT\n")
 	} else {
 		ports := slices.Clone(p.Inbound)
 		slices.Sort(ports)

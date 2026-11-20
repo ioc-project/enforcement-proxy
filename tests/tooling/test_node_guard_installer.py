@@ -44,3 +44,18 @@ class NodeGuardInstallerTests(unittest.TestCase):
                 with patch.dict(os.environ, {'CNI_CONFLIST': '../other.conflist'}):
                     with self.assertRaises(ValueError): installer.reconcile(**args)
                 self.assertEqual((host / '10-network.conflist').read_bytes(), first)
+
+    def test_unsupported_chain_cannot_change_host_files(self):
+        for version in ('0.3.1', '', '9.0.0'):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                host = root / 'host'; host.mkdir()
+                source = root / 'settings.json'; source.write_text('{}')
+                selected = host / '10-test.conflist'
+                original = json.dumps({'cniVersion': version, 'plugins': [{'type': 'calico'}]}).encode()
+                selected.write_bytes(original)
+                with patch.dict(os.environ, {'CNI_CONFLIST': selected.name}):
+                    with self.assertRaisesRegex(ValueError, 'unsupported CNI version'):
+                        installer.reconcile(host=host, settings=source, binary_dir=root / 'bin')
+                self.assertEqual(selected.read_bytes(), original)
+                self.assertEqual(list(host.iterdir()), [selected])

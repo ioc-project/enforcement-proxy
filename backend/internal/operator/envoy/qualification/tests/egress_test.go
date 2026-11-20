@@ -172,3 +172,28 @@ func TestPinnedNativeTCPStatsCannotBeReplacedWithWasm(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeRBACOnlyQualifiesBeforeExactBlackHole(t *testing.T) {
+	for _, tc := range []struct {
+		name, cluster, typ string
+		alternate          bool
+		want               bool
+	}{
+		{"native deny path", "BlackHoleCluster", "type.googleapis.com/envoy.extensions.filters.network.rbac.v3.RBAC", false, true},
+		{"forwarding path", "PassthroughCluster", "type.googleapis.com/envoy.extensions.filters.network.rbac.v3.RBAC", false, false},
+		{"other extension", "BlackHoleCluster", "custom.Forwarder", false, false},
+		{"alternate extension", "BlackHoleCluster", "type.googleapis.com/envoy.extensions.filters.network.rbac.v3.RBAC", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rbac := map[string]any{"name": "envoy.filters.network.rbac", "typed_config": map[string]any{"@type": tc.typ, "rules": map[string]any{"policies": map[string]any{}}, "stat_prefix": "tcp.", "shadow_rules_stat_prefix": "istio_dry_run_allow_"}}
+			if tc.alternate {
+				rbac["config_discovery"] = map[string]any{}
+			}
+			root := map[string]any{"cluster": map[string]any{"name": "BlackHoleCluster", "type": "STATIC"}, "listeners": []any{map[string]any{"traffic_direction": "OUTBOUND", "filter_chains": []any{map[string]any{"filters": []any{rbac, map[string]any{"name": "envoy.filters.network.tcp_proxy", "typed_config": map[string]any{"@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy", "cluster": tc.cluster}}}}}}}}
+			raw, _ := json.Marshal(root)
+			if got := qualification.ValidEgressContainment(raw); got != tc.want {
+				t.Fatalf("qualified=%v want %v", got, tc.want)
+			}
+		})
+	}
+}

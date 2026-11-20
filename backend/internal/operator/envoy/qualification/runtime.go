@@ -93,7 +93,21 @@ func (r *Runtime) CheckSelectors(ctx context.Context, dep *appsv1.Deployment, bi
 				}
 				continue
 			}
+			// Registry metadata grants no filter bypass; active TLS clusters are qualified.
+			if gvk.Kind == "ServiceEntry" {
+				continue
+			}
 			path := []string{"spec", "selector", "matchLabels"}
+			if gvk.Kind == "DestinationRule" {
+				compatible, err := r.compatibleMeshDestination(ctx, object, dep.Namespace)
+				if err != nil {
+					return err
+				}
+				if compatible {
+					continue
+				}
+				path = []string{"spec", "workloadSelector", "matchLabels"}
+			}
 			if gvk.Kind == "EnvoyFilter" {
 				path = []string{"spec", "workloadSelector", "labels"}
 			}

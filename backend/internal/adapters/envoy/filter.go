@@ -417,17 +417,23 @@ func (f *HTTPFilter) mediate() {
 	f.callbackMu.Unlock()
 	var decision mediation.Decision
 	var err error
+	// Report only the rejection category, never request data or an error that
+	// could contain credentials, projection paths or a transport response.
+	rejectInput := func(cause error, category string) (mediation.Decision, error) {
+		slog.Warn("Enforcement initial validation rejected", "stage", "enforcement.validation_rejected", "cause", category)
+		return f.cfg.Mediation.Reject(in, cause)
+	}
 	if referenceErr != nil {
-		decision, err = f.cfg.Mediation.Reject(in, referenceErr)
+		decision, err = rejectInput(referenceErr, "activity_context")
 	} else if f.deadlineError != nil {
-		decision, err = f.cfg.Mediation.Reject(in, f.deadlineError)
+		decision, err = rejectInput(f.deadlineError, "decision_deadline")
 	} else if f.mediationCtx.Err() != nil {
-		decision, err = f.cfg.Mediation.Reject(in, f.mediationCtx.Err())
+		decision, err = rejectInput(f.mediationCtx.Err(), "decision_context")
 	} else if activationErr != nil {
-		decision, err = f.cfg.Mediation.Reject(in, activationErr)
+		decision, err = rejectInput(activationErr, "activation")
 	} else if peerErr != nil {
 		slog.Warn("Envoy peer binding rejected", "stage", "peer.rejected", "cause", peerErr, "certificate_validated", peer.CertificateValidated, "uri_san_count", len(peer.URISANs), "upstream_cluster", peer.UpstreamCluster)
-		decision, err = f.cfg.Mediation.Reject(in, peerErr)
+		decision, err = rejectInput(peerErr, "peer_binding")
 	} else {
 		if f.route.ActivityProfile == "boundary" {
 			decision, err = f.cfg.Boundary.Mediate(f.mediationCtx, f.cfg.Mediation, in, f.snapshot, f.transportParent)

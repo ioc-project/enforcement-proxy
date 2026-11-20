@@ -63,7 +63,7 @@ def members(project):
     result = {}
     for cid in ids:
         service = docker('inspect', '--format', '{{index .Config.Labels "com.docker.compose.service"}}', cid)
-        if service not in ('caller', 'peer'):
+        if service not in ('caller', 'peer') and not service.startswith('ioc-'):
             continue
         values = json.loads(docker('inspect', '--format', '{{json .Config.Env}}', cid))
         selected = dict(value.split('=', 1) for value in values if value.startswith(('MAS_ID=', 'AGENT_ID=', 'MCP_SERVER_ID=', 'WORKSPACE=')))

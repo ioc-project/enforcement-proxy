@@ -102,10 +102,17 @@ def check(kind, cases, outcomes, records, evidence, *, events, expected_identity
         trace, span = record.get('traceId', ''), record.get('spanId', '')
         assert re.fullmatch(r'[a-f0-9]{32}', trace) and int(trace, 16), 'Invalid SDK trace reference'
         assert re.fullmatch(r'[a-f0-9]{16}', span) and int(span, 16), 'Invalid SDK span reference'
-        event = record.get('extra', {}).get('ioc.observe.event_id')
-        assert isinstance(event, str) and event and len(event) <= 256 and not any(c.isspace() for c in event), 'Missing original SDK event reference'
         if mcp:
+            event = record.get('extra', {}).get('ioc.observe.event_id')
             assert record.get('protocol') == 'mcp' and record.get('extra', {}).get('ioc.item.kind') == 'tool_call', 'Not MCP tool-call evidence'
+        else:
+            assert record.get('protocol') == 'llm' and record.get('itemKind') == 'l9_message' and record.get('extra', {}).get('ioc.item.kind') == 'l9_message', 'Not model HTTP message evidence'
+            # The HTTP model contract carries native trace/span references, not
+            # an Observe event-ID audit extra. Read the original ID from OXP.
+            native = [row for row in events if (row.get('TraceId'), row.get('SpanId'), row.get('EventName')) == (trace, span, 'llm.started')]
+            assert len(native) == 1, 'Missing or ambiguous exact SDK pre-call event'
+            event = native[0].get('EventId')
+        assert isinstance(event, str) and event and len(event) <= 256 and not any(c.isspace() for c in event), 'Missing original SDK event reference'
         groups.setdefault((*identity, trace, span, event), []).append(record)
     assert len(groups) == len(cases), f'Expected {len(cases)} distinct SDK activities, found {len(groups)}'
     assert len({key[-1] for key in groups}) == len(groups), 'Original SDK event was reused by distinct activities'
@@ -114,7 +121,7 @@ def check(kind, cases, outcomes, records, evidence, *, events, expected_identity
         trace, span, event = key[-3:]
         event_kind = 'tool.started' if mcp else 'llm.started'
         native = [row for row in events if (row.get('TraceId'), row.get('SpanId'), row.get('EventName')) == (trace, span, event_kind)
-                  and (row.get('ParentEventId') == event if mcp else event in (row.get('EventId'), row.get('ParentEventId')))]
+                  and (row.get('ParentEventId') == event if mcp else row.get('EventId') == event)]
         assert len(native) == 1, 'Missing or ambiguous exact SDK pre-call event'
         if mcp:
             sent = [row for row in events if row.get('TraceId') == trace

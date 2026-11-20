@@ -10,6 +10,8 @@ import subprocess
 import urllib.error
 import urllib.request
 
+from docker_context import container_for_service
+
 BASE = os.getenv("DEMO_CLIENT_URL", "http://127.0.0.1:18090")
 OXP = os.getenv("OXP_API_BASE_URL", "http://127.0.0.1:8081")
 
@@ -29,6 +31,6 @@ def session_trace_ids(session):
     assert re.fullmatch(r"[A-Za-z0-9_-]{1,128}", session)
     query = ("SELECT DISTINCT TraceId FROM default.otel_traces "
              f"WHERE SpanAttributes['session.id']='{session}' OR TraceId='{session}' FORMAT JSONEachRow")
-    output = subprocess.check_output(["docker", "exec", os.getenv("OXP_CLICKHOUSE_CONTAINER", "ioc-scale-oxp-clickhouse"),
+    output = subprocess.check_output(["docker", "exec", (os.getenv("OXP_CLICKHOUSE_CONTAINER") or container_for_service("clickhouse-server")),
                                       "clickhouse-client", "--query", query], text=True)
     return sorted(json.loads(line)["TraceId"] for line in output.splitlines() if line)

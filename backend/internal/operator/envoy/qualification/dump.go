@@ -303,6 +303,10 @@ func tlsBlackholeOnly(chain map[string]interface{}) bool {
 	if len(filters) == 0 {
 		return false
 	}
+	terminal, ok := filters[len(filters)-1].(map[string]any)
+	if !ok || terminal["name"] != "envoy.filters.network.tcp_proxy" {
+		return false
+	}
 	for i, item := range filters {
 		f, ok := item.(map[string]interface{})
 		if !ok {
@@ -321,6 +325,10 @@ func tlsBlackholeOnly(chain map[string]interface{}) bool {
 					return false
 				}
 			}
+		case "envoy.filters.network.rbac":
+			if i == len(filters)-1 || !safeBlackholeRBAC(f) {
+				return false
+			}
 		case "istio.metadata_exchange":
 			if i == len(filters)-1 || nativeConfigType(cfg) != "type.googleapis.com/envoy.tcp.metadataexchange.config.MetadataExchange" {
 				return false
@@ -330,6 +338,54 @@ func tlsBlackholeOnly(chain map[string]interface{}) bool {
 				return false
 			}
 		default:
+			return false
+		}
+	}
+	return true
+}
+
+// Native RBAC only narrows a chain already proven to terminate in the empty
+// BlackHoleCluster. ECDS, alternate configs and extension matchers are excluded.
+func safeBlackholeRBAC(filter map[string]any) bool {
+	for key := range filter {
+		if key != "name" && key != "typed_config" && key != "typedConfig" {
+			return false
+		}
+	}
+	cfg := obj(filter, "typed_config", "typedConfig")
+	if cfg["@type"] != "type.googleapis.com/envoy.extensions.filters.network.rbac.v3.RBAC" {
+		return false
+	}
+	for key := range cfg {
+		switch key {
+		case "@type", "rules", "shadow_rules", "shadowRules", "stat_prefix", "statPrefix", "shadow_rules_stat_prefix", "shadowRulesStatPrefix":
+		default:
+			return false
+		}
+	}
+	var nativeOnly func(any) bool
+	nativeOnly = func(value any) bool {
+		switch node := value.(type) {
+		case map[string]any:
+			for key, child := range node {
+				if key == "@type" || key == "typed_config" || key == "typedConfig" || key == "audit_logging_options" || key == "auditLoggingOptions" {
+					return false
+				}
+				if !nativeOnly(child) {
+					return false
+				}
+			}
+		case []any:
+			for _, child := range node {
+				if !nativeOnly(child) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	for _, key := range []string{"rules", "shadow_rules", "shadowRules"} {
+		if !nativeOnly(cfg[key]) {
 			return false
 		}
 	}

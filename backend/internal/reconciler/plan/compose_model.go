@@ -32,6 +32,12 @@ type ComposeHealthcheck struct {
 }
 
 type ComposeService struct {
+	// Native path metadata contains file references only, never env-file values.
+	NativePathsResolved bool              `json:"-"`
+	NativeVolumes       []json.RawMessage `json:"-"`
+	EnvFiles            []json.RawMessage `json:"env_file,omitempty"`
+	LabelFiles          []string          `json:"label_file,omitempty"`
+
 	Privileged    bool                         `json:"privileged,omitempty"`
 	CapAdd        []string                     `json:"cap_add,omitempty"`
 	PIDMode       string                       `json:"pid,omitempty"`
@@ -98,6 +104,11 @@ func (s *ComposeService) UnmarshalJSON(raw []byte) error {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return err
+	}
+	if value, ok := fields["volumes"]; ok {
+		if err := json.Unmarshal(value, &s.NativeVolumes); err != nil {
+			return err
+		}
 	}
 	allowed := []string{"image", "entrypoint", "command", "environment", "healthcheck", "scale", "deploy", "networks", "depends_on", "profiles", "build", "pull_policy", "ports", "platform"}
 	for key := range fields {

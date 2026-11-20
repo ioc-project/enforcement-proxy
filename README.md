@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # IoC Enforcement Proxy
 
 IoC Enforcement Proxy applies Cognition Fabric decisions to configured interactions in

@@ -40,8 +40,10 @@ func TestKernelFenceHasNoDirectApplicationExit(t *testing.T) {
 			if mode == "envoy" && !strings.Contains(rules, "-d "+loopback+" -p tcp -m tcp --dport 15001 -j IOC_GUARD_READY") {
 				t.Fatal("transparent proxy path missing")
 			}
-			if mode == "envoy" && (strings.Contains(rules, "--dport 15000") || strings.Contains(rules, "--dport 15020")) {
-				t.Fatal("proxy administrative exit")
+			for _, line := range strings.Split(rules, "\n") {
+				if mode == "envoy" && strings.HasPrefix(line, "-A IOC_GUARD_OUT ") && (strings.Contains(line, "--dport 15000") || strings.Contains(line, "--dport 15020")) {
+					t.Fatal("proxy administrative exit")
+				}
 			}
 		}
 	}
@@ -134,6 +136,33 @@ func TestDNSRulesMatchKernelCanonicalOrdering(t *testing.T) {
 		raw = strings.ReplaceAll(raw, "-p udp -d fd00::a/128", "-d fd00::a/128 -p udp")
 		if err := nodeguard.MatchRules(raw, p, ipv6); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestIstioRewrittenProbesDoNotGrantApplicationAdministrativeAccess(t *testing.T) {
+	for _, ipv6 := range []bool{false, true} {
+		rules, err := (nodeguard.Policy{Mode: "envoy"}).Rules(ipv6)
+		if err != nil {
+			t.Fatal(err)
+		}
+		probe := strings.Index(rules, "-A IOC_GUARD_IN -p tcp -m tcp --dport 15020 -j ACCEPT\n")
+		inboundDrop := strings.Index(rules, "-A IOC_GUARD_IN -j DROP\n")
+		if probe < 0 || inboundDrop < probe {
+			t.Fatalf("IPv6=%v: kubelet cannot reach rewritten Istio probes", ipv6)
+		}
+		if strings.Contains(rules, "-A IOC_GUARD_IN -p tcp -m tcp --dport 15000 -j ACCEPT") {
+			t.Fatal("Envoy admin became externally reachable")
+		}
+		for _, line := range strings.Split(rules, "\n") {
+			if strings.HasPrefix(line, "-A IOC_GUARD_OUT ") && (strings.Contains(line, "--dport 15020") || strings.Contains(line, "--dport 15000")) {
+				t.Fatal("probe ingress introduced application access to an administrative endpoint")
+			}
+		}
+		reserved := strings.Index(rules, "-A IOC_GUARD_OUT -p tcp -m tcp --sport 15000:15090 -j DROP")
+		reply := strings.Index(rules, "-A IOC_GUARD_OUT -m conntrack --ctstate ESTABLISHED --ctdir REPLY -j ACCEPT")
+		if reserved < 0 || reply < reserved {
+			t.Fatal("application can impersonate the Istio probe server")
 		}
 	}
 }

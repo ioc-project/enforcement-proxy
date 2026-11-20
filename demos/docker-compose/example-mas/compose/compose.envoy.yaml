@@ -33,11 +33,6 @@ services:
     - no-new-privileges:true
     extra_hosts:
     - host.docker.internal:host-gateway
-    ports:
-    - target: 8000
-      published: ${EXAMPLE_HTTP_PORT:-18100}
-      host_ip: 127.0.0.1
-      protocol: tcp
     depends_on:
       worker:
         condition: service_healthy
@@ -83,6 +78,21 @@ services:
     - no-new-privileges:true
     extra_hosts:
     - host.docker.internal:host-gateway
+  example-ingress:
+    image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
+    platform: ${DEMO_PLATFORM:-linux/amd64}
+    pull_policy: never
+    entrypoint: [python, /etc/example/ingress.py]
+    volumes:
+    - ${DEMO_ROOT}/config/ingress.py:/etc/example/ingress.py:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+    - target: 8080
+      published: ${EXAMPLE_HTTP_PORT:-18100}
+      host_ip: 127.0.0.1
+      protocol: tcp
   sidecar-installer:
     platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-sidecar-init

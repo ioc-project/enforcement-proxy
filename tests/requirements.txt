@@ -1,2 +1,5 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
 # Shared offline deployment and tooling tests; independent of demo packaging.
 PyYAML==6.0.2

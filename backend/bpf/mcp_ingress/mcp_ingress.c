@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 /* IPv4-only NOA demo boundary. Attached to every external ingress interface
  * before the trusted receiver and loopback MCP backend can start. */
 #ifdef MCP_GUARD_TEST

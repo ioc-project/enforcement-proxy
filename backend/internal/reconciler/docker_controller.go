@@ -197,7 +197,7 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 		if err != nil {
 			return HTTPPlan{}, err
 		}
-		expansion, err = ExpandDockerReplicas(ids, resolved, ReplicaOptions{Bootstrap: c.config.Bootstrap, Installation: c.config.Installation, Epoch: c.state.Epoch, OutputDirectory: c.config.OutputDirectory, GatewayService: c.config.GatewayService, EnvoyContainment: c.config.Adapter == "envoy", GatewayHost: c.config.GatewayHost, EnvoyTrustedIngressPeers: c.config.EnvoyTrustedIngressPeers})
+		expansion, err = ExpandDockerReplicas(ids, resolved, ReplicaOptions{ComposeFiles: resolvedComposeFiles(c.config.ProjectDirectory, c.config.Files), Bootstrap: c.config.Bootstrap, Installation: c.config.Installation, Epoch: c.state.Epoch, OutputDirectory: c.config.OutputDirectory, GatewayService: c.config.GatewayService, EnvoyContainment: c.config.Adapter == "envoy", GatewayHost: c.config.GatewayHost, EnvoyTrustedIngressPeers: c.config.EnvoyTrustedIngressPeers})
 		if err != nil {
 			return HTTPPlan{}, err
 		}
@@ -489,4 +489,15 @@ func (c *DockerController) qualifyEngine(ctx context.Context) error {
 		return errors.New("Docker daemon identity changed; installation recovery required")
 	}
 	return nil
+}
+
+func resolvedComposeFiles(directory string, files []string) []string {
+	result := make([]string, 0, len(files))
+	for _, file := range files {
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(directory, file)
+		}
+		result = append(result, filepath.Clean(file))
+	}
+	return result
 }

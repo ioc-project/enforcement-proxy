@@ -25,6 +25,7 @@ import (
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	envoyadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
 	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
@@ -79,6 +80,12 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release common.Rele
 	var spec envoy.SidecarSpec
 	if yaml.UnmarshalStrict([]byte(profile.Data["sidecar-spec.yaml"]), &spec) != nil || spec.Mediation == nil {
 		return false, false, fmt.Errorf("protected profile is invalid")
+	}
+	if expected := profile.Data["provider-tls.json"]; expected != "" {
+		var providers []contract.ProviderTLS
+		if json.Unmarshal([]byte(expected), &providers) != nil || len(providers) == 0 || !envoyadapter.ValidProviderTLS(dump, providers) {
+			return false, false, fmt.Errorf("verified provider TLS origination is not active")
+		}
 	}
 	if expected := profile.Data["mcp-loopback.json"]; expected != "" {
 		var integration envoyadapter.MCPLoopback

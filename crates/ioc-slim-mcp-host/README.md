@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Native MCP Sender Host
 
 Experimental MCP counterpart to the existing SHADi A2A sender verifier. It uses

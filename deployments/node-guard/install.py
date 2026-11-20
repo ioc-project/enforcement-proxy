@@ -36,6 +36,16 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
     name = os.environ['CNI_CONFLIST']
     if Path(name).name != name or not name.endswith('.conflist'):
         raise ValueError('CNI_CONFLIST must name exactly one conflist')
+    conflist = host / name
+    current = conflist.read_bytes()
+    config = json.loads(current)
+    if not isinstance(config.get('plugins'), list) or not config['plugins']:
+        raise ValueError('a primary chained CNI is required')
+    entries = [p for p in config['plugins'] if p.get('type') == 'ioc-node-guard']
+    if len(entries) > 1:
+        raise ValueError('ambiguous existing node guard entries')
+    if config.get('cniVersion') not in ('0.4.0', '1.0.0', '1.1.0'):
+        raise ValueError('unsupported CNI version; selected conflist left unchanged')
     owned = host / 'ioc-node-guard'
     owned.mkdir(mode=0o700, exist_ok=True)
     os.chmod(owned, 0o700)
@@ -61,14 +71,6 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
     target = binary_dir / 'ioc-node-guard'
     if not target.exists() or target.read_bytes() != binary_data:
         atomic(target, binary_data, 0o755)
-    conflist = host / name
-    current = conflist.read_bytes()
-    config = json.loads(current)
-    if not isinstance(config.get('plugins'), list) or not config['plugins']:
-        raise ValueError('a primary chained CNI is required')
-    entries = [p for p in config['plugins'] if p.get('type') == 'ioc-node-guard']
-    if len(entries) > 1:
-        raise ValueError('ambiguous existing node guard entries')
     source['installerImages'] = list(dict.fromkeys([*source.get('installerImages', []), os.environ['GUARD_IMAGE']]))
     source.update(guardImage=os.environ['GUARD_IMAGE'], type='ioc-node-guard', kubeconfig='/etc/cni/net.d/ioc-node-guard/kubeconfig',
                   privateKey='/etc/cni/net.d/ioc-node-guard/seed')

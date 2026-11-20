@@ -63,7 +63,9 @@ jobs:
           python3 -m pip install -r tests/requirements.txt
           python3 scripts/ci/lint-composite-actions.py --actionlint "$RUNNER_TEMP/bin/actionlint"
       - name: Check license headers
-        run: pipx run --spec pre-commit==4.6.1 pre-commit run addlicense --all-files --show-diff-on-failure
+        run: |
+          pipx run --spec pre-commit==4.6.1 pre-commit run addlicense --all-files --show-diff-on-failure
+          pipx run --spec pre-commit==4.6.1 pre-commit run addlicense-extra --all-files --show-diff-on-failure
       - name: Test release promotion gates
         run: python3 -m unittest discover -s scripts/deploy/tests -v
   lint:

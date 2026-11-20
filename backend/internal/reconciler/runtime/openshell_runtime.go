@@ -450,7 +450,7 @@ func (d *DockerRuntime) VerifyOpenShellContainer(ctx context.Context, uuid, imag
 }
 
 func (d *DockerRuntime) VerifyOpenShellMiddleware(ctx context.Context, plan planmodel.HTTPPlan) error {
-	args, err := d.composeArgs(d.overridePath(plan))
+	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
 	if err != nil {
 		return err
 	}
