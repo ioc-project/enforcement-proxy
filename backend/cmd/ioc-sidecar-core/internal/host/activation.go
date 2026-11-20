@@ -11,7 +11,7 @@ import (
 
 func ActivationGate(plugin envoy.PluginReference) (envoy.ActivationGate, error) {
 	if plugin.ActivationKubernetes != nil {
-		return runtimegate.NewKubernetes(*plugin.ActivationKubernetes)
+		return processKubernetesActivation.Acquire(*plugin.ActivationKubernetes)
 	}
 	if plugin.ActivationFile == "" && plugin.ActivationEpoch == "" && plugin.ActivationGeneration == "" {
 		return nil, errors.New("controller-owned runtime activation is required")

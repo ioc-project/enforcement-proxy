@@ -357,8 +357,12 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 self.assertEqual([(call['action'], call['build']) for call in runtime], [('up', 'false')])
                 self.assertEqual(runtime[0]['env'], str(self.owner))
                 interfaces = [call for call in self.calls() if 'up' in call and call[-1:] == ['demo-noa-ui']]
-                self.assertEqual(len(interfaces), 1)
-                self.assertIn('--no-deps', interfaces[0], 'UI startup must not recreate controller-owned workloads from their unsteered source definitions')
+                # Envoy enrollment owns the UI private-network attachment.
+                self.assertEqual(len(interfaces), 0 if adapter == 'envoy' else 1)
+                if interfaces:
+                    self.assertIn('--no-deps', interfaces[0], 'UI startup must not recreate controller-owned workloads from their unsteered source definitions')
+                if adapter == 'envoy':
+                    self.assertEqual(json.loads(runtime[0]['owner']['RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS']), {'noa': ['demo-noa-ui']})
                 values = runtime[0]['owner']
                 identity = Path(values['RUNTIME_IDENTITY_FILE'])
                 directory = Path(values['DEMO_IDENTITY_DIRECTORY'])

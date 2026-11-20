@@ -29,20 +29,22 @@ def request(url, body=None, headers=None):
         return error.code, json.load(error)
 
 
-def counter(role, env, command):
-    matches = command(
-        "docker",
-        "ps",
-        "--filter",
-        "label=com.docker.compose.project=" + PROJECT,
-        "--filter",
-        "label=com.docker.compose.service=" + role,
-        "--filter",
-        "label=com.docker.compose.oneoff=False",
-        "--format",
-        "{{.ID}}",
-        env=env,
-    ).splitlines()
+def counter(role, values, ids, env, command):
+    filters = ["--filter", "label=com.docker.compose.project=" + PROJECT,
+               "--filter", "label=com.docker.compose.oneoff=False"]
+    if values["RUNTIME_ADAPTER"] == "envoy":
+        member = next(m for m in ids["workloads"] if m["workload_ref"] == f"compose:{PROJECT}/service:{role}")
+        identity = "MCP_SERVER_ID=" + member["mcp_server_id"] if role == "mcp" else "AGENT_ID=" + member["agent_id"]
+        matches = []
+        candidates = command("docker", "ps", "--no-trunc", *filters, "--format", "{{.ID}}", env=env).splitlines()
+        if candidates:
+            rows = command("docker", "inspect", "--format", "{{.Id}} {{json .Config.Env}}", *candidates, env=env)
+            for row in rows.splitlines():
+                physical, _, config = row.partition(" ")
+                if physical in candidates and {"MAS_ID=" + ids["mas_id"], "WORKSPACE=default", identity} <= set(json.loads(config)):
+                    matches.append(physical)
+    else:
+        matches = command("docker", "ps", *filters, "--filter", "label=com.docker.compose.service=" + role, "--format", "{{.ID}}", env=env).splitlines()
     if len(matches) != 1:
         raise AssertionError(
             "Expected exactly one running " + role + " application in its owned project"
@@ -217,7 +219,7 @@ def verify(values, ids, env, command):
             before = (
                 native.counters(bound, values, env, command)
                 if native
-                else {r: counter(r, env, command) for r in ("worker", "mcp")}
+                else {r: counter(r, values, ids, env, command) for r in ("worker", "mcp")}
             )
             status, result = request(
                 "http://127.0.0.1:" + values["EXAMPLE_HTTP_PORT"] + "/ask",
@@ -230,7 +232,7 @@ def verify(values, ids, env, command):
             after = (
                 native.counters(bound, values, env, command)
                 if native
-                else {r: counter(r, env, command) for r in ("worker", "mcp")}
+                else {r: counter(r, values, ids, env, command) for r in ("worker", "mcp")}
             )
             if native:
                 assert (

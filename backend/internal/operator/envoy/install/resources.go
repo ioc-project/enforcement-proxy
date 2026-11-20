@@ -13,7 +13,9 @@ import (
 	contract "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 )
 
-var ResourceGVKs = []schema.GroupVersionKind{{Group: "networking.istio.io", Version: "v1alpha3", Kind: "EnvoyFilter"}, {Group: "extensions.istio.io", Version: "v1alpha1", Kind: "WasmPlugin"}, {Group: "networking.istio.io", Version: "v1beta1", Kind: "ProxyConfig"}, {Group: "telemetry.istio.io", Version: "v1", Kind: "Telemetry"}}
+var ResourceGVKs = []schema.GroupVersionKind{{Group: "networking.istio.io", Version: "v1alpha3", Kind: "EnvoyFilter"}, {Group: "extensions.istio.io", Version: "v1alpha1", Kind: "WasmPlugin"}, {Group: "networking.istio.io", Version: "v1beta1", Kind: "ProxyConfig"}, {Group: "telemetry.istio.io", Version: "v1", Kind: "Telemetry"}, {Group: "networking.k8s.io", Version: "v1", Kind: "NetworkPolicy"}}
+
+func init() { ResourceGVKs = append(ResourceGVKs, ProviderServiceGVK, ProviderRuleGVK) }
 
 func DesiredResources(namespace, binding string, values map[string]string, cfg common.Config, inboundTLS ...bool) []*unstructured.Unstructured {
 	selector := map[string]interface{}{ownerLabel: binding}
@@ -42,7 +44,7 @@ func DesiredResources(namespace, binding string, values map[string]string, cfg c
 		patch := map[string]interface{}{"applyTo": "HTTP_FILTER", "match": match, "patch": map[string]interface{}{
 			"operation": "INSERT_BEFORE", "value": map[string]interface{}{"name": "envoy.filters.http.golang", "typed_config": typedConfig},
 		}}
-		ef.Object["spec"] = map[string]interface{}{"workloadSelector": map[string]interface{}{"labels": selector}, "configPatches": []interface{}{patch, ActiveSpanBridgePatch(context)}}
+		ef.Object["spec"] = map[string]interface{}{"workloadSelector": map[string]interface{}{"labels": selector}, "configPatches": []interface{}{patch, ActiveSpanBridgePatch(context), OpaqueTCPDenyPatch(context)}}
 		if direction == "outbound" {
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
 			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, LocalOriginPatch(context))
@@ -58,7 +60,7 @@ func DesiredResources(namespace, binding string, values map[string]string, cfg c
 		objects = append(objects, ef)
 	}
 	wasm := object(ResourceGVKs[1], namespace, binding+"-traceparent")
-	wasm.Object["spec"] = map[string]interface{}{"selector": map[string]interface{}{"matchLabels": selector}, "url": "file:///etc/sidecar/wasm/ioc_traceparent.wasm", "sha256": cfg.Release.WasmSHA256, "phase": "AUTHN", "priority": int64(100), "pluginConfig": map[string]interface{}{"mode": "preserve"}}
+	wasm.Object["spec"] = map[string]interface{}{"selector": map[string]interface{}{"matchLabels": selector}, "url": "file:///etc/sidecar/wasm/ioc_traceparent.wasm", "sha256": cfg.Release.WasmSHA256, "phase": "AUTHN", "failStrategy": "FAIL_CLOSE", "priority": int64(100), "pluginConfig": map[string]interface{}{"mode": "preserve"}}
 	objects = append(objects, wasm)
 	environment := map[string]interface{}{}
 	for key, value := range values {
@@ -69,7 +71,7 @@ func DesiredResources(namespace, binding string, values map[string]string, cfg c
 	objects = append(objects, proxy)
 	telemetry := object(ResourceGVKs[3], namespace, binding+"-telemetry")
 	telemetry.Object["spec"] = map[string]interface{}{"selector": map[string]interface{}{"matchLabels": selector}, "tracing": []interface{}{map[string]interface{}{"providers": []interface{}{map[string]interface{}{"name": cfg.TelemetryProvider}}}}}
-	objects = append(objects, telemetry)
+	objects = append(objects, telemetry, EgressFence(namespace, binding))
 	for _, object := range objects {
 		object.SetLabels(map[string]string{ownerLabel: binding})
 	}
@@ -110,10 +112,14 @@ func LocalOriginPatch(context string) map[string]interface{} {
 // never substitute an asserted SAN for that validation result. This is emitted
 // only for certificate-bound inbound profiles, whose qualification requires
 // STRICT mesh TLS. Outbound-only and explicit insecure profiles need no patch.
+// Istio FILTER_CHAIN matching ignores nested filter.name. Its supported ALPN
+// selector requires every listed token, excluding raw TLS passthrough chains
+// which have no existing TLS context to merge. Pinned Istio 1.30.2 semantics:
+// https://github.com/istio/istio/blob/1.30.2/pilot/pkg/networking/core/envoyfilter/listener_patch.go
 func freshInboundTLSPatch() map[string]interface{} {
 	return map[string]interface{}{
 		"applyTo": "FILTER_CHAIN",
-		"match":   map[string]interface{}{"context": "SIDECAR_INBOUND", "listener": map[string]interface{}{"filterChain": map[string]interface{}{"transportProtocol": "tls"}}},
+		"match":   map[string]interface{}{"context": "SIDECAR_INBOUND", "listener": map[string]interface{}{"filterChain": map[string]interface{}{"transportProtocol": "tls", "applicationProtocols": "istio-http/1.0,istio-http/1.1,istio-h2"}}},
 		"patch":   map[string]interface{}{"operation": "MERGE", "value": map[string]interface{}{"transport_socket": map[string]interface{}{"name": "envoy.transport_sockets.tls", "typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext", "disable_stateless_session_resumption": true, "disable_stateful_session_resumption": true}}}},
 	}
 }

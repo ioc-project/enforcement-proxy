@@ -2,8 +2,12 @@
 
 <!-- kind: source -->
 
-Status: accepted contract, implementation/evidence aligned with main on 2026-11-18 under
-[ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
+Status: accepted contract, aligned with main on 2026-11-18 under
+[ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md),
+amended by [ADR 0048](../decisions/0048-envoy-protected-workloads-deny-network-bypass.md)
+and [ADR 0049](../decisions/0049-native-node-guard-and-proxy-startup-fencing.md)
+for protected-route and native process-start containment. Earlier live campaigns do not
+qualify the new protected profile; its dated controls have separate evidence.
 The shared `ioc-operator` now has Docker/Compose and Kubernetes reconciliation paths for
 Envoy/sidecar, SHADi and experimental native OpenShell. Code, offline validation and live qualification are separate evidence;
 Beads `lqyw` tracks the runtime acceptance matrix.
@@ -58,6 +62,19 @@ Sharing a network namespace does not share that process identity; a reboot canno
 old receipt by reusing kernel namespace numbers. Host/shared
 PID namespaces are unsupported. Recreated instances cannot reuse a prior startup receipt. Original Compose
 services remain the authoritative logical references; replicas share the supplied member ID.
+
+Physical Docker slots inherit each captured native Compose file in its original order through
+reference-only generated fragments, followed by the controller's final overrides. Compose retains
+owner environment and env-file values, platform, readiness and security settings; generated
+fragments contain source paths and service references, never copies of those owner values.
+The applied generation's provenance includes these fragments. Native service-level `extends`
+remains resolved by Compose. Top-level `include` is currently unsupported for physical replica
+inheritance and fails explicitly, including when a captured file partially overrides an included
+service; selected services must be defined in the captured native files. A separate native
+`config --no-env-resolution` observation supplies only env-file and label-file references and normalized mount
+metadata, preserving project-directory path resolution when native files live in other directories.
+No env-file values are copied into generated artifacts.
+
 OpenShell currently requires one replica per MCP service because its TCP ingress tunnels have
 no MCP session affinity; other adapters retain their existing replica behavior.
 
@@ -73,6 +90,16 @@ For a guarded native MCP backend, the generated Istio configuration replaces the
 inbound cluster with a `STATIC` loopback endpoint and `ROUND_ROBIN` policy. It does not
 merge an endpoint into an incompatible `ORIGINAL_DST` cluster. Qualification checks
 the active cluster type, load-balancing policy and protected backend address.
+
+Protected native Envoy workloads deny unmatched inbound requests. Administrators may
+explicitly declare public application ingress in the Pod-template annotation
+`ioc.cisco.com/public-ingress`, for example
+`[{"method":"POST","path":"/ask","port":8000}]`. Each entry selects an exact
+method/path and one declared application TCP port; arbitrary clusters, proxy/admin
+ports, wildcards and business-route shadowing are rejected. These routing-only
+capabilities do not call CF and grant no outbound access. Installation-owned ingress
+authentication and NetworkPolicy still apply. The NOA demo declares only its caller's
+`POST /ask` entry; its UI ingress policy remains restricted to `noa-ui`.
 
 ## Canonical input and native projections
 
@@ -264,8 +291,105 @@ A declared Envoy member without a supported route still receives its canonical i
 when the MAS has at least one supported connection. Kubernetes qualifies its actual installed Pod
 generation through the same owner, admission, artifact and lease checks. Its coverage remains zero
 with `NoSupportedMediatedConnection`, `Qualified=false` and a non-`Active` phase; a physical lease
-does not establish mediated coverage. Empty route tables leave its HTTP traffic unmediated.
+does not establish mediated coverage. Generated empty route tables deny unclassified HTTP; only their explicit operational controls may pass without business CF. Legacy tables with omitted `unmatched_action` retain pass-through and carry no containment guarantee.
+The explicit native NOA caller is an operational-only exception: its declared public POST `/ask`
+and outbound POST `/ask` plus GET `/ready` controls qualify the contained routing integration.
+Its coverage reports `mediated: 0, operationalOnly: true`; it does not acquire business CF semantics.
+Telemetry/probes alone do not qualify an arbitrary route-free member.
 An entirely route-free nonempty MAS is rejected. An empty member list remains desired removal.
+
+
+## Agent bypass boundary
+
+[ADR 0048](../decisions/0048-envoy-protected-workloads-deny-network-bypass.md) treats adopted
+applications as untrusted. Generated Envoy profiles deny unmatched HTTP. Business routes admit POST
+only, reject query/upgrade selectors and require their existing identity, activation and CF checks.
+MCP work selects `tools/call`; only explicit initialize, initialized notification, tools/list, ping
+and server/discover controls and bodyless GET/DELETE session operations skip CF. Operational
+`control_routes` carry exact method/path/native cluster and optional `source_uri_san`; an unregistered
+destination or different configured certificate cannot use them. They may bootstrap before a
+business lease. A control path cannot shadow a business path. Controls can carry operational data;
+they are not evidence of complete content mediation.
+
+Recognized `OTLP_HTTP_ENDPOINT` exports receive only the three OTLP HTTP signal POST paths. Docker
+rewrites them through the gateway and supplies standard OTel client CA/certificate/key settings.
+The NOA `NOA_MODERATOR_URL` convention preserves only its public `/ask` and readiness forwarding;
+native receiver controls require the ingress caller's service-account certificate. Health controls
+come from exact declared HTTP probes. These integrations do not create additional canonical agents.
+
+Production Docker Envoy adoption requires Compose with verified native env-file reference
+preservation (`config --no-env-resolution`; packaged Compose v5.1.4) and replacement tags,
+and Docker isolated
+internal bridge support (Docker 28+; packet probe evidence here uses 29.9.3). Singleton and replicated
+application processes use private bridges with IPv6 disabled and no bridge gateway. Only the
+trusted gateway namespace owner and explicit trusted ingress peers may share a bridge. MCP no
+longer shares the externally connected gateway namespace. The controller checks real network
+objects, namespace co-tenants, forwarding/source-routing sysctls, exact memberships and restricted
+application capabilities/storage before startup release and at renewal. Unsupported mounts,
+privileges, networking or drift refuse activation and stop affected applications.
+
+`RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS` is an explicit JSON installation capability, for example
+`{"noa":["demo-noa-ui"]}`. It names trusted, independently owned ingress peers; it never makes another
+adopted business workload trusted. The launcher captures it as `envoy_trusted_ingress_peers`.
+Changing this installation policy requires reenrollment; current source connection/identity
+settings retain continuous reconciliation. The NOA launcher installs only the UI-to-caller capability.
+
+Native Envoy requires the protected Istio CNI redirect, restricted Pod UID/capability/artifact
+contract and a NetworkPolicy-enforcing CNI. Both directions reject opaque TCP fallbacks. Every
+active HTTP forwarding manager must contain the qualified Go chain, with only pinned local Istio
+health/metrics exceptions. Egress policy permits TCP subject to that interception and UDP53 only
+to kube-system/kube-dns Pods. It is not a standalone TCP destination allow-list. Node-local/external
+DNS, TCP DNS fallback, arbitrary UDP/QUIC and uninspectable application TLS are unsupported here.
+An explicit inspected provider transport can originate verified TLS after HTTP inspection. The
+Pod annotation `ioc.cisco.com/provider-tls-origination` is a JSON map from a supported provider
+setting to its original HTTPS URL. Its matching application setting must use HTTP port 80 at the
+same DNS host and path. The controller generates binding-owned ServiceEntry HTTP-to-TLS port
+steering and a workload-scoped DestinationRule with SIMPLE TLS, exact SNI/SAN and system CA
+verification. The original URL enters the physical configuration hash. Qualification requires the
+active DNS cluster's exact endpoint/port, verified TLS context and active file-root SDS trust when
+used by pinned Istio; warming or absent configuration cannot release the lease. Opaque application
+HTTPS remains unsupported and blocked. This is TLS origination, not TLS interception. Native NOA
+Envoy setup derives this declaration and HTTP application setting from the configured real HTTPS
+provider; no per-owner route file is needed.
+Protected filters cannot be disabled or overridden per route. Traceparent Wasm fails closed;
+each active ECDS instance must resolve to the pinned module without alternate fallback code. Unknown HTTP/network/listener
+extensions, UDP listeners, request mirroring and internal redirect/cluster plugins fail qualification.
+A pre-existing unscoped internal mesh DestinationRule is compatible only in its minimal
+certificate-bound form: exact same-namespace selected Service DNS host, one live Deployment owner,
+`ISTIO_MUTUAL`, and its exact actual service-account SAN. Extra transport/routing knobs, external
+or wildcard hosts, ambiguous owners and mismatched certificates cannot use this exception.
+Additional selecting Egress policies are additive and fail qualification; ingress-only policies
+remain independent. A status bit or an Istio REGISTRY_ONLY setting is insufficient network evidence.
+
+The sidecar process shares one Kubernetes activation poller across HCM configurations only when
+the full binding identity, epoch/generation, Pod/token/CA projection paths and resolved API server
+are identical. Each HCM holds an independent reference; closing it invalidates its held admissions
+without revoking siblings, and the last reference closes the poller/transport. Sharing does not
+change the 30-second lease bound, API-error revocation or same-revision reactivation rejection.
+
+The new native profile requires the [node guard](../../deployments/node-guard/README.md)
+and the qualified derivative proxy image ([ADR 0049](../decisions/0049-native-node-guard-and-proxy-startup-fencing.md)).
+CNI installs/readbacks IPv4/IPv6 INPUT/OUTPUT/FORWARD fences before sandbox release and
+signs an exact Pod UID/generation/netns/binary receipt. A mandatory first init rejects missing,
+forged, stale or wrong-namespace proof. Transparent outbound and protected inbound access start
+closed; a private trusted NET_ADMIN helper and proxy supervisor close before each proxy start,
+then open only after qualifying the actual strict filters and activation/profile generation.
+Only that trusted helper receives the capability; application processes cannot mount its control
+socket or tools. Application socket-capable storage is unsupported. Proxy health, pinned DNS
+and bounded IPv6 neighbor discovery are explicit operational capabilities.
+
+This closes source-level startup/local-node/loopback enforcement gaps in the generated contract.
+Actual Kubernetes distribution, runtime, injection, proxy restart and CNI propagation acceptance
+still requires live platform evidence. Isolated Linux/veth and generated-configuration tests do
+not qualify an arbitrary cluster or supply full NOA/CFN acceptance.
+
+The separately delivered native SHADi contained profile requires the same node proof before credentials or activation,
+with explicit application/host UID separation and no application-initiated network exits. Local
+executors use qualified loopback. Direct providers and activity-export HTTP need a trusted IPC
+publisher or HTTP mediator and remain blocked. Legacy Docker/cooperative SHADi retains its
+separate direct-socket limits. OpenShell's
+selected business groups instead combine native sandbox networking, exact HTTP admission and
+fail-closed middleware. Neither the SHADi review nor OpenShell source review is a new live campaign.
 
 ## Placement and activation
 

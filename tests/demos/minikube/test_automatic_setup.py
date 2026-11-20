@@ -19,6 +19,14 @@ import chart_values
 import identity
 
 
+def guard_authority():
+    return {'NOA_K8S_NODE_GUARD_IMAGE': 'fixture/guard@sha256:' + 'c' * 64,
+            'NOA_K8S_NODE_GUARD_PUBLIC_KEY': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+            'NOA_K8S_NODE_GUARD_SIGNING_SECRET': 'fixture-seed',
+            'NOA_K8S_NODE_GUARD_CONFLIST': '10-calico.conflist',
+            'NOA_K8S_PROTECTED_PROXY_IMAGE': 'fixture/proxy@sha256:' + 'd' * 64}
+
+
 class CanonicalSetupTest(unittest.TestCase):
     def setUp(self):
         temporary=tempfile.TemporaryDirectory()
@@ -57,8 +65,35 @@ class CanonicalSetupTest(unittest.TestCase):
             app = values['workloads'][name]['podSpec']['containers'][0]
             env = {e['name']: e.get('value') for e in app['env']}
             self.assertEqual(env['MCP_SERVER_URL'], 'http://noa-mcp:8001/mcp')
-            self.assertEqual(env['AI_GATEWAY_BASE_URL'], 'https://provider.example/v1')
+            self.assertEqual(env['AI_GATEWAY_BASE_URL'], 'http://provider.example/v1')
+            declaration = values['workloads'][name]['podAnnotations']['ioc.cisco.com/provider-tls-origination']
+            self.assertEqual(json.loads(declaration), {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'})
             self.assertNotIn('HTTP_CERT_FILE', env)
+
+    def test_envoy_preserves_original_provider_tls_port(self):
+        original = 'https://provider.example:8443/v1'
+        values = chart_values.values(env=self.owner_env('envoy') | {'AI_GATEWAY_BASE_URL': original})
+        workload = values['workloads']['noa-moderator']
+        environment = {entry['name']: entry.get('value') for entry in workload['podSpec']['containers'][0]['env']}
+        self.assertEqual(environment['AI_GATEWAY_BASE_URL'], 'http://provider.example/v1')
+        self.assertEqual(json.loads(workload['podAnnotations']['ioc.cisco.com/provider-tls-origination']),
+                         {'AI_GATEWAY_BASE_URL': original})
+
+    def test_envoy_refuses_secret_bearing_provider_topology(self):
+        with self.assertRaisesRegex(ValueError, 'without credentials'):
+            chart_values.values(env=self.owner_env('envoy') | {'AI_GATEWAY_BASE_URL': 'https://user:password@provider.example/v1'})
+
+    def test_public_ingress_is_limited_to_noa_caller(self):
+        _, objects = self.render('envoy')
+        deployments = [o for o in objects if o['kind'] == 'Deployment']
+        callers = []
+        for deployment in deployments:
+            template = deployment['spec']['template']
+            raw = template['metadata'].get('annotations', {}).get('ioc.cisco.com/public-ingress')
+            if raw:
+                callers.append(template['metadata']['labels']['app'])
+                self.assertEqual(json.loads(raw), [{'method': 'POST', 'path': '/ask', 'port': 8000}])
+        self.assertEqual(callers, ['noa'])
 
     def test_mcp_loopback_keeps_public_port_and_qualified_ingress_guard(self):
         values, objects = self.render('envoy')
@@ -136,9 +171,13 @@ class CanonicalSetupTest(unittest.TestCase):
                 captured.update(json.loads(Path(args[args.index('-f') + 1]).read_text()))
             return ''
         cluster = Mock(context='ioc-noa-test')
-        images = {'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
+        images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
+                  'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
+                  'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
+                  'protected-proxy': guard_authority()['NOA_K8S_PROTECTED_PROXY_IMAGE'],
+                  'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
-        with patch.dict(driver.ENV, {'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
+        with patch.dict(driver.ENV, {**guard_authority(), 'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
              patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
              patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), patch.object(driver, 'wait_runtime_grants'), patch.object(driver,'wait_prepared_config'), patch.object(driver,'require_network_policy'), patch.object(driver,'remember_identity'), patch.object(driver,'prepare_adapter_transition',return_value=False), patch.object(driver,'complete_adapter_transition'):
@@ -158,9 +197,13 @@ class CanonicalSetupTest(unittest.TestCase):
         driver = importlib.util.module_from_spec(spec); spec.loader.exec_module(driver)
         cluster = Mock(context='ioc-noa-test')
         cluster.kubectl.return_value = '{"items": []}'
-        images = {'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
+        images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
+                  'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
+                  'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
+                  'protected-proxy': guard_authority()['NOA_K8S_PROTECTED_PROXY_IMAGE'],
+                  'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
-        env = self.owner_env('envoy') | {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'}
+        env = self.owner_env('envoy') | guard_authority() | {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'}
         with patch.dict(driver.ENV, env, clear=True), patch.object(driver, 'ADAPTER', 'envoy'), \
              patch.object(driver, 'command', return_value='v3.0.0'), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \

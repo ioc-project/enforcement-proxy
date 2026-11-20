@@ -21,9 +21,11 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	envoyadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
 	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
@@ -54,8 +56,19 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release common.Rele
 	if !imageOK {
 		return false, false, fmt.Errorf("unexpected injected proxy artifact")
 	}
+	if nodeguard.ValidateTransport(pod, release.NodeGuardImage, release.NodeGuardPublicKey) != nil {
+		return false, false, fmt.Errorf("kernel guard transport is unavailable")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	request := p.Client.CoreV1().RESTClient().Post().Resource("pods").Namespace(pod.Namespace).Name(pod.Name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{Container: nodeguard.HelperName, Command: []string{"/usr/local/bin/ioc-node-guard", "status"}, Stdout: true, Stderr: true}, scheme.ParameterCodec)
+	executor, err := remotecommand.NewSPDYExecutor(p.Config, "POST", request.URL())
+	if err != nil {
+		return false, false, err
+	}
+	if executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdout: io.Discard, Stderr: io.Discard}) != nil {
+		return false, false, fmt.Errorf("protected proxy session is not released")
+	}
 	dump, err := p.admin(ctx, pod, "config_dump")
 	if err != nil {
 		return false, false, err
@@ -67,6 +80,12 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release common.Rele
 	var spec envoy.SidecarSpec
 	if yaml.UnmarshalStrict([]byte(profile.Data["sidecar-spec.yaml"]), &spec) != nil || spec.Mediation == nil {
 		return false, false, fmt.Errorf("protected profile is invalid")
+	}
+	if expected := profile.Data["provider-tls.json"]; expected != "" {
+		var providers []contract.ProviderTLS
+		if json.Unmarshal([]byte(expected), &providers) != nil || len(providers) == 0 || !envoyadapter.ValidProviderTLS(dump, providers) {
+			return false, false, fmt.Errorf("verified provider TLS origination is not active")
+		}
 	}
 	if expected := profile.Data["mcp-loopback.json"]; expected != "" {
 		var integration envoyadapter.MCPLoopback
@@ -82,6 +101,9 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release common.Rele
 	}
 	if !envoyadapter.ValidFilterChains(dump, binding, envoyadapter.RequiresInboundTLS(spec)) {
 		return false, false, fmt.Errorf("required active filter chain is missing or out of order")
+	}
+	if spec.Mediation.Outbound != nil && spec.Mediation.Outbound.UnmatchedAction == "deny" && !envoyadapter.ValidEgressContainment(dump, binding) {
+		return false, false, fmt.Errorf("outbound opaque traffic containment is not installed")
 	}
 	stats, err := p.admin(ctx, pod, "stats?format=json&filter=ioc.audit_cfn_reachable|wasm")
 	if err != nil {

@@ -32,7 +32,7 @@ func ValidatePlan(plan planmodel.HTTPPlan, opts planmodel.EnvoyOptions) error {
 	if plan.Replicas != nil {
 		for name := range plan.Replicas.Files {
 			parts := strings.Split(name, "/")
-			if len(parts) != 3 || parts[0] != "startup" || !contract.Component(parts[1]) || parts[2] != "start.sh" {
+			if !planmodel.ReplicaComposeArtifact(name) && (len(parts) != 3 || parts[0] != "startup" || !contract.Component(parts[1]) || parts[2] != "start.sh") {
 				return errors.New("invalid startup artifact path")
 			}
 		}

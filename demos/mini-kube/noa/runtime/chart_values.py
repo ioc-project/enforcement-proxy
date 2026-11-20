@@ -90,5 +90,5 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
             keys = ('ingress.py',) if name == 'noa' and adapter == 'envoy' else ('execution.py',)
             bound = {'mas_id': mas_id, 'configs': {key: result['configs'].get(key) for key in keys}}
             digest = hashlib.sha256(json.dumps(bound, sort_keys=True).encode()).hexdigest()
-            result['workloads'][name]['podAnnotations'] = {'checksum/demo-config': digest}
+            result['workloads'][name].setdefault('podAnnotations', {})['checksum/demo-config'] = digest
     return settings.expand(result, env)

@@ -470,7 +470,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
         self.assertEqual(calls[-1], ('docker', 'rm', '--force', 'b' * 64))
 
     def test_envoy_local_build_packages_identity_without_building_trusted_transport_host(self):
-        with patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'build_binaries'), \
+        with patch.object(driver, 'ADAPTER', 'envoy'), patch.dict(driver.ENV, {'GITHUB_TOKEN': 'offline-fixture'}), patch.object(driver, 'build_binaries'), \
              patch.object(driver, 'build_identity_binary', create=True) as identity, \
              patch.object(driver, 'build_apps'), patch.object(driver.shutil, 'copy2') as copy, \
              patch.object(driver, 'command', return_value='') as command:
@@ -483,7 +483,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
     def test_local_shadi_wrapper_targets_published_mas_architecture(self):
         sources = driver.IMAGE_SOURCES | {'shadi-mas': 'ioc-noa-mini-kube-shadi-mas:dev'}
         with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'IMAGE_SOURCES', sources), \
-             patch.object(driver, 'build_binaries'), patch.object(driver, 'build_identity_binary', create=True), patch.object(driver, 'build_apps'), \
+             patch.dict(driver.ENV, {'GITHUB_TOKEN': 'offline-fixture'}), patch.object(driver, 'build_binaries'), patch.object(driver, 'build_identity_binary', create=True), patch.object(driver, 'build_apps'), \
              patch.object(driver.shutil, 'copy2'), patch.object(driver, 'command', return_value='') as command:
             driver.build_local(Path('/tmp/unused'))
         wrapper = next(call.args for call in command.call_args_list if 'ioc-noa-mini-kube-shadi-mas:dev' in call.args)
@@ -493,7 +493,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
 
     def test_pull_with_build_false_acquires_only_selected_enforcement_images(self):
         for adapter, selected in (
-                ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard')),
+                ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard', 'node-guard', 'protected-proxy')),
                 ('shadi', ('operator', 'shadi-verifier', 'shadi-host', 'slim-mcp-host'))):
             with self.subTest(adapter=adapter), patch.object(driver, 'IMAGE_MODE', 'pull'), \
                  patch.object(driver, 'ADAPTER', adapter), patch.object(driver, 'ENV', {'DEMO_BUILD': 'false'}), \

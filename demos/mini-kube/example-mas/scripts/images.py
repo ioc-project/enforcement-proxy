@@ -17,6 +17,8 @@ FILES = {
     "plugin": "Dockerfile.enforcement-proxy-runtime-sidecar",
     "wasm": "Dockerfile.traceparent-wasm",
     "operator": "Dockerfile.ioc-operator",
+    "node-guard": "Dockerfile.ioc-node-guard",
+    "protected-proxy": "Dockerfile.ioc-protected-proxy",
     "openshell-middleware": "Dockerfile.ioc-openshell-middleware",
     "mcp-guard": "Dockerfile.mcp-ingress-guard",
     "shadi-verifier": "Dockerfile.ioc-shadi-verifier",
@@ -27,7 +29,7 @@ FILES = {
 
 def native_keys(adapter):
     choices = {
-        "envoy": ("operator", "plugin", "wasm", "mcp-guard"),
+        "envoy": ("operator", "plugin", "wasm", "mcp-guard", "node-guard", "protected-proxy"),
         "shadi": ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"),
         "openshell": ("operator", "openshell-middleware"),
     }
@@ -58,7 +60,7 @@ def prepare(images, env):
                 "-t",
                 images[key],
             ]
-            if key in ("operator", "plugin", "shadi-verifier", "openshell-middleware"):
+            if key in ("operator", "plugin", "shadi-verifier", "openshell-middleware", "node-guard"):
                 if not env.get("GITHUB_TOKEN"):
                     raise ValueError(
                         "GITHUB_TOKEN is required for local private-module product builds"

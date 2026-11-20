@@ -13,9 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
 	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/docker/openshell"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/artifactfs"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
@@ -195,7 +197,7 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 		if err != nil {
 			return HTTPPlan{}, err
 		}
-		expansion, err = ExpandDockerReplicas(ids, resolved, ReplicaOptions{Bootstrap: c.config.Bootstrap, Installation: c.config.Installation, Epoch: c.state.Epoch, OutputDirectory: c.config.OutputDirectory, GatewayService: c.config.GatewayService})
+		expansion, err = ExpandDockerReplicas(ids, resolved, ReplicaOptions{ComposeFiles: resolvedComposeFiles(c.config.ProjectDirectory, c.config.Files), Bootstrap: c.config.Bootstrap, Installation: c.config.Installation, Epoch: c.state.Epoch, OutputDirectory: c.config.OutputDirectory, GatewayService: c.config.GatewayService, EnvoyContainment: c.config.Adapter == "envoy", GatewayHost: c.config.GatewayHost, EnvoyTrustedIngressPeers: c.config.EnvoyTrustedIngressPeers})
 		if err != nil {
 			return HTTPPlan{}, err
 		}
@@ -234,6 +236,11 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 			return HTTPPlan{}, err
 		}
 		plan.InputFingerprint = contract.ShortHash(plan.InputFingerprint + "|" + string(raw))
+		plan.EnvoyContainment = expansion.EnvoyContainment
+		if plan.EnvoyContainment != nil {
+			raw, _ := json.Marshal(plan.EnvoyContainment)
+			plan.InputFingerprint = contract.ShortHash(plan.InputFingerprint + "|" + string(raw))
+		}
 		plan.Replicas = expansion
 		plan.ComposeOverride, err = MergeReplicaOverride(plan, expansion, c.config.OutputDirectory)
 		if err != nil {
@@ -262,6 +269,8 @@ func (c *DockerController) materialize(plan HTTPPlan) (MaterializedPlan, error) 
 // Reconcile suspends admission before any mutation and renews only after a
 // complete identity/model read, immutable artifact validation and runtime proof.
 func (c *DockerController) Reconcile(ctx context.Context) (result error) {
+	stopOnFailure := slices.Clone(c.state.Services)
+	engineQualified := false
 	defer func() {
 		if result != nil {
 			c.state.Phase = "Suspended"
@@ -269,14 +278,29 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 			if err := c.publish(true, time.Now()); err != nil {
 				result = errors.Join(result, err)
 			}
+			if c.config.Adapter == "envoy" && engineQualified {
+				stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+				defer cancel()
+				result = errors.Join(result, c.platform.Stop(stopCtx, stopOnFailure))
+			}
 		}
 	}()
 	if err := c.qualifyEngine(ctx); err != nil {
 		return err
 	}
+	engineQualified = true
 	ids, err := c.config.ReadIdentity()
 	if err != nil {
 		return fmt.Errorf("identity configuration: %w", err)
+	}
+	for _, identity := range ids.Workloads {
+		platform, project, parseErr := declaration.ParseWorkloadRef(identity.Reference)
+		if parseErr == nil && platform == "docker" && project == c.config.Project {
+			_, service, _ := strings.Cut(identity.Reference, "/service:")
+			if contract.ServiceName(service) {
+				stopOnFailure = append(stopOnFailure, service)
+			}
+		}
 	}
 	if len(ids.Workloads) == 0 {
 		c.state.Phase = "Retired"
@@ -339,6 +363,9 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 	material, err := c.materialize(plan)
 	if err != nil {
 		return err
+	}
+	if plan.EnvoyContainment != nil {
+		stopOnFailure = append(stopOnFailure, contract.SortedNames(plan.EnvoyContainment.Applications)...)
 	}
 	if changed {
 		c.state.Phase = "Prepared"
@@ -462,4 +489,15 @@ func (c *DockerController) qualifyEngine(ctx context.Context) error {
 		return errors.New("Docker daemon identity changed; installation recovery required")
 	}
 	return nil
+}
+
+func resolvedComposeFiles(directory string, files []string) []string {
+	result := make([]string, 0, len(files))
+	for _, file := range files {
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(directory, file)
+		}
+		result = append(result, filepath.Clean(file))
+	}
+	return result
 }

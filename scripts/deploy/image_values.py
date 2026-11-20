@@ -13,11 +13,15 @@ import re
 import sys
 
 IMAGE_KEYS = {"sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
-              "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE"}
+              "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE",
+              "nodeGuard": "NODE_GUARD_IMAGE", "protectedProxy": "PROTECTED_PROXY_IMAGE"}
 CONTAINERS = {"install-sidecar": "sidecar",
               "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
 RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",
-                  "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard"}
+                  "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard",
+                  "IOC_NODE_GUARD_IMAGE": "nodeGuard", "OPENSHELL_MIDDLEWARE_IMAGE": "openshellMiddleware",
+                  "OPENSHELL_CLIENT_IMAGE": "openshellClient", "OPENSHELL_GATEWAY_IMAGE": "openshellGateway",
+                  "OPENSHELL_SANDBOX_IMAGE": "openshellSandbox", "OPENSHELL_SUPERVISOR_IMAGE": "openshellSupervisor"}
 
 
 def values():
@@ -92,6 +96,8 @@ def references(rendered):
         if not name or name[1] not in runtime_names:
             continue
         for key, value in re.findall(r"^  (\w+): (\".*\")\s*$", document, re.MULTILINE):
+            if key.startswith("OPENSHELL_") and not re.search(r'^  OPENSHELL_CNI_QUALIFIED: "true"\s*$', document, re.MULTILINE):
+                continue
             component = RUNTIME_IMAGES.get(key)
             if not component:
                 continue
@@ -101,6 +107,20 @@ def references(rendered):
             if component in images and images[component] != reference:
                 raise ValueError("conflicting rendered image for " + component)
             images[component] = reference
+    for document in re.split(r"^---\s*$", rendered, flags=re.MULTILINE):
+        if not re.search(r"^kind: DaemonSet\s*$", document, re.MULTILINE):
+            continue
+        if "app.kubernetes.io/component: ioc-node-guard" not in document:
+            continue
+        name = re.search(r"^  name: (\S+-node-guard)\s*$", document, re.MULTILINE)
+        image = re.search(r'        - name: install\n          image: (".*")', document)
+        if not name or not image:
+            raise ValueError("missing node guard DaemonSet name or image")
+        reference = json.loads(image[1])
+        if "nodeGuard" in images and images["nodeGuard"] != reference:
+            raise ValueError("conflicting rendered image for nodeGuard")
+        images["nodeGuard"] = reference
+        deployments.add("daemonset/" + name[1])
     if not images:
         raise ValueError("no enforcement images in the rendered chart")
     images["_deployments"] = sorted(deployments)

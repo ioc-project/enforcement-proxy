@@ -220,7 +220,11 @@ start_workload() {
   fi
   # The controller already qualified all governed dependencies. Letting this
   # source-only Compose call recreate them would remove generated steering.
-  compose up -d --no-deps --no-build --wait demo-noa-ui
+  # Envoy owns the enrolled UI attachment as an explicit ingress capability.
+  # Reapplying the source-only model would detach it from the private network.
+  if [[ "$adapter" != envoy ]]; then
+    compose up -d --no-deps --no-build --wait demo-noa-ui
+  fi
   local ui_port="$(setting NOA_UI_PORT)"
   echo "NOA ready ($adapter). UI http://localhost:${ui_port:-18090} | CFN UI http://localhost:9001"
 }

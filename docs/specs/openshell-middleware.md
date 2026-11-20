@@ -144,10 +144,12 @@ default) into exact exec arguments before planning. Shell options and probe argu
 are preserved; exec-form healthchecks bypass the shell. Qualification does not substitute another
 shell, so options such as Bash `pipefail` retain their readiness semantics.
 
-HTTP/2/3, gRPC and SLIM, opaque TLS, `tls: skip`, unselected hosts, WebSocket frames and arbitrary
-application egress are not covered by this profile. Sandbox containment and middleware selection
-are separate properties; neither establishes universal non-bypassability. Privileged Docker/host
-operators remain outside the boundary. The gateway needs trusted Docker access; workloads must
+This profile does not mediate CF content for HTTP/2/3, gRPC, SLIM, opaque TLS, `tls: skip` or
+WebSocket frames. Ungranted hosts/ports are denied by native policy; selected business hosts
+require the fail-closed middleware chain and reject uninspectable traffic. Separate telemetry and
+ingress grants remain explicit capabilities. Sandbox containment and middleware selection are
+separate properties, and platform-specific enforcement needs independent qualification.
+Privileged Docker/host operators remain outside the boundary. The gateway needs trusted Docker access; workloads must
 not receive the Docker socket, signer, middleware keys or installation state.
 
 ## Setup and qualification

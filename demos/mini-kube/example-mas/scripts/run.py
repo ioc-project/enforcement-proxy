@@ -240,6 +240,10 @@ def operator(cluster, images, env, ids):
             "identities": {SOURCE: identity.entry(ids, adapter)},
         },
     }
+    if adapter == "envoy":
+        values["nodeGuard"] = settings.node_guard_values(images, env, adapter)
+        runtime.update(IOC_NODE_GUARD_IMAGE=values["nodeGuard"]["image"],
+                       IOC_NODE_GUARD_PUBLIC_KEY=env["EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY"])
     if adapter == "openshell":
         openshell_runtime.require_strict_runtime(cluster)
         openshell_runtime.install_agent_sandbox(cluster)

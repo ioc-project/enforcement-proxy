@@ -118,9 +118,13 @@ func TestDockerRuntimeDesktopMountTranslationRequiresDesktopDaemon(t *testing.T)
 func TestDockerRuntimeModelFiltersSecretsButHashesWholeConfiguration(t *testing.T) {
 	runtime, _, _ := runtimeFixture(t)
 	raw := []byte(`{"name":"sample","services":{"worker":{"environment":{"MAS_ID":"mas","MCP_SERVER_URL":"http://toolbox:8000/mcp","API_KEY":"secret-value"},"network_mode":"service:anchor","image":"one"}}}`)
+	pathsRaw := []byte(`{"name":"sample","services":{"worker":{"env_file":[{"path":"/owner/private.env","required":true}],"volumes":[{"type":"bind","source":"/owner/runtime","target":"/runtime","read_only":true}]}}}`)
 	runtime.Executor = func(ctx context.Context, cmd docker.Command) ([]byte, error) {
 		if cmd.Directory != runtime.Setup.ProjectDirectory || !slices.Contains(cmd.Args, "--format") || !slices.Contains(cmd.Args, "json") {
 			t.Fatal("unscoped model command")
+		}
+		if slices.Contains(cmd.Args, "--no-env-resolution") {
+			return pathsRaw, nil
 		}
 		return raw, nil
 	}
@@ -128,9 +132,12 @@ func TestDockerRuntimeModelFiltersSecretsButHashesWholeConfiguration(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(raw)
+	sum := sha256.Sum256(append(slices.Clone(raw), pathsRaw...))
 	if fingerprint != fmt.Sprintf("%x", sum) {
 		t.Fatal("drift fingerprint does not cover whole normalized config")
+	}
+	if !model.Services["worker"].NativePathsResolved || len(model.Services["worker"].EnvFiles) != 1 || len(model.Services["worker"].NativeVolumes) != 1 {
+		t.Fatal("native path references were not retained")
 	}
 	if _, ok := model.Services["worker"].Environment["API_KEY"]; ok {
 		t.Fatal("unrelated secret retained in model")
@@ -142,6 +149,11 @@ func TestDockerRuntimeModelFiltersSecretsButHashesWholeConfiguration(t *testing.
 	_, next, err := runtime.Model(context.Background())
 	if err != nil || next == fingerprint {
 		t.Fatal("secret rotation did not trigger conservative drift")
+	}
+	pathsRaw = bytes.ReplaceAll(pathsRaw, []byte("/owner/private.env"), []byte("/owner/changed.env"))
+	_, moved, err := runtime.Model(context.Background())
+	if err != nil || moved == next {
+		t.Fatal("native env-file reference drift did not change desired input")
 	}
 }
 
@@ -357,7 +369,7 @@ func TestDockerRuntimeInspectTemplateFiltersActualOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := map[string]any{"Image": "sha256:" + strings.Repeat("b", 64), "Id": strings.Repeat("a", 64), "Config": map[string]any{"Labels": map[string]string{"com.docker.compose.project": "sample", "com.docker.compose.service": "worker"}, "Env": []string{"API_KEY=super-secret-value", "MAS_ID=canonical-mas", "AGENT_ID=canonical-agent"}}, "State": map[string]any{"Status": "running", "Running": true, "Health": map[string]string{"Status": "healthy"}, "Error": "secret-error", "StartedAt": "2026-10-30T12:00:00Z"}, "RestartCount": 0, "HostConfig": map[string]any{"NetworkMode": "default", "PidMode": "", "Tmpfs": map[string]string{}}, "NetworkSettings": map[string]any{"Networks": map[string]any{}}, "Mounts": []any{}, "Path": "application", "Args": []string{"--token", "secret-argument"}}
+	input := map[string]any{"Image": "sha256:" + strings.Repeat("b", 64), "Id": strings.Repeat("a", 64), "Config": map[string]any{"Labels": map[string]string{"com.docker.compose.project": "sample", "com.docker.compose.service": "worker"}, "Env": []string{"API_KEY=super-secret-value", "MAS_ID=canonical-mas", "AGENT_ID=canonical-agent"}}, "State": map[string]any{"Status": "running", "Running": true, "Health": map[string]string{"Status": "healthy"}, "Error": "secret-error", "StartedAt": "2026-10-30T12:00:00Z"}, "RestartCount": 0, "HostConfig": map[string]any{"Sysctls": map[string]string{}, "Privileged": false, "CapAdd": []string{}, "CapDrop": []string{}, "SecurityOpt": []string{}, "IpcMode": "private", "Devices": []any{}, "NetworkMode": "default", "PidMode": "", "Tmpfs": map[string]string{}}, "NetworkSettings": map[string]any{"Networks": map[string]any{}}, "Mounts": []any{}, "Path": "application", "Args": []string{"--token", "secret-argument"}}
 	var output bytes.Buffer
 	if err := format.Execute(&output, input); err != nil {
 		t.Fatal(err)
@@ -372,10 +384,14 @@ func TestDockerRuntimeInspectTemplateFiltersActualOutput(t *testing.T) {
 	if !reflect.DeepEqual(item.Environment, []string{"MAS_ID=canonical-mas", "AGENT_ID=canonical-agent"}) || len(item.Args) != 0 || item.Path != "" {
 		t.Fatal("inspect discarded needed identity or emitted application command")
 	}
+	host := input["HostConfig"].(map[string]any)
+	delete(host, "Sysctls")
+	delete(host, "Devices")
+	delete(host, "Tmpfs")
 	delete(input["State"].(map[string]any), "Health")
 	output.Reset()
 	if err := format.Execute(&output, input); err != nil {
-		t.Fatalf("container without healthcheck broke runtime projection: %v", err)
+		t.Fatalf("container without healthcheck, sysctls, devices or tmpfs broke runtime projection: %v", err)
 	}
 	if err := json.Unmarshal(output.Bytes(), &item); err != nil || item.Health != "" {
 		t.Fatalf("absent healthcheck did not reach runtime qualification as empty health: %v", err)
@@ -881,5 +897,18 @@ func TestDockerEventsCoalesceWithoutDelayingCancellation(t *testing.T) {
 	}
 	if time.Since(started) > time.Second {
 		t.Fatal("event burst delayed cancellation")
+	}
+}
+
+func TestDockerRuntimeRejectsComposeWithoutNativePathReferenceCapability(t *testing.T) {
+	runtime, _, _ := runtimeFixture(t)
+	runtime.Executor = func(_ context.Context, command docker.Command) ([]byte, error) {
+		if slices.Contains(command.Args, "--no-env-resolution") {
+			return nil, errors.New("unknown flag")
+		}
+		return []byte(`{"name":"sample","services":{"worker":{"image":"native:pinned"}}}`), nil
+	}
+	if _, _, err := runtime.Model(context.Background()); err == nil || !strings.Contains(err.Error(), "Compose 5.1.4+") || !strings.Contains(err.Error(), "--no-env-resolution") {
+		t.Fatalf("missing native reference capability did not provide actionable failure: %v", err)
 	}
 }

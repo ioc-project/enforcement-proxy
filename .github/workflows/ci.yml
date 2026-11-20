@@ -4,8 +4,8 @@
 name: Go and container CI
 
 on:
+  # Stacked PRs need the same checks as PRs targeting main.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -34,6 +34,8 @@ env:
   SHADI_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
   OPENSHELL_MIDDLEWARE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-openshell-middleware
   SLIM_MCP_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
+  NODE_GUARD_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-node-guard
+  PROTECTED_PROXY_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-protected-proxy
   MCP_GUARD_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
   HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
 
@@ -276,6 +278,20 @@ jobs:
         arch:
           - {name: amd64, platform: linux/amd64, runner: ubuntu-24.04}
         image:
+          - &image-node-guard
+            name: node-guard
+            context: .
+            file: deployments/docker/Dockerfile.ioc-node-guard
+            target: runtime
+            go: true
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-node-guard
+          - &image-protected-proxy
+            name: protected-proxy
+            context: .
+            file: deployments/docker/Dockerfile.ioc-protected-proxy
+            target: runtime
+            go: true
+            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-protected-proxy
           - &image-mcp-ingress-guard
             name: mcp-ingress-guard
             context: .
@@ -304,6 +320,8 @@ jobs:
           - *image-operator
           - *image-openshell-middleware
           - *image-slim-mcp-host
+          - *image-node-guard
+          - *image-protected-proxy
           - *image-mcp-ingress-guard
     steps: *native-image-steps
 

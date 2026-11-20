@@ -918,6 +918,63 @@ establish the scoped adapter/setup lifecycle above; analysis-worker semantics,
 universal cold-start availability, native AMD64 qualification and durable trace
 recovery across collector restarts remain outside this run.
 
+## Envoy protected deployments qualification (2026-11-19)
+
+The Envoy-only PR #396 passed the public NOA `action=verify` suite in both
+Docker Compose and Kubernetes/Minikube with real configured CF/CE/OXP and model
+services. SHADi provider mediation belongs to PR #397 and is outside this campaign.
+
+| Required live evidence | Docker Compose | Minikube |
+|---|---|---|
+| UI, moderator and all three specialists, with MCP/model calls | PASS; 266 Observe spans | PASS; initial flow and both recovery flows |
+| A2A content BLOCK and independent destination execution checks | PASS | PASS |
+| MCP SDK neutral ALLOW and two content BLOCK cases | PASS | PASS |
+| Model SDK neutral ALLOW and credential-export BLOCK | PASS | PASS |
+| CFN unavailable, fail-closed and restored operation | PASS | PASS |
+| OXP unavailable, request-correlated hold and restored operation | PASS | PASS |
+| Independent persisted CFN audit readback | PASS | PASS |
+
+Both public verifiers exited zero. Native final evidence is
+`noa-mini-kube-2ac7555b836942faad8d78df2a092692`; all six physical bindings finished
+`Active` and `Qualified=True`, with empty unsupported coverage. The routing-only
+caller reports `mediated: 0, operationalOnly: true`. Native required application
+cases passed; the verifier also preserves a preliminary moderator refusal that
+does not count as a successful policy BLOCK. The subsequent controlled delegation
+was blocked without executing the concierge.
+
+Docker final evidence comprises `noa-clean-aeac4cf6-b1e2-4c0d-beeb-7cddfae7b976`,
+`noa-enforcement-2c5ce7cf-0ba6-4254-99c8-9b023aa51ebf`,
+`noa-sdk-events-8cfeef81-089c-4c40-a74d-11a9c9614a31` and
+`noa-cfn-audit-81e2e28b20bb4a03bf42332356ba4467`. Detailed logs remain local under
+`integration-results/pr396-envoy-green-20261119`; credentials and raw model data
+are not committed. Earlier failed attempts are retained rather than relabelled.
+
+The fixes exercised native provider TLS origination with exact SNI/SAN and CA
+verification, active SDS roots, fresh TLS handshakes on destination-specific
+inbound chains, and strictly bounded native RBAC before terminal BlackHole chains.
+The actual moderator proxy's persistent Kubernetes API connections fell from 23
+to one after sharing the activation poller across identical HCM configurations.
+Reference closure, API-error revocation, the 30-second maximum lease and revision
+anti-replay checks remain enforced. Real pinned-Istio ABI qualification passed.
+Docker exercised authoritative Compose-file inheritance, preserved environment,
+platform and readiness, and canonical physical-container recovery. Its operator
+uses the packaged Docker 29.5.2 CLI/Compose 5.1.4 reference-preservation build gate.
+
+This was an isolated local ARM64 laboratory with some published AMD64 application
+images running through emulation. Both final runs used an explicit 10-second CF
+decision budget; the product default was not changed. Native Kubernetes was 1.35.1
+with containerd, Calico, administrator-selected CNI 1.0.0 and pinned Istio 1.30.2;
+analysis workers remained enabled. Existing canonical identities were retained.
+The updated demo model policy was applied through the existing owner attachment/
+refresh paths, preserving original bootstrap receipts. Native and Docker stacks
+were run separately to avoid resource contention.
+
+These passes establish this local Envoy matrix. Integrated production qualification,
+native AMD64 hardware, arbitrary CNIs/protocols and universal DLP remain separate.
+The model demo rule recognizes contiguous 13–16-digit cards or fully grouped card
+formats; arbitrary partial grouping is outside its scope. The bounded rule avoids
+mistaking LangChain UUID metadata for a card without altering SDK events or IDs.
+
 ## Remaining demo qualification
 
 The [local deployment run on 2026-10-26](../../../../deployments/README.md#local-deployment-validation-2026-10-26)
@@ -925,7 +982,7 @@ uses a CF contract fixture and remains separate from the real CF/OXP NOA evidenc
 
 | Check | Remaining evidence / limit |
 |---|---|
-| Public verification coverage | Envoy and SHADi `verify` cover their declared A2A/MCP paths. OpenShell `verify` adds selected HTTP/1.x model routes, independent receiver counts and opted-in outages; `mcp-verify` is narrower. The 2026-11-13 public campaigns above retain their exact evidence scope. |
+| Public verification coverage | Envoy `verify` covers its declared A2A/MCP/model paths and CFN/OXP recovery, as qualified on 2026-11-19 above. SHADi `verify` covers its declared A2A/MCP paths. OpenShell `verify` adds selected HTTP/1.x model routes, independent receiver counts and opted-in outages; `mcp-verify` is narrower. The 2026-11-13 public campaigns above retain their exact evidence scope. |
 | Further lifecycle variants | The dated campaigns record shared identities, bootstrap, external-YAML attachment and replacement-ID watcher cycles for all three adapters. The public OpenShell launcher also passed retirement/reattachment with retained platform state. Management UI form interactions and fresh standalone CE administration remain separate. |
 | Activity correlation | Native Envoy span/event references and SHADi request-trace journal correlations passed with real execution receipts. The CFN tracing RPC and broader distributed-trace contract remain outside scope. |
 | Broader availability | The current launcher provisions the qualified capacity and bounded collector retry defaults. Node/data recovery and complete adapter campaigns passed. Universal cold-start or long-running availability remains unqualified; earlier context races, telemetry loss and resource failures remain preserved evidence. |
@@ -967,17 +1024,21 @@ make demo name=noa adapter=openshell infra=mini-kube action=mcp-verify
 
 | Adapter | Required evidence |
 |---|---|
-| Envoy ALLOW | All three specialists execute; governed A2A and MCP decisions match native Observe trace/span references; MCP native pre-call events are present. The configured opaque HTTPS model endpoint remains outside enforcement coverage |
-| Envoy BLOCK | Controlled specialist delegation is blocked without executing the target; native SDK MCP client controls independently exercise allow/block policies. LLM enforcement probes are excluded |
-| Envoy CFN outage | The first governed boundary fails closed and no protected specialist executes; CFN is restored in `finally` |
+| Envoy ALLOW | All three specialists execute; governed A2A, MCP and model decisions match native Observe trace/span references; MCP/model native pre-call events are present; real provider TLS origination must be qualified |
+| Envoy BLOCK | Controlled specialist delegation is blocked without executing the target; real native SDK MCP and model clients independently exercise ALLOW/BLOCK policies |
+| Envoy CFN outage | The first governed model/A2A/MCP boundary fails closed and no protected specialist executes; CFN is restored in `finally`, followed by a fresh fully governed ALLOW |
+| Envoy OXP outage | An exact request marker and canonical audit identity prove BLOCK/DEGRADED with upstream NOT_CALLED while OXP is stopped; independent specialist counters stay unchanged; OXP is restored in `finally`, followed by a fresh fully governed ALLOW |
 | SHADi ALLOW | Four sender routes have ALLOW authorizations and successful linked reply observations; independent moderator/specialist counters increase |
 | SHADi BLOCK | Sensitive schedule delegation has a recorded BLOCK and the target counter does not increase |
 | SHADi CFN outage | Ingress fails with the exact request's classified CF unavailable/timeout authorization and distinct trusted-host send reference; all independent execution counters remain unchanged; CFN is restored in `finally` |
 
 The Envoy driver independently reads the selected run records from CFN and checks
 current binding identities, generations, runtime gates and coverage. Supported
-bindings require `Qualified=True`; opaque HTTPS and identity-only members retain
-explicit `PartialUnsupportedCoverage` instead of claiming full qualification.
+bindings require `Qualified=True`, `Active` and current physical grants. The full profile rejects
+all unsupported coverage, including opaque HTTPS and identity-only members. The explicit routing-only
+caller reports zero business routes with `operationalOnly: true`; UI ingress remains an operational
+capability. Diagnostic coverage inspection can still describe older partial profiles, which cannot
+pass this full campaign. These are current verifier requirements, not a new live pass claim.
 Normal verification requires no increase in `ioc.audit_cfn_dropped_total` and
 empty final queues (`ioc.audit_cfn_queue_depth=0`). Delivery failures during the
 controlled CFN outage may increase; audit reachability does not gate activation.
@@ -1005,10 +1066,12 @@ operator release bundle. Configuration/unit tests do not establish live behavior
 
 ## Coverage limits
 
-The current automatic Envoy profile governs supported A2A and MCP tool-call HTTP
-routes. Provider HTTP routes are supported when visible to Istio; the configured
-HTTPS model endpoint remains opaque and unmediated, as does UI ingress. The native
-verification excludes LLM enforcement probes and records this scope explicitly.
+The current automatic Envoy profile governs A2A, MCP tool-call and inspected provider HTTP
+routes. Native NOA setup derives explicit verified TLS origination from the real configured HTTPS
+provider, with exact SNI/SAN and system CA validation; its upstream cluster must qualify before
+business admission. Opaque application HTTPS remains blocked. Full native verification requires
+model SDK ALLOW/BLOCK, native pre-call references, CFN/OXP outages and fresh recovery; it cannot
+pass by excluding LLM operations or accepting partial coverage. UI ingress remains operational.
 Earlier dated LLM results above belong to their former gateway setup. SHADi governs
 ingress/A2A and native MCP sender authorization, while LLM calls remain direct.
 Native MCP allow/block, CFN outage and recovery were checked separately as above.
@@ -1020,7 +1083,8 @@ CF connection. There is no proxy journal service. Production identity, general b
 resistance and semantic CASA remain outside this evidence. The scoped eBPF MCP
 init guard and the named campaigns' Calico policy checks establish only their
 measured boundaries; they do not qualify arbitrary CNIs or production deployments.
-No host propagator or DaemonSet is installed.
+The current protected native profile requires its qualified node-guard DaemonSet and trusted proxy
+supervisor (ADR 0049); earlier dated campaigns above retain their own platform scope.
 The full analysis
 workers are configured by default; runs with `NOA_K8S_ANALYSIS_WORKERS=false`
 qualify enforcement only, not the omitted analysis pipeline.

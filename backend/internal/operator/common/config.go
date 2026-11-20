@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
@@ -27,17 +28,20 @@ func (e DiagnosticError) Error() string { return string(e) }
 // Release is installed as one release-owned manifest, never environment-driven
 // image selection per MAS. Qualification is release evidence, not a default.
 type Release struct {
-	ID           string `json:"id"`
-	IstioVersion string `json:"istioVersion"`
-	EnvoyVersion string `json:"envoyVersion"`
-	ProxyImage   string `json:"proxyImage"`
-	GoImage      string `json:"goImage"`
-	WasmImage    string `json:"wasmImage"`
-	WasmSHA256   string `json:"wasmSHA256"`
-	ABIQualified bool   `json:"abiQualified"`
+	NodeGuardImage     string `json:"nodeGuardImage"`
+	NodeGuardPublicKey string `json:"nodeGuardPublicKey"`
+	ID                 string `json:"id"`
+	IstioVersion       string `json:"istioVersion"`
+	EnvoyVersion       string `json:"envoyVersion"`
+	ProxyImage         string `json:"proxyImage"`
+	GoImage            string `json:"goImage"`
+	WasmImage          string `json:"wasmImage"`
+	WasmSHA256         string `json:"wasmSHA256"`
+	ABIQualified       bool   `json:"abiQualified"`
 }
 
 func (r Release) Validate() error {
+
 	if r.ID == "" || r.IstioVersion == "" || r.EnvoyVersion == "" || !r.ABIQualified {
 		return DiagnosticError("release must contain explicit Istio/Envoy ABI qualification")
 	}
@@ -48,6 +52,9 @@ func (r Release) Validate() error {
 	}
 	if !Digest.MatchString(r.WasmSHA256) {
 		return DiagnosticError("release must contain the Wasm file checksum")
+	}
+	if err := nodeguard.ValidateConfig(r.NodeGuardImage, r.NodeGuardPublicKey); err != nil {
+		return DiagnosticError("release requires immutable node guard artifact and public key")
 	}
 	return nil
 }
@@ -78,7 +85,7 @@ func ParseRelease(raw string) (Release, error) {
 		var fieldType *json.UnmarshalTypeError
 		if errors.As(err, &fieldType) {
 			// Field comes from a decoder, so publish only known schema names.
-			for _, field := range []string{"id", "istioVersion", "envoyVersion", "proxyImage", "goImage", "wasmImage", "wasmSHA256", "abiQualified"} {
+			for _, field := range []string{"id", "istioVersion", "envoyVersion", "proxyImage", "goImage", "wasmImage", "wasmSHA256", "abiQualified", "nodeGuardImage", "nodeGuardPublicKey"} {
 				if fieldType.Field == field {
 					return Release{}, DiagnosticError("release bundle field " + field + " has an invalid type")
 				}

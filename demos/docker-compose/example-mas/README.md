@@ -91,6 +91,12 @@ External CE artifacts stay under `.local/external`; they never overwrite automat
 onboarding receipts or your input YAML. `identities.test.yaml` and `.env` are ignored.
 The workspace is always `default`.
 
+With managed CF and Envoy, use Compose service DNS for the gateway's CFN and
+telemetry connections. Set `CF_ENFORCEMENT_ADDRESS=ioc-scale-cfn-svc:9003`
+and `OTLP_HTTP_ENDPOINT=http://otel-collector:4318` in the example `.env`.
+The local verifier continues reading the committed audit over `CFN_AUDIT_HTTP_URL`
+and sends requests to `127.0.0.1:18100/ask` through the dedicated ingress peer.
+
 For a separately managed platform, set `EXAMPLE_PLATFORM=external` and supply a
 complete identity file plus actual CFN/OTLP endpoints in `.env`. In that explicit
 mode the launcher manages only the application/adapters; platform and CE onboarding

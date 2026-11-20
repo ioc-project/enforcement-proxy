@@ -119,6 +119,51 @@ func TestHTTPPlanGeneratesBothConfigsAndWorkloadOverridesFromConnections(t *test
 	}
 }
 
+func TestHTTPPlanDisablesSessionResumptionForStrictClientIdentity(t *testing.T) {
+	ids, model, opts := httpFixture(t)
+	plan, err := planapi.BuildHTTPPlan(ids, model, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bootstrap struct {
+		StaticResources struct {
+			Listeners []struct {
+				FilterChains []struct {
+					TransportSocket struct {
+						TypedConfig struct {
+							Type                     string `json:"@type"`
+							RequireClientCertificate bool   `json:"require_client_certificate"`
+							DisableStateless         bool   `json:"disable_stateless_session_resumption"`
+							DisableStateful          bool   `json:"disable_stateful_session_resumption"`
+							CommonTLSContext         struct {
+								ValidationContext struct {
+									TrustedCA struct {
+										Filename string `json:"filename"`
+									} `json:"trusted_ca"`
+								} `json:"validation_context"`
+							} `json:"common_tls_context"`
+						} `json:"typed_config"`
+					} `json:"transport_socket"`
+				} `json:"filter_chains"`
+			} `json:"listeners"`
+		} `json:"static_resources"`
+	}
+	if err := json.Unmarshal(plan.EnvoyConfig, &bootstrap); err != nil {
+		t.Fatal(err)
+	}
+	listeners := bootstrap.StaticResources.Listeners
+	if len(listeners) != 1 || len(listeners[0].FilterChains) != 1 {
+		t.Fatal("missing generated mTLS chain")
+	}
+	tls := listeners[0].FilterChains[0].TransportSocket.TypedConfig
+	if tls.Type != "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext" || !tls.RequireClientCertificate || tls.CommonTLSContext.ValidationContext.TrustedCA.Filename != "/etc/envoy/ca.crt" {
+		t.Fatal("generated listener lost required client-certificate validation")
+	}
+	if !tls.DisableStateless || !tls.DisableStateful {
+		t.Fatalf("strict peer binding requires fresh certificate validation: stateless_disabled=%v stateful_disabled=%v", tls.DisableStateless, tls.DisableStateful)
+	}
+}
+
 func TestHTTPPlanHTTPSIPUsesIPCertificateIdentity(t *testing.T) {
 	ids, model, opts := httpFixture(t)
 	model.Services["coordinator"].Environment["AI_GATEWAY_BASE_URL"] = "https://192.0.2.1/v1"
@@ -184,5 +229,54 @@ func TestHTTPPlanRejectsMissingAndUnsafeTopology(t *testing.T) {
 				t.Fatal("error leaks input secrets")
 			}
 		})
+	}
+}
+
+func TestGeneratedProtectedPolicyBindsOperationalCallsToPhysicalCaller(t *testing.T) {
+	ids, model, opts := httpFixture(t)
+	coordinator := model.Services["coordinator"]
+	coordinator.Environment["OTLP_HTTP_ENDPOINT"] = "http://collector:4318"
+	coordinator.Environment["NOA_MODERATOR_URL"] = "http://worker:8000"
+	model.Services["coordinator"] = coordinator
+	mcp := model.Services["toolbox"]
+	mcp.Environment["OTLP_HTTP_ENDPOINT"] = "http://collector:4318"
+	model.Services["toolbox"] = mcp
+	plan, err := planapi.BuildHTTPPlan(ids, model, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "spec.yaml")
+	if err := os.WriteFile(path, plan.SidecarConfig, 0600); err != nil {
+		t.Fatal(err)
+	}
+	table, err := envoy.ReadRouteTable(path, "outbound")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if table.UnmatchedAction != "deny" || len(table.ControlRoutes) != 8 {
+		t.Fatal("generated policy lost its default deny or exact operational capabilities")
+	}
+	for _, route := range plan.ControlRoutes {
+		source := "coordinator"
+		if strings.Contains(route.Path, "/telemetry/") && route.SourceURISAN == plan.SourceSANs["toolbox"] {
+			source = "toolbox"
+		}
+		if route.SourceURISAN != plan.SourceSANs[source] {
+			t.Fatal("operational source is not the current physical credential")
+		}
+		peer := envoy.PeerInfo{UpstreamCluster: route.UpstreamCluster, CertificateValidated: true, URISANs: []string{route.SourceURISAN}}
+		if !table.MatchControlPeer(route.Method, route.Path, peer) {
+			t.Fatal("valid operational call not admitted")
+		}
+		peer.URISANs = []string{"spiffe://ioc.local/different-caller"}
+		if table.MatchControlPeer(route.Method, route.Path, peer) {
+			t.Fatal("another physical caller can reuse this operational route")
+		}
+	}
+	for _, name := range []string{"coordinator", "toolbox"} {
+		env := plan.Workloads[name].Environment
+		if !strings.HasPrefix(env["OTLP_HTTP_ENDPOINT"], "https://envoy:8444/ioc/") || env["OTEL_EXPORTER_OTLP_CLIENT_KEY"] != "/credentials/client.key" {
+			t.Fatal("telemetry can escape the mutually authenticated gateway")
+		}
 	}
 }

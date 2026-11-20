@@ -459,8 +459,9 @@ func openShellReplicas(s ComposeService) (int, error) {
 	return n, nil
 }
 
-// All network grants are HTTP inspected and every grant traverses the required
-// JWT-authenticated middleware. Binary ancestry is not a logical identity source.
+// All network grants are HTTP inspected. Business grants traverse the required
+// JWT-authenticated middleware; distinct telemetry grants have exact native rules.
+// Binary ancestry is not a logical identity source.
 func OpenShellPolicy(routes, telemetry []openshellmiddleware.Route, middleware string) map[string]any {
 	policies := map[string]any{}
 	for _, r := range append(slices.Clone(routes), telemetry...) {

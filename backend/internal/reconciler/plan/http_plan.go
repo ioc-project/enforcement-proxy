@@ -45,7 +45,14 @@ type HTTPRoute struct {
 	Upstream HTTPUpstream
 }
 
+type HTTPControlRoute struct {
+	envoy.ControlRoute
+	Upstream HTTPUpstream
+}
+
 type HTTPPlan struct {
+	ControlRoutes    []HTTPControlRoute
+	EnvoyContainment *DockerEnvoyContainment
 	OpenShell        *OpenShellPlan
 	Replicas         *ReplicaExpansion
 	SHADi            *SHADiPlan
@@ -138,10 +145,13 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 		environment := map[string]string{"MAS_ID": ids.MASID, "WORKSPACE": "default", "AGENT_ID": "", "MCP_SERVER_ID": ""}
 		if identity.Kind == declaration.MCPResource {
 			environment["MCP_SERVER_ID"] = identity.MCPServerID
-			plan.Workloads[service] = WorkloadOverride{Environment: environment}
-			continue
+			if settings["OTLP_HTTP_ENDPOINT"] == "" {
+				plan.Workloads[service] = WorkloadOverride{Environment: environment}
+				continue
+			}
+		} else {
+			environment["AGENT_ID"] = identity.AgentID
 		}
-		environment["AGENT_ID"] = identity.AgentID
 		physicalReference := identity.Reference
 		if opts.ReplicaSources[service] != "" {
 			physicalReference += "|instance:" + service
@@ -175,6 +185,44 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 				return upstream, target.MCPServerID, nil
 			}
 			return upstream, target.AgentID, nil
+		}
+		appendControl := func(path, method string, upstream HTTPUpstream) {
+			cluster := "upstream-" + contract.ShortHash(fmt.Sprintf("%s|%d|%t|%s", upstream.Host, upstream.Port, upstream.TLS, upstream.Authority))
+			plan.ControlRoutes = append(plan.ControlRoutes, HTTPControlRoute{ControlRoute: envoy.ControlRoute{Method: method, Path: path, UpstreamCluster: cluster, SourceURISAN: san}, Upstream: upstream})
+		}
+		if raw := settings["OTLP_HTTP_ENDPOINT"]; raw != "" {
+			upstream, err := parseHTTPAddress(raw)
+			if err != nil {
+				return HTTPPlan{}, err
+			}
+			for _, signal := range []string{"traces", "logs", "metrics"} {
+				target := upstream
+				target.Path += "/v1/" + signal
+				appendControl(prefix+"/telemetry/v1/"+signal, "POST", target)
+			}
+			environment["OTLP_HTTP_ENDPOINT"] = proxyBase + prefix + "/telemetry"
+			environment["OTEL_EXPORTER_OTLP_CERTIFICATE"] = "/credentials/ca.crt"
+			environment["OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE"] = "/credentials/client.crt"
+			environment["OTEL_EXPORTER_OTLP_CLIENT_KEY"] = "/credentials/client.key"
+		}
+		environment["HTTP_CA_FILE"] = "/credentials/ca.crt"
+		environment["HTTP_CERT_FILE"] = "/credentials/client.crt"
+		environment["HTTP_KEY_FILE"] = "/credentials/client.key"
+		if identity.Kind == declaration.MCPResource {
+			plan.Workloads[service] = WorkloadOverride{Environment: environment}
+			continue
+		}
+		if raw := settings["NOA_MODERATOR_URL"]; raw != "" {
+			upstream, _, err := resolveLocal(raw, declaration.AgentResource)
+			if err != nil {
+				return HTTPPlan{}, err
+			}
+			for _, entry := range []struct{ method, path string }{{"POST", "/ask"}, {"GET", "/ready"}} {
+				target := upstream
+				target.Path += entry.path
+				appendControl(prefix+"/ingress"+entry.path, entry.method, target)
+			}
+			environment["NOA_MODERATOR_URL"] = proxyBase + prefix + "/ingress"
 		}
 		if raw := settings["A2A_HTTP_URLS"]; raw != "" {
 			var connections map[string]string
@@ -211,6 +259,9 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 			for _, entry := range []struct{ setting, path string }{{"MCP_SERVER_URL", "call"}, {"MCP_CONTROL_URL", "control"}} {
 				path := prefix + "/mcp/" + entry.path
 				appendRoute(path, upstream, destination, "mcp", "tool_call", "mcp_observe", []string{"tools/call"})
+				last := len(plan.Routes) - 1
+				plan.Routes[last].JSONRPCControlMethods = []string{"initialize", "notifications/initialized", "tools/list", "ping", "server/discover"}
+				plan.Routes[last].ControlHTTPMethods = []string{"GET", "DELETE"}
 				environment[entry.setting] = proxyBase + path
 			}
 		}
@@ -243,15 +294,19 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 		Epoch, Installation, Gateway string
 		Port                         int
 		Routes                       []HTTPRoute
+		Controls                     []HTTPControlRoute
+		Policy                       string
 		Workloads                    map[string]WorkloadOverride
-	}{opts.Epoch, opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.Workloads})
+	}{opts.Epoch, opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.ControlRoutes, "protected-http-v1", plan.Workloads})
 	plan.Generation = contract.ShortHash(string(canonical))
 	input, _ := json.Marshal(struct {
 		Installation, Gateway string
 		Port                  int
 		Routes                []HTTPRoute
+		Controls              []HTTPControlRoute
+		Policy                string
 		Workloads             map[string]WorkloadOverride
-	}{opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.Workloads})
+	}{opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.ControlRoutes, "protected-http-v1", plan.Workloads})
 	plan.InputFingerprint = contract.ShortHash(string(input))
 	// Fence credentials from a previous physical/identity generation. This
 	// physical fence is deliberately outside the logical input fingerprint.
@@ -260,6 +315,9 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 	}
 	for i := range plan.Routes {
 		plan.Routes[i].SourceURISAN += "/" + contract.ShortHash(opts.Epoch)
+	}
+	for i := range plan.ControlRoutes {
+		plan.ControlRoutes[i].SourceURISAN += "/" + contract.ShortHash(opts.Epoch)
 	}
 	generationRoot := filepath.Join(opts.OutputDirectory, "generations", plan.Generation)
 	for service, item := range plan.Workloads {
@@ -278,10 +336,14 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 	for i, route := range plan.Routes {
 		routes[i] = route.Route
 	}
-	if err := (envoy.RouteTable{Direction: "outbound", Routes: routes}).Validate(); err != nil {
+	controls := make([]envoy.ControlRoute, len(plan.ControlRoutes))
+	for i, route := range plan.ControlRoutes {
+		controls[i] = route.ControlRoute
+	}
+	if err := (envoy.RouteTable{Direction: "outbound", Routes: routes, UnmatchedAction: "deny", ControlRoutes: controls}).Validate(); err != nil {
 		return HTTPPlan{}, err
 	}
-	plan.SidecarConfig, _ = json.MarshalIndent(map[string]any{"mediation": map[string]any{"outbound": map[string]any{"routes": routes}}}, "", "  ")
+	plan.SidecarConfig, _ = json.MarshalIndent(map[string]any{"mediation": map[string]any{"outbound": map[string]any{"routes": routes, "unmatched_action": "deny", "control_routes": controls}}}, "", "  ")
 	plan.EnvoyConfig = renderEnvoy(plan, opts)
 	return plan, nil
 }
@@ -303,7 +365,11 @@ func renderEnvoy(plan HTTPPlan, opts EnvoyOptions) []byte {
 	hcm := listener["filter_chains"].([]any)[0].(map[string]any)["filters"].([]any)[0].(map[string]any)["typed_config"].(map[string]any)
 	routes := make([]any, 0, len(plan.Routes))
 	clusters := map[string]any{}
-	for _, item := range plan.Routes {
+	forwarding := append([]HTTPRoute{}, plan.Routes...)
+	for _, control := range plan.ControlRoutes {
+		forwarding = append(forwarding, HTTPRoute{Route: envoy.Route{Path: control.Path, UpstreamCluster: control.UpstreamCluster}, Upstream: control.Upstream})
+	}
+	for _, item := range forwarding {
 		routes = append(routes, map[string]any{"match": map[string]any{"path": item.Path}, "route": map[string]any{"cluster": item.UpstreamCluster, "prefix_rewrite": item.Upstream.Path, "host_rewrite_literal": item.Upstream.Authority, "timeout": "240s"}})
 		cluster := map[string]any{"name": item.UpstreamCluster, "type": "STRICT_DNS", "connect_timeout": "2s", "load_assignment": map[string]any{"cluster_name": item.UpstreamCluster, "endpoints": []any{map[string]any{"lb_endpoints": []any{map[string]any{"endpoint": map[string]any{"address": map[string]any{"socket_address": map[string]any{"address": item.Upstream.Host, "port_value": item.Upstream.Port}}}}}}}}}
 		if item.Upstream.TLS {

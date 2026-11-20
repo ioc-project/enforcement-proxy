@@ -47,6 +47,11 @@ func (r *Store) Upsert(ctx context.Context, desired client.Object, binding strin
 		} else {
 			delete(target.Data, "activation-kubernetes.json")
 		}
+		if value, present := desired.(*corev1.ConfigMap).Data["provider-tls.json"]; present {
+			target.Data["provider-tls.json"] = value
+		} else {
+			delete(target.Data, "provider-tls.json")
+		}
 		if value, present := desired.(*corev1.ConfigMap).Data["local-workload.json"]; present {
 			target.Data["local-workload.json"] = value
 		} else {

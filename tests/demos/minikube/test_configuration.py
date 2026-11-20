@@ -4,6 +4,8 @@
 """NOA configuration, assembled manifests and shared environment contracts."""
 import importlib.util
 import functools
+import hashlib
+import io
 import json
 import yaml
 import os
@@ -87,6 +89,37 @@ class NoaKubernetesTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 driver.artifact_checksum(output, '/ioc_sidecar_core.so')
 
+
+    def test_proxy_qualification_compares_config_digest_for_docker_image_index(self):
+        native_images = self.driver().native_images
+        index_id = 'sha256:' + '1' * 64
+        reference = 'registry.example/proxy@sha256:' + '2' * 64
+        config = b'{"architecture":"arm64","os":"linux"}'
+        config_digest = 'sha256:' + hashlib.sha256(config).hexdigest()
+        registry_digest = config_digest
+
+        def command(*args):
+            if args == ('docker', 'image', 'inspect', 'proxy:demo'):
+                return json.dumps([{'Id': index_id, 'Os': 'linux', 'Architecture': 'arm64'}])
+            if args == ('crane', 'manifest', '--platform', 'linux/arm64', reference):
+                return json.dumps({'config': {'digest': registry_digest}})
+            if args[:5] == ('docker', 'image', 'save', '--platform', 'linux/arm64'):
+                self.assertEqual((args[5], args[7]), ('-o', index_id))
+                with tarfile.open(args[6], 'w') as archive:
+                    manifest = json.dumps([{'Config': 'proxy-config.json'}]).encode()
+                    for name, content in (('manifest.json', manifest), ('proxy-config.json', config)):
+                        entry = tarfile.TarInfo(name)
+                        entry.size = len(content)
+                        archive.addfile(entry, io.BytesIO(content))
+                return ''
+            self.fail(f'unexpected image command: {args}')
+
+        cluster = Mock()
+        self.assertEqual(native_images.qualification_source(cluster, command, 'proxy:demo', reference, 'operator'),
+                         (index_id, 'linux/arm64'))
+        registry_digest = 'sha256:' + '3' * 64
+        with self.assertRaisesRegex(ValueError, 'differs from the selected source image'):
+            native_images.qualification_source(cluster, command, 'proxy:demo', reference, 'operator')
 
     def test_packaged_chart_contains_the_exact_native_wrapper(self):
         with tempfile.TemporaryDirectory() as directory:

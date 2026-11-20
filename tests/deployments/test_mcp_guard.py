@@ -56,6 +56,10 @@ class McpBoundaryTest(unittest.TestCase):
                 self.assertEqual(env['MCP_SERVER_HOST'],'127.0.0.1')
                 self.assertEqual(env['MCP_SERVER_PORT'],'8001')
                 self.assertIn('127.0.0.1',backend['readinessProbe']['exec']['command'][-1])
+                if adapter == 'envoy':
+                    self.assertNotIn('socket.create_connection', backend['readinessProbe']['exec']['command'][-1])
+                    self.assertEqual(backend['readinessProbe']['timeoutSeconds'], 5)
+                    self.assertEqual(backend['readinessProbe']['exec'], backend['livenessProbe']['exec'])
                 self.assertNotIn('tcpSocket',backend['readinessProbe'])
                 self.assertFalse(pod.get('hostNetwork',False))
                 self.assertFalse(pod['automountServiceAccountToken'])
@@ -75,6 +79,26 @@ class McpBoundaryTest(unittest.TestCase):
                     if name.startswith('noa') and name!='noa-ui':
                         for container in workload['podSpec']['containers']:
                             self.assertEqual(container['securityContext']['capabilities'],{'drop':['ALL']})
+
+    def test_envoy_mcp_probe_requires_exact_owned_listening_socket_without_network_io(self):
+        import mcp_guard
+        with tempfile.TemporaryDirectory() as directory:
+            proc = Path(directory)
+            (proc / 'net').mkdir()
+            (proc / '1/fd').mkdir(parents=True)
+            fd = proc / '1/fd/7'
+            fd.symlink_to('socket:[12345]')
+            code = mcp_guard.MCP_LISTENER_PROBE.replace("Path('/proc')", 'Path(' + repr(directory) + ')')
+            def probe(address='0100007F:1F41', state='0A', uid=None, inode='12345'):
+                (proc / 'net/tcp').write_text('header\n 0: ' + address + ' 00000000:0000 ' + state + ' 00000000:00000000 00:00000000 00000000 ' + str(os.geteuid() if uid is None else uid) + ' 0 ' + inode + '\n')
+                return subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
+            self.assertEqual(probe().returncode, 0)
+            for mutation in ({'address':'00000000:1F41'}, {'address':'0100007F:1F42'}, {'state':'01'},
+                             {'uid':os.geteuid()+1}, {'inode':'99999'}):
+                with self.subTest(mutation=mutation):
+                    self.assertNotEqual(probe(**mutation).returncode, 0)
+            fd.unlink()
+            self.assertNotEqual(probe().returncode, 0)
 
     def test_docker_both_adapters_keep_backend_and_receiver_in_single_guarded_namespace(self):
         import yaml

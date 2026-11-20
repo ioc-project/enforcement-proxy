@@ -68,7 +68,8 @@ func TestRetirementWithoutOptionalIstioAPIs(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if reader.optionalReads != len(fixture.ResourceGVKs) {
+				// The core NetworkPolicy API is mandatory; only the Istio APIs are optional.
+				if reader.optionalReads != len(fixture.ResourceGVKs)-1 {
 					t.Fatal("not all optional APIs checked")
 				}
 				if err := c.Get(ctx, client.ObjectKeyFromObject(binding), binding); !apierrors.IsNotFound(err) {

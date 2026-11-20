@@ -19,6 +19,13 @@ from pathlib import Path
 
 
 class DevCommandsTest(unittest.TestCase):
+    def test_ci_checks_stacked_prs_and_limits_pushes_to_main(self):
+        events = ci_workflow()[True]  # PyYAML's YAML 1.1 loader reads `on` as true.
+        self.assertIn("pull_request", events)
+        self.assertFalse((events["pull_request"] or {}).get("branches"))
+        self.assertFalse((events["pull_request"] or {}).get("branches-ignore"))
+        self.assertEqual(events["push"]["branches"], ["main"])
+
     def test_sidecar_init_preserves_loaded_plugin_when_republishing(self):
         dockerfile = Path(__file__).parents[2] / "deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar"
         command = json.loads(next(line[4:] for line in dockerfile.read_text().splitlines() if line.startswith("CMD ")))
@@ -179,7 +186,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertNotIn('cache-from', export)
         self.assertNotIn('push', export)
         releases = [step for step in publish['steps'] if '--name ' in step.get('run', '')]
-        self.assertEqual(len(releases), 9)
+        self.assertEqual(len(releases), 11)
         names = {step['run'].split('--name ', 1)[1].split()[0] for step in releases}
         self.assertEqual(names, {image['name'] for job in image_jobs for image in job['strategy']['matrix']['image']} | {'operator-docker', 'shadi-host'})
         self.assertEqual(export['labels'], primary['with']['labels'])

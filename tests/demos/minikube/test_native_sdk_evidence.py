@@ -3,6 +3,7 @@
 
 """Native SDK activities retain every consistent caller/receiver observation."""
 import copy
+import base64
 from datetime import datetime, timedelta, timezone
 import importlib.util
 import json
@@ -84,6 +85,41 @@ class NativeSDKActivityTest(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     self.check(changed, changed_events)
 
+    def model_observations(self):
+        source,_=observations()
+        records=[copy.deepcopy(source[0]),copy.deepcopy(source[2])]
+        events=[]
+        for index,record in enumerate(records):
+            record.update(protocol='llm',itemKind='l9_message',destinationAgentId='canonical-model')
+            record['extra']={'ioc.item.kind':'l9_message','ioc.transport':'http'}
+            events.append({'TraceId':record['traceId'],'SpanId':record['spanId'],'EventName':'llm.started',
+                           'EventId':'original-model-event-'+str(index),'EventTime':record['recordedAt']})
+        return records,events
+
+    def check_model(self,records,events):
+        sdk=module('sdk_events');evidence=[]
+        sdk.check('model request',sdk.LLM_CASES,['returned','refused: Error'],records,evidence,
+                  events=events,expected_identity=('canonical-mas','canonical-source','canonical-model'))
+        return evidence
+
+    def test_model_http_contract_uses_exact_native_event_without_audit_event_extra(self):
+        records,events=self.model_observations()
+        result=self.check_model(records,events)
+        self.assertEqual(len(result),2)
+        self.assertEqual([r['activity']['event_id'] for r in result],[e['EventId'] for e in events])
+        self.assertTrue(all('ioc.observe.event_id' not in r['extra'] for r in records))
+
+    def test_model_missing_ambiguous_wrong_and_reused_native_events_never_qualify(self):
+        for mutate in (
+            lambda r,e:e.pop(),lambda r,e:e.append(copy.deepcopy(e[0])),
+            lambda r,e:e[0].update(TraceId='f'*32),lambda r,e:e[0].update(SpanId='f'*16),
+            lambda r,e:e[0].update(EventName='other.event'),lambda r,e:e[0].pop('EventId'),
+            lambda r,e:e[1].update(EventId=e[0]['EventId']),lambda r,e:r[0].update(protocol='a2a'),
+            lambda r,e:r[0].update(itemKind='tool_call'),lambda r,e:r[0].update(sourceAgentId='other'),
+        ):
+            records,events=self.model_observations();mutate(records,events)
+            with self.subTest(mutation=mutate),self.assertRaises(AssertionError):self.check_model(records,events)
+
     def test_probe_executes_once_and_keeps_raw_evidence_on_validation_failure(self):
         current = module('verify')
         records, events = observations()
@@ -147,6 +183,37 @@ class NativeSDKCoverageTest(unittest.TestCase):
         self.assertFalse(result[0]['fully_qualified'])
         self.assertTrue(result[1]['fully_qualified'])
 
+    def test_full_campaign_rejects_partial_provider_and_requires_active_grants(self):
+        with self.assertRaisesRegex(AssertionError, 'qualified provider'):
+            self.current.assert_binding_coverage(bindings(self.now), self.expected, self.ids, now=self.now, require_full=True)
+        fully = bindings(self.now)
+        for binding in fully:
+            binding['status']['coverage']['unsupported'] = []
+            binding['status']['phase'] = 'Active'
+            next(c for c in binding['status']['conditions'] if c['type']=='Qualified')['status'] = 'True'
+        result = self.current.assert_binding_coverage(fully, self.expected, self.ids, now=self.now, require_full=True)
+        self.assertTrue(all(item['fully_qualified'] for item in result))
+        fully[0]['status']['phase'] = 'Prepared'
+        with self.assertRaisesRegex(AssertionError, 'active physical grant'):
+            self.current.assert_binding_coverage(fully, self.expected, self.ids, now=self.now, require_full=True)
+
+    def test_operational_only_caller_is_qualified_without_claiming_business_routes(self):
+        binding = bindings(self.now)[0]
+        binding["spec"]["workloadName"] = "noa"
+        binding["status"].update(phase="Active", coverage={"mediated": 0, "unsupported": [], "operationalOnly": True})
+        next(c for c in binding["status"]["conditions"] if c["type"] == "Qualified").update(status="True", reason="VerifiedProxyGeneration")
+        result = self.current.assert_binding_coverage([binding], {"noa"}, self.ids, now=self.now, require_full=True)
+        self.assertEqual(result[0]["mediated"], 0)
+        self.assertTrue(result[0]["operational_only"])
+        for field, value in (("phase", "Prepared"), ("coverage", {"mediated": 0, "unsupported": []}),
+                             ("coverage", {"mediated": 0, "unsupported": ["NoSupportedMediatedConnection"], "operationalOnly": True})):
+            bad = json.loads(json.dumps(binding)); bad["status"][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(AssertionError):
+                self.current.assert_binding_coverage([bad], {"noa"}, self.ids, now=self.now)
+        binding["spec"]["workloadName"] = "noa-mcp"
+        with self.assertRaises(AssertionError):
+            self.current.assert_binding_coverage([binding], {"noa-mcp"}, self.ids, now=self.now)
+
     def test_expired_revoked_wrong_uid_cfg_or_extra_unsupported_scope_is_rejected(self):
         mutations = (
             lambda b: b[0]['status']['runtimeGate'].update(revoked=True),
@@ -174,8 +241,82 @@ class NativeSDKCoverageTest(unittest.TestCase):
         self.assertEqual(order, ['runtime', 'proxy', 'bindings'])
         self.assertEqual(len(actual), 2)
         self.assertFalse(coverage[0]['fully_qualified'])
+        with self.assertRaisesRegex(AssertionError, 'qualified provider'):
+            self.current.current_bindings(cluster, 'ioc-noa-demo', self.expected,
+                                          self.ids, proxy, runtime, require_full=True)
         with self.assertRaisesRegex(AssertionError, 'runtime'):
             self.current.current_bindings(cluster, 'ioc-noa-demo', self.expected, self.ids, proxy, None)
+
+
+class NativeTrustedCounterTest(unittest.TestCase):
+    def test_exact_specialist_receipts_use_only_trusted_fixed_transport(self):
+        current=module('verify')
+        cluster=Mock()
+        roles=('noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent')
+        cluster.kubectl.side_effect=[json.dumps({'instance_id':role,'count':index}) for index,role in enumerate(roles)]
+        counters=current.execution_counters(cluster,'ioc-noa-demo',roles)
+        self.assertEqual(set(counters),{role.removeprefix('noa-') for role in roles})
+        self.assertEqual(cluster.kubectl.call_count,3)
+        for call,role in zip(cluster.kubectl.call_args_list,roles):
+            self.assertEqual(call.args,('-n','ioc-noa-demo','exec','deployment/'+current.names.deployment(role),
+                '-c','istio-proxy','--','/usr/bin/curl','--fail','--silent','--show-error','--max-time','5',
+                'http://127.0.0.1:8000/execution-count'))
+        self.assertEqual(counters['schedule-agent'],{'instance_id':'noa-schedule-agent','count':0})
+
+    def test_receipt_parse_and_transport_failures_propagate(self):
+        current=module('verify')
+        for response in ('not-json',RuntimeError('trusted read failed')):
+            cluster=Mock()
+            if isinstance(response,Exception):cluster.kubectl.side_effect=response
+            else:cluster.kubectl.return_value=response
+            with self.subTest(response=response),self.assertRaises((ValueError,RuntimeError)):
+                current.execution_counters(cluster,'ioc-noa-demo',['noa-schedule-agent'])
+        cluster=Mock()
+        with self.assertRaises(AssertionError):
+            current.execution_counters(cluster,'ioc-noa-demo',['foreign-workload'])
+        cluster.kubectl.assert_not_called()
+
+
+class NativeContextOutageTest(unittest.TestCase):
+    def exercise(self, *, upstream='UPSTREAM_INVOCATION_STATE_NOT_CALLED', changed_counter=False, request_error=False):
+        current = module('verify')
+        cluster = Mock()
+        cluster.kubectl.side_effect = lambda *args: json.dumps({'spec': {'replicas': 2}}) if 'deployment' in args else json.dumps({'items': []})
+        identities = current._identity.DeploymentIdentity('canonical-mas', {'noa-moderator': 'moderator-id', 'noa-llm': 'model-id', 'noa-schedule-agent': 'schedule-id'})
+        records = []
+        def request(url, body, headers):
+            if request_error:
+                raise RuntimeError('request failed')
+            records.append({'masId': 'canonical-mas', 'sourceAgentId': 'moderator-id', 'destinationAgentId': 'model-id',
+                'auditRecordId': 'context-held', 'traceId': 'a'*32, 'spanId': 'b'*16,
+                'submittedForm': {'body': base64.b64encode(body).decode()},
+                'appliedOutcome': 'APPLIED_OUTCOME_BLOCKED', 'upstreamInvocation': upstream})
+            return 503, {}
+        before = {'schedule-agent': {'instance_id': 'same-process', 'count': 4}}
+        after = copy.deepcopy(before)
+        if changed_counter:
+            after['schedule-agent']['count'] += 1
+        evidence=[]
+        try:
+            with patch.object(current, 'audit_records', side_effect=lambda *_: records), patch.object(current.time, 'monotonic', side_effect=[0,0,100]):
+                current.verify_context_outage(cluster, 'ioc-noa-demo', ['noa-schedule-agent'], request,
+                    'http://ui', 'http://audit', Mock(side_effect=[before,after]), identities, evidence)
+        finally:
+            cluster.kubectl.assert_any_call('-n', 'ioc-noa-demo', 'scale', 'deployment/' + current.names.deployment('oxp-api'), '--replicas=2')
+            cluster.wait.assert_called_once_with('oxp-api')
+        return evidence
+
+    def test_model_first_oxp_failure_requires_exact_held_audit_and_no_execution(self):
+        evidence=self.exercise()
+        self.assertTrue(evidence[0]['passed'])
+        self.assertEqual(evidence[0]['audit'][0]['destinationAgentId'], 'model-id')
+        for changes in ({'upstream':'UPSTREAM_INVOCATION_STATE_COMPLETED'}, {'changed_counter':True}):
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                self.exercise(**changes)
+
+    def test_oxp_is_restored_even_when_the_native_request_fails(self):
+        with self.assertRaisesRegex(RuntimeError, 'request failed'):
+            self.exercise(request_error=True)
 
 
 if __name__ == '__main__':

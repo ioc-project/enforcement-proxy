@@ -24,16 +24,17 @@ type DockerDeploymentManifest struct {
 }
 
 type DockerDeploymentContext struct {
-	Version             int      `json:"version"`
-	Installation        string   `json:"installation"`
-	Project             string   `json:"project"`
-	ProjectDirectory    string   `json:"project_directory"`
-	InvocationDirectory string   `json:"invocation_directory,omitempty"`
-	Files               []string `json:"files"`
-	EnvFiles            []string `json:"env_files"`
-	EnvironmentFile     string   `json:"environment_file"`
-	IdentityFile        string   `json:"identity_file"`
-	OutputDirectory     string   `json:"output_directory"`
+	EnvoyTrustedIngressPeers map[string][]string `json:"envoy_trusted_ingress_peers,omitempty"`
+	Version                  int                 `json:"version"`
+	Installation             string              `json:"installation"`
+	Project                  string              `json:"project"`
+	ProjectDirectory         string              `json:"project_directory"`
+	InvocationDirectory      string              `json:"invocation_directory,omitempty"`
+	Files                    []string            `json:"files"`
+	EnvFiles                 []string            `json:"env_files"`
+	EnvironmentFile          string              `json:"environment_file"`
+	IdentityFile             string              `json:"identity_file"`
+	OutputDirectory          string              `json:"output_directory"`
 }
 
 var ErrDeploymentContext = errors.New("invalid native Compose enrollment context")
@@ -145,7 +146,7 @@ func (d DockerDeploymentContext) Compile(stateDirectory string) (DockerSetup, er
 	if adapter == "shadi" {
 		gateway, port = "agentbridge", 8443
 	}
-	config := DockerSetup{Version: 1, Bootstrap: "posix", Adapter: adapter, OwnerEnvironmentFile: d.EnvironmentFile, Installation: installation, StateDirectory: stateDirectory, Project: project, ProjectDirectory: d.ProjectDirectory, Files: files, EnvFiles: envFiles, IdentityFile: identity, OutputDirectory: filepath.Join(filepath.Dir(d.OutputDirectory), installation), GatewayService: gateway, GatewayHost: gateway, ListenerPort: port}
+	config := DockerSetup{EnvoyTrustedIngressPeers: d.EnvoyTrustedIngressPeers, Version: 1, Bootstrap: "posix", Adapter: adapter, OwnerEnvironmentFile: d.EnvironmentFile, Installation: installation, StateDirectory: stateDirectory, Project: project, ProjectDirectory: d.ProjectDirectory, Files: files, EnvFiles: envFiles, IdentityFile: identity, OutputDirectory: filepath.Join(filepath.Dir(d.OutputDirectory), installation), GatewayService: gateway, GatewayHost: gateway, ListenerPort: port}
 	if value := values["RUNTIME_IDENTITY_RECEIPT"]; value != "" {
 		config.IdentityReceipt = resolveDeploymentPath(filepath.Dir(d.EnvironmentFile), value)
 	}

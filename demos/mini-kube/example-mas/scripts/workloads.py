@@ -14,6 +14,26 @@ ROLES = ("coordinator", "worker", "mcp")
 IMAGE = "ioc-example-mas-minikube:dev"
 
 
+def listener_probe(address):
+    return f"""import os
+from pathlib import Path
+proc = Path('/proc')
+assert (proc / '1').stat().st_uid == os.geteuid()
+listeners = set()
+for row in (proc / 'net/tcp').read_text().splitlines()[1:]:
+    fields = row.split()
+    if len(fields) >= 10 and fields[1] == {address!r} and fields[3] == '0A' and int(fields[7]) == os.geteuid():
+        listeners.add('socket:[' + fields[9] + ']')
+owned = set()
+for fd in (proc / '1/fd').iterdir():
+    try:
+        owned.add(os.readlink(fd))
+    except OSError:
+        pass
+assert listeners & owned, 'Expected listening socket owned by the application process'
+"""
+
+
 def configure(values, env, images=None, activate=False):
     result = deepcopy(values)
     adapter = env.get("DEMO_ADAPTER", result.get("adapter", "envoy"))
@@ -79,6 +99,11 @@ def configure(values, env, images=None, activate=False):
             + str(port)
             + "/ready',timeout=2)"
         )
+        if adapter == "envoy":
+            # Uvicorn opens the listener after completing the application lifespan.
+            # Check its socket without opening a connection from the protected UID.
+            address = "0100007F" if role == "mcp" else "00000000"
+            check = listener_probe(f"{address}:{port:04X}")
         probe = {
             "exec": {"command": ["python", "-c", check]},
             "periodSeconds": 3,
@@ -132,12 +157,15 @@ def configure(values, env, images=None, activate=False):
                     },
                 }
             ]
+        annotations = {}
+        if adapter == "shadi":
+            annotations["sidecar.istio.io/inject"] = "false"
+        elif adapter == "envoy" and role == "coordinator":
+            annotations["ioc.cisco.com/public-ingress"] = '[{"method":"POST","path":"/ask","port":8000}]'
         result["application"][role] = {
             "replicas": 1 if activate else 0,
             "podSpec": pod,
-            "podAnnotations": (
-                {"sidecar.istio.io/inject": "false"} if adapter == "shadi" else {}
-            ),
+            "podAnnotations": annotations,
             "servicePorts": [{"name": "http", "port": port, "targetPort": ingress}],
         }
     if adapter == "openshell":
