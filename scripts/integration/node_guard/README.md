@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Disposable native campaign
 
 These are opt-in test fixtures, not a production installer or release qualification.
