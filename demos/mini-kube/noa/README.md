@@ -202,10 +202,11 @@ The public key must match the existing operator-namespace signing Secret (`seed`
 See the [node guard guide](../../../deployments/node-guard/README.md). Older ABI-only bundles
 cannot authorize this startup contract. The launcher does not infer these platform facts.
 
-SHADi application UID 10001 is separated from trusted host UID 65532. In the new native
-IPC-only profile, direct provider and application OXP/telemetry HTTP are blocked: the existing
-full NOA workflow needs a trusted publisher/provider mediator before a new end-to-end claim.
-Historical demo evidence does not qualify that changed profile.
+The SHADi application uses UID 10001 and the trusted host uses UID 65532.
+The UI sends questions to the trusted ingress for the NOA caller. The moderator
+and specialists use the operator-generated Unix socket for configured model calls.
+Observe SDK exporters send OTLP on a separate socket connected to the trusted collector relay.
+Full live qualification of this native profile is tracked separately from historical demo evidence.
 
 ## Native image preparation
 

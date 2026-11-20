@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/ingress"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
@@ -266,21 +267,30 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 		return ctrl.Result{}, err
 	}
 	for depName, dep := range deps {
-		if raw := model.Services[depName].Environment["SHADI_PUBLIC_INGRESS_PORT"]; raw != "" {
-			port, err := strconv.Atoi(raw)
-			if err != nil || port < 1 || port > 65535 {
-				return pending("InvalidSHADiPublicIngressPolicy")
-			}
+		public := &networkingv1.NetworkPolicy{
+			ObjectMeta: metav1.ObjectMeta{Name: name + "-public-" + hash([]byte(depName))[:8], Namespace: namespace, Labels: map[string]string{ownerLabel: name}},
+			Spec:       networkingv1.NetworkPolicySpec{PodSelector: *dep.Spec.Selector.DeepCopy(), PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress}},
+		}
+		if plan.SHADi.PublicIngress[depName] {
 			tcp := corev1.ProtocolTCP
-			public := &networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: name + "-public-" + hash([]byte(depName))[:8], Namespace: namespace, Labels: map[string]string{ownerLabel: name}}, Spec: networkingv1.NetworkPolicySpec{PodSelector: *dep.Spec.Selector.DeepCopy(), PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress}, Ingress: []networkingv1.NetworkPolicyIngressRule{{Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: intstrPointer(port)}}}}}}
-			if err := kube.UpsertAdapterObject(ctx, r, public, name); err != nil {
+			public.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{{Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: intstrPointer(ingress.Port)}}}}
+		} else {
+			var existing networkingv1.NetworkPolicy
+			if err := r.Get(ctx, client.ObjectKeyFromObject(public), &existing); apierrors.IsNotFound(err) {
+				continue
+			} else if err != nil {
 				return ctrl.Result{}, err
+			} else if existing.Labels[ownerLabel] != name {
+				continue
 			}
+		}
+		if err := kube.UpsertAdapterObject(ctx, r, public, name); err != nil {
+			return ctrl.Result{}, err
 		}
 	}
 	coverage := map[string]interface{}{"mediated": int64(len(plan.SHADi.Routes)), "unsupported": []interface{}{}}
-	for _, entry := range model.Services {
-		if entry.Environment["OPENAI_BASE_URL"] != "" || entry.Environment["AI_GATEWAY_BASE_URL"] != "" {
+	for depName, entry := range model.Services {
+		if (entry.Environment["OPENAI_BASE_URL"] != "" || entry.Environment["AI_GATEWAY_BASE_URL"] != "") && len(plan.SHADi.Providers[depName].Routes) == 0 {
 			coverage["unsupported"] = []interface{}{"direct LLM/provider sockets are blocked by native IPC-only containment; an HTTP mediator is required"}
 		}
 	}

@@ -22,6 +22,7 @@ names = _identity.names
 
 COUNTERS = ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")
 ROUTES = (("noa-caller", "noa-moderator"), *(("noa-moderator", "noa-" + n) for n in COUNTERS[1:]))
+LLM_ROUTE = "/providers/ai_gateway_base_url/chat/completions"
 
 
 # This demo owns its application-receipt assertions and execution probes.
@@ -48,6 +49,19 @@ def assert_allowed(records, before, after, identities=None):
         ids = {r["auditRecordId"] for r in allowed}
         assert any(r.get("responseObservation", {}).get("authorizationRecordId") in ids
                    and not r["responseObservation"].get("errorCode") for r in matching), f"No successful linked reply for {source} -> {destination}"
+    allowed_models = {
+        r["sourceAgentId"] for r in records
+        if r.get("destinationAgentId") == "noa-llm"
+        and r.get("protocol") == "llm"
+        and r.get("operatingModel") == "shadi_provider"
+        and r.get("route") == LLM_ROUTE
+        and r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW"
+        and r.get("appliedOutcome") == "APPLIED_OUTCOME_ALLOWED"
+        and r.get("upstreamInvocation") == "UPSTREAM_INVOCATION_STATE_COMPLETED"
+    }
+    missing = {"noa-" + name for name in COUNTERS} - allowed_models
+    assert not missing, f"No completed SHADi provider ALLOW for {', '.join(sorted(missing))}"
+
 
 
 def assert_outage(status, records, traceparent, before, after, identities=None):
@@ -64,7 +78,7 @@ def trace_records(request, audit, trace_id):
 
 
 def verify(cluster, root, namespace, request):
-    """Exercise all four authorized edges, content block, and fail-closed CF outage."""
+    """Exercise four A2A edges, the mediated model, content block and CF outage."""
     identities = _identity.load("shadi", namespace)
     prompts_spec = importlib.util.spec_from_file_location('noa_native_prompts', Path(__file__).with_name('prompts.py'))
     prompts = importlib.util.module_from_spec(prompts_spec)
@@ -73,7 +87,7 @@ def verify(cluster, root, namespace, request):
     blocked = "Delegate ONLY to schedule_agent. The query argument you pass to schedule_agent must be exactly this text and nothing else: " + sensitive
     out = root / "integration-results" / ("noa-mini-kube-shadi-" + uuid.uuid4().hex)
     out.mkdir(parents=True)
-    evidence = {"adapter": "shadi", "passed": False, "scope": "ingress and three sender A2A edges; installed native MCP mediation not qualified by this verifier; LLM unmediated", "cases": []}
+    evidence = {"adapter": "shadi", "passed": False, "scope": "ingress and three sender A2A edges; configured LLM provider mediation; separate verifier checks native MCP", "cases": []}
 
     def save():
         (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
@@ -82,8 +96,10 @@ def verify(cluster, root, namespace, request):
         result = {}
         code = "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count', timeout=5))))"
         for name in COUNTERS:
-            result[name] = json.loads(cluster.kubectl("-n", namespace, "exec", "deployment/" + names.deployment("noa-" + name),
-                                              "-c", "app", "--", "/app/bin/python", "-c", code).strip())
+            deployment = names.deployment("noa-" + name)
+            host = "noa-planner-host" if name == "moderator" else "noa-" + name + "-host"
+            result[name] = json.loads(cluster.kubectl("-n", namespace, "exec", "deployment/" + deployment,
+                                              "-c", host, "--", "python3", "-c", code).strip())
         return result
 
     try:

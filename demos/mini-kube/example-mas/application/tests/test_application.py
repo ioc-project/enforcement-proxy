@@ -213,7 +213,8 @@ def test_config_uses_only_canonical_inputs(monkeypatch):
         replace(actual, ca_file="/nonexistent-ca.pem").tls_context()
 
 
-def test_production_configuration_exports_real_otlp():
+@pytest.mark.parametrize("native_ipc", [False, True])
+def test_production_configuration_exports_real_otlp(native_ipc):
     """Exercise Observe.init(api_endpoint=...) with its real HTTP exporters in isolation."""
     import os
     import subprocess
@@ -222,7 +223,11 @@ def test_production_configuration_exports_real_otlp():
     program = textwrap.dedent('''
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         import gzip
+        import os
+        import socketserver
+        import tempfile
         import threading
+        import httpx
         from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
         from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
         from ioa_observe.sdk.decorators import agent
@@ -241,10 +246,23 @@ def test_production_configuration_exports_real_otlp():
                 self.end_headers()
             def log_message(self, *args):
                 pass
-        collector = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
+        class UnixCollector(socketserver.ThreadingUnixStreamServer):
+            pass
+        temporary = tempfile.TemporaryDirectory()
+        if os.getenv("IOC_SHADI_TELEMETRY_SOCKET"):
+            socket_path = temporary.name + "/otlp.sock"
+            collector = UnixCollector(socket_path, Collector)
+            real_transport = httpx.HTTPTransport
+            def local_transport(*, uds):
+                assert uds == "/run/shadi-telemetry/otlp.sock"
+                return real_transport(uds=socket_path)
+            httpx.HTTPTransport = local_transport
+            endpoint = "http://otel-collector:4318"
+        else:
+            collector = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
+            endpoint = "http://127.0.0.1:" + str(collector.server_port)
         thread = threading.Thread(target=collector.serve_forever, daemon=True)
         thread.start()
-        endpoint = "http://127.0.0.1:" + str(collector.server_port)
         observation.initialize(Config("coordinator", "otlp-test-mas", "test-workspace", "otlp-agent", endpoint))
         @agent(name="otlp-agent", application_id="otlp-test-mas")
         def execute(text):
@@ -258,6 +276,7 @@ def test_production_configuration_exports_real_otlp():
         get_logger_provider().shutdown()
         collector.shutdown()
         collector.server_close()
+        temporary.cleanup()
         traces = [ExportTraceServiceRequest.FromString(body) for path, body in packets if path == "/v1/traces"]
         logs = [ExportLogsServiceRequest.FromString(body) for path, body in packets if path == "/v1/logs"]
         assert any(packet.resource_spans for packet in traces), "No genuine SDK trace export"
@@ -266,7 +285,11 @@ def test_production_configuration_exports_real_otlp():
         from ioa_observe.sdk.tracing.runtime_events import RuntimeEventName
         assert any(record.body.string_value == RuntimeEventName.TOPOLOGY_SESSION_STARTED.value for record in records)
     ''')
-    test_env = dict(os.environ, OBSERVE_TELEMETRY="false", OBSERVE_METRICS_ENABLED="false")
+    test_env = dict(os.environ, OBSERVE_TELEMETRY="false", OBSERVE_METRICS_ENABLED="false", OBSERVE_LOGGING_ENABLED="false")
+    if native_ipc:
+        test_env["IOC_SHADI_TELEMETRY_SOCKET"] = "/run/shadi-telemetry/otlp.sock"
+    else:
+        test_env.pop("IOC_SHADI_TELEMETRY_SOCKET", None)
     result = subprocess.run([sys.executable, "-c", program], env=test_env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr

@@ -102,7 +102,7 @@ func (r *Runtime) Qualify(ctx context.Context, binding string, plan reconciler.H
 				if actual == nil || !ready[container.Name] || actual.Image != container.Image || !reflect.DeepEqual(actual.Env, container.Env) || !reflect.DeepEqual(actual.VolumeMounts, container.VolumeMounts) {
 					return nil, false, nil
 				}
-				isTrusted := container.Name == "verifier" || trustedProvider(plan, dep.Name, container.Name)
+				isTrusted := container.Name == "verifier" || plan.SHADi.PublicIngress[dep.Name] && container.Name == publicIngressName || trustedProvider(plan, dep.Name, container.Name) || plan.SHADi.Telemetry[dep.Name] && container.Name == telemetryName
 				for host := range plan.SHADi.Hosts {
 					if host == container.Name {
 						isTrusted = true

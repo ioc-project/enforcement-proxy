@@ -54,6 +54,9 @@ func Template(dep *appsv1.Deployment, identity reconciler.WorkloadIdentity, mas,
 	if raw := next.Spec.Template.Annotations[shadiContainersAnnotation]; raw != "" && json.Unmarshal([]byte(raw), &prior) != nil {
 		return nil, fmt.Errorf("invalid owned host ledger")
 	}
+	if prior[telemetryName] && !plan.SHADi.Telemetry[dep.Name] {
+		clearTelemetry(pod)
+	}
 	// Credential projections from an older immutable generation are replaced only
 	// after the old binding has been revoked by the caller.
 	volumes := pod.Volumes[:0]
@@ -191,21 +194,29 @@ func Template(dep *appsv1.Deployment, identity reconciler.WorkloadIdentity, mas,
 			}
 		}
 		if h.Role == "ingress" {
-			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; import stat; p=Path('/run/host/send.sock'); s=p.stat(); assert Path('/tmp/ready').is_file() and p.is_socket() and s.st_uid==65532 and s.st_gid==65532 and stat.S_IMODE(s.st_mode)==0o660"}}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
+			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; import stat; p=Path('/run/host/send.sock'); s=p.stat(); assert Path('/tmp/ready').is_file() and p.is_socket() and s.st_uid==65532 and s.st_gid==65532 and stat.S_IMODE(s.st_mode)==0o660"}}}, PeriodSeconds: 5, TimeoutSeconds: 4, SuccessThreshold: 1, FailureThreshold: 3}
 		} else if h.Role == "client" {
-			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; import stat; p=Path('/run/host/mcp.sock'); s=p.stat(); assert p.is_socket() and s.st_uid==65532 and s.st_gid==65532 and stat.S_IMODE(s.st_mode)==0o660"}}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
+			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "-c", "from pathlib import Path; import stat; p=Path('/run/host/mcp.sock'); s=p.stat(); assert p.is_socket() and s.st_uid==65532 and s.st_gid==65532 and stat.S_IMODE(s.st_mode)==0o660"}}}, PeriodSeconds: 5, TimeoutSeconds: 4, SuccessThreshold: 1, FailureThreshold: 3}
 		} else {
 			port := h.ListenPort
 			if port == 0 {
 				port = 46357
 			}
 			container.Ports = []corev1.ContainerPort{{Name: "slim", ContainerPort: int32(port), Protocol: corev1.ProtocolTCP}}
-			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt(port)}}, PeriodSeconds: 2, TimeoutSeconds: 1, SuccessThreshold: 1, FailureThreshold: 3}
+			container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt(port)}}, PeriodSeconds: 5, TimeoutSeconds: 4, SuccessThreshold: 1, FailureThreshold: 3}
 		}
 		pod.Containers = append(pod.Containers, container)
 	}
+	if err := addPublicIngress(pod, dep.Name, plan, images, owned); err != nil {
+		return nil, err
+	}
 	if err := addProvider(pod, dep.Name, plan, images, owned); err != nil {
 		return nil, err
+	}
+	if plan.SHADi.Telemetry[dep.Name] {
+		if err := addTelemetry(pod, images, owned); err != nil {
+			return nil, err
+		}
 	}
 	for i := range pod.Containers {
 		if !owned[pod.Containers[i].Name] {
@@ -268,7 +279,7 @@ func Verifier(namespace, binding string, plan reconciler.HTTPPlan, runtime map[s
 	shadiadapter.SetEnvironment(&container, values)
 	volume, mount := shadiadapter.Projection(shadiadapter.DirectoryName(binding, plan.Generation, "verifier"), "verifier")
 	container.VolumeMounts = []corev1.VolumeMount{mount, {Name: "ioc-api", MountPath: "/etc/sidecar/api", ReadOnly: true}, {Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}}
-	container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"/ioc-shadi-verifier", "--healthcheck"}}}, PeriodSeconds: 2, TimeoutSeconds: 2, SuccessThreshold: 1, FailureThreshold: 3}
+	container.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"/ioc-shadi-verifier", "--healthcheck"}}}, PeriodSeconds: 5, TimeoutSeconds: 4, SuccessThreshold: 1, FailureThreshold: 3}
 	return &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: binding + "-verifier", Namespace: namespace, Labels: labels}, Spec: appsv1.DeploymentSpec{Replicas: &replicas, Selector: &metav1.LabelSelector{MatchLabels: labels}, Strategy: appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: map[string]string{kube.HashAnnotation: plan.Generation, "sidecar.istio.io/inject": "false"}}, Spec: corev1.PodSpec{ServiceAccountName: binding + "-verifier", AutomountServiceAccountToken: boolPointer(false), SecurityContext: &corev1.PodSecurityContext{RunAsNonRoot: boolPointer(true), RunAsUser: &uid, RunAsGroup: &uid, FSGroup: &uid}, Containers: []corev1.Container{container}, Volumes: []corev1.Volume{volume, {Name: "ioc-api", VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{DefaultMode: &mode, Sources: []corev1.VolumeProjection{{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Path: "token", ExpirationSeconds: &tokenExpiration}}, {ConfigMap: &corev1.ConfigMapProjection{LocalObjectReference: corev1.LocalObjectReference{Name: "kube-root-ca.crt"}, Items: []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}}}}}}}}, {Name: "ioc-pod", VolumeSource: corev1.VolumeSource{DownwardAPI: &corev1.DownwardAPIVolumeSource{DefaultMode: &mode, Items: []corev1.DownwardAPIVolumeFile{{Path: "uid", FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.uid"}}}}}}}}}}}
 }
 

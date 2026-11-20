@@ -11,11 +11,19 @@ import (
 	"syscall"
 
 	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/ingress"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/provider"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/telemetry"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--telemetry-healthcheck" {
+		if telemetry.CheckHealth() != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--provider-healthcheck" {
 		if provider.CheckHealth() != nil {
 			os.Exit(1)
@@ -37,8 +45,14 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	run := shadiverifier.Run
+	if len(os.Args) == 2 && os.Args[1] == "--ingress" {
+		run = ingress.Run
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--provider" {
 		run = provider.Run
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--telemetry" {
+		run = telemetry.Run
 	}
 	if err := run(ctx, os.Getenv); err != nil {
 		slog.Error("SHADi sender verifier stopped", "error", err)

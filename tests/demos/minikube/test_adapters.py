@@ -289,14 +289,29 @@ class ShadiEvidenceTests(unittest.TestCase):
                             "returnedDisposition": "DISPOSITION_ACTION_ALLOW"})
             records.append({"masId":"fixture-mas","sourceAgentId": source, "destinationAgentId": destination,
                             "responseObservation": {"authorizationRecordId": str(index)}})
-        verify.assert_allowed(records, before, after)
+        model_records = [
+            {"masId": "fixture-mas", "sourceAgentId": "noa-" + name, "destinationAgentId": "noa-llm",
+             "auditRecordId": f"model-{name}", "protocol": "llm", "operatingModel": "shadi_provider",
+             "route": verify.LLM_ROUTE, "returnedDisposition": "DISPOSITION_ACTION_ALLOW",
+             "appliedOutcome": "APPLIED_OUTCOME_ALLOWED", "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"}
+            for name in verify.COUNTERS
+        ]
+        # Same trace can contain unrelated records. A different model route
+        # cannot stand in for the missing mediator evidence of a specialist.
+        unrelated = {**model_records[-1], "auditRecordId": "other", "route": "/other"}
+        verify.assert_allowed(records + model_records + [unrelated], before, after)
+        with self.assertRaisesRegex(AssertionError, "No completed SHADi provider ALLOW"):
+            verify.assert_allowed(records + model_records[:-1] + [unrelated], before, after)
+        with self.assertRaisesRegex(AssertionError, "No completed SHADi provider ALLOW"):
+            incomplete = {**model_records[-1], "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_ATTEMPTED"}
+            verify.assert_allowed(records + model_records[:-1] + [incomplete], before, after)
         with self.assertRaises(AssertionError):
-            verify.assert_allowed(records[:-1], before, after)
+            verify.assert_allowed(records[:-1] + model_records, before, after)
         with self.assertRaises(AssertionError):
-            verify.assert_allowed(records, before, before)
+            verify.assert_allowed(records + model_records, before, before)
         records[-1]["responseObservation"]["errorCode"] = "remote_error"
         with self.assertRaises(AssertionError):
-            verify.assert_allowed(records, before, after)
+            verify.assert_allowed(records + model_records, before, after)
 
 
 if __name__ == "__main__":

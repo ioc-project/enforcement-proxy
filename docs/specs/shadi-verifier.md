@@ -254,20 +254,22 @@ and signed Pod/generation/netns/artifact proof before credential installation or
 Applications use an explicit nonroot UID distinct from trusted host UID 65532, cannot mount
 transport/control credentials, and have no initiated network exit. Private trusted-host IPC is
 the business path. Kernel ingress denies direct external backend sockets; qualified HTTP
-executors use loopback. This does not add receiver-side CF enforcement or LLM coverage.
+executors use loopback. A declared public sender can use a trusted listener that forwards only
+`POST /ask` and `GET /ready` to its own application. The application uses local listener probes
+that require no network connection.
 
-Direct providers and application activity/telemetry HTTP exporters are blocked until an explicit
-trusted IPC publisher or HTTP mediator supplies that path. Existing Docker sender-host recipes
-remain cooperative; the CNI does not protect Docker workloads. OpenShell retains its own sandbox.
-The new source/isolated Linux evidence is not a new live NOA/CFN/Kubernetes acceptance campaign.
+Native NOA LLM clients use the generated provider socket to reach the exact configured
+model destination through CF authorization. The Example MAS and NOA send Observe SDK
+telemetry through a separate socket that accepts only OTLP writes to the designated collector.
+The operator reuses the verifier image for these listeners. Existing Docker sender-host recipes
+remain cooperative. OpenShell retains its own sandbox.
 
 ## Limits and Verification
 
 Sender authorization does not prove delivery, execution, receiver enforcement,
 or universal non-bypassability. Hosts, credentials and operator configuration are
-trusted. NOA retains its narrower demo-specific boundary. LLM/MCP operations
-remain outside A2A enforcement. The experimental native MCP sender has its own
-explicit tools-only boundary above. A compromised trusted host is outside this model.
+trusted. Native NOA provider and MCP operations use their own authorization paths.
+The experimental native MCP sender has the explicit tools-only boundary above. A compromised trusted host is outside this model.
 
 Unit, mTLS, CF-owned codec/client and direct-delivery fixture checks cover the additive contract;
 live production CFN persistence and transport qualification remain separate. The isolated SHADi integration also tests Linux cleanup across

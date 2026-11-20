@@ -1,0 +1,101 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+import asyncio
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import httpx
+from noa_trip_planner.agents import ModeratorAgent, ScheduleAgent, base_agent, moderator_agent
+from opentelemetry import trace
+
+from noa_demo import provider
+from noa_demo.shadi import moderator_app
+
+
+class ProviderTest(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_or_inconsistent_binding_stops_moderator_startup(self):
+        for socket, base in (
+            ("", ""),
+            (provider.SOCKET, "https://direct.example/v1"),
+            ("/tmp/another.sock", provider.BASE_URL),
+        ):
+            with self.subTest(socket=socket, base=base), patch.dict(os.environ, {
+                "IOC_SHADI_PROVIDER_SOCKET": socket,
+                "IOC_SHADI_PROVIDER_AI_GATEWAY_BASE_URL": base,
+                "AI_GATEWAY_BASE_URL": "https://direct.example/v1",
+            }):
+                app = moderator_app()
+                with self.assertRaisesRegex(RuntimeError, "generated AI gateway IPC binding"):
+                    async with app.router.lifespan_context(app):
+                        self.fail("moderator started without the operator binding")
+
+    def test_request_requires_the_exact_route_and_an_active_trace(self):
+        with self.assertRaisesRegex(ValueError, "differs from the configured provider route"):
+            provider.prepare(httpx.Request("POST", "https://direct.example/v1/chat/completions"))
+        with self.assertRaisesRegex(RuntimeError, "requires a current Observe trace"):
+            provider.prepare(httpx.Request("POST", provider.CHAT_URL, headers={
+                "traceparent": "00-" + "1" * 32 + "-" + "2" * 16 + "-01",
+            }))
+
+    async def test_upstream_moderator_and_specialist_clients_use_exact_unix_http_route(self):
+        received = []
+        original_base_options = base_agent.model_client_options
+        original_moderator_options = moderator_agent.model_client_options
+
+        async def receive(reader, writer):
+            try:
+                head = (await reader.readuntil(b"\r\n\r\n")).decode().split("\r\n")
+                headers = {k.lower(): v.strip() for k, v in (line.split(":", 1) for line in head[1:] if line)}
+                body = json.loads(await reader.readexactly(int(headers["content-length"])))
+                received.append((head[0], headers, body))
+                result = json.dumps({
+                    "id": "completion", "object": "chat.completion", "created": 1,
+                    "model": "test-model",
+                    "choices": [{"index": 0, "finish_reason": "stop", "message": {
+                        "role": "assistant", "content": "Mediated model reply",
+                    }}],
+                }).encode()
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
+                             + f"Content-Length: {len(result)}\r\n\r\n".encode() + result)
+                await writer.drain()
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        with tempfile.TemporaryDirectory() as directory:
+            socket = str(Path(directory) / "provider.sock")
+            server = await asyncio.start_unix_server(receive, path=socket)
+            async with server:
+                with patch.object(provider, "SOCKET", socket), patch.dict(os.environ, {
+                    "IOC_SHADI_PROVIDER_SOCKET": socket,
+                    "IOC_SHADI_PROVIDER_AI_GATEWAY_BASE_URL": provider.BASE_URL,
+                    "AI_GATEWAY_BASE_URL": "https://direct.example/v1",
+                    "AI_GATEWAY_API_KEY": "test-key",
+                    "NOA_LLM_MODEL": "test-model",
+                    "HTTP_PROXY": "http://proxy.example",
+                }):
+                    context = trace.SpanContext(
+                        trace_id=int("1" * 32, 16), span_id=int("2" * 16, 16),
+                        is_remote=False, trace_flags=trace.TraceFlags(1),
+                    )
+                    with patch("noa_demo.shadi.initialize_observe"), trace.use_span(trace.NonRecordingSpan(context)):
+                        app = moderator_app()
+                        async with app.router.lifespan_context(app):
+                            for agent in (ModeratorAgent("Test"), ScheduleAgent("Test", [])):
+                                reply = await agent.llm.ainvoke("Plan Porto")
+                                self.assertEqual(reply.content, "Mediated model reply")
+                    self.assertEqual(os.environ["AI_GATEWAY_BASE_URL"], "https://direct.example/v1")
+        self.assertIs(base_agent.model_client_options, original_base_options)
+        self.assertIs(moderator_agent.model_client_options, original_moderator_options)
+        self.assertEqual(len(received), 2)
+        for request, headers, body in received:
+            self.assertEqual(request, "POST /providers/ai_gateway_base_url/chat/completions HTTP/1.1")
+            self.assertEqual(headers["host"], "provider.local")
+            self.assertEqual(headers["traceparent"], "00-" + "1" * 32 + "-" + "2" * 16 + "-01")
+            self.assertEqual(headers["authorization"], "Bearer test-key")
+            self.assertEqual(body["model"], "test-model")

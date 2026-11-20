@@ -144,12 +144,10 @@ mod tests {
         assert_eq!(request.session_id.as_deref(), Some("app_1"));
         let without =
             serde_json::json!({"destination":"peer","body":"{}","activity":activity.clone()});
-        assert!(
-            serde_json::from_value::<SendRequest>(without)
-                .unwrap()
-                .session_id
-                .is_none()
-        );
+        assert!(serde_json::from_value::<SendRequest>(without)
+            .unwrap()
+            .session_id
+            .is_none());
         let unknown = serde_json::json!({"destination":"peer","body":"{}","activity":activity.clone(),"prompt":"x"});
         assert!(serde_json::from_value::<SendRequest>(unknown).is_err());
     }
