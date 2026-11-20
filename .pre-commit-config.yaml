@@ -16,7 +16,7 @@ repos:
     hooks:
       - id: addlicense
         args: [-f, .github/license-header.txt]
-        exclude: |
+        exclude: &license_exclusions |
           (?x)^(
             # Check the bundled Compose recipe and its shell scripts.
             cli/src/ioc_scaling/assets/(?!platform/(?:docker-compose\.yml|scripts/[^/]+\.sh)$)|
@@ -29,3 +29,17 @@ repos:
             \.beads/|\.beads-hooks/|\.agents/|\.codex/|\.claude/|  # local tooling and agent state
             docs/|pm/                             # documentation is covered by LICENSE.txt
           )
+  - repo: local
+    hooks:
+      - id: addlicense-extra
+        name: Add license headers for additional text formats
+        entry: python3 scripts/ci/add-license-headers.py
+        language: system
+        types: [text]
+        files: |
+          (?ix)(
+            (^|/)(Dockerfile\.[^/]+|GNUmakefile|Makefile|requirements[^/]*\.txt|constraints[^/]*\.txt|AUTHORS|CODEOWNERS|go\.mod)$|
+            (^|/)\.(dockerignore|gitattributes|gitignore|env(?:\.[^/]+)?)$|
+            \.(conf|ini|mk|ya?ml\.(sample|example)|md|svg)$
+          )
+        exclude: *license_exclusions

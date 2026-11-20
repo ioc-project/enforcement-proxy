@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # NOA on OpenShell
 
 OpenShell is a third adapter profile for the existing NOA demo, not a second backend.

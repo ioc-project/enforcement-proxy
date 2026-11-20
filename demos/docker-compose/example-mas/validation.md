@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Docker Compose validation
 
 Live campaign: 2026-11-16, against main `2354b7d` plus the example-guide integration

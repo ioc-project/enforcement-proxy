@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Kubernetes operator packages
 
 `operator.go` preserves the command-facing API. The implementation follows the state it owns:

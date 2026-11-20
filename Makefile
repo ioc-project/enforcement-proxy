@@ -82,9 +82,10 @@ backend-test:
 python-test:
 	python3 -m unittest discover -s tests
 test: backend-test python-test
-# Adds missing SPDX headers with addlicense and fails when it had to add any.
+# Adds missing SPDX headers and fails when either hook modifies files.
 license-headers:
 	pre-commit run addlicense --all-files --show-diff-on-failure
+	pre-commit run addlicense-extra --all-files --show-diff-on-failure
 lint:
 	@test -z "$$(find backend demos -name '*.go' -not -path '*/node_modules/*' -print0 | xargs -0 gofmt -l)" || { echo "Go files need gofmt"; exit 1; }
 	cd $(BACKEND) && go vet ./...
