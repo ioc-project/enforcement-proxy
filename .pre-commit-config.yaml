@@ -18,10 +18,12 @@ repos:
         args: [-f, .github/license-header.txt]
         exclude: |
           (?x)^(
-            cli/src/ioc_scaling/assets/|cli/tests/fixtures/|  # immutable upstream snapshots
+            # Check the bundled Compose recipe and its shell scripts.
+            cli/src/ioc_scaling/assets/(?!platform/(?:docker-compose\.yml|scripts/[^/]+\.sh)$)|
+            cli/tests/fixtures/|                  # immutable upstream snapshots
             cli/docs/|cli/overrides/|              # imported documentation/theme notices
             backend/third_party/|                 # vendored upstream sources keep their notice
-            backend/bpf/.*\.c$|                   # eBPF programs declare GPL to the kernel; licence pending
+            backend/bpf/(?!mcp_ingress/).*\.c$|    # other eBPF source licensing stays pending
             .*/testdata/|                         # golden inputs are compared byte for byte
             .*/helm/(.*/)?templates/|             # a '#' comment would render into manifests
             \.beads/|\.beads-hooks/|\.agents/|\.codex/|\.claude/|  # local tooling and agent state

@@ -2,7 +2,7 @@
   "files": {
     "platform/.env.example": "eccc484f622fd17cdf4a83ccc07dc252119f95076203b587234ac66f0ea005b2",
     "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
-    "platform/docker-compose.yml": "da91b2239093c5174803069ea0a4d58056bcd8c949dd095e6ce04344a6149e15",
+    "platform/docker-compose.yml": "e3e8aea945276bb1aecb10e16bce7c0beb2bf0ba8f83d84f896897e3039a64ea",
     "platform/helm/Chart.yaml": "81d40f3813de0e817520f446cd84ea6871a3021249da6b457108ad722b92c03c",
     "platform/helm/files/clickhouse-rabbitmq-config.xml": "e45bb5fe0f052da4a200589bca269d78e96fb431287a50e359de786ed5d6d66a",
     "platform/helm/files/collector.json": "f53235bb387781012c86b6e7967ea30f538929fa5ff5df2de605b15446701df3",
@@ -29,11 +29,11 @@
     "platform/helm/values.yaml": "7c9322297fb0ab216703243d4d2af7a19bc47e0a25b93089fde81e846a897e29",
     "platform/mce_config.yaml": "cf201ac12e42213da8ff005d8bc699318d8b5c85ffc31c060f9e10569da1616e",
     "platform/otel-collector-config.yaml": "5565aa3e791e89ce868a7d8a380b9f58c85e0f132548b954595ce96901553949",
-    "platform/scripts/ensure-databases.sh": "176cd78611a842d331c5b7d8c14173e34ddf361bd0072b43bfdebc1376468285",
-    "platform/scripts/init-multi-db.sh": "6765e8df62c884aa43afe05c679770b39d4725d6806f50ab4e3143a20890fa2f",
-    "platform/scripts/init-oxp-clickhouse.sh": "7eabb552d9788a36dc8a472f8262ed5e05e8873c62b1f4236cdc70f7b3609141",
+    "platform/scripts/ensure-databases.sh": "335a36c36eb994dbcccf1eb7ea07caba383400b3fa819824e9cff85c0c36a6d9",
+    "platform/scripts/init-multi-db.sh": "4945d98fa31d8f99af40d4830f6e4b0346fd043d084c405a9338fa1dcbcf7091",
+    "platform/scripts/init-oxp-clickhouse.sh": "218d6a18103aa800ac2b9286353e51a057226c9ad518a5ae49932df801d99a12",
     "platform/scripts/init-oxp-clickhouse.sql": "d00f96397712abb95c1c69cbd2f9a91224e244721c0f51fe36bb5116f450f372",
-    "platform/scripts/init-oxp-rabbitmq.sh": "a499930058cbfbc4963d52177699a96d88f98374fca3822865b1f910a0954a0a",
+    "platform/scripts/init-oxp-rabbitmq.sh": "a144dbb928a3f9e2223dc3454ac63fb637b9f4ff58ae85ae8add2d766e17987a",
     "proxy/deployments/compose/enforcement-proxy-runtime/README.md": "58e339ce05b2525e5e5ea4214181b8abdcc33de5a3388f028dc091bd0f52e202",
     "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "c46a2acdfbea809b184fa4c23f5ec2068069f8291d5b586e226aa2fee146843f",
     "proxy/deployments/compose/enforcement-proxy-runtime/identities.yaml.sample": "9bb9db90d035d4b229aa82a69d0fc7cfa34f93faac662b163eb8ae4909c174d1",
@@ -97,6 +97,7 @@
     "platform_environment": "Remove unrelated application/demo/proxy settings; credentials remain installation-owned.",
     "platform_kubernetes": "Standalone CF/OXP-only Helm resources, generic names/ownership, Secret references and retained PVCs; no application deployment.",
     "proxy_documentation": "Use the public project name; distinguish Docker/native Kubernetes support, adapter-specific audit reachability and local versus release qualification. Replace links outside the bundled chart with GitHub permalinks at the pinned proxy revision; preserve runtime resources.",
-    "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved."
+    "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved.",
+    "platform_license_headers": "Apply the repository license header to the bundled Compose recipe and its shell scripts."
   }
 }
