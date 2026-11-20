@@ -229,6 +229,10 @@ func validateEnvoyApplicationSecurity(app observation.Inspection, plan planmodel
 	return nil
 }
 
+// Docker Desktop can spend over three seconds inspecting or executing in a
+// running fenced container even when listing containers responds immediately.
+const envoyContainerObservationTimeout = 6 * time.Second
+
 // Shared-network-namespace containers do not appear as independent Docker
 // network endpoints. Inspect all running namespace associations as a separate
 // authoritative inventory; project filtering would hide a foreign cotenant.
@@ -247,7 +251,7 @@ func (d *DockerRuntime) verifyEnvoyNamespaceCotenants(ctx context.Context, candi
 		}
 	}
 	const projection = `{"id":{{json .Id}},"name":{{json .Name}},"namespace_mode":{{json .HostConfig.NetworkMode}}}`
-	raw, err = d.Execute(ctx, "inspect Docker network namespace associations", docker.ReadTimeout, append([]string{"container", "inspect", "--format", projection}, ids...)...)
+	raw, err = d.Execute(ctx, "inspect Docker network namespace associations", envoyContainerObservationTimeout, append([]string{"container", "inspect", "--format", projection}, ids...)...)
 	if err != nil {
 		// A disappearing unrelated --rm container is not evidence of boundary
 		// drift. Re-list once, require that every protected participant remains,
@@ -282,7 +286,7 @@ func (d *DockerRuntime) verifyEnvoyNamespaceCotenants(ctx context.Context, candi
 			return err
 		}
 		ids = fresh
-		raw, err = d.Execute(ctx, "inspect refreshed Docker network namespace associations", docker.ReadTimeout, append([]string{"container", "inspect", "--format", projection}, ids...)...)
+		raw, err = d.Execute(ctx, "inspect refreshed Docker network namespace associations", envoyContainerObservationTimeout, append([]string{"container", "inspect", "--format", projection}, ids...)...)
 		if err != nil {
 			return err
 		}

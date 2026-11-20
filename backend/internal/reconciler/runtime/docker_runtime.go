@@ -366,21 +366,47 @@ func (d *DockerRuntime) Verify(ctx context.Context, plan planmodel.HTTPPlan) (st
 	return d.verifyApplied(ctx, plan)
 }
 
+func (d *DockerRuntime) selectedComposeContainers(ctx context.Context, plan planmodel.HTTPPlan, operation string, services []string) ([]string, error) {
+	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
+	if err != nil {
+		return nil, err
+	}
+	if d.Setup.Adapter == "envoy" && plan.Replicas != nil {
+		// Use exact Compose labels to observe the protected generation without
+		// reloading its Compose model. Callers inspect the returned IDs to qualify it.
+		const format = `{{.ID}} {{.Label "com.docker.compose.service"}}`
+		raw, err := d.ExecutePlatform(ctx, operation, docker.ReadTimeout,
+			"ps", "--all", "--no-trunc", "--filter", "label=com.docker.compose.project="+d.Setup.Project,
+			"--filter", "label=com.docker.compose.oneoff=False", "--format", format)
+		if err != nil {
+			return nil, err
+		}
+		var ids []string
+		for _, row := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			fields := strings.Fields(row)
+			if len(fields) == 2 && slices.Contains(services, fields[1]) {
+				ids = append(ids, fields[0])
+			}
+		}
+		return ids, nil
+	}
+	args = append(args, "ps", "--all", "--quiet")
+	raw, err := d.Execute(ctx, operation, docker.ReadTimeout, append(args, services...)...)
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(string(raw)), nil
+}
+
 func (d *DockerRuntime) verifyApplied(ctx context.Context, plan planmodel.HTTPPlan) (string, error) {
 	services, err := d.planServices(plan)
 	if err != nil {
 		return "", err
 	}
-	args, err := d.composeArgs(d.overridePath(plan), d.replicaComposeFiles(plan)...)
+	ids, err := d.selectedComposeContainers(ctx, plan, "list applied Compose services", services)
 	if err != nil {
 		return "", err
 	}
-	args = append(args, "ps", "--all", "--quiet")
-	raw, err := d.Execute(ctx, "list applied Compose services", docker.ReadTimeout, append(args, services...)...)
-	if err != nil {
-		return "", err
-	}
-	ids := strings.Fields(string(raw))
 	if len(ids) != len(services) {
 		return "", errors.New("Compose qualification requires exactly one instance of every selected service")
 	}
@@ -401,8 +427,8 @@ func (d *DockerRuntime) verifyApplied(ctx context.Context, plan planmodel.HTTPPl
 	if plan.SHADi != nil {
 		format = observation.InspectFormat(d.Setup.GatewayService, contract.SortedNames(plan.SHADi.Hosts)...)
 	}
-	args = append([]string{"container", "inspect", "--format", format}, ids...)
-	raw, err = d.Execute(ctx, "inspect applied Compose services", docker.ReadTimeout, args...)
+	args := append([]string{"container", "inspect", "--format", format}, ids...)
+	raw, err := d.Execute(ctx, "inspect applied Compose services", d.replicaObservationTimeout(), args...)
 	if err != nil {
 		return "", err
 	}

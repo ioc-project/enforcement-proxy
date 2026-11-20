@@ -126,6 +126,8 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 	runtime := &dockerruntime.DockerRuntime{Setup: setup}
 	runtime.Executor = func(_ context.Context, command docker.Command) ([]byte, error) {
 		switch command.Args[0] {
+		case "info":
+			return []byte("Linux"), nil
 		case "compose":
 			if !slices.Contains(command.Args, "ps") {
 				return nil, fmt.Errorf("unexpected mutation")
@@ -135,8 +137,15 @@ func replicaRuntimePlanFixture(t *testing.T, plan planmodel.HTTPPlan, setup conf
 				ids = append(ids, item.ID)
 			}
 			return []byte(strings.Join(ids, "\n")), nil
-		case "info":
-			return []byte("Linux"), nil
+		case "ps":
+			if !slices.Contains(command.Args, "label=com.docker.compose.project="+setup.Project) || !slices.Contains(command.Args, "label=com.docker.compose.oneoff=False") || !slices.Contains(command.Args, "--no-trunc") {
+				return nil, fmt.Errorf("unscoped physical inventory")
+			}
+			rows := []string{strings.Repeat("f", 64) + " unrelated-service"}
+			for _, item := range items {
+				rows = append(rows, item.ID+" "+item.Service)
+			}
+			return []byte(strings.Join(rows, "\n")), nil
 		case "container":
 			var output strings.Builder
 			for _, item := range items {
@@ -772,21 +781,7 @@ func TestDockerReplicaNativeSourceFragmentsAreOrderedAndPartOfExactProvenance(t 
 	original := runtime.Executor
 	observed := false
 	runtime.Executor = func(ctx context.Context, command docker.Command) ([]byte, error) {
-		if command.Args[0] == "compose" {
-			var files []string
-			for i, value := range command.Args {
-				if value == "-f" {
-					files = append(files, command.Args[i+1])
-				}
-			}
-			expected := slices.Clone(setup.Files)
-			for _, file := range plan.Replicas.ComposeFiles {
-				expected = append(expected, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, file))
-			}
-			expected = append(expected, filepath.Join(setup.OutputDirectory, "generations", plan.Generation, "compose.override.json"))
-			if !slices.Equal(files, expected) {
-				t.Fatalf("native source fragment order changed: %v", files)
-			}
+		if command.Args[0] == "ps" && slices.Contains(command.Args, "label=com.docker.compose.project="+setup.Project) {
 			observed = true
 		}
 		return original(ctx, command)

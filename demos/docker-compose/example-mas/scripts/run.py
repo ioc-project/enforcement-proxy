@@ -219,6 +219,9 @@ def context(owner, adapter, selected=None, *, require_identity=True):
             else ""
         ),
         "RUNTIME_IDENTITY_PROJECTION": "{}",
+        "RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS": (
+            '{"coordinator":["example-ingress"]}' if adapter == "envoy" else "{}"
+        ),
         "RUNTIME_IMAGES": values.get("RUNTIME_IMAGES", "pull"),
         "EXAMPLE_PLATFORM": mode,
         "DEMO_ROOT": str(DEMO),
