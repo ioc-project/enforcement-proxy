@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Example MAS: integrate your application with the proxy
 
 This developer example runs a complete CFN/OXP stack, the published `demo-ce`, and
