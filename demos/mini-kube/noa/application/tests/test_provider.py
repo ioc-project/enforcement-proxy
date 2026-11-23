@@ -11,7 +11,9 @@ from unittest.mock import patch
 
 import httpx
 from noa_trip_planner.agents import ModeratorAgent, ScheduleAgent, base_agent, moderator_agent
-from opentelemetry import trace
+from opentelemetry import metrics, trace
+from opentelemetry.instrumentation.langchain.callback_handler import TraceloopCallbackHandler
+from opentelemetry.sdk.trace import TracerProvider
 
 from noa_demo import provider
 from noa_demo.shadi import moderator_app
@@ -46,13 +48,22 @@ class ProviderTest(unittest.IsolatedAsyncioTestCase):
         received = []
         original_base_options = base_agent.model_client_options
         original_moderator_options = moderator_agent.model_client_options
+        original_base_model = base_agent.ChatOpenAI
+        original_moderator_model = moderator_agent.ChatOpenAI
+        meter = metrics.get_meter(__name__)
+        instrumentation = TraceloopCallbackHandler(
+            TracerProvider().get_tracer(__name__),
+            meter.create_histogram("test.model.duration"),
+            meter.create_histogram("test.model.tokens"),
+        )
 
         async def receive(reader, writer):
             try:
                 head = (await reader.readuntil(b"\r\n\r\n")).decode().split("\r\n")
                 headers = {k.lower(): v.strip() for k, v in (line.split(":", 1) for line in head[1:] if line)}
                 body = json.loads(await reader.readexactly(int(headers["content-length"])))
-                received.append((head[0], headers, body))
+                spans = [holder.span.get_span_context() for holder in instrumentation.spans.values()]
+                received.append((head[0], headers, body, spans))
                 result = json.dumps({
                     "id": "completion", "object": "chat.completion", "created": 1,
                     "model": "test-model",
@@ -87,15 +98,26 @@ class ProviderTest(unittest.IsolatedAsyncioTestCase):
                         app = moderator_app()
                         async with app.router.lifespan_context(app):
                             for agent in (ModeratorAgent("Test"), ScheduleAgent("Test", [])):
-                                reply = await agent.llm.ainvoke("Plan Porto")
-                                self.assertEqual(reply.content, "Mediated model reply")
+                                config = {"callbacks": [instrumentation]}
+                                async_reply = await agent.llm.ainvoke("Plan Porto", config=config)
+                                sync_reply = await asyncio.to_thread(agent.llm.invoke, "Plan Porto", config=config)
+                                self.assertEqual(async_reply.content, "Mediated model reply")
+                                self.assertEqual(sync_reply.content, "Mediated model reply")
                     self.assertEqual(os.environ["AI_GATEWAY_BASE_URL"], "https://direct.example/v1")
         self.assertIs(base_agent.model_client_options, original_base_options)
         self.assertIs(moderator_agent.model_client_options, original_moderator_options)
-        self.assertEqual(len(received), 2)
-        for request, headers, body in received:
+        self.assertIs(base_agent.ChatOpenAI, original_base_model)
+        self.assertIs(moderator_agent.ChatOpenAI, original_moderator_model)
+        self.assertEqual(len(received), 4)
+        model_spans = set()
+        for request, headers, body, spans in received:
             self.assertEqual(request, "POST /providers/ai_gateway_base_url/chat/completions HTTP/1.1")
             self.assertEqual(headers["host"], "provider.local")
-            self.assertEqual(headers["traceparent"], "00-" + "1" * 32 + "-" + "2" * 16 + "-01")
+            self.assertEqual(len(spans), 1)
+            model_span = spans[0]
+            self.assertEqual(model_span.trace_id, context.trace_id)
+            self.assertEqual(headers["traceparent"], f"00-{model_span.trace_id:032x}-{model_span.span_id:016x}-01")
+            model_spans.add(model_span.span_id)
             self.assertEqual(headers["authorization"], "Bearer test-key")
             self.assertEqual(body["model"], "test-model")
+        self.assertEqual(len(model_spans), 4)

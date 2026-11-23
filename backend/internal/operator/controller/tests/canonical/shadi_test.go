@@ -29,6 +29,7 @@ import (
 	statusreport "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/status"
 	fixture "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/tests/internal/fixture"
 	envoyadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy"
+	shadiruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi/runtime"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	optest "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/tests/support/operator"
@@ -375,6 +376,44 @@ func TestCanonicalSHADiReconcileStagesAllConsumersAndRemainsInactiveWithoutRecei
 	if !strings.Contains(string(rawStatus), `"phase":"Prepared"`) || !strings.Contains(string(rawStatus), `"revoked":true`) {
 		t.Fatalf("generation activated without physical receipts: %s", rawStatus)
 	}
+
+	t.Run("expired credentials rotate after downtime", func(t *testing.T) {
+		oldGeneration, _, _ := unstructured.NestedString(binding.Object, "spec", "configurationHash")
+		oldEpoch := binding.GetAnnotations()[fixture.ShadiCredentialEpoch]
+		material := &corev1.Secret{}
+		key := types.NamespacedName{
+			Namespace: r.Config.Namespace,
+			Name:      shadiruntime.MaterialName(binding.GetName(), oldGeneration),
+		}
+		if err := r.Get(ctx, key, material); err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now()
+		material.Annotations["issued-at"] = now.Add(-2 * time.Hour).Format(time.RFC3339Nano)
+		material.Annotations["expires-at"] = now.Add(-time.Hour).Format(time.RFC3339Nano)
+		if err := r.Update(ctx, material); err != nil {
+			t.Fatal(err)
+		}
+
+		fixture.CanonicalReconcile(t, r, source.Name)
+		if err := r.Get(ctx, client.ObjectKeyFromObject(binding), binding); err != nil {
+			t.Fatal(err)
+		}
+		revoked, _, _ := unstructured.NestedBool(binding.Object, "status", "runtimeGate", "revoked")
+		if !revoked || binding.GetAnnotations()[fixture.ShadiCredentialEpoch] == oldEpoch {
+			t.Fatalf("expired credentials did not rotate with admission revoked: epoch=%q revoked=%t", binding.GetAnnotations()[fixture.ShadiCredentialEpoch], revoked)
+		}
+
+		fixture.CanonicalReconcile(t, r, source.Name)
+		if err := r.Get(ctx, client.ObjectKeyFromObject(binding), binding); err != nil {
+			t.Fatal(err)
+		}
+		generation, _, _ := unstructured.NestedString(binding.Object, "spec", "configurationHash")
+		revoked, _, _ = unstructured.NestedBool(binding.Object, "status", "runtimeGate", "revoked")
+		if generation == oldGeneration || !revoked {
+			t.Fatalf("expected a new generation awaiting physical admission: generation=%q revoked=%t", generation, revoked)
+		}
+	})
 }
 
 func TestCanonicalSHADiGrantRequiresFreshAuthoritativeObservation(t *testing.T) {

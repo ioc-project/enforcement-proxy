@@ -143,17 +143,16 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 	if err != nil {
 		return pending("SHADiCredentialGenerationUnavailable")
 	}
-	if !time.Now().Before(expiry) {
-		return pending("SHADiCredentialsExpired")
-	}
 	// Rotate at two thirds of the issued lifetime using the persisted epoch. Old
-	// admissions are revoked before a new physical generation is staged.
+	// admissions are revoked before a new physical generation is staged, even
+	// if the controller was offline until after expiry.
 	material := &corev1.Secret{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: shadiMaterialName(name, plan.Generation)}, material); err != nil {
 		return ctrl.Result{}, err
 	}
 	issued, _ := time.Parse(time.RFC3339Nano, material.Annotations["issued-at"])
-	if !issued.IsZero() && !time.Now().Before(issued.Add(expiry.Sub(issued)*2/3)) {
+	now := time.Now()
+	if !now.Before(expiry) || (!issued.IsZero() && !now.Before(issued.Add(expiry.Sub(issued)*2/3))) {
 		if err := r.activation().Write(ctx, binding, nil, true, "Updating"); err != nil {
 			return ctrl.Result{}, err
 		}

@@ -313,6 +313,45 @@ class ShadiEvidenceTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             verify.assert_allowed(records + model_records, before, after)
 
+    def test_provider_block_requires_policy_evidence_and_no_specialist_execution(self):
+        verify = self.verifier()
+        identities = fixture_identities(verify)
+        before = {name: {"instance_id": "fixture", "count": 0} for name in verify.COUNTERS}
+        after = {**before, "moderator": {"instance_id": "fixture", "count": 1}}
+        record = {"masId": "fixture-mas", "sourceAgentId": "noa-moderator", "destinationAgentId": "noa-llm",
+                  "auditRecordId": "provider", "protocol": "llm", "operatingModel": "shadi_provider",
+                  "route": verify.LLM_ROUTE, "returnedDisposition": "DISPOSITION_ACTION_BLOCK",
+                  "appliedOutcome": "APPLIED_OUTCOME_BLOCKED", "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_NOT_CALLED"}
+        verify.assert_provider_block(503, [record], before, after, identities)
+        for changes in ({"route": "/other"}, {"degradationReason": "posture=fail_closed trigger=cf_error"},
+                        {"upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"}):
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                verify.assert_provider_block(503, [{**record, **changes}], before, after, identities)
+        with self.assertRaises(AssertionError):
+            verify.assert_provider_block(503, [], before, after, identities)
+        with self.assertRaises(AssertionError):
+            verify.assert_provider_block(503, [record], before,
+                                         {**after, "schedule-agent": {"instance_id": "fixture", "count": 1}}, identities)
+
+    def test_a2a_block_requires_the_linked_not_called_observation(self):
+        verify = self.verifier()
+        identities = fixture_identities(verify)
+        session = "fixture-session"
+        counters = {name: {"instance_id": "fixture", "count": 0} for name in verify.COUNTERS}
+        route = {"masId": "fixture-mas", "sourceAgentId": "noa-moderator",
+                 "destinationAgentId": "noa-schedule-agent", "traceId": "a" * 32, "spanId": "b" * 16,
+                 "protocol": "a2a", "extra": {"ioc.observe.session_id": session, "ioc.transport": "slim"},
+                 "returnedDisposition": "DISPOSITION_ACTION_BLOCK"}
+        auth = {**route, "auditRecordId": "authorization", "authorization": {"evaluationId": "decision"}}
+        reply = {**route, "auditRecordId": "reply",
+                 "responseObservation": {"authorizationRecordId": "authorization", "errorCode": "blocked"},
+                 "appliedOutcome": "APPLIED_OUTCOME_BLOCKED", "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_NOT_CALLED"}
+        verify.assert_a2a_block([auth, reply], session, counters, counters, identities)
+        for records in ([auth], [auth, {**reply, "spanId": "c" * 16}],
+                        [auth, {**reply, "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"}]):
+            with self.subTest(records=records), self.assertRaises(AssertionError):
+                verify.assert_a2a_block(records, session, counters, counters, identities)
+
 
 if __name__ == "__main__":
     unittest.main()
