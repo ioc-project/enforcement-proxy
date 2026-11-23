@@ -402,13 +402,16 @@ class Evidence:
 
 def dependency_outage(runtime, evidence, dependency, out):
     assert dependency in ('middleware', 'CFN'), 'Invalid dependency fault'
-    controller = runtime.dedicated_controller()
+    # Pausing middleware can trigger grant revocation. CFN reachability does
+    # not control the grant, so keep the operator renewing its leader lease.
+    controller = runtime.dedicated_controller() if dependency == 'middleware' else None
     target = runtime.task_for(runtime.middleware if dependency == 'middleware' else 'ioc-scale-cfn-svc', runtime.namespace)
+    tasks = [controller, target] if controller is not None else [target]
     before, provider_before = runtime.counters(), evidence.model_receipt()
     lease_before = None
     def paused(task):
         nonlocal lease_before
-        if task is controller:
+        if task is tasks[0]:
             lease_before = runtime.active_lease(12)
     with prepared_model_probe(runtime) as trigger:
         deadline = time.monotonic() + 60
@@ -419,7 +422,7 @@ def dependency_outage(runtime, evidence, dependency, out):
             except AssertionError:
                 assert time.monotonic() < deadline, 'No sufficiently fresh native lease for controlled outage'
                 time.sleep(.25)
-        with held_tasks([controller, target], runtime.task_action, out / 'fault-restoration.json', runtime.cluster.context, paused) as states:
+        with held_tasks(tasks, runtime.task_action, out / 'fault-restoration.json', runtime.cluster.context, paused) as states:
             reply = trigger()
             assert reply['outcome'].startswith('refused:'), 'Dependency outage did not refuse the native request'
             lease_after = runtime.active_lease(require_ready=dependency != 'middleware')
@@ -453,6 +456,16 @@ def _verify(cluster, root, namespace, request, env, *, mcp_only):
         if not mcp_only:
             assert env.get('NOA_OPENSHELL_ALLOW_OUTAGE_TESTS') == 'true', 'Set NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true for coordinated controlled outages'
             assert env.get('NOA_OPENSHELL_LLM_RECEIPT_URL'), 'NOA_OPENSHELL_LLM_RECEIPT_URL must name an actual independent model receiver counter'
+        # ClickHouse publishes completed sessions through RabbitMQ. A Collector
+        # that accepts OTLP can still fail to persist traces while it is down.
+        audit_roles = ('rabbitmq', 'clickhouse-server', 'otel-collector', 'ioc-scale-cfn-svc')
+        deployments = [canonical.names.deployment(role, env) for role in audit_roles]
+        snapshot = json.loads(cluster.kubectl('-n', namespace, 'get',
+                                              *('deployment/' + name for name in deployments), '-o', 'json'))
+        replicas = {item['metadata']['name']: item['spec'].get('replicas', 1) for item in snapshot['items']}
+        for role, name in zip(audit_roles, deployments, strict=True):
+            assert replicas.get(name, 0) > 0, f'Audit pipeline deployment {name} has no replicas'
+            cluster.wait(role, namespace)
         runtime = Runtime(cluster, namespace, env)
         result.update(mas_id=runtime.identity.mas_id, canonical_ids=runtime.identity.aliases, native_sandboxes=runtime.sandboxes)
         persist()

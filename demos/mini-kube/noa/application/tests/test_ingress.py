@@ -42,6 +42,13 @@ class IngressTest(unittest.IsolatedAsyncioTestCase):
         response = await self.invoke(moderator, '/ready')
         self.assertEqual(response.status_code,503)
 
+    async def test_local_probe_is_ready_before_mediator_admits_moderator_traffic(self):
+        def moderator(request):
+            self.fail('Local readiness attempted network traffic before admission')
+
+        response = await self.invoke(moderator, '/live')
+        self.assertEqual(response.status_code, 200)
+
     async def test_transport_failure_is_not_replayed(self):
         calls = []
         def moderator(request):

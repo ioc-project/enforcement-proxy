@@ -23,6 +23,21 @@ def verifier():
     return module
 
 
+def audit_cluster(broker_replicas=1):
+    deployments = {
+        'ioc-scale-oxp-rabbitmq': broker_replicas,
+        'ioc-scale-oxp-clickhouse': 1,
+        'ioc-scale-oxp-otel-collector': 1,
+        'ioc-scale-cfn-svc': 1,
+    }
+    cluster = Mock(context='ioc-noa-isolated')
+    cluster.kubectl.return_value = json.dumps({'items': [
+        {'metadata': {'name': name}, 'spec': {'replicas': replicas}}
+        for name, replicas in deployments.items()
+    ]})
+    return cluster
+
+
 def source_binding():
     source = {'metadata': {'name': 'noa-identities', 'uid': 'current-source'},
               'data': {'adapter': 'openshell', 'namespace': 'ioc-noa-demo'}}
@@ -192,7 +207,7 @@ class NativeOpenShellVerification(unittest.TestCase):
         env = {'NOA_OPENSHELL_ALLOW_OUTAGE_TESTS': 'true', 'NOA_OPENSHELL_LLM_RECEIPT_URL': 'http://actual-receiver'}
         with tempfile.TemporaryDirectory() as directory, patch.object(current, 'Runtime', side_effect=RuntimeError('native source missing')):
             with self.assertRaisesRegex(RuntimeError, 'native source missing'):
-                current.verify(types.SimpleNamespace(context='ioc-noa-isolated'), Path(directory), 'ioc-noa-demo', Mock(), env)
+                current.verify(audit_cluster(), Path(directory), 'ioc-noa-demo', Mock(), env)
             artifact = json.loads(next(Path(directory).rglob('evidence.json')).read_text())
             self.assertFalse(artifact['passed'])
             self.assertIn('native source missing', artifact['error'])
@@ -208,6 +223,38 @@ class NativeOpenShellVerification(unittest.TestCase):
 
 
 class NativeOpenShellBusinessEvidence(unittest.TestCase):
+    def test_cfn_outage_pauses_only_cfn_and_preserves_controller_lease_renewal(self):
+        current = verifier()
+        runtime = Mock(namespace='ioc-noa-demo')
+        runtime.cluster.context = 'ioc-noa-isolated'
+        runtime.dedicated_controller.return_value = {'container_id': 'controller'}
+        target = {'container_id': 'cfn'}
+        runtime.task_for.return_value = target
+        runtime.counters.return_value = {role: {'instance_id': role, 'count': 0}
+                                         for role in current.checks.PROTECTED}
+        runtime.active_lease.return_value = {'revision': 2}
+        evidence = Mock()
+        evidence.model_receipt.return_value = {'llm': {'instance_id': 'model', 'count': 0}}
+        evidence.for_session.return_value = ([], [], {})
+        trigger = lambda: {'outcome': 'refused: HTTPError', 'session_id': 'native-session'}
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+                current, 'prepared_model_probe', return_value=contextlib.nullcontext(trigger)):
+            current.dependency_outage(runtime, evidence, 'CFN', Path(directory))
+        self.assertEqual([call.args for call in runtime.task_action.call_args_list],
+                         [(target, 'pause'), (target, 'resume')])
+
+    def test_mcp_verifier_stops_before_sending_traffic_when_broker_is_scaled_down(self):
+        current = verifier()
+        cluster = audit_cluster(broker_replicas=0)
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+                current, 'Runtime', side_effect=AssertionError('native runtime started before audit check')) as runtime:
+            with self.assertRaisesRegex(AssertionError, 'rabbitmq.*no replicas'):
+                current.verify_mcp(cluster, Path(directory), 'ioc-noa-demo', Mock(), {})
+            runtime.assert_not_called()
+            result = json.loads(next(Path(directory).rglob('evidence.json')).read_text())
+            self.assertFalse(result['passed'])
+            self.assertEqual(result['cases'], [])
+
     def test_allowed_observation_requires_real_span_and_exact_linked_response(self):
         current = verifier()
         identity = business_identity(current)
@@ -266,7 +313,8 @@ class NativeOpenShellBusinessEvidence(unittest.TestCase):
         runtime.execute = Mock(side_effect=[{'session_id': 'allowed-session', 'outcome': 'returned'},
                                             {'session_id': 'blocked-session', 'outcome': 'refused: HTTPError'}])
         runtime.active_lease = lambda: {'revision': 2}
-        cluster = types.SimpleNamespace(context='ioc-noa-isolated', forward=lambda *args, **kwargs: contextlib.nullcontext('http://cfn'))
+        cluster = audit_cluster()
+        cluster.forward.return_value = contextlib.nullcontext('http://cfn')
         runtime.cluster = cluster
         records = first + second
         persisted_reads = []

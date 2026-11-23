@@ -106,7 +106,9 @@ restricted. Install/qualify the node component before enrolling protected worklo
 
 Do not remove CNI protection beneath running adopted workloads. Retire and stop the
 workloads first, then restore the reviewed conflist and remove only owned installer
-files. No automatic uninstallation rewrites administrator network configuration.
+files. A Helm uninstall leaves administrator network configuration in place.
+The dedicated single-node Minikube demos remove their own chained entry when
+switching to OpenShell, after the guard workloads and installer have drained.
 
 ## SHADi and OpenShell
 

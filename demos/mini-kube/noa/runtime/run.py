@@ -29,7 +29,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 DEMO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(ROOT / "scripts/lib"))
 import helm_deploy
+import node_guard_transition
 import settings
 import cf_platform
 import protected
@@ -759,6 +761,7 @@ def activate(cluster, images, mas_id):
     if ADAPTER == "openshell":
         import openshell_runtime as openshell
         openshell.require_strict_runtime(cluster)
+        node_guard_transition.retire(cluster, command, NAMESPACE, OPERATOR_NAMESPACE, "noa")
         openshell.install_agent_sandbox(cluster)
         openshell.qualify_cni(cluster, images["operator"])
         operator_values["runtime"].update(OPENSHELL_CLIENT_IMAGE=images["operator"],

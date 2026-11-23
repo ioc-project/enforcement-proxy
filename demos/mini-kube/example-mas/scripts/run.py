@@ -36,6 +36,8 @@ import settings
 ROOT = Path(__file__).resolve().parents[4]
 DEMO = Path(__file__).resolve().parents[1]
 SOURCE = "example-mas-identities"
+sys.path.append(str(ROOT / "scripts/lib"))
+import node_guard_transition
 
 
 def obj(kind, name, namespace=NAMESPACE, **values):
@@ -246,6 +248,7 @@ def operator(cluster, images, env, ids):
                        IOC_NODE_GUARD_PUBLIC_KEY=env["EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY"])
     if adapter == "openshell":
         openshell_runtime.require_strict_runtime(cluster)
+        node_guard_transition.retire(cluster, command, NAMESPACE, OPERATOR_NAMESPACE, "example-mas")
         openshell_runtime.install_agent_sandbox(cluster)
         openshell_runtime.qualify_cni(cluster, images["operator"])
         runtime.update(
