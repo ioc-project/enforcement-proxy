@@ -109,7 +109,7 @@ workloads:
             memory: 1Gi
         readinessProbe:
           httpGet:
-            path: /ready
+            path: /live
             port: 8000
           periodSeconds: 3
           failureThreshold: 80

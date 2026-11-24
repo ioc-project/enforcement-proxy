@@ -380,7 +380,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
         from tests.demos.test_example_mas_k8s_lifecycle import native_modules
         with native_modules() as example:
             images = example.image_manager
-            for adapter, count in (("envoy", 7), ("shadi", 5), ("openshell", 3)):
+            for adapter, count in (("envoy", 7), ("shadi", 6), ("openshell", 3)):
                 with self.subTest(adapter=adapter):
                     refs = {key: "local/" + key + ":test"
                             for key in (*images.native_keys(adapter), "example-mas")}
@@ -389,6 +389,8 @@ class MinikubeImagePreparationTest(unittest.TestCase):
                     builds = [call.args for call in command.call_args_list]
                     self.assertEqual(len(builds), count)
                     self.assertEqual({args[args.index("-t") + 1] for args in builds}, set(refs.values()))
+                    if adapter in ("envoy", "shadi"):
+                        self.assertTrue(any(ROOT / 'deployments/docker/Dockerfile.ioc-node-guard' in args for args in builds))
                     for args in builds:
                         self.assertEqual(args[:2], ("docker", "build"))
                         self.assertNotIn("--secret", args)
@@ -509,6 +511,10 @@ class MinikubeImagePreparationTest(unittest.TestCase):
              patch.object(driver, 'ENV', {}), patch.object(driver, 'build_binaries'), patch.object(driver, 'build_identity_binary', create=True), patch.object(driver, 'build_apps'), \
              patch.object(driver.shutil, 'copy2'), patch.object(driver, 'command', return_value='') as command:
             driver.build_local(Path('/tmp/unused'))
+        builds = [call.args for call in command.call_args_list if call.args[:2] == ('docker', 'build')]
+        self.assertTrue(any(ROOT / 'deployments/docker/Dockerfile.ioc-node-guard' in args for args in builds))
+        for args in builds:
+            self.assertNotIn('--secret', args)
         wrapper = next(call.args for call in command.call_args_list if 'ioc-noa-mini-kube-shadi-mas:dev' in call.args)
         self.assertIn('--platform', wrapper)
         self.assertEqual(wrapper[wrapper.index('--platform') + 1], 'linux/amd64')
@@ -517,7 +523,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
     def test_pull_with_build_false_acquires_only_selected_enforcement_images(self):
         for adapter, selected in (
                 ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard', 'node-guard', 'protected-proxy')),
-                ('shadi', ('operator', 'shadi-verifier', 'shadi-host', 'slim-mcp-host'))):
+                ('shadi', ('operator', 'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'node-guard'))):
             with self.subTest(adapter=adapter), patch.object(driver, 'IMAGE_MODE', 'pull'), \
                  patch.object(driver, 'ADAPTER', adapter), patch.object(driver, 'ENV', {'DEMO_BUILD': 'false'}), \
                  patch.object(driver, 'command', return_value='') as command:

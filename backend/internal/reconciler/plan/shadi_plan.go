@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
+	providerconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/provider/configuration"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/telemetry"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
 )
@@ -41,10 +43,14 @@ type SHADiHost struct {
 	Identity       shadiverifier.Host `json:"identity"`
 }
 type SHADiPlan struct {
-	Hosts    map[string]SHADiHost  `json:"hosts"`
-	Routes   []shadiverifier.Route `json:"routes"`
-	Verifier WorkloadOverride      `json:"verifier"`
-	Coverage []string              `json:"coverage"`
+	Hosts         map[string]SHADiHost             `json:"hosts"`
+	Routes        []shadiverifier.Route            `json:"routes"`
+	Verifier      WorkloadOverride                 `json:"verifier"`
+	Providers     map[string]providerconfig.Config `json:"providers,omitempty"`
+	ProviderHosts map[string]string                `json:"provider_hosts,omitempty"`
+	PublicIngress map[string]bool                  `json:"public_ingress,omitempty"`
+	Telemetry     map[string]bool                  `json:"telemetry,omitempty"`
+	Coverage      []string                         `json:"coverage"`
 }
 
 // BuildSHADiPlan consumes supported application connections and the actual
@@ -201,6 +207,21 @@ func BuildSHADiPlan(ids declaration.IdentityConfig, model ComposeModel, opts SHA
 	for _, service := range contract.SortedNames(byService) {
 		id := byService[service]
 		settings := model.Services[service].Environment
+		if opts.QualifiedIPC && settings["OTLP_HTTP_ENDPOINT"] == telemetry.Collector {
+			if p.SHADi.Telemetry == nil {
+				p.SHADi.Telemetry = map[string]bool{}
+			}
+			p.SHADi.Telemetry[service] = true
+		}
+		if port := settings["SHADI_PUBLIC_INGRESS_PORT"]; opts.QualifiedIPC && port != "" {
+			if port != "8000" || id.Kind != declaration.AgentResource || settings["SHADI_HOST_SERVICE"] == "" || settings["SHADI_RECEIVER_SERVICE"] != "" {
+				return fail("SHADi public ingress requires the scoped sender application on port 8000")
+			}
+			if p.SHADi.PublicIngress == nil {
+				p.SHADi.PublicIngress = map[string]bool{}
+			}
+			p.SHADi.PublicIngress[service] = true
+		}
 		env := map[string]string{"MAS_ID": ids.MASID, "WORKSPACE": "default", "AGENT_ID": "", "MCP_SERVER_ID": ""}
 		if id.Kind == declaration.AgentResource {
 			env["AGENT_ID"] = id.AgentID
@@ -317,6 +338,9 @@ func BuildSHADiPlan(ids declaration.IdentityConfig, model ComposeModel, opts SHA
 				p.SHADi.Hosts[hostKey] = receiver
 			}
 		}
+	}
+	if err := buildSHADiProviders(&p, ids, model, byService, opts); err != nil {
+		return HTTPPlan{}, err
 	}
 	uniqueRoutes := []shadiverifier.Route{}
 	routeKeys := map[string]string{}

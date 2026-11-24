@@ -22,12 +22,15 @@ from google.protobuf.json_format import MessageToDict
 from a2a.helpers import new_text_message
 from a2a.types.a2a_pb2 import Role, SendMessageRequest
 
+from noa_demo.provider import with_model_provider
 from noa_demo.shadi_evidence import Governance, EnforcementDenied, SPECIALISTS, DecisionBudget, publish_send
 from noa_demo.transport import peer
 from noa_trip_planner.application_runtime import ApplicationRuntime
 from noa_trip_planner.tooling.provider import McpToolProvider
 from noa_trip_planner.a2a.executor import SpecialistAgentExecutor
-from noa_trip_planner.observability import initialize_observe, COORDINATOR_APPLICATION_ID
+from noa_trip_planner.observability import initialize_observe as initialize_noa_observe, COORDINATOR_APPLICATION_ID
+
+from noa_demo.observe_socket import socket_exporters
 
 
 async def dispatch(governance, socket, destination, body, parent="", *, event_id=None):
@@ -68,6 +71,11 @@ async def dispatch(governance, socket, destination, body, parent="", *, event_id
     finally:
         writer.close()
         await writer.wait_closed()
+
+
+def initialize_observe(application_id):
+    with socket_exporters(os.getenv("OTLP_HTTP_ENDPOINT")):
+        return initialize_noa_observe(application_id)
 
 
 def _activity_traceparent():
@@ -154,7 +162,7 @@ def moderator_app():
     @app.get("/execution-count")
     def count():
         return {"instance_id": app.state.execution_instance_id, "count": app.state.execution_count}
-    return app
+    return with_model_provider(app)
 
 
 def native_mcp_client():
@@ -195,7 +203,7 @@ def specialist_app(name):
     @app.get("/execution-count")
     def count():
         return {"instance_id": app.state.execution_instance_id, "count": app.state.execution_count}
-    return app
+    return with_model_provider(app)
 
 
 def ingress_app():

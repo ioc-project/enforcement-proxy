@@ -30,12 +30,12 @@ def request(url, body=None, headers=None):
         return error.code, json.load(error)
 
 
-def envoy_request(cluster, body, headers):
+def public_request(cluster, body, headers):
     """Call the public Service from a disposable client Pod on the cluster network."""
     catalogue = json.loads(cluster.kubectl("-n", PROJECT, "get", "configmap/demo-images", "-o", "json"))
     image = catalogue["data"]["example-mas"]
     if not re.fullmatch(r"[^\s@]+@sha256:[a-f0-9]{64}", image):
-        raise ValueError("Envoy verification requires the installed immutable application image")
+        raise ValueError("Public Service verification requires the installed immutable application image")
     name = "example-verify-" + uuid.uuid4().hex[:16]
     code = """import json, sys
 from urllib.error import HTTPError
@@ -46,7 +46,11 @@ try:
 except HTTPError as error:
     response = error
 with response:
-    print(json.dumps([response.status, json.load(response)]))
+    try:
+        result = json.load(response)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        result = {"detail": "Public Service returned a non-JSON response"}
+    print(json.dumps([response.status, result]))
 """
     overrides = {
         "metadata": {"annotations": {"sidecar.istio.io/inject": "false"}},
@@ -89,6 +93,9 @@ def counter(role, cluster, adapter):
     if adapter == "envoy":
         container = "istio-proxy"
         command = ["/usr/bin/curl", "--fail", "--silent", "--show-error", "--max-time", "5", endpoint]
+    elif adapter == "shadi":
+        container = role + "-host"
+        command = ["python3", "-c", f"import urllib.request; print(urllib.request.urlopen({endpoint!r}, timeout=5).read().decode())"]
     else:
         container = "app"
         command = ["python", "-c", f"import urllib.request; print(urllib.request.urlopen({endpoint!r}, timeout=5).read().decode())"]
@@ -169,7 +176,7 @@ def run(cluster, values, ids):
         with contextlib.ExitStack() as stack:
             audit = stack.enter_context(cluster.forward("ioc-scale-cfn-svc", 9002))
             adapter = values["DEMO_ADAPTER"]
-            if adapter != "envoy":
+            if adapter == "openshell":
                 application = stack.enter_context(cluster.forward("coordinator", 8000))
             for action, text in (("allow", allowed), ("block", blocked)):
                 trace = uuid.uuid4().hex
@@ -189,8 +196,8 @@ def run(cluster, values, ids):
                 body = json.dumps({"question": text}).encode()
                 headers = {"Content-Type": "application/json",
                            "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01"}
-                if adapter == "envoy":
-                    status, result = envoy_request(cluster, body, headers)
+                if adapter in ("envoy", "shadi"):
+                    status, result = public_request(cluster, body, headers)
                 else:
                     status, result = request(application + "/ask", body, headers)
                 if native:

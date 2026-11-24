@@ -29,10 +29,10 @@ MCP_CASES = _module('noa_native_mcp_cases', 'sdk_events.py').MCP_CASES
 
 IN_CONTAINER = r'''
 import asyncio, json, sys
-from noa_demo.shadi import native_mcp_client
+from noa_demo.shadi import initialize_observe, native_mcp_client
 from ioa_observe.sdk.tracing import session_start
 from opentelemetry.context import get_value
-from noa_trip_planner.observability import COORDINATOR_APPLICATION_ID, initialize_observe
+from noa_trip_planner.observability import COORDINATOR_APPLICATION_ID
 from noa_trip_planner.tooling.provider import McpToolProvider
 
 async def main(arguments):
@@ -152,7 +152,7 @@ def verify(cluster, root, namespace, request):
     """Run each real tool once; repeat evidence reads only while journals settle."""
     out = root / 'integration-results' / ('noa-mini-kube-shadi-mcp-' + uuid.uuid4().hex)
     out.mkdir(parents=True)
-    evidence = {'passed': False, 'scope': 'native MCP tools/call sender authorization and independent destination effects; LLM unmediated'}
+    evidence = {'passed': False, 'scope': 'native MCP tools/call sender authorization and independent destination effects'}
     try:
         identities = _identity.load('shadi', namespace)
         deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment/' + names.deployment('noa-mcp'), '-o', 'json'))

@@ -31,13 +31,13 @@ bundled CLI platform and Minikube defaults use that registry; Docker demo owner
 samples select it through `CF_REGISTRY`. Existing installations retain explicit
 registry/tag overrides, including values from an external CF environment file.
 
-The branch publishing run produced `ci-9aec003` for all five images; the database
-uses `ioc-scale-db:0.2.0`. The packages currently require authenticated access.
-The merged main workflow supplies the default `latest` aliases when publication
-finishes. Until those aliases are available,
-select `ci-9aec003` through `CFN_SVC_TAG`, `CF_MGMT_SVC_TAG`, `CF_UI_TAG` and
-`CF_DEMO_CE_TAG` as applicable. Package visibility, upstream publication and a live
-run are separate prerequisites; changing a default URL does not establish them.
+The [merged-main publication](https://github.com/ioc-project/cognition-fabric/actions/runs/45412071226)
+succeeded on 2026-11-24. All five images have `latest` and `2026-11-24-a5d8370`;
+Management and UI also have `main`. The database uses `ioc-scale-db:0.2.0`.
+Use the dated tag through `CFN_SVC_TAG`, `CF_MGMT_SVC_TAG`, `CF_UI_TAG` and
+`CF_DEMO_CE_TAG` when pinning this release. The packages still require authenticated
+access despite the public source repository. Package access and live migrated-stack
+qualification remain separate prerequisites.
 
 ### SCOPE Cognition Fabric integration
 

@@ -23,6 +23,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/ingress"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
@@ -60,6 +62,9 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 		if !digestImage.MatchString(runtime.Data[key]) {
 			return pending("SHADiRequiresQualifiedImmutableImages")
 		}
+	}
+	if err := nodeguard.ValidateConfig(runtime.Data["IOC_NODE_GUARD_IMAGE"], runtime.Data["IOC_NODE_GUARD_PUBLIC_KEY"]); err != nil {
+		return pending("SHADiRequiresNodeContainment")
 	}
 	namespace := source.Data["namespace"]
 	binding, err := r.shadiRuntime().Binding(ctx, source)
@@ -138,17 +143,16 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 	if err != nil {
 		return pending("SHADiCredentialGenerationUnavailable")
 	}
-	if !time.Now().Before(expiry) {
-		return pending("SHADiCredentialsExpired")
-	}
 	// Rotate at two thirds of the issued lifetime using the persisted epoch. Old
-	// admissions are revoked before a new physical generation is staged.
+	// admissions are revoked before a new physical generation is staged, even
+	// if the controller was offline until after expiry.
 	material := &corev1.Secret{}
 	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: shadiMaterialName(name, plan.Generation)}, material); err != nil {
 		return ctrl.Result{}, err
 	}
 	issued, _ := time.Parse(time.RFC3339Nano, material.Annotations["issued-at"])
-	if !issued.IsZero() && !time.Now().Before(issued.Add(expiry.Sub(issued)*2/3)) {
+	now := time.Now()
+	if !now.Before(expiry) || (!issued.IsZero() && !now.Before(issued.Add(expiry.Sub(issued)*2/3))) {
 		if err := r.activation().Write(ctx, binding, nil, true, "Updating"); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -262,22 +266,31 @@ func (r *Reconciler) reconcileCanonicalSHADi(ctx context.Context, source *corev1
 		return ctrl.Result{}, err
 	}
 	for depName, dep := range deps {
-		if raw := model.Services[depName].Environment["SHADI_PUBLIC_INGRESS_PORT"]; raw != "" {
-			port, err := strconv.Atoi(raw)
-			if err != nil || port < 1 || port > 65535 {
-				return pending("InvalidSHADiPublicIngressPolicy")
-			}
+		public := &networkingv1.NetworkPolicy{
+			ObjectMeta: metav1.ObjectMeta{Name: name + "-public-" + hash([]byte(depName))[:8], Namespace: namespace, Labels: map[string]string{ownerLabel: name}},
+			Spec:       networkingv1.NetworkPolicySpec{PodSelector: *dep.Spec.Selector.DeepCopy(), PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress}},
+		}
+		if plan.SHADi.PublicIngress[depName] {
 			tcp := corev1.ProtocolTCP
-			public := &networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: name + "-public-" + hash([]byte(depName))[:8], Namespace: namespace, Labels: map[string]string{ownerLabel: name}}, Spec: networkingv1.NetworkPolicySpec{PodSelector: *dep.Spec.Selector.DeepCopy(), PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress}, Ingress: []networkingv1.NetworkPolicyIngressRule{{Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: intstrPointer(port)}}}}}}
-			if err := kube.UpsertAdapterObject(ctx, r, public, name); err != nil {
+			public.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{{Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: intstrPointer(ingress.Port)}}}}
+		} else {
+			var existing networkingv1.NetworkPolicy
+			if err := r.Get(ctx, client.ObjectKeyFromObject(public), &existing); apierrors.IsNotFound(err) {
+				continue
+			} else if err != nil {
 				return ctrl.Result{}, err
+			} else if existing.Labels[ownerLabel] != name {
+				continue
 			}
+		}
+		if err := kube.UpsertAdapterObject(ctx, r, public, name); err != nil {
+			return ctrl.Result{}, err
 		}
 	}
 	coverage := map[string]interface{}{"mediated": int64(len(plan.SHADi.Routes)), "unsupported": []interface{}{}}
-	for _, entry := range model.Services {
-		if entry.Environment["OPENAI_BASE_URL"] != "" || entry.Environment["AI_GATEWAY_BASE_URL"] != "" {
-			coverage["unsupported"] = []interface{}{"LLM/provider connections remain direct"}
+	for depName, entry := range model.Services {
+		if (entry.Environment["OPENAI_BASE_URL"] != "" || entry.Environment["AI_GATEWAY_BASE_URL"] != "") && len(plan.SHADi.Providers[depName].Routes) == 0 {
+			coverage["unsupported"] = []interface{}{"direct LLM/provider sockets are blocked by native IPC-only containment; an HTTP mediator is required"}
 		}
 	}
 	beforeCoverage := binding.DeepCopy()

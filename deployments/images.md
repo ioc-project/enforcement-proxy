@@ -190,16 +190,16 @@ packaging coverage; it does not certify an installation or bypass containment.
 | Adapter | Docker Compose | Kubernetes / Minikube |
 |---|---|---|
 | Envoy | Existing Envoy, Go/Wasm installers and Docker controller | Operator, Go/Wasm installers, MCP guard, node guard and protected Istio proxy |
-| SHADi | Existing verifier, native hosts and Docker controller | Operator, verifier and native hosts; node guard integration in the dependent SHADi PR |
+| SHADi | Existing verifier, native hosts and Docker controller | Operator, verifier, native hosts and node guard |
 | OpenShell | Existing middleware and Docker controller with authenticated gateway | Operator/client, middleware and configured upstream gateway/sandbox/supervisor |
 
-The dependent SHADi PR adds provider mediation as a mode of the existing verifier
-image; it does not introduce another image. The node guard installs a Kubernetes CNI chain and is
+The native SHADi provider mediator is a mode of the existing verifier image; it does
+not introduce another image. The node guard installs a Kubernetes CNI chain and is
 not a Compose service. The protected proxy wraps Istio's pilot-agent and is specific
 to the native Envoy deployment; Compose keeps its existing Envoy image.
 
 Both Minikube demos acquire the selected native images before deployment and pass
 loaded immutable references to the operator and node guard. Signing authority, the
 existing Secret and exact CNI conflist remain explicit installation inputs in the
-demo environment samples. This PR selects the guard for Envoy; the dependent SHADi PR extends that selection. Envoy still
+demo environment samples. The guard is selected for Envoy/SHADi only. Envoy still
 requires a matching qualification record; image publication is not qualification.

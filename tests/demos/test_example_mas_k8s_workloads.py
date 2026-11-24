@@ -69,11 +69,18 @@ class NativeWorkloads(unittest.TestCase):
         self.assertEqual(environment(worker)['SHADI_MCP_HOST_SERVICE'], 'worker-mcp')
         self.assertEqual(environment(worker)['SHADI_MCP_TOOLS'], '["normalize_text"]')
         self.assertEqual(environment(mcp)['SHADI_MCP_HOST_SERVICE'], 'mcp-host')
+        self.assertEqual(coordinator['servicePorts'][0]['targetPort'], 18080)
         self.assertEqual(mcp['servicePorts'][0]['targetPort'], 8001)
         for workload in actual['application'].values():
             pod = workload['podSpec']
             self.assertEqual(pod['securityContext']['fsGroup'], 65532)
-            self.assertEqual(pod['containers'][0]['securityContext']['runAsUser'], 65532)
+            self.assertEqual(pod['securityContext']['runAsUser'], 10001)
+            app = pod['containers'][0]
+            self.assertEqual(app['securityContext']['runAsUser'], 10001)
+            for probe in ('startupProbe', 'readinessProbe', 'livenessProbe'):
+                check = app[probe]['exec']['command'][-1]
+                self.assertIn("proc / 'net/tcp'", check)
+                self.assertNotIn('urlopen', check)
             self.assertEqual(pod['volumes'], [{'name': 'tmp', 'emptyDir': {}}])
             self.assertNotIn('initContainers', pod)
             self.assertNotIn('SHADI_PEERS', environment(workload))

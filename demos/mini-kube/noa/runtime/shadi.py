@@ -41,17 +41,21 @@ def values_overlay(base_values, images=None, namespace=NAMESPACE):
         workload.update(imageKey='shadi-mas', adoptable=False)
         pod = workload['podSpec']
         pod.update(serviceAccountName=name, automountServiceAccountToken=False,
-                   securityContext={'fsGroup': 65532, 'runAsUser': 65532,
-                                    'runAsGroup': 65532, 'runAsNonRoot': True})
+                   securityContext={'fsGroup': 65532, 'runAsUser': 10001,
+                                    'runAsGroup': 10001, 'runAsNonRoot': True})
         app = pod['containers'][0]
         app['command'] = ['/app/bin/python', '-m', 'noa_demo.shadi']
         app.pop('args', None)
+        if role == 'ingress':
+            workload['servicePorts'] = [{'name': 'http', 'port': 8000, 'targetPort': 18080}]
+
         obsolete = {'AGENT_ROLE', 'A2A_TRANSPORT', 'A2A_HTTP_URLS', 'NOA_ROLE', 'OXP_API_URL',
                     'NOA_DECISION_TIMEOUT', 'MCP_SERVER_URL', 'MCP_CONTROL_URL', 'NOA_MODERATOR_URL'}
         app['env'] = [entry for entry in app.get('env', []) if entry['name'] not in obsolete]
         facts = {'NOA_ROLE': role, 'OXP_API_URL': 'http://oxp-api:8000', 'NOA_DECISION_TIMEOUT': '2s'}
         if role == 'ingress':
             facts.update(SHADI_HOST_SERVICE='noa-caller-host', SHADI_PUBLIC_INGRESS_PORT='8000',
+                         OTLP_HTTP_ENDPOINT='${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}',
                          A2A_HTTP_URLS=json.dumps({'planner': 'http://noa-moderator:8000/shadi/ask'}))
         elif role == 'moderator':
             facts.update(SHADI_HOST_SERVICE='noa-moderator-host', SHADI_RECEIVER_SERVICE='noa-planner-host',
@@ -65,8 +69,10 @@ def values_overlay(base_values, images=None, namespace=NAMESPACE):
         app['volumeMounts'] = [{'name': 'demo-state', 'mountPath': '/demo-state', 'readOnly': True},
                               {'name': 'tmp', 'mountPath': '/tmp'}]
         pod['volumes'] = [{'name': 'demo-state', 'configMap': {'name': 'demo-state'}}, {'name': 'tmp', 'emptyDir': {}}]
+    workloads['noa-mcp']['imageKey'] = 'shadi-mas'
     tools = workloads['noa-mcp']['podSpec']
-    tools.update(serviceAccountName='noa-mcp', automountServiceAccountToken=False)
+    tools['containers'][0]['command'] = ['/app/bin/python', '-m', 'noa_demo.shadi_mcp']
+    tools.update(serviceAccountName='noa-mcp', automountServiceAccountToken=False, securityContext={'runAsUser':10001, 'runAsGroup':10001, 'runAsNonRoot':True, 'fsGroup':65532})
     tools['containers'][0]['env'].append({'name': 'SHADI_MCP_HOST_SERVICE', 'value': 'noa-mcp-host'})
     # Host/verifier containers, private IPC, credentials, peer membership and
     # physical generation gates are all materialized by the shared controller.

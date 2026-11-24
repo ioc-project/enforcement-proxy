@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"sort"
 	"time"
 
@@ -60,6 +61,21 @@ func (r *Runtime) Physical(ctx context.Context, binding string, plan reconciler.
 				continue
 			}
 			if pod.Annotations[kube.HashAnnotation] != plan.Generation || pod.Labels[kube.OwnerLabel] != binding || pod.UID == "" || kube.ValidatePodOwner(ctx, r, pod, dep) != nil {
+				complete = false
+				continue
+			}
+			public, image := "", ""
+			for _, init := range dep.Spec.Template.Spec.InitContainers {
+				if init.Name == nodeguard.InitName {
+					image = init.Image
+					for _, env := range init.Env {
+						if env.Name == "IOC_NODE_GUARD_PUBLIC_KEY" {
+							public = env.Value
+						}
+					}
+				}
+			}
+			if nodeguard.ValidateStartup(pod, image, public, "shadi-ipc") != nil || nodeguard.ValidateReceipt(pod, public, "shadi-ipc") != nil {
 				complete = false
 				continue
 			}

@@ -183,55 +183,83 @@ class NativeMCPDispatchTest(unittest.TestCase):
             spec.loader.exec_module(result)
         return result
 
-    def modules(self, a2a, mcp):
+    def modules(self, a2a, mcp, substitution):
         package = types.ModuleType('verification')
         package.__path__ = []
         sender = types.ModuleType('verification.shadi')
         sender.verify = a2a
         tools = types.ModuleType('verification.mcp_shadi')
         tools.verify = mcp
-        return {'verification': package, sender.__name__: sender, tools.__name__: tools}
+        provider = types.ModuleType('verification.provider_substitution')
+        provider.verify = substitution
+        return {'verification': package, sender.__name__: sender, tools.__name__: tools,
+                provider.__name__: provider}
 
-    def test_public_shadi_verification_runs_a2a_then_mcp_once(self):
+    def test_public_shadi_verification_requires_no_model_fixture(self):
         order = []
         a2a = Mock(side_effect=lambda *args: order.append('a2a'))
         result = {'passed': True, 'scope': 'native MCP'}
         mcp = Mock(side_effect=lambda *args: order.append('mcp') or result)
+        substitution = Mock()
         with patch.object(sys, 'path', list(sys.path)):
             driver = self.driver()
             cluster = Mock()
-            with patch.dict(sys.modules, self.modules(a2a, mcp)), \
+            modules = self.modules(a2a, mcp, substitution)
+            modules['verification.provider_substitution'] = None
+            with patch.dict(sys.modules, modules), \
                  patch.object(__import__('identity'), 'demo_config', return_value={'mas_id': 'canonical'}), \
                  patch.object(driver, 'wait_runtime_grants', side_effect=lambda *args: order.append('ready')):
                 self.assertEqual(driver.verify(cluster), result)
         self.assertEqual(order, ['ready', 'a2a', 'mcp'])
         a2a.assert_called_once_with(cluster, ROOT, driver.NAMESPACE, driver.request)
         mcp.assert_called_once_with(cluster, ROOT, driver.NAMESPACE, driver.request)
+        substitution.assert_not_called()
+
+    def test_substitution_qualification_requires_explicit_receiver(self):
+        order = []
+        a2a = Mock(side_effect=lambda *args: order.append('a2a'))
+        mcp = Mock(side_effect=lambda *args: order.append('mcp'))
+        result = {'passed': True, 'scope': 'provider activity substitution'}
+        substitution = Mock(side_effect=lambda *args: order.append('substitution') or result)
+        receipt_url = 'http://127.0.0.1:18080/count'
+        with patch.object(sys, 'path', list(sys.path)):
+            driver = self.driver()
+            cluster = Mock()
+            with patch.dict(driver.ENV, {'NOA_SHADI_PROVIDER_RECEIPT_URL': receipt_url}), \
+                 patch.dict(sys.modules, self.modules(a2a, mcp, substitution)), \
+                 patch.object(__import__('identity'), 'demo_config', return_value={'mas_id': 'canonical'}), \
+                 patch.object(driver, 'wait_runtime_grants', side_effect=lambda *args: order.append('ready')):
+                self.assertEqual(driver.verify(cluster), result)
+        self.assertEqual(order, ['ready', 'a2a', 'mcp', 'substitution'])
+        substitution.assert_called_once_with(cluster, ROOT, driver.NAMESPACE, driver.request, receipt_url)
 
     def test_mcp_is_not_executed_when_a2a_qualification_fails(self):
         a2a = Mock(side_effect=RuntimeError('A2A qualification failed'))
         mcp = Mock()
+        substitution = Mock()
         with patch.object(sys, 'path', list(sys.path)):
             driver = self.driver()
-            with patch.dict(sys.modules, self.modules(a2a, mcp)), \
+            with patch.dict(sys.modules, self.modules(a2a, mcp, substitution)), \
                  patch.object(__import__('identity'), 'demo_config', return_value={'mas_id': 'canonical'}), \
                  patch.object(driver, 'wait_runtime_grants'):
                 with self.assertRaisesRegex(RuntimeError, 'A2A qualification failed'):
                     driver.verify(Mock())
         a2a.assert_called_once()
         mcp.assert_not_called()
+        substitution.assert_not_called()
 
 
     def test_no_business_runs_before_projection_readiness(self):
-        a2a, mcp = Mock(), Mock()
+        a2a, mcp, substitution = Mock(), Mock(), Mock()
         with patch.object(sys, 'path', list(sys.path)):
             driver = self.driver()
-            with patch.dict(sys.modules, self.modules(a2a, mcp)), \
+            with patch.dict(sys.modules, self.modules(a2a, mcp, substitution)), \
                  patch.object(__import__('identity'), 'demo_config', return_value={'mas_id': 'canonical'}), \
                  patch.object(driver, 'wait_runtime_grants', side_effect=RuntimeError('projection not delivered')):
                 with self.assertRaisesRegex(RuntimeError, 'projection not delivered'):
                     driver.verify(Mock())
         a2a.assert_not_called(); mcp.assert_not_called()
+        substitution.assert_not_called()
 
 
 if __name__ == '__main__':

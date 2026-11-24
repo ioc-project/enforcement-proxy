@@ -152,7 +152,11 @@ the activity span. Release qualification remains tracked under `hck.1`.
 
 - Require nonzero lowercase hex IDs: 32 characters for `trace_id`, 16 for `span_id`.
   Legacy arbitrary trace strings belong to a separate metadata-only profile.
-- Application/Observe instrumentation owns the activity span.
+- Application/Observe instrumentation owns the instrumented activity span.
+  The qualified SHADi provider publishes the retained model request as a separate
+  `llm.started` activity with a fresh trusted span before CF authorization.
+  Its application carrier remains trace correlation. Each request gets a new
+  reference, including retries and replayed carriers.
   MCP uses `params._meta.traceparent`; A2A uses `metadata.observe.traceparent`.
   Verify carriers against pinned protocol/SDK versions.
 - Keep activity context separate from HTTP/SLIM transport and proxy mediation spans.
