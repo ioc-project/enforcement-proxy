@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
-	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 

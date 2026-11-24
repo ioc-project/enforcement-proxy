@@ -15,11 +15,11 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 
-	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditdelivery"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
 type Pipeline struct {

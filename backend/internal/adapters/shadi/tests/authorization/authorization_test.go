@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"github.com/google/uuid"
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"google.golang.org/grpc"
 
 	shadi "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
