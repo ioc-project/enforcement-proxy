@@ -893,9 +893,12 @@ def verify(cluster):
         from verification.shadi import verify as verify_shadi
         verify_shadi(cluster, ROOT, NAMESPACE, request)
         from verification.mcp_shadi import verify as verify_mcp
-        verify_mcp(cluster, ROOT, NAMESPACE, request)
-        from verification.provider_substitution import verify as verify_substitution
-        return verify_substitution(cluster, ROOT, NAMESPACE, request)
+        result = verify_mcp(cluster, ROOT, NAMESPACE, request)
+        receipt_url = ENV.get("NOA_SHADI_PROVIDER_RECEIPT_URL")
+        if receipt_url:
+            from verification.provider_substitution import verify as verify_substitution
+            return verify_substitution(cluster, ROOT, NAMESPACE, request, receipt_url)
+        return result
     from verification.verify import verify as verify_noa
     options = {"binding_workloads": protected.WORKLOADS} if protected.enabled(ENV) else {}
     options["runtime_ready"] = lambda: wait_runtime_grants(cluster, identity.demo_config(env=ENV))

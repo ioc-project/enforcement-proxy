@@ -318,8 +318,9 @@ new activity reference. Collector rejection and unavailable evidence fail closed
 Each request, including a repeated carrier, creates a new event and requires a
 fresh CF decision. This provides replay-safe authorization of the held content;
 duplicate execution prevention is a separate requirement. The live qualification
-includes sensitive-content substitution using an earlier permitted application
-carrier and an earlier provider-owned ALLOW reference, from application UID 10001.
+offers opt-in sensitive-content substitution through an explicitly configured
+`NOA_SHADI_PROVIDER_RECEIPT_URL`. It uses the deployed application's model,
+an earlier permitted application carrier and an earlier provider-owned ALLOW reference, from application UID 10001.
 It checks model effects, persisted CFN records and the exact CE/OXP event body and
 identity. Qualification assumes trusted provider code, operator configuration and
 the existing local collector/OXP boundary.

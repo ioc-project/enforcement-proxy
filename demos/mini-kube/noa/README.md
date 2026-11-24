@@ -130,8 +130,12 @@ remains experimental. The local HTTP model qualification establishes functional
 ALLOW/BLOCK and CE event correlation. The trusted provider publishes the retained
 model body to the local collector, creates a fresh authorization span and submits
 that reference to CF. Each repeated request gets a new event and decision. The
-SHADi verifier includes substitution/replay probes from the application UID and
-checks independent model effects, persisted audit and exact CE/OXP input.
+SHADi verifier can additionally run substitution/replay probes from the application
+UID when `NOA_SHADI_PROVIDER_RECEIPT_URL` explicitly names an independent model
+receiver endpoint returning JSON with an integer `count`. These probes use the
+model configured in the deployed application and check independent effects,
+persisted audit and exact CE/OXP input. Standard verification requires no model
+fixture or receiver counter.
 
 The Python exporter shim, private Observe APIs and LangChain callback integration
 are demo-specific. The 2026-11-24 isolated campaign tested Observe SDK 1.1.2 over
