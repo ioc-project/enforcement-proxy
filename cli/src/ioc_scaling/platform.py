@@ -65,7 +65,8 @@ def prepare(config):
         ('cfn', 'ioc-scale-cfn-svc', 'CFN_SVC_TAG'),
     ):
         images[key] = cf_registry.rstrip('/') + '/' + image + ':' + (supplied.get(tag) or ('0.2.0' if key == 'cf-db' else 'latest'))
-    images['oxp'] = supplied.get('OXP_API_IMAGE') or (oxp_registry.rstrip('/') + '/ioc-analytics-api:' + (supplied.get('OXP_API_IMG_TAG') or 'latest'))
+    images['oxp'] = supplied.get('SCOPE_ANALYTICS_API_IMAGE') or supplied.get('OXP_API_IMAGE') or (
+        oxp_registry.rstrip('/') + '/ioc-analytics-api:' + (supplied.get('OXP_API_IMG_TAG') or 'latest'))
     for key in images:
         if key.startswith('oxp-'):
             images[key] = oxp_registry.rstrip('/') + '/oxp-worker-' + key[4:] + ':' + (supplied.get('OXP_IMG_TAG') or 'latest')

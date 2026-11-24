@@ -9,7 +9,8 @@ dates. An external library dependency is distinct from needing an upstream featu
 
 [Cognition Fabric](https://github.com/ioc-project/cognition-fabric) groups the CF APIs,
 CFN runtime, management API/UI, CE samples and shared deployment assets under `deploy/`.
-OXP remains a separate project. Historical module paths and contract links identify
+The observability project formerly called OXP is now [SCOPE](https://github.com/ioc-project/scope).
+Historical module paths and contract links identify
 their exact revisions; a repository move alone does not change the consumed wire contract.
 The proxy consumes public API and CFN modules fixed to the same upstream commit,
 using their current `cisco-eti` Go module names. The eventual
@@ -20,6 +21,34 @@ The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/O
 provisioning. Its installed image-based flows require native MAS inputs, tools and image
 access, but no external source checkout. CF source workflows use that monorepo's
 root environment and bundled deployment assets, without a separate Deployment checkout.
+
+### SCOPE Cognition Fabric integration
+
+[SCOPE PR #38](https://github.com/ioc-project/scope/pull/38) moves the CF Analytics API
+and event exporter to an opt-in integration. Its workflow publishes AMD64 and ARM64
+images under `ghcr.io/ioc-project/container-images` on a `cognition-fabric-v*` tag.
+The release version is the part after `v`. After a release, pin that version in
+the demo owner environment for NOA and Example MAS on Docker or Minikube:
+
+```dotenv
+SCOPE_ANALYTICS_API_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:<version>
+SCOPE_EVENT_EXPORTER_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:<version>
+```
+
+The bundled CLI platform takes `SCOPE_ANALYTICS_API_IMAGE` in its platform env file
+for both Docker and Kubernetes. It does not deploy an event exporter. On ARM64,
+set `SCOPE_ANALYTICS_API_PLATFORM=linux/arm64` for Docker and
+`DEMO_EVENT_EXPORTER_PLATFORM=linux/arm64` for the Docker demo exporter. These
+settings do not change the platform used for the workers.
+
+The existing image overrides and defaults apply when the new settings are absent.
+Service DNS (`oxp-api`, `event-exporter`), CE URL settings, telemetry rules and
+persistent stores keep their existing interfaces. SCOPE's generic service and worker
+images have a separate release workflow. The integration still references a legacy
+normalization worker, so this change does not substitute the existing workers or NOA
+application image. The proxy and its setup CLI use HTTP/OTLP interfaces and do not
+import the renamed Python client. Switching defaults requires released integration
+images and a live run verifying sessions, event delivery and CF/CE behavior.
 
 ## Relationship taxonomy
 

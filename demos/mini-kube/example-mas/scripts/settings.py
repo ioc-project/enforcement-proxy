@@ -58,6 +58,14 @@ def images(base, env):
     from cf_platform import image_sources
 
     result.update(image_sources(env))
+    result["oxp"] = (
+        env.get("SCOPE_ANALYTICS_API_IMAGE") or env.get("OXP_API_IMAGE") or result["oxp"]
+    )
+    result["event-exporter"] = (
+        env.get("SCOPE_EVENT_EXPORTER_IMAGE")
+        or env.get("DEMO_EVENT_EXPORTER_IMAGE")
+        or result["event-exporter"]
+    )
     _, native = enforcement_selection(env)
     result.update(native)
     result["example-mas"] = env.get("EXAMPLE_IMAGE") or "ioc-example-mas-minikube:dev"

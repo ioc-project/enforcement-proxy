@@ -323,9 +323,10 @@ A charter section: the plausible graduation paths that may emerge from the work.
 
 ## OXP
 
-Observability peer in the Area. The proxy does not query OXP for context. Optional Envoy
-boundary publication uses a configured OTLP endpoint, which the demos route to OXP;
-this is distinct from the deferred CF tracing RPC. CF/CE owns context retrieval.
+Former name of the [SCOPE](https://github.com/ioc-project/scope) observability project.
+The proxy sends optional Envoy boundary telemetry to a configured OTLP endpoint;
+CF and the CE own context retrieval. Existing deployments retain OXP configuration
+keys and service names. See the [SCOPE integration](dependencies.md#scope-cognition-fabric-integration).
 
 ## Request log
 

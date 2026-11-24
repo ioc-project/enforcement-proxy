@@ -77,6 +77,8 @@ spec:
           value: {{ include "example.env" (dict "root" . "name" "POSTGRES_DB" "default" "cognition_store") | quote }}
         - name: CLARIS_API_RELOAD
           value: {{ include "example.env" (dict "root" . "name" "CLARIS_API_RELOAD" "default" "false") | quote }}
+        - name: OXP_API_RELOAD
+          value: "false"
         - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:

@@ -280,6 +280,11 @@ file. Working files are materialized privately under the installation state
 directory. For Compose, use the MAS's project/network or configure cross-project
 networking explicitly.
 
+Use `SCOPE_ANALYTICS_API_IMAGE` in `platform.env_file` to select a released
+[SCOPE Cognition Fabric Analytics API image](../docs/dependencies.md#scope-cognition-fabric-integration)
+on Docker or Kubernetes. Existing `OXP_API_IMAGE` and registry settings still
+apply when it is absent.
+
 Kubernetes creates platform credentials once. It rejects an existing Secret with
 conflicting installation scope or stable database/authentication credentials;
 matching credentials are reused, and other settings use a concurrency-checked

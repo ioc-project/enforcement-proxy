@@ -1,8 +1,8 @@
 {
   "files": {
-    "platform/.env.example": "eccc484f622fd17cdf4a83ccc07dc252119f95076203b587234ac66f0ea005b2",
+    "platform/.env.example": "ffad3434fcd6bae4364bbe9b743cfe1fc5f0b1e327bdd44550d8630fbc5bd35a",
     "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
-    "platform/docker-compose.yml": "e3e8aea945276bb1aecb10e16bce7c0beb2bf0ba8f83d84f896897e3039a64ea",
+    "platform/docker-compose.yml": "4e09187e3d11f859fa6389ab3cd084540e496e063c1188cdd9855123be790e01",
     "platform/helm/Chart.yaml": "81d40f3813de0e817520f446cd84ea6871a3021249da6b457108ad722b92c03c",
     "platform/helm/files/clickhouse-rabbitmq-config.xml": "e45bb5fe0f052da4a200589bca269d78e96fb431287a50e359de786ed5d6d66a",
     "platform/helm/files/collector.json": "f53235bb387781012c86b6e7967ea30f538929fa5ff5df2de605b15446701df3",
@@ -21,7 +21,7 @@
     "platform/helm/templates/infra-ioc-scale-db.yaml": "f1940498700017976f5502eb8355d7321ffd9565f9c4d7f5765795a7b60f5711",
     "platform/helm/templates/infra-neo4j.yaml": "122ebe866a364a8a52d9f0d91c765ef991ff2d28d5b2ff0b7b5996069400e675",
     "platform/helm/templates/infra-otel-collector.yaml": "86d19f64302e04f571d64ecdc6c5d96fa72a88f373b1a6cfb38435b6ab531700",
-    "platform/helm/templates/infra-oxp-api.yaml": "83214eeea7443879237411e8048bd79ba57ae173965d36cdb5570da64026bbd9",
+    "platform/helm/templates/infra-oxp-api.yaml": "c1bb59cc69e249e3426580e4312d4fffc797fe16ac834c4773201501ebfabc37",
     "platform/helm/templates/infra-redis.yaml": "db30555349e0212531cf36a896b22c5e41c1243fa0fc073067a4d79cc5a5d6c8",
     "platform/helm/templates/initialization.yaml": "42191c8c83bee23084f9d179cd38a98cc3612878adf9044b0c8b96dd0be171a2",
     "platform/helm/templates/platform.yaml": "e80f272e5a8ed5445c32e02325e4cf8a6bbea0a4e6fdf682741d7a5e052032ce",
@@ -142,6 +142,7 @@
     "platform_license_headers": "Apply the repository license header to the bundled Compose recipe and its shell scripts.",
     "proxy_documentation": "Use the public project name; distinguish Docker/native Kubernetes support, adapter-specific audit reachability and local versus release qualification. Replace links outside the bundled chart with GitHub permalinks at the pinned proxy revision; preserve runtime resources.",
     "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved. Envoy ingress capability parsing/sample and egress-policy cleanup RBAC follow the monorepo containment implementation; changed imported files are listed above.",
-    "public_builds": "Proxy resources use public CF modules without a build token; proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback. Historical platform image and source provenance is retained."
+    "public_builds": "Proxy resources use public CF modules without a build token; proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback. Historical platform image and source provenance is retained.",
+    "scope_integration": "Allow the released SCOPE Cognition Fabric Analytics API image in bundled Compose and Kubernetes, preserving existing worker images, DNS and platform state."
   }
 }

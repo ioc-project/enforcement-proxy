@@ -38,7 +38,7 @@ cli/.venv/bin/ioc-scaling init
 
 Supply your MAS's native Compose files or existing Kubernetes workloads, endpoint
 configuration and existing identities or registration inputs. Choose Envoy, SHADi or
-OpenShell, connect to an existing CF/OXP platform or provision one, and optionally manage
+OpenShell, connect to an existing CF analytics platform or provision one, and optionally manage
 a CE. Run `doctor` and `plan` before `up`.
 
 The installed package contains its deployment recipes and uses published or prebuilt

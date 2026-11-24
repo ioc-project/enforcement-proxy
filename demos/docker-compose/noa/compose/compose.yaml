@@ -4,15 +4,21 @@
 # ---------------------------------------------------------------------------
 # NOA common overlay (adapter=envoy, adapter=shadi and adapter=openshell)
 # Overlay on cognition-fabric/deploy/docker-compose.yml, layered before the adapter overlay
-# (compose.envoy.yaml, compose.shadi.yaml or compose.openshell.yaml). It adds shared services to CF + OXP
-# stack (whose own oxp-api is not redefined here): the CE settings, the realtime events (the MAS exports OTLP
-# logs to the OTel collector, which also forwards them to the OXP event exporter; the exporter normalizes
+# (compose.envoy.yaml, compose.shadi.yaml or compose.openshell.yaml). It adds shared services to the CF
+# analytics stack: the CE settings and realtime events (the MAS exports OTLP
+# logs to the OTel collector, which also forwards them to the event exporter; the exporter normalizes
 # them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE).
 # Audit is delivered directly to CFN using its enforcement endpoint.
 # The MAS and its bootstrap are not here:
 # the launcher binds the workspace and creates the MAS on the host (demos/docker-compose/noa/bootstrap/bootstrap.py).
 # ---------------------------------------------------------------------------
 services:
+  oxp-api:
+    image: ${SCOPE_ANALYTICS_API_IMAGE:-${OXP_API_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api:${OXP_API_IMG_TAG:-latest}}}
+    platform: ${SCOPE_ANALYTICS_API_PLATFORM:-${CLARIS_WORKER_PLATFORM:-linux/amd64}}
+    environment:
+      OXP_API_RELOAD: "false"
+
   # Unprivileged namespace anchor. Only the one-shot loader receives BPF and
   # NET_ADMIN; backend/receiver start after it succeeds and retain no caps.
   mcp-network:
@@ -37,12 +43,11 @@ services:
       mcp-network:
         condition: service_started
 
-  # Event exporter - OXP custom exporter (cisco-eti/ioc-scaling-oxp, event-exporter).
-  # The published image (latest); DEMO_EVENT_EXPORTER_IMAGE overrides it. The image is amd64 only.
+  # The legacy image defaults to amd64. The Scope image can also run on arm64.
   # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
   event-exporter:
-    image: ${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:${NOA_EVENT_EXPORTER_TAG:-latest}}
-    platform: linux/amd64
+    image: ${SCOPE_EVENT_EXPORTER_IMAGE:-${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:${NOA_EVENT_EXPORTER_TAG:-latest}}}
+    platform: ${DEMO_EVENT_EXPORTER_PLATFORM:-linux/amd64}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-event-exporter
     # This version also stores the normalized events in ClickHouse and creates its table at startup, so it needs the
     # CF stack's ClickHouse. Same variables and demo defaults as the CF Compose.

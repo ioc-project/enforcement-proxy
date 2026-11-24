@@ -3,9 +3,14 @@
 
 # Overlay on the configured CF deployment; no local policy or fixture CF service.
 services:
+  oxp-api:
+    image: ${SCOPE_ANALYTICS_API_IMAGE:-${OXP_API_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api:${OXP_API_IMG_TAG:-latest}}}
+    platform: ${SCOPE_ANALYTICS_API_PLATFORM:-${CLARIS_WORKER_PLATFORM:-linux/amd64}}
+    environment:
+      OXP_API_RELOAD: "false"
   event-exporter:
-    image: ${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:latest}
-    platform: linux/amd64
+    image: ${SCOPE_EVENT_EXPORTER_IMAGE:-${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:latest}}
+    platform: ${DEMO_EVENT_EXPORTER_PLATFORM:-linux/amd64}
     container_name: ioc-scale-demo-example-mas-event-exporter
     environment:
       CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}

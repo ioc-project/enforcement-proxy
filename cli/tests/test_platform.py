@@ -134,7 +134,9 @@ class PlatformTest(unittest.TestCase):
         if version.returncode:
             self.skipTest('Docker Compose plugin is not installed')
         with (self.root / 'platform.env').open('a') as env:
-            env.write('IOC_SCALE_DB_PORT=5456\nIOC_SCALE_DB=custom_database_name\n')
+            env.write('IOC_SCALE_DB_PORT=5456\nIOC_SCALE_DB=custom_database_name\n'
+                      'SCOPE_ANALYTICS_API_IMAGE=registry.example/scope/analytics:v1\n'
+                      'SCOPE_ANALYTICS_API_PLATFORM=linux/arm64\n')
         destination = materialize_platform(self.config)
         result = subprocess.run([docker, 'compose', '--project-name', 'travel-platform',
                                  '--env-file', str(destination / '.env'), '-f', str(destination / 'docker-compose.yml'),
@@ -143,6 +145,10 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         services = json.loads(result.stdout)['services']
         self.assertEqual(services['ioc-scale-db']['ports'][0]['published'], '5456')
+        self.assertEqual(services['oxp-api']['image'], 'registry.example/scope/analytics:v1')
+        self.assertEqual(services['oxp-api']['platform'], 'linux/arm64')
+        self.assertEqual(services['oxp-api']['environment']['OXP_API_RELOAD'], 'false')
+        self.assertEqual(services['norm']['platform'], 'linux/amd64')
         for name, service in services.items():
             env = service.get('environment', {})
             if 'POSTGRES_PORT' in env:
@@ -195,6 +201,8 @@ class PlatformTest(unittest.TestCase):
 
     def test_preparation_preserves_credentials_outside_helm_values(self):
         from ioc_scaling.platform import prepare
+        with (self.root / 'platform.env').open('a') as env:
+            env.write('SCOPE_ANALYTICS_API_IMAGE=registry.example/scope/analytics:v1\n')
         prepare(self.config)
         values_text = (self.config.state / 'platform-values.yaml').read_text()
         values = yaml.safe_load(values_text)
@@ -206,6 +214,7 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(secret['stringData']['db-password'], 'private-db-password')
         self.assertEqual(secret['stringData']['OPENAI_API_KEY'], 'private-llm-key')
         self.assertEqual(values['images']['cfn'], 'ghcr.io/cisco-eti/ioc-scale-cfn-svc:qualified')
+        self.assertEqual(values['images']['oxp'], 'registry.example/scope/analytics:v1')
         self.assertEqual(secret_path.stat().st_mode & 0o777, 0o600)
         helm = shutil.which('helm') or '/opt/homebrew/bin/helm'
         if Path(helm).exists():

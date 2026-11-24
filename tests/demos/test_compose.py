@@ -95,6 +95,24 @@ class DemoComposeTest(unittest.TestCase):
         for model in models[1:]:
             self.assertNotIn('postgres', model.get('volumes', {}))
 
+    def test_scope_images_keep_the_analytics_services_and_exporter_contract(self):
+        registry = 'ghcr.io/ioc-project/container-images/scope-cognition-fabric-'
+        services = self.render_noa_profile('envoy', {
+            'SCOPE_ANALYTICS_API_IMAGE': registry + 'ioc-analytics-api:test',
+            'SCOPE_EVENT_EXPORTER_IMAGE': registry + 'event-exporter:test',
+            'SCOPE_ANALYTICS_API_PLATFORM': 'linux/arm64',
+            'DEMO_EVENT_EXPORTER_PLATFORM': 'linux/arm64',
+            'OXP_API_IMAGE': 'local/legacy-analytics:test',
+            'DEMO_EVENT_EXPORTER_IMAGE': 'local/legacy-exporter:test',
+        })
+        self.assertEqual(services['oxp-api']['image'], registry + 'ioc-analytics-api:test')
+        self.assertEqual(services['oxp-api']['platform'], 'linux/arm64')
+        self.assertEqual(services['oxp-api']['environment']['OXP_API_RELOAD'], 'false')
+        self.assertEqual(services['event-exporter']['image'], registry + 'event-exporter:test')
+        self.assertEqual(services['event-exporter']['platform'], 'linux/arm64')
+        self.assertEqual(services['event-exporter']['command'], ['-port', '4417', '-config', '/rules.yaml'])
+        self.assertIn('event-exporter', services['otel-collector']['depends_on'])
+
     def test_container_display_names_match_main_without_changing_native_service_keys(self):
         common = {
             "noa": "api", "noa-mcp": "mcp",

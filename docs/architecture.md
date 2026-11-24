@@ -166,7 +166,9 @@ model through bundled, provenance-pinned resources. The installed package uses p
 or prebuilt images without requiring a proxy, CF or application source checkout.
 
 It accepts existing canonical identities or registers a MAS through the management API.
-Managed CF/OXP and a CE are optional. `platform-up` starts the complete selected platform
+Managed CF analytics and a CE are optional. The bundled platform supports selecting
+the [SCOPE Analytics API image](dependencies.md#scope-cognition-fabric-integration).
+`platform-up` starts the complete selected platform
 without MAS registration or proxy enrollment. CF/OXP storage belongs to those services;
 including their deployment recipes does not add persistence to the proxy data plane.
 
