@@ -7,13 +7,89 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location('node_guard_install', Path(__file__).resolve().parents[2] / 'deployments/node-guard/install.py')
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
+transition_spec = importlib.util.spec_from_file_location(
+    'node_guard_transition', Path(__file__).resolve().parents[2] / 'scripts/lib/node_guard_transition.py')
+transition = importlib.util.module_from_spec(transition_spec)
+transition_spec.loader.exec_module(transition)
 
 class NodeGuardInstallerTests(unittest.TestCase):
+    def test_transition_drains_the_owned_installer_before_editing_the_node(self):
+        meta = {'name': 'demo-guard', 'namespace': 'operator', 'uid': 'guard-uid', 'resourceVersion': '12',
+                'annotations': {'meta.helm.sh/release-name': 'demo', 'meta.helm.sh/release-namespace': 'operator'}}
+        states = iter([[{'metadata': meta}], []])
+        cluster = Mock(context='ioc-noa-test')
+
+        def kubectl(verb, resource, *args, **kwargs):
+            if verb == 'delete':
+                self.assertEqual(json.loads(kwargs['data'])['preconditions'], {'uid': 'guard-uid', 'resourceVersion': '12'})
+                return ''
+            items = {'nodes': lambda: [{'metadata': {'name': cluster.context}}],
+                     'pods': lambda: [], 'daemonsets': lambda: next(states)}
+            return json.dumps({'items': items[resource]()})
+
+        cluster.kubectl.side_effect = kubectl
+
+        def command(*args):
+            self.assertEqual(args[:5], ('minikube', 'ssh', '-p', cluster.context, '--'))
+            self.assertEqual(cluster.kubectl.call_args.args[:2], ('get', 'pods'))
+            self.assertEqual(cluster.kubectl.call_args_list[3].args[:2], ('delete', '--raw'))
+            return ''
+
+        transition.retire(cluster, command, 'team', 'operator', 'demo')
+
+    def test_transition_refuses_to_remove_guard_for_a_live_pod(self):
+        cluster = Mock(context='ioc-noa-test')
+        cluster.kubectl.side_effect = [
+            json.dumps({'items': [{'metadata': {'name': cluster.context}}]}),
+            json.dumps({'items': [{'metadata': {'annotations': {'ioc.cisco.com/node-guard': 'shadi-ipc'}},
+                                   'status': {'phase': 'Running'}}]}),
+        ]
+        command = Mock()
+        with self.assertRaisesRegex(ValueError, 'protected Pods'):
+            transition.retire(cluster, command, 'team', 'operator', 'demo')
+        command.assert_not_called()
+
+    def test_remove_retains_current_chain_and_is_retryable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host = Path(directory)
+            guard = {
+                'type': 'ioc-node-guard',
+                'namespaces': ['team'],
+                'kubeconfig': '/etc/cni/net.d/ioc-node-guard/kubeconfig',
+                'privateKey': '/etc/cni/net.d/ioc-node-guard/seed',
+            }
+            plugins = [{'type': 'calico'}, {'type': 'portmap'}, {'type': 'istio-cni'}]
+            selected = host / '10-test.conflist'
+            selected.write_text(json.dumps({'cniVersion': '1.0.0', 'plugins': plugins + [guard]}))
+            self.assertTrue(installer.remove('team', host=host))
+            self.assertEqual(json.loads(selected.read_text())['plugins'], plugins)
+            saved = selected.read_bytes()
+            self.assertFalse(installer.remove('team', host=host))
+            self.assertEqual(selected.read_bytes(), saved)
+
+    def test_remove_does_not_touch_a_shared_or_ambiguous_guard(self):
+        for entries in (
+            [{'namespaces': ['team', 'other']}],
+            [{'namespaces': ['team']}, {'namespaces': ['team']}],
+        ):
+            with self.subTest(entries=entries), tempfile.TemporaryDirectory() as directory:
+                host = Path(directory)
+                selected = host / '10-test.conflist'
+                guard = {'type': 'ioc-node-guard',
+                         'kubeconfig': '/etc/cni/net.d/ioc-node-guard/kubeconfig',
+                         'privateKey': '/etc/cni/net.d/ioc-node-guard/seed'}
+                selected.write_text(json.dumps({'cniVersion': '1.0.0', 'plugins': [
+                    {'type': 'calico'}, *[{**guard, **entry} for entry in entries]]}))
+                saved = selected.read_bytes()
+                with self.assertRaises(ValueError):
+                    installer.remove('team', host=host)
+                self.assertEqual(selected.read_bytes(), saved)
+
     def test_install_is_idempotent_preserves_primary_and_refreshes_private_token(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

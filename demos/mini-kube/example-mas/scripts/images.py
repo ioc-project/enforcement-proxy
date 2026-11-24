@@ -30,7 +30,7 @@ FILES = {
 def native_keys(adapter):
     choices = {
         "envoy": ("operator", "plugin", "wasm", "mcp-guard", "node-guard", "protected-proxy"),
-        "shadi": ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"),
+        "shadi": ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host", "node-guard"),
         "openshell": ("operator", "openshell-middleware"),
     }
     if adapter not in choices:

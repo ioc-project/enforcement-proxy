@@ -7,9 +7,12 @@ The init barrier handles the interval before this installer converges: applicati
 cannot start without a signed receipt. Never guess a CNI file or edit other lists.
 """
 import base64
+import fcntl
 import json
 import os
 from pathlib import Path
+import stat
+import sys
 import tempfile
 import time
 
@@ -26,6 +29,35 @@ def atomic(path, data, mode=0o600):
         os.replace(temp, path)
     finally:
         Path(temp).unlink(missing_ok=True)
+
+
+def remove(namespace, host=Path('/etc/cni/net.d')):
+    """Drop only one demo-owned guard entry after its installer and pods are gone."""
+    with (host / 'cni.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        matches = []
+        for path in sorted(host.glob('*.conflist')):
+            current = path.read_bytes()
+            config = json.loads(current)
+            plugins = config['plugins']
+            matches.extend((path, current, config, plugin) for plugin in plugins
+                           if plugin.get('type') == 'ioc-node-guard')
+        if not matches:
+            return False
+        if len(matches) != 1:
+            raise ValueError('ambiguous node guard CNI entries')
+        path, current, config, guard = matches[0]
+        if (path.is_symlink() or guard.get('namespaces') != [namespace]
+                or guard.get('kubeconfig') != '/etc/cni/net.d/ioc-node-guard/kubeconfig'
+                or guard.get('privateKey') != '/etc/cni/net.d/ioc-node-guard/seed'
+                or len(config['plugins']) < 2):
+            raise ValueError('node guard CNI entry is not owned exclusively by this demo')
+        config['plugins'].remove(guard)
+        if path.read_bytes() != current:
+            raise RuntimeError('CNI conflist changed while removing the retired node guard')
+        atomic(path, (json.dumps(config, indent=2) + '\n').encode(),
+               stat.S_IMODE(path.stat().st_mode))
+        return True
 
 
 def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/bin'),
@@ -84,7 +116,10 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
     readiness.touch()
 
 
-if __name__ == '__main__':
+if __name__ == '__main__' and len(sys.argv) == 3 and sys.argv[1] == 'remove':
+    if remove(sys.argv[2]):
+        print('Removed retired node guard from the Minikube CNI chain', flush=True)
+elif __name__ == '__main__':
     while True:
         try:
             reconcile()

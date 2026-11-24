@@ -61,7 +61,9 @@ pub fn serve(path: &Path, host: Arc<Host>) -> Result<()> {
         }
     }
     let listener = UnixListener::bind(path)?;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    let configured_access = std::env::var("IOC_SHADI_IPC_ACCESS").ok();
+    let mode = ipc_socket_mode(configured_access.as_deref()).map_err(anyhow::Error::msg)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))?;
     let count = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming() {
         let mut stream = stream?;
@@ -148,5 +150,27 @@ mod tests {
             .is_none());
         let unknown = serde_json::json!({"destination":"peer","body":"{}","activity":activity.clone(),"prompt":"x"});
         assert!(serde_json::from_value::<SendRequest>(unknown).is_err());
+    }
+}
+
+// Legacy private IPC remains owner-only. Native containment uses a distinct
+// application UID and an explicitly shared group on its private IPC volume.
+fn ipc_socket_mode(configured: Option<&str>) -> std::result::Result<u32, &'static str> {
+    match configured {
+        None | Some("private") => Ok(0o600),
+        Some("shared-group") => Ok(0o660),
+        _ => Err("invalid IOC_SHADI_IPC_ACCESS"),
+    }
+}
+
+#[cfg(test)]
+mod ipc_access_tests {
+    use super::ipc_socket_mode;
+    #[test]
+    fn shared_ipc_group_is_explicit_and_never_world_accessible() {
+        assert_eq!(ipc_socket_mode(None).unwrap(), 0o600);
+        assert_eq!(ipc_socket_mode(Some("private")).unwrap(), 0o600);
+        assert_eq!(ipc_socket_mode(Some("shared-group")).unwrap(), 0o660);
+        assert!(ipc_socket_mode(Some("world")).is_err());
     }
 }

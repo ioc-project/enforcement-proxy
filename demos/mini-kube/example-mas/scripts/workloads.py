@@ -54,7 +54,7 @@ def configure(values, env, images=None, activate=False):
         )
     result["application"] = {}
     for role in ROLES:
-        uid = 65532 if adapter == "shadi" else 10001
+        uid = 10001
         security = {
             "runAsUser": uid,
             "runAsGroup": uid,
@@ -70,6 +70,8 @@ def configure(values, env, images=None, activate=False):
         }
         port = 8001 if role == "mcp" else 8000
         ingress = 8002 if role == "mcp" and adapter == "envoy" else port
+        if role == "coordinator" and adapter == "shadi":
+            ingress = 18080
         if role == "coordinator":
             facts["A2A_HTTP_URLS"] = (
                 '{"worker":"http://worker:8000'
@@ -99,7 +101,7 @@ def configure(values, env, images=None, activate=False):
             + str(port)
             + "/ready',timeout=2)"
         )
-        if adapter == "envoy":
+        if adapter in ("envoy", "shadi"):
             # Uvicorn opens the listener after completing the application lifespan.
             # Check its socket without opening a connection from the protected UID.
             address = "0100007F" if role == "mcp" else "00000000"
@@ -109,17 +111,23 @@ def configure(values, env, images=None, activate=False):
             "periodSeconds": 3,
             "timeoutSeconds": 3,
         }
+        liveness = dict(deepcopy(probe), initialDelaySeconds=30)
+        if adapter == "shadi":
+            # Receiver and telemetry sidecars initialize alongside Python. Allow
+            # the listener check to complete under contention on small nodes.
+            probe.update(periodSeconds=5, timeoutSeconds=8)
+            liveness.update(periodSeconds=10, timeoutSeconds=8, failureThreshold=6)
         container = {
             "name": "app",
             "image": resolved["example-mas"],
             "imagePullPolicy": "IfNotPresent",
             "env": [{"name": key, "value": value} for key, value in facts.items()],
-            "ports": [{"name": "http", "containerPort": ingress}],
+            "ports": [{"name": "http", "containerPort": port if adapter == "shadi" else ingress}],
             "securityContext": security,
             "volumeMounts": [{"name": "tmp", "mountPath": "/tmp"}],
             "startupProbe": dict(deepcopy(probe), failureThreshold=60),
             "readinessProbe": deepcopy(probe),
-            "livenessProbe": dict(deepcopy(probe), initialDelaySeconds=30),
+            "livenessProbe": liveness,
             "resources": {
                 "requests": {"cpu": "50m", "memory": "128Mi"},
                 "limits": {"cpu": "1", "memory": "512Mi"},
@@ -132,7 +140,7 @@ def configure(values, env, images=None, activate=False):
                 "runAsNonRoot": True,
                 "runAsUser": uid,
                 "runAsGroup": uid,
-                "fsGroup": uid,
+                "fsGroup": 65532 if adapter == "shadi" else uid,
             },
             "containers": [container],
             "volumes": [{"name": "tmp", "emptyDir": {}}],

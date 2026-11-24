@@ -434,8 +434,14 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     self.assertEqual(entries['RABBITMQ_PASSWORD']['valueFrom']['secretKeyRef']['key'], 'rabbitmq-password')
                 receiver_containers = deployments[receiver]['spec']['template']['spec']['containers']
                 mcp = next(c for c in receiver_containers if c['name'] == 'app')
-                self.assertEqual(mcp['image'], images['noa'])
-                self.assertEqual(mcp['command'], ['/app/bin/mcp-server'])
+                if adapter == 'shadi':
+                    self.assertEqual(mcp['image'], images['shadi-mas'])
+                    self.assertEqual(mcp['command'], ['/app/bin/python', '-m', 'noa_demo.shadi_mcp'])
+                    caller = next(o for o in objects if o['kind'] == 'Service' and o['metadata']['name'] == 'noa')
+                    self.assertEqual(caller['spec']['ports'][0]['targetPort'], 18080)
+                else:
+                    self.assertEqual(mcp['image'], images['noa'])
+                    self.assertEqual(mcp['command'], ['/app/bin/mcp-server'])
                 clickhouse = deployments['clickhouse-server']['spec']['template']['spec']['containers'][0]
                 self.assertTrue(any(e['name'] == 'RABBITMQ_PASSWORD' for e in clickhouse['env']))
                 self.assertTrue(any(m.get('subPath') == 'clickhouse-rabbitmq-config.xml' for m in clickhouse['volumeMounts']))
@@ -488,7 +494,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     self.assertEqual(images['shadi-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-host:latest')
                     self.assertEqual(images['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')
                     destination = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'noa-mcp')
-                    self.assertEqual(destination['spec']['template']['spec']['containers'][0]['image'], images['noa'])
+                    self.assertEqual(destination['spec']['template']['spec']['containers'][0]['image'], images['shadi-mas'])
                     self.assertEqual(next(e['value'] for e in destination['spec']['template']['spec']['containers'][0]['env'] if e['name']=='SHADI_MCP_HOST_SERVICE'),'noa-mcp-host')
 
 

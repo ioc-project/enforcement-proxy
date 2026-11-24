@@ -29,14 +29,15 @@ def driver():
 
 
 class StableAdapterIdentityTest(unittest.TestCase):
-    def test_shadi_applications_share_private_socket_owner_uid(self):
+    def test_shadi_applications_use_private_socket_group_without_host_uid(self):
         values = chart_values.values(env={'DEMO_ADAPTER': 'shadi'})
         for name in ('noa', 'noa-moderator', 'noa-schedule-agent',
                      'noa-itinerary-agent', 'noa-concierge-agent'):
             with self.subTest(workload=name):
                 security = values['workloads'][name]['podSpec']['securityContext']
-                self.assertEqual(security['runAsUser'], 65532)
-                self.assertEqual(security['runAsGroup'], 65532)
+                self.assertEqual(security['runAsUser'], 10001)
+                self.assertEqual(security['fsGroup'], 65532)
+                self.assertEqual(security['runAsGroup'], 10001)
                 self.assertTrue(security['runAsNonRoot'])
 
     def setUp(self):
@@ -70,6 +71,7 @@ class StableAdapterIdentityTest(unittest.TestCase):
         moderator=envoy['workloads']['noa-moderator']['podSpec']['containers'][0]
         self.assertEqual(caller['command'],['/app/bin/python','/demo-runtime/noa_demo/ingress.py'])
         self.assertEqual({x['name']:x.get('value') for x in caller['env']},{'NOA_MODERATOR_URL':'http://noa-moderator:8000'})
+        self.assertEqual(caller['readinessProbe']['httpGet']['path'], '/live')
         self.assertEqual(next(x['value'] for x in moderator['env'] if x['name']=='AGENT_ROLE'),'moderator')
         self.assertTrue(envoy['workloads']['noa']['adoptable'])
         self.assertEqual(values['envoy']['configs']['config.json'],values['shadi']['configs']['config.json'])

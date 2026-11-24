@@ -92,6 +92,42 @@ class NativeServiceRoutingTests(unittest.TestCase):
 
 
 class NativeServiceRetirementTests(unittest.TestCase):
+    def test_only_the_canonical_owned_shadi_alias_can_be_restored(self):
+        import adapter_transition
+        owner = 'ioc-shadi-b149139fa2219fb524de'
+        for current_owner in (owner, 'ioc-shadi-' + 'f' * 20):
+            cluster, _, binding, service, ledger, original = NativeServiceRoutingTests().fixture('retired')
+            name, ledger_name = 'noa-moderator-host', ledger['metadata']['name']
+            original['metadata'].update(name=name, labels={'ioc.cisco.com/binding': owner}, annotations={})
+            original['spec']['ports'] = [{'name': 'slim', 'port': 46357, 'targetPort': 46357, 'protocol': 'TCP'}]
+            service['metadata'].update(name=name, labels={'ioc.cisco.com/binding': current_owner})
+            service['metadata']['annotations'] = {'ioc.cisco.com/openshell-service-ledger': ledger_name}
+            ledger['data']['service.json'] = json.dumps(original)
+            changes = []
+
+            def kubectl(*args, **kwargs):
+                if 'get' in args:
+                    objects = {'services': {'items': [service]}, 'service/' + name: service,
+                               'configmap/' + ledger_name: ledger}
+                    return json.dumps(objects[args[3]])
+                changes.append((args, kwargs))
+                return ''
+
+            cluster.kubectl.side_effect = kubectl
+            bindings = {binding['metadata']['name']: binding['metadata']['uid']}
+            with self.subTest(owner=current_owner), tempfile.TemporaryDirectory() as directory:
+                journal, path = {'source_uid': 'source-uid'}, Path(directory) / 'retirement.json'
+                if current_owner != owner:
+                    with self.assertRaisesRegex(ValueError, 'ledger ownership differs'):
+                        adapter_transition.restore_openshell_services(cluster, bindings, journal, path)
+                    self.assertEqual(changes, [])
+                    continue
+                adapter_transition.restore_openshell_services(cluster, bindings, journal, path)
+                patch_ops = json.loads(changes[0][0][-1])
+                self.assertEqual(patch_ops[2]['value'], original['spec']['selector'])
+                self.assertEqual(patch_ops[3]['value'], original['spec']['ports'])
+                self.assertIn(ledger_name, changes[1][0][2])
+
     def test_completed_down_restores_services_before_reporting_success(self):
         import openshell_runtime
         import adapter_transition

@@ -5,6 +5,7 @@ package runtime
 
 import (
 	"context"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"reflect"
 	"strings"
 
@@ -62,6 +63,22 @@ func (r *Runtime) Qualify(ctx context.Context, binding string, plan reconciler.H
 			if pod.UID == "" || pod.Annotations[kube.HashAnnotation] != plan.Generation || pod.Labels[kube.OwnerLabel] != binding || kube.ValidatePodOwner(ctx, r, pod, dep) != nil {
 				return nil, false, nil
 			}
+			if dep.Name != actualVerifier.Name {
+				public, image := "", ""
+				for _, init := range dep.Spec.Template.Spec.InitContainers {
+					if init.Name == nodeguard.InitName {
+						image = init.Image
+						for _, env := range init.Env {
+							if env.Name == "IOC_NODE_GUARD_PUBLIC_KEY" {
+								public = env.Value
+							}
+						}
+					}
+				}
+				if nodeguard.ValidateStartup(pod, image, public, "shadi-ipc") != nil || nodeguard.ValidateReceipt(pod, public, "shadi-ipc") != nil {
+					return nil, false, nil
+				}
+			}
 			if pod.Spec.ServiceAccountName != dep.Spec.Template.Spec.ServiceAccountName || pod.Spec.AutomountServiceAccountToken == nil || *pod.Spec.AutomountServiceAccountToken || pod.Spec.HostNetwork || pod.Spec.HostPID || pod.Spec.HostIPC || pod.Spec.ShareProcessNamespace != nil && *pod.Spec.ShareProcessNamespace {
 				return nil, false, nil
 			}
@@ -85,7 +102,7 @@ func (r *Runtime) Qualify(ctx context.Context, binding string, plan reconciler.H
 				if actual == nil || !ready[container.Name] || actual.Image != container.Image || !reflect.DeepEqual(actual.Env, container.Env) || !reflect.DeepEqual(actual.VolumeMounts, container.VolumeMounts) {
 					return nil, false, nil
 				}
-				isTrusted := container.Name == "verifier"
+				isTrusted := container.Name == "verifier" || plan.SHADi.PublicIngress[dep.Name] && container.Name == publicIngressName || trustedProvider(plan, dep.Name, container.Name) || plan.SHADi.Telemetry[dep.Name] && container.Name == telemetryName
 				for host := range plan.SHADi.Hosts {
 					if host == container.Name {
 						isTrusted = true

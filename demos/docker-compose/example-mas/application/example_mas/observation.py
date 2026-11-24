@@ -19,12 +19,15 @@ from opentelemetry.context import attach, detach, get_value
 from opentelemetry.propagate import extract, inject
 from opentelemetry import trace
 
+from .observe_socket import socket_exporters
+
 
 def initialize(config):
-    Observe.init(config.mas_id, api_endpoint=config.otlp_endpoint,
-                 instruments={Instruments.REQUESTS, Instruments.URLLIB3},
-                 resource_attributes={"mas.id": config.mas_id, "workspace": config.workspace,
-                                      "agent.id" if config.role != "mcp" else "mcp.server.id": config.identity})
+    with socket_exporters(config.otlp_endpoint):
+        Observe.init(config.mas_id, api_endpoint=config.otlp_endpoint,
+                     instruments={Instruments.REQUESTS, Instruments.URLLIB3},
+                     resource_attributes={"mas.id": config.mas_id, "workspace": config.workspace,
+                                          "agent.id" if config.role != "mcp" else "mcp.server.id": config.identity})
     instrumentor = McpInstrumentor()
     if not instrumentor.is_instrumented_by_opentelemetry:
         instrumentor.instrument()

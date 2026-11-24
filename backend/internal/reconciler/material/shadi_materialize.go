@@ -72,6 +72,10 @@ func RenderSHADiArtifacts(plan planmodel.HTTPPlan, opts planmodel.SHADiOptions, 
 		prefix := "hosts/" + key + "/"
 		files[prefix+"ca.crt"], files[prefix+"client.crt"], files[prefix+"client.key"] = m.CA, m.Certificate, m.Key
 		files[prefix+"seed"], files[prefix+"did"], files[prefix+"members"] = []byte(m.Seed), []byte(m.DID), []byte(strings.Join(members, ","))
+		if config, ok := plan.SHADi.Providers[h.Workload]; ok && plan.SHADi.ProviderHosts[h.Workload] == key {
+			config.Activation = activation
+			files[prefix+"provider.json"], _ = json.MarshalIndent(config, "", "  ")
+		}
 		auth := "https://" + opts.VerifierHost + ":" + strconvPort(opts.ListenerPort) + "/evaluate"
 		if h.Role == "client" || h.Role == "server" {
 			destination, endpoint := "", h.Executor

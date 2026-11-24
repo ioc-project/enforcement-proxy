@@ -19,6 +19,12 @@ from noa_demo.shadi_evidence import Governance
 
 class ObserveShadiTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        provider = patch.dict(os.environ, {
+            "IOC_SHADI_PROVIDER_SOCKET": "/run/provider/http.sock",
+            "IOC_SHADI_PROVIDER_AI_GATEWAY_BASE_URL": "http://provider.local/providers/ai_gateway_base_url",
+        })
+        provider.start()
+        self.addCleanup(provider.stop)
         binding = patch.dict(os.environ, {"SHADI_PEERS": '{"schedule_agent":"noa-schedule-agent"}'})
         binding.start()
         self.addCleanup(binding.stop)

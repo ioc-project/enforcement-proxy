@@ -31,6 +31,11 @@ def create_app():
         except httpx.HTTPError:
             raise HTTPException(503, 'NOA moderator unavailable') from None
 
+    @app.get('/live')
+    async def live():
+        # Kubernetes readiness precedes the caller's mediated network grant.
+        return {'status': 'ok'}
+
     @app.get('/ready')
     async def ready():
         try:

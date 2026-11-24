@@ -22,7 +22,7 @@ func Projection(name, host string) (corev1.Volume, corev1.VolumeMount) {
 
 func ContainerSecurity() *corev1.SecurityContext {
 	uid := int64(65532)
-	return &corev1.SecurityContext{RunAsNonRoot: boolPointer(true), RunAsUser: &uid, AllowPrivilegeEscalation: boolPointer(false), ReadOnlyRootFilesystem: boolPointer(true), Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}
+	return &corev1.SecurityContext{RunAsNonRoot: boolPointer(true), RunAsUser: &uid, RunAsGroup: &uid, AllowPrivilegeEscalation: boolPointer(false), ReadOnlyRootFilesystem: boolPointer(true), Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}
 }
 
 func SetEnvironment(container *corev1.Container, values map[string]string) {

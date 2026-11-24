@@ -289,14 +289,68 @@ class ShadiEvidenceTests(unittest.TestCase):
                             "returnedDisposition": "DISPOSITION_ACTION_ALLOW"})
             records.append({"masId":"fixture-mas","sourceAgentId": source, "destinationAgentId": destination,
                             "responseObservation": {"authorizationRecordId": str(index)}})
-        verify.assert_allowed(records, before, after)
+        model_records = [
+            {"masId": "fixture-mas", "sourceAgentId": "noa-" + name, "destinationAgentId": "noa-llm",
+             "auditRecordId": f"model-{name}", "protocol": "llm", "operatingModel": "shadi_provider",
+             "route": verify.LLM_ROUTE, "returnedDisposition": "DISPOSITION_ACTION_ALLOW",
+             "appliedOutcome": "APPLIED_OUTCOME_ALLOWED", "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"}
+            for name in verify.COUNTERS
+        ]
+        # Same trace can contain unrelated records. A different model route
+        # cannot stand in for the missing mediator evidence of a specialist.
+        unrelated = {**model_records[-1], "auditRecordId": "other", "route": "/other"}
+        verify.assert_allowed(records + model_records + [unrelated], before, after)
+        with self.assertRaisesRegex(AssertionError, "No completed SHADi provider ALLOW"):
+            verify.assert_allowed(records + model_records[:-1] + [unrelated], before, after)
+        with self.assertRaisesRegex(AssertionError, "No completed SHADi provider ALLOW"):
+            incomplete = {**model_records[-1], "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_ATTEMPTED"}
+            verify.assert_allowed(records + model_records[:-1] + [incomplete], before, after)
         with self.assertRaises(AssertionError):
-            verify.assert_allowed(records[:-1], before, after)
+            verify.assert_allowed(records[:-1] + model_records, before, after)
         with self.assertRaises(AssertionError):
-            verify.assert_allowed(records, before, before)
+            verify.assert_allowed(records + model_records, before, before)
         records[-1]["responseObservation"]["errorCode"] = "remote_error"
         with self.assertRaises(AssertionError):
-            verify.assert_allowed(records, before, after)
+            verify.assert_allowed(records + model_records, before, after)
+
+    def test_provider_block_requires_policy_evidence_and_no_specialist_execution(self):
+        verify = self.verifier()
+        identities = fixture_identities(verify)
+        before = {name: {"instance_id": "fixture", "count": 0} for name in verify.COUNTERS}
+        after = {**before, "moderator": {"instance_id": "fixture", "count": 1}}
+        record = {"masId": "fixture-mas", "sourceAgentId": "noa-moderator", "destinationAgentId": "noa-llm",
+                  "auditRecordId": "provider", "protocol": "llm", "operatingModel": "shadi_provider",
+                  "route": verify.LLM_ROUTE, "returnedDisposition": "DISPOSITION_ACTION_BLOCK",
+                  "appliedOutcome": "APPLIED_OUTCOME_BLOCKED", "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_NOT_CALLED"}
+        verify.assert_provider_block(503, [record], before, after, identities)
+        for changes in ({"route": "/other"}, {"degradationReason": "posture=fail_closed trigger=cf_error"},
+                        {"upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"}):
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                verify.assert_provider_block(503, [{**record, **changes}], before, after, identities)
+        with self.assertRaises(AssertionError):
+            verify.assert_provider_block(503, [], before, after, identities)
+        with self.assertRaises(AssertionError):
+            verify.assert_provider_block(503, [record], before,
+                                         {**after, "schedule-agent": {"instance_id": "fixture", "count": 1}}, identities)
+
+    def test_a2a_block_requires_the_linked_not_called_observation(self):
+        verify = self.verifier()
+        identities = fixture_identities(verify)
+        session = "fixture-session"
+        counters = {name: {"instance_id": "fixture", "count": 0} for name in verify.COUNTERS}
+        route = {"masId": "fixture-mas", "sourceAgentId": "noa-moderator",
+                 "destinationAgentId": "noa-schedule-agent", "traceId": "a" * 32, "spanId": "b" * 16,
+                 "protocol": "a2a", "extra": {"ioc.observe.session_id": session, "ioc.transport": "slim"},
+                 "returnedDisposition": "DISPOSITION_ACTION_BLOCK"}
+        auth = {**route, "auditRecordId": "authorization", "authorization": {"evaluationId": "decision"}}
+        reply = {**route, "auditRecordId": "reply",
+                 "responseObservation": {"authorizationRecordId": "authorization", "errorCode": "blocked"},
+                 "appliedOutcome": "APPLIED_OUTCOME_BLOCKED", "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_NOT_CALLED"}
+        verify.assert_a2a_block([auth, reply], session, counters, counters, identities)
+        for records in ([auth], [auth, {**reply, "spanId": "c" * 16}],
+                        [auth, {**reply, "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"}]):
+            with self.subTest(records=records), self.assertRaises(AssertionError):
+                verify.assert_a2a_block(records, session, counters, counters, identities)
 
 
 if __name__ == "__main__":

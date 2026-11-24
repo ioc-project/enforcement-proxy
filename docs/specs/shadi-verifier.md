@@ -247,13 +247,29 @@ private Unix-socket frontend accepts only held body, registered destination and
 published activity; it is not mounted into sandboxed workers. It is operator-owned
 IPC, not an untrusted public API.
 
+## Native contained application profile
+
+The generated native profile now requires the [node guard](../../deployments/node-guard/README.md)
+and signed Pod/generation/netns/artifact proof before credential installation or activation.
+Applications use an explicit nonroot UID distinct from trusted host UID 65532, cannot mount
+transport/control credentials, and have no initiated network exit. Private trusted-host IPC is
+the business path. Kernel ingress denies direct external backend sockets; qualified HTTP
+executors use loopback. A declared public sender can use a trusted listener that forwards only
+`POST /ask` and `GET /ready` to its own application. The application uses local listener probes
+that require no network connection.
+
+Native NOA LLM clients use the generated provider socket to reach the exact configured
+model destination through CF authorization. The Example MAS and NOA send Observe SDK
+telemetry through a separate socket that accepts only OTLP writes to the designated collector.
+The operator reuses the verifier image for these listeners. Existing Docker sender-host recipes
+remain cooperative. OpenShell retains its own sandbox.
+
 ## Limits and Verification
 
 Sender authorization does not prove delivery, execution, receiver enforcement,
 or universal non-bypassability. Hosts, credentials and operator configuration are
-trusted. NOA retains its narrower demo-specific boundary. LLM/MCP operations
-remain outside A2A enforcement. The experimental native MCP sender has its own
-explicit tools-only boundary above. A compromised trusted host is outside this model.
+trusted. Native NOA provider and MCP operations use their own authorization paths.
+The experimental native MCP sender has the explicit tools-only boundary above. A compromised trusted host is outside this model.
 
 Unit, mTLS, CF-owned codec/client and direct-delivery fixture checks cover the additive contract;
 live production CFN persistence and transport qualification remain separate. The isolated SHADi integration also tests Linux cleanup across
@@ -270,3 +286,41 @@ The [2026-10-08 demo qualification](../../demos/docker-compose/noa/README.md)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or
 Kubernetes qualification from those bounded demo runs.
+
+### Native provider mediator implementation (2026-11-18, draft)
+
+The verifier image includes `--provider`, a private Unix HTTP listener at
+`/run/provider/http.sock`. Native planning derives exact provider routes from canonical
+external destinations and the declared `OPENAI_BASE_URL` / `AI_GATEWAY_BASE_URL`.
+The operator installs a separate trusted sidecar with read-only application access to
+that socket, bounded requests and the same activation authority. Every accepted
+request passes CF authorization before the configured upstream call; redirects,
+arbitrary proxy destinations and unsupported framing are rejected.
+
+Application clients explicitly use the generated `IOC_SHADI_PROVIDER_*` URL and
+Unix socket contract. The native NOA demo adapts its ChatOpenAI clients to this
+contract and correlates model calls with Observe activities. Direct application
+sockets remain denied.
+
+The isolated 2026-11-24 NOA qualification exercised the provider with a local
+HTTP model fixture and Observe SDK 1.1.2. It established functional ALLOW/BLOCK,
+audit and event correlation for those inputs. A trusted-TLS regression separately
+covers an upstream advertising HTTP/2. Production qualification remains pending.
+
+The trusted provider publishes a bounded `llm.started` event from the exact retained
+OpenAI request body to the cluster-local collector before CF authorization. Its
+MAS, source and destination come from operator-owned configuration. The event
+carries a SHA-256 body digest and a fresh randomly generated authorization span.
+The application's carrier supplies trace correlation; its span cannot select the
+activity submitted to CF. The upstream receives the same retained bytes and the
+new activity reference. Collector rejection and unavailable evidence fail closed.
+
+Each request, including a repeated carrier, creates a new event and requires a
+fresh CF decision. This provides replay-safe authorization of the held content;
+duplicate execution prevention is a separate requirement. The live qualification
+offers opt-in sensitive-content substitution through an explicitly configured
+`NOA_SHADI_PROVIDER_RECEIPT_URL`. It uses the deployed application's model,
+an earlier permitted application carrier and an earlier provider-owned ALLOW reference, from application UID 10001.
+It checks model effects, persisted CFN records and the exact CE/OXP event body and
+identity. Qualification assumes trusted provider code, operator configuration and
+the existing local collector/OXP boundary.

@@ -29,7 +29,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 DEMO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(ROOT / "scripts/lib"))
 import helm_deploy
+import node_guard_transition
 import settings
 import cf_platform
 import protected
@@ -56,7 +58,7 @@ for key, legacy in (("node-guard", "NOA_K8S_NODE_GUARD_IMAGE"), ("protected-prox
         IMAGE_SOURCES[key] = ENV[legacy]
 if ADAPTER == "shadi":
     import shadi
-    LOCAL_IMAGES = ("chat", "operator", *shadi.IMAGES)
+    LOCAL_IMAGES = ("chat", "operator", "node-guard", *shadi.IMAGES)
     IMAGE_SOURCES["shadi-mas"] = ENV.get("NOA_K8S_IMAGE_SHADI_MAS") or shadi.IMAGES["shadi-mas"]
 elif ADAPTER == "openshell":
     import openshell_runtime as openshell
@@ -255,7 +257,7 @@ def build_identity_binary(directory):
 
 
 def build_local(directory):
-    if ADAPTER == "envoy":
+    if ADAPTER in ("envoy", "shadi"):
         if not ENV.get("GITHUB_TOKEN"):
             raise ValueError("GITHUB_TOKEN is required for local private-module product builds")
         command("docker", "build", "--secret", "id=github_token,env=GITHUB_TOKEN",
@@ -308,7 +310,7 @@ def build_openshell_app():
 def enforcement_keys():
     if ADAPTER == "openshell":
         return ("operator", "openshell-middleware")
-    shared = ("node-guard",) if ADAPTER == "envoy" else ()
+    shared = ("node-guard",)
     return shared + (("plugin", "wasm", "operator", "mcp-guard", "protected-proxy") if ADAPTER == "envoy" else
                      ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"))
 
@@ -753,12 +755,13 @@ def activate(cluster, images, mas_id):
     if ADAPTER == "shadi":
         operator_values["runtime"].update(SHADI_HOST_IMAGE=images["shadi-host"], SHADI_MCP_HOST_IMAGE=images["slim-mcp-host"], SHADI_VERIFIER_IMAGE=images["shadi-verifier"])
     values = {"fullnameOverride": names.prefix(ENV) + "-enforcement", "operator": operator_values}
-    if ADAPTER == 'envoy':
+    if ADAPTER in ('envoy','shadi'):
         values['nodeGuard']=node_guard_values(images)
         operator_values['runtime'].update(IOC_NODE_GUARD_IMAGE=values['nodeGuard']['image'], IOC_NODE_GUARD_PUBLIC_KEY=ENV['NOA_K8S_NODE_GUARD_PUBLIC_KEY'])
     if ADAPTER == "openshell":
         import openshell_runtime as openshell
         openshell.require_strict_runtime(cluster)
+        node_guard_transition.retire(cluster, command, NAMESPACE, OPERATOR_NAMESPACE, "noa")
         openshell.install_agent_sandbox(cluster)
         openshell.qualify_cni(cluster, images["operator"])
         operator_values["runtime"].update(OPENSHELL_CLIENT_IMAGE=images["operator"],
@@ -890,7 +893,12 @@ def verify(cluster):
         from verification.shadi import verify as verify_shadi
         verify_shadi(cluster, ROOT, NAMESPACE, request)
         from verification.mcp_shadi import verify as verify_mcp
-        return verify_mcp(cluster, ROOT, NAMESPACE, request)
+        result = verify_mcp(cluster, ROOT, NAMESPACE, request)
+        receipt_url = ENV.get("NOA_SHADI_PROVIDER_RECEIPT_URL")
+        if receipt_url:
+            from verification.provider_substitution import verify as verify_substitution
+            return verify_substitution(cluster, ROOT, NAMESPACE, request, receipt_url)
+        return result
     from verification.verify import verify as verify_noa
     options = {"binding_workloads": protected.WORKLOADS} if protected.enabled(ENV) else {}
     options["runtime_ready"] = lambda: wait_runtime_grants(cluster, identity.demo_config(env=ENV))

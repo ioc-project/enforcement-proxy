@@ -3,6 +3,7 @@
 
 """Replace drained demo generations; never remove protection from running Pods."""
 import copy
+import hashlib
 import json
 from pathlib import Path
 import time
@@ -256,9 +257,19 @@ def complete(cluster,supplied,target,journal_path):
     journal['phase']='complete';_save(path,journal)
 
 
+def _service_owner(meta):
+    annotations = meta.get('annotations') or {}
+    labels = meta.get('labels') or {}
+    return [labels.get('app.kubernetes.io/managed-by'), annotations.get('meta.helm.sh/release-name'),
+            annotations.get('meta.helm.sh/release-namespace'), labels.get(OWNER)]
+
+
 def restore_openshell_services(cluster, bindings, journal=None, journal_path=None):
-    """Restore exact recorded Helm Services after native UUID retirement completes."""
+    """Restore exact recorded NOA Services after native UUID retirement completes."""
     ledger_key='ioc.cisco.com/openshell-service-ledger'
+    source_uid = (journal or {}).get('source_uid')
+    shadi_owner = ('ioc-shadi-' + hashlib.sha256(f'noa-minikube|{NAMESPACE}|{source_uid}'.encode()).hexdigest()[:20]
+                   if source_uid else None)
     services=json.loads(cluster.kubectl('-n',NAMESPACE,'get','services','-o','json'))['items']
     patches=[]
     for service in services:
@@ -268,16 +279,18 @@ def restore_openshell_services(cluster, bindings, journal=None, journal_path=Non
         if binding is None:continue
         record=json.loads(cluster.kubectl('-n',NAMESPACE,'get','configmap/'+ledger,'-o','json'))
         rm=record['metadata'];original=json.loads(record['data']['service.json'])
+        owner = _service_owner(meta)
+        demo_owner = owner[:3] == ['Helm', 'noa-demo', NAMESPACE] or (
+            shadi_owner is not None and owner == [None, None, None, shadi_owner])
         if (record.get('immutable') is not True or rm.get('labels',{}).get(OWNER)!=binding
                 or rm.get('annotations',{}).get('ioc.cisco.com/binding-uid')!=bindings[binding]
-                or rm.get('deletionTimestamp') or original['metadata'].get('uid')!=meta.get('uid')
+                or rm.get('deletionTimestamp') or meta.get('deletionTimestamp')
+                or original['metadata'].get('uid')!=meta.get('uid')
                 or original['metadata'].get('namespace')!=NAMESPACE or original['metadata'].get('name')!=meta['name']
-                or meta.get('annotations',{}).get('meta.helm.sh/release-name')!='noa-demo'
-                or meta.get('annotations',{}).get('meta.helm.sh/release-namespace')!=NAMESPACE
-                or meta.get('labels',{}).get('app.kubernetes.io/managed-by')!='Helm'):
+                or not demo_owner or owner != _service_owner(original['metadata'])):
             raise ValueError('native Service ledger ownership differs; refusing restoration')
         patches.append({'name':meta['name'],'uid':meta['uid'],'spec':original['spec'],
-                        'ledger':ledger,'ledger_uid':rm['uid']})
+                        'ledger':ledger,'ledger_uid':rm['uid'],'owner':owner})
     if journal is not None:
         if 'services' not in journal:
             journal['services']=patches
@@ -288,6 +301,9 @@ def restore_openshell_services(cluster, bindings, journal=None, journal_path=Non
         if live is None or live['metadata'].get('uid')!=recorded['uid']:
             raise ValueError('native Service UID changed during restoration')
         meta=live['metadata'];spec=recorded['spec']
+        owner = _service_owner(meta)
+        if meta.get('deletionTimestamp') or owner != recorded.get('owner', ['Helm', 'noa-demo', NAMESPACE, owner[3]]):
+            raise ValueError('native Service owner changed during restoration')
         reference=meta.get('annotations',{}).get(ledger_key)
         if reference not in (None,recorded['ledger']):
             raise ValueError('native Service routing ownership changed during restoration')
