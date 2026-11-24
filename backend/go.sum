@@ -69,10 +69,10 @@ github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 h1:JeSE6pjso5T
 github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674/go.mod h1:r4w70xmWCQKmi1ONH4KIaBptdivuRPyosB9RmPlGEwA=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 h1:5VipnvEpbqr2gA2VbM+nYVbkIF28c5ZQfqCBQ5g2xfk=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0/go.mod h1:Hyl3n6Twe1hvtd9XUXDec4pTvgMSEixRuQKPTMH2bNs=
-github.com/ioc-project/cognition-fabric/api v0.0.0-20261124091058-9aec0039386b h1:Ewa01qo5z6RsAFN9uYkuXCp01PV2thdBpG1Fs4NNos4=
-github.com/ioc-project/cognition-fabric/api v0.0.0-20261124091058-9aec0039386b/go.mod h1:VokrhxHN7H4ai8MGGCqMXswx674U+IRmbQit3Z9aB20=
-github.com/ioc-project/cognition-fabric/cfn v0.0.0-20261124091058-9aec0039386b h1:3jOvWWpnIFjRNB1JjC7qcqAwBfm8UpxbSJM5ReP6+0M=
-github.com/ioc-project/cognition-fabric/cfn v0.0.0-20261124091058-9aec0039386b/go.mod h1:3mL6IJVXcnUJpLYvsvBC8caldryieB4zkFfJsa3j+Bk=
+github.com/ioc-project/cognition-fabric/api v0.0.0-20261124141525-a5d837076975 h1:c2Bl+veRpYbeHu8j+7zCWapmy5oxwPvd+lEglA9hmZU=
+github.com/ioc-project/cognition-fabric/api v0.0.0-20261124141525-a5d837076975/go.mod h1:VokrhxHN7H4ai8MGGCqMXswx674U+IRmbQit3Z9aB20=
+github.com/ioc-project/cognition-fabric/cfn v0.0.0-20261124141525-a5d837076975 h1:+fJkJId0Pl9btEbx6+YKyjPil5nmkWS/DlZoVHUPTJQ=
+github.com/ioc-project/cognition-fabric/cfn v0.0.0-20261124141525-a5d837076975/go.mod h1:3mL6IJVXcnUJpLYvsvBC8caldryieB4zkFfJsa3j+Bk=
 github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
 github.com/jackc/pgpassfile v1.0.0/go.mod h1:CEx0iS5ambNFdcRtxPj5JhEz+xB6uRky5eyVu/W2HEg=
 github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=

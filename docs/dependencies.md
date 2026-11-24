@@ -15,7 +15,7 @@ their exact revisions; a repository move alone does not change the consumed wire
 The proxy adopts the `ioc-project` API and CFN modules from the same pinned revision
 of [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135). The
 [module adoption specification](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
-records its exact commit and pending merge/public access requirements. Live migrated-stack
+records its merged main commit and verified public module retrieval. Live migrated-stack
 qualification remains pending.
 
 The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
@@ -33,7 +33,8 @@ registry/tag overrides, including values from an external CF environment file.
 
 The branch publishing run produced `ci-9aec003` for all five images; the database
 uses `ioc-scale-db:0.2.0`. The packages currently require authenticated access.
-Main publication supplies the default `latest` aliases after merge. Before then,
+The merged main workflow supplies the default `latest` aliases when publication
+finishes. Until those aliases are available,
 select `ci-9aec003` through `CFN_SVC_TAG`, `CF_MGMT_SVC_TAG`, `CF_UI_TAG` and
 `CF_DEMO_CE_TAG` as applicable. Package visibility, upstream publication and a live
 run are separate prerequisites; changing a default URL does not establish them.

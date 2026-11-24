@@ -10,7 +10,7 @@ restrictions, timeouts, permissions and the dependency graph. These local compos
 actions hold execution steps; they inherit the caller's environment and token
 permissions. Builds use public Go module resolution without Vault credentials or a
 private-module token. The [pinned CF revision](../../../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
-must be publicly retrievable before clean builds can succeed.
+is merged and verified through the public Go proxy and checksum database.
 Matrix metadata and publication choices are passed explicitly.
 
 - `native-image`: architecture-native builds/tests, same-commit integration archives

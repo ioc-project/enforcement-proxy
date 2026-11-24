@@ -143,7 +143,7 @@
     "platform_license_headers": "Apply the repository license header to the bundled Compose recipe and its shell scripts.",
     "proxy_documentation": "Use the public project name; distinguish Docker/native Kubernetes support, adapter-specific audit reachability and local versus release qualification. Replace links outside the bundled chart with GitHub permalinks at the pinned proxy revision; preserve runtime resources.",
     "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved. Envoy ingress capability parsing/sample and egress-policy cleanup RBAC follow the monorepo containment implementation; changed imported files are listed above.",
-    "public_builds": "Proxy resources use public CF module resolution without a build token; the pinned CF #135 revision must become publicly retrievable. Proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback.",
+    "public_builds": "Proxy resources use public CF module resolution without a build token; the pinned merged CF #135 revision is publicly retrievable. Proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback.",
     "scope_integration": "Allow the released SCOPE Cognition Fabric Analytics API image in bundled Compose and Kubernetes, preserving existing worker images, DNS and platform state."
   }
 }

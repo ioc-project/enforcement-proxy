@@ -8,7 +8,7 @@ Use CF-generated types. The activity span is published; response enrichment belo
 ## Repository transfer and Go module adoption
 
 The proxy adopts the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
-fixed to commit [`9aec0039386b`](https://github.com/ioc-project/cognition-fabric/tree/9aec0039386bd56763256bfc312c4f2446d9d7b6).
+fixed to its merged main commit [`a5d837076975`](https://github.com/ioc-project/cognition-fabric/tree/a5d837076975a657405b51000a800777efa632e9).
 At that revision, `api/go.mod`, `cfn/go.mod`, imports and generated protobuf options
 use `github.com/ioc-project/cognition-fabric/...`. The enforcement Go package is
 `github.com/ioc-project/cognition-fabric/api/enforcement/v1`.
@@ -19,16 +19,15 @@ version `v1.0.0`; a version-specific replacement maps it to the API pseudo-versi
 from the same commit. The proxy consumes upstream source and generated types directly,
 without locally rewriting the CF modules.
 
-**Adoption status, 2026-11-24:** this revision is the head of the pending upstream PR,
-not a released API/CFN version. The repository currently reports `internal` visibility;
-its owner plans to make it public. Local authenticated retrieval establishes source
-and checksum identity, but does not prove anonymous module availability. CI deliberately
-uses public module resolution, so upstream public access is a prerequisite for clean
-CI/container builds. No private-module token or checksum bypass is added to CI.
+**Adoption status, 2026-11-24:** CF #135 is merged and the repository is public.
+Both modules at this main revision were retrieved through `proxy.golang.org` with
+the default checksum database, without credentials or private-module exceptions.
+CI/container builds use the same public module resolution. This is a pinned commit,
+not a released API/CFN version; no private-module token or checksum bypass is needed.
 
 CF owns the module declarations, protobuf options and generated files. The wire package
 `ioc.cf.enforcement.v1`, RPC names and message fields are unchanged by this rename.
-Upstream merge/public availability and live CF qualification remain separate from
+Live CF qualification remains separate from public module availability and
 local module/build checks.
 
 ## The three tiers

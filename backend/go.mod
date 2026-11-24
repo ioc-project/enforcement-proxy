@@ -49,7 +49,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 // indirect
 	github.com/ioc-project/cognition-fabric/api v1.0.0
-	github.com/ioc-project/cognition-fabric/cfn v0.0.0-20261124091058-9aec0039386b
+	github.com/ioc-project/cognition-fabric/cfn v0.0.0-20261124141525-a5d837076975
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
@@ -99,4 +99,4 @@ exclude github.com/envoyproxy/envoy/contrib/golang/filters/http/source/go v0.0.0
 
 // CFN requires an unreleased API v1.0.0; resolve it to the same monorepo commit.
 // CF PR #135 declares ioc-project modules and matching protobuf go_package options.
-replace github.com/ioc-project/cognition-fabric/api v1.0.0 => github.com/ioc-project/cognition-fabric/api v0.0.0-20261124091058-9aec0039386b
+replace github.com/ioc-project/cognition-fabric/api v1.0.0 => github.com/ioc-project/cognition-fabric/api v0.0.0-20261124141525-a5d837076975

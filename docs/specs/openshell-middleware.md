@@ -82,7 +82,7 @@ The upstream [CFN schema](https://github.com/ioc-project/cognition-fabric/blob/m
 includes middleware authorization and response-observation variants from CFN PR #78.
 The proxy adopts the `ioc-project` modules from CF #135. The
 [module adoption status](enforcement-contract.md#repository-transfer-and-go-module-adoption)
-records the pinned revision and pending upstream merge/public access and live qualification.
+records the merged revision and verified public retrieval; live qualification remains separate.
 The proxy maps its [domain middleware records](../../backend/internal/core/request/types.go)
 to those CF-owned generated types and validates them with CF's exported validator before append.
 The common bounded volatile queue and committed-receipt checks apply. There is no local fallback.

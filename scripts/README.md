@@ -193,7 +193,7 @@ Envoy requires the image built by `make integration-images` (override:
 
 The private CFN pause has been removed and builds no longer depend on Vault.
 Public retrieval of the [pinned CF modules](../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
-is required; adopting an internal upstream commit does not supply CI credentials. Trusted PRs, main pushes and manual runs execute Go, native
+is verified through the public Go proxy and checksum database. Trusted PRs, main pushes and manual runs execute Go, native
 image, ABI and integration gates alongside the other checks. The fork restriction
 remains; `pull_request_target` is not used.
 

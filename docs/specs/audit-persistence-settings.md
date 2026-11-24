@@ -26,7 +26,7 @@ published service as `GetDisposition`. The source now lives in `ioc-project/cogn
 The proxy's API and CFN requirements in [go.mod](../../backend/go.mod) adopt the
 `ioc-project` modules at the same pinned CF #135 revision. The
 [module adoption status](enforcement-contract.md#repository-transfer-and-go-module-adoption)
-separates this implementation from pending upstream merge/public access and live qualification. The upstream
+records the merged revision and verified public retrieval; live qualification remains separate. The upstream
 [proxy audit ingestion specification](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/docs/proxy-audit-ingestion.md)
 describes the contract; audit validation remains in CF's `cfn/pkg/audit` package.
 

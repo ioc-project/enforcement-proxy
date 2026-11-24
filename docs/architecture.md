@@ -468,7 +468,7 @@ TLS/route binding, SHADi/direct SLIM, Envoy Go + Wasm and native OpenShell with 
 Required integration suites reject skipped tests. Trusted CI requires these gates
 before image publication. CI uses public module resolution; the
 [pinned CF revision](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
-must be publicly retrievable.
+is merged and publicly retrievable.
 The private CFN pause has been removed. External fork restrictions and the separately
 opted-in real CF smoke test remain; see [CI availability](../scripts/README.md#ci-availability).
 
