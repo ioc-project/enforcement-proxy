@@ -56,6 +56,11 @@ per-service tags (default `latest`). The legacy `CF_REGISTRY` override is honore
 `ENFORCEMENT_REGISTRY` is unset. Set the latter explicitly when CF and proxy images
 use different registries. CF/OXP images retain their own selectors. Local tags default to `dev`.
 
+CF's repository transfer does not move its published image paths. SCOPE (formerly OXP)
+has separate opt-in Analytics API and event-exporter image references; see the
+[upstream integration selectors and release prerequisites](../docs/dependencies.md#scope-cognition-fabric-integration).
+Changing `ENFORCEMENT_REGISTRY` does not migrate those external services or workers.
+
 | Component | Tag selector | Complete image override | Local repository | Published repository under `ENFORCEMENT_REGISTRY` |
 |---|---|---|---|---|
 | Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |

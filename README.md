@@ -12,7 +12,10 @@ allow/block and sends audit evidence to CFN. CF owns policy, context and Cogniti
 
 The [Cognition Fabric monorepo](https://github.com/ioc-project/cognition-fabric) owns the
 management plane, CFN runtime, CE/enforcement contracts and shared deployment assets
-under `deploy/`. OXP is maintained separately.
+under `deploy/`. [SCOPE](https://github.com/ioc-project/scope), formerly OXP, is maintained
+separately. The [dependency guide](docs/dependencies.md#scope-cognition-fabric-integration)
+records its opt-in integration images and the upstream releases still needed before
+changing the deployment defaults.
 
 | Folder | Purpose |
 | --- | --- |
