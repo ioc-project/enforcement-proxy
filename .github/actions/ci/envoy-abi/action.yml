@@ -93,7 +93,6 @@ runs:
       if-no-files-found: warn
   - name: Extract Go compiler cache
     if: steps.go-cache.outputs.cache-hit != 'true'
-    timeout-minutes: 3
     run: |
       if ! timeout --kill-after=10s 120s bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"; then
         rm -rf -- "$RUNNER_TEMP/go-build-cache"
