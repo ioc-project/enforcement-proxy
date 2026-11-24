@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi/provider/configuration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -22,32 +23,33 @@ import (
 )
 
 type Handler struct {
-	config  configuration.Config
-	core    mediation.Service
-	gate    runtimegate.Checker
-	client  *http.Client
-	maxBody int64
-	slots   chan struct{}
+	publisher activity.Publisher
+	config    configuration.Config
+	core      mediation.Service
+	gate      runtimegate.Checker
+	client    *http.Client
+	maxBody   int64
+	slots     chan struct{}
 }
 
-func New(c configuration.Config, core mediation.Service, gate runtimegate.Checker, transport http.RoundTripper, maxBody int) (*Handler, error) {
+func New(c configuration.Config, core mediation.Service, gate runtimegate.Checker, transport http.RoundTripper, maxBody int, publisher activity.Publisher) (*Handler, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	if gate == nil || core.CF == nil || core.Store == nil || maxBody < 1 || core.FailurePosture == mediation.FailOpen {
+	if publisher == nil || gate == nil || core.CF == nil || core.Store == nil || maxBody < 1 || core.FailurePosture == mediation.FailOpen {
 		return nil, errors.New("provider requires fail-closed mediation, activation and body limit")
 	}
 	if transport == nil {
 		t := http.DefaultTransport.(*http.Transport).Clone()
 		t.Proxy = nil // A process environment variable cannot redirect trusted provider traffic.
 		t.DisableCompression = true
-		t.ForceAttemptHTTP2 = false
+		t.ForceAttemptHTTP2 = true
 		t.ResponseHeaderTimeout = 30 * time.Second
 		transport = t
 	}
 	// Copy operator-owned routes so callers cannot mutate active policy.
 	c.Routes = append([]configuration.Route(nil), c.Routes...)
-	return &Handler{config: c, core: core, gate: gate, maxBody: int64(maxBody), slots: make(chan struct{}, 32), client: &http.Client{Transport: transport, Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Handler{publisher: publisher, config: c, core: core, gate: gate, maxBody: int64(maxBody), slots: make(chan struct{}, 32), client: &http.Client{Transport: transport, Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +105,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel = context.WithDeadline(r.Context(), admission.Deadline())
 	}
 	in := mediation.Input{Metadata: mediation.Metadata{MASID: h.config.MASID, SourceAgentID: h.config.Source, DestinationAgentID: route.Destination, Protocol: "llm", Route: route.Path, ItemKind: cf.ItemKindL9Message, OperatingModel: "shadi_provider", Transport: cf.TransportHTTP}, TraceID: trace, SpanID: strings.Split(parent, "-")[2], ContentType: r.Header.Get("Content-Type"), Body: body}
+	// The application carrier is correlation only. Publish the exact retained bytes
+	// with operator-owned identities before requesting a decision on a fresh span.
+	exportCtx, cancelExport := context.WithTimeout(ctx, time.Second)
+	reference, exportErr := h.publisher.Publish(exportCtx, activity.Snapshot{Body: body,
+		MASID: h.config.MASID, Source: h.config.Source, Destination: route.Destination,
+		Method: r.Method, Path: route.Path, Authority: r.Host, ContentType: in.ContentType}, parent)
+	cancelExport()
+	if exportErr != nil || reference.TraceID != trace || reference.SpanID == in.SpanID {
+		cancel()
+		deny(503)
+		return
+	}
+	in.TraceID, in.SpanID = reference.TraceID, reference.SpanID
 	decision, err := h.core.Mediate(ctx, in)
 	expired := ctx.Err() != nil
 	cancel()
@@ -134,6 +149,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			upstream.Header.Set(key, v)
 		}
 	}
+	upstream.Header.Set("Traceparent", "00-"+in.TraceID+"-"+in.SpanID+"-01")
 	// Sample again immediately before transport; no ALLOW is cached or reusable.
 	if admission.Check(h.gate) != nil {
 		record.AppliedOutcome = req.OutcomeDegraded

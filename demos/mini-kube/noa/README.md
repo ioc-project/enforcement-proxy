@@ -123,10 +123,23 @@ environment and Helm assets. It builds reusable backend/operator components from
 the repository and consumes published NOA, Observe SDK and CE dependencies.
 It does not load files from the Docker demo.
 
-Envoy supports the qualified A2A and MCP tool-call profile. Opaque HTTPS model
-traffic and UI ingress are unmediated; SHADi does not claim LLM mediation. Native
-SHADi MCP remains experimental. Inspect discovered, mediated, unsupported and
-blocked coverage on bindings. A rendered chart or ready Deployment is not proof
+Envoy supports qualified A2A, MCP tool-call and explicitly configured provider
+routes. Native SHADi adapts NOA model clients to the trusted provider Unix socket.
+Opaque HTTPS and UI ingress have separate coverage boundaries. Native SHADi MCP
+remains experimental. The local HTTP model qualification establishes functional
+ALLOW/BLOCK and CE event correlation. The trusted provider publishes the retained
+model body to the local collector, creates a fresh authorization span and submits
+that reference to CF. Each repeated request gets a new event and decision. The
+SHADi verifier includes substitution/replay probes from the application UID and
+checks independent model effects, persisted audit and exact CE/OXP input.
+
+The Python exporter shim, private Observe APIs and LangChain callback integration
+are demo-specific. The 2026-11-24 isolated campaign tested Observe SDK 1.1.2 over
+the existing NOA images and dependencies. The published NOA base and Example MAS
+requirements currently use 1.1.1. A newer tag alone does not establish compatibility.
+Tests must execute against the actual application images and dependency versions.
+
+Inspect discovered, mediated, unsupported and blocked coverage on bindings. A rendered chart or ready Deployment is not proof
 of live enforcement, CE interpretation or network isolation.
 
 `action=config` renders public native manifests; it does not apply them.

@@ -5,8 +5,11 @@ package provider_test
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"io"
 	"net"
 	"net/http"
@@ -58,6 +61,12 @@ func state(t *testing.T, path string, revision uint64, revoked bool) {
 }
 func fixture(t *testing.T, url string, cfClient cfFunc) (*provider.Handler, *records, string) {
 	t.Helper()
+	return fixtureWithPublisher(t, url, cfClient, publisherFunc(func(_ context.Context, s activity.Snapshot, p string) (activity.Reference, error) {
+		return activity.Reference{TraceID: strings.Repeat("1", 32), SpanID: strings.Repeat("3", 16)}, nil
+	}))
+}
+func fixtureWithPublisher(t *testing.T, url string, cfClient cfFunc, publisher activity.Publisher) (*provider.Handler, *records, string) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "control.json")
 	state(t, path, 1, false)
 	gate, err := runtimegate.NewFile(path, "test", "generation")
@@ -66,7 +75,7 @@ func fixture(t *testing.T, url string, cfClient cfFunc) (*provider.Handler, *rec
 	}
 	store := new(records)
 	c := config.Config{MASID: "mas", Source: "source", Activation: &runtimegate.Reference{Path: path, Epoch: "test", Generation: "generation"}, Routes: []config.Route{{Path: route, URL: url, Destination: "provider-id"}}}
-	h, err := provider.New(c, mediation.Service{CF: cfClient, Store: store, FailurePosture: mediation.FailClosed}, gate, nil, 1024)
+	h, err := provider.New(c, mediation.Service{CF: cfClient, Store: store, FailurePosture: mediation.FailClosed}, gate, nil, 1024, publisher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +107,7 @@ func TestProviderRequiresCFBeforeEveryEffect(t *testing.T) {
 	defer receiver.Close()
 	h, store, _ := fixture(t, receiver.URL+"/v1/chat/completions", func(_ context.Context, r cf.Request) (req.Action, error) {
 		decisions.Add(1)
-		if r.MASID != "mas" || r.SourceAgentID != "source" || r.DestinationAgentID != "provider-id" || r.TraceID != strings.Repeat("1", 32) || r.SpanID != strings.Repeat("2", 16) {
+		if r.MASID != "mas" || r.SourceAgentID != "source" || r.DestinationAgentID != "provider-id" || r.TraceID != strings.Repeat("1", 32) || r.SpanID != strings.Repeat("3", 16) {
 			t.Error("identity or activity binding differs")
 		}
 		if _, err := cf.ValidateExtra(r.Extra); err != nil {
@@ -254,5 +263,30 @@ func TestProviderCanceledCallerNeverReachesReceiver(t *testing.T) {
 	h.ServeHTTP(w, request().WithContext(ctx))
 	if w.Code != 503 || effects.Load() != 0 {
 		t.Fatal("canceled call sent")
+	}
+}
+
+func TestProviderTrustedTLSWithHTTP2ALPN(t *testing.T) {
+	var effects atomic.Int32
+	receiver := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		effects.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	receiver.EnableHTTP2 = true
+	receiver.StartTLS()
+	defer receiver.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(receiver.Certificate())
+	original := http.DefaultTransport
+	transport := original.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: roots, NextProtos: []string{"h2", "http/1.1"}, MinVersion: tls.VersionTLS12}
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = original; transport.CloseIdleConnections() })
+	h, _, _ := fixture(t, receiver.URL+"/v1/chat/completions", func(context.Context, cf.Request) (req.Action, error) { return req.ActionAllow, nil })
+	defer h.Close()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, request())
+	if w.Code != http.StatusOK || effects.Load() != 1 {
+		t.Fatalf("trusted TLS provider with HTTP/2 ALPN failed: status=%d effects=%d", w.Code, effects.Load())
 	}
 }

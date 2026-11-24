@@ -52,7 +52,9 @@ func Run(ctx context.Context, getenv func(string) string) error {
 		return err
 	}
 	defer delivery.Close()
-	handler, err := New(config, mediation.Service{CF: client, Store: delivery, Capture: runtime.Capture, FailurePosture: mediation.FailClosed}, gate, nil, runtime.MaxMediatedBodyBytes)
+	publisher := NewPublisher(nil)
+	defer publisher.Close()
+	handler, err := New(config, mediation.Service{CF: client, Store: delivery, Capture: runtime.Capture, FailurePosture: mediation.FailClosed}, gate, nil, runtime.MaxMediatedBodyBytes, publisher)
 	if err != nil {
 		return err
 	}

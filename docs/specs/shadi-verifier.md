@@ -297,9 +297,29 @@ that socket, bounded requests and the same activation authority. Every accepted
 request passes CF authorization before the configured upstream call; redirects,
 arbitrary proxy destinations and unsupported framing are rejected.
 
-Application clients must explicitly use the generated `IOC_SHADI_PROVIDER_*` URL and
-Unix socket contract. Existing NOA provider clients have not yet been adapted to this
-contract. Direct application sockets remain denied. This draft implementation has
-offline coverage; integrated provider acceptance and production qualification remain
-pending. The owner stopped the disposable live campaign before acceptance and
-requested configuration organization only; no live success is claimed.
+Application clients explicitly use the generated `IOC_SHADI_PROVIDER_*` URL and
+Unix socket contract. The native NOA demo adapts its ChatOpenAI clients to this
+contract and correlates model calls with Observe activities. Direct application
+sockets remain denied.
+
+The isolated 2026-11-24 NOA qualification exercised the provider with a local
+HTTP model fixture and Observe SDK 1.1.2. It established functional ALLOW/BLOCK,
+audit and event correlation for those inputs. A trusted-TLS regression separately
+covers an upstream advertising HTTP/2. Production qualification remains pending.
+
+The trusted provider publishes a bounded `llm.started` event from the exact retained
+OpenAI request body to the cluster-local collector before CF authorization. Its
+MAS, source and destination come from operator-owned configuration. The event
+carries a SHA-256 body digest and a fresh randomly generated authorization span.
+The application's carrier supplies trace correlation; its span cannot select the
+activity submitted to CF. The upstream receives the same retained bytes and the
+new activity reference. Collector rejection and unavailable evidence fail closed.
+
+Each request, including a repeated carrier, creates a new event and requires a
+fresh CF decision. This provides replay-safe authorization of the held content;
+duplicate execution prevention is a separate requirement. The live qualification
+includes sensitive-content substitution using an earlier permitted application
+carrier and an earlier provider-owned ALLOW reference, from application UID 10001.
+It checks model effects, persisted CFN records and the exact CE/OXP event body and
+identity. Qualification assumes trusted provider code, operator configuration and
+the existing local collector/OXP boundary.
