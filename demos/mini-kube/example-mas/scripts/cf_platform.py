@@ -60,7 +60,7 @@ def image_sources(env=None):
     images.update(
         {
             "rabbitmq": "rabbitmq:3-management",
-            "mgmt-ui": f"{env.get('CF_REGISTRY') or 'ghcr.io/cisco-eti'}/ioc-scale-cf-ui:{env.get('CF_UI_TAG') or 'latest'}",
+            "mgmt-ui": f"{env.get('CF_REGISTRY') or 'ghcr.io/ioc-project'}/ioc-scale-cf-ui:{env.get('CF_UI_TAG') or 'latest'}",
         }
     )
     return {

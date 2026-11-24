@@ -19,13 +19,13 @@ mas:
   id: ''
 images:
   cf-db:
-    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db
+    repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-db
     tag: ${IOC_SCALE_DB_TAG:-0.2.0}
   mgmt:
-    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-mgmt-svc
+    repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-mgmt-svc
     tag: ${CF_MGMT_SVC_TAG:-latest}
   cfn:
-    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cfn-svc
+    repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cfn-svc
     tag: ${CFN_SVC_TAG:-latest}
   oxp:
     repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api
@@ -46,7 +46,7 @@ images:
     repository: postgres
     tag: 17-alpine
   demo-ce:
-    repository: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-demo-ce/demo-ce
+    repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-demo-ce/demo-ce
     tag: ${CF_DEMO_CE_TAG:-latest}
   event-exporter:
     repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter
@@ -60,7 +60,7 @@ images:
   oxp-decision-block: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-decision-block:latest
   oxp-stateful-eval: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-stateful-eval:latest
   rabbitmq: rabbitmq:3-management
-  mgmt-ui: ghcr.io/cisco-eti/ioc-scale-cf-ui:latest
+  mgmt-ui: ghcr.io/ioc-project/ioc-scale-cf-ui:latest
 workloads:
   ioc-scale-cf-demo-ce:
     replicas: 0

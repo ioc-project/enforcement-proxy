@@ -7,29 +7,29 @@ Use CF-generated types. The activity span is published; response enrichment belo
 
 ## Repository transfer and Go module adoption
 
-The Git repository has transferred to `ioc-project` and is public. The proxy consumes
-the actual declared Go package `github.com/cisco-eti/cognition-fabric/api/enforcement/v1`
-from that repository; the Git transfer does not rename the Go module.
+The proxy adopts the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
+fixed to commit [`9aec0039386b`](https://github.com/ioc-project/cognition-fabric/tree/9aec0039386bd56763256bfc312c4f2446d9d7b6).
+At that revision, `api/go.mod`, `cfn/go.mod`, imports and generated protobuf options
+use `github.com/ioc-project/cognition-fabric/...`. The enforcement Go package is
+`github.com/ioc-project/cognition-fabric/api/enforcement/v1`.
 
-At upstream revision
-[`f19aaa11ee58`](https://github.com/ioc-project/cognition-fabric/tree/f19aaa11ee5808500bb0743dc4c74b3d172b49c2),
-inspected on 2026-11-24, `api/go.mod` and `cfn/go.mod` still declare
-`github.com/cisco-eti/cognition-fabric/...`, and the protobuf `go_package` still names
-`github.com/cisco-eti/cognition-fabric/api/enforcement/v1`. No API or CFN release tags
-were available. The repository URL and protobuf source link above already identify
-the transferred source; they do not establish new Go module identities.
+Both API and CFN use that exact revision in [backend/go.mod](../../backend/go.mod),
+with downloaded-module checksums in `go.sum`. CFN still requests the unreleased API
+version `v1.0.0`; a version-specific replacement maps it to the API pseudo-version
+from the same commit. The proxy consumes upstream source and generated types directly,
+without locally rewriting the CF modules.
 
-Both API and CFN are fixed to public commit `f19aaa11ee58` in
-[backend/go.mod](../../backend/go.mod), with downloaded-module checksums in `go.sum`.
-CFN requests the untagged API version `v1.0.0`; a version-specific replacement maps
-that request to the API pseudo-version from the same commit. This uses upstream
-source and generated types directly, without local rewritten modules or Vault credentials.
+**Adoption status, 2026-11-24:** this revision is the head of the pending upstream PR,
+not a released API/CFN version. The repository currently reports `internal` visibility;
+its owner plans to make it public. Local authenticated retrieval establishes source
+and checksum identity, but does not prove anonymous module availability. CI deliberately
+uses public module resolution, so upstream public access is a prerequisite for clean
+CI/container builds. No private-module token or checksum bypass is added to CI.
 
-CF owns the module declarations, protobuf options and generated files. Adoption of
-`github.com/ioc-project/cognition-fabric/...` Go imports remains pending matching
-upstream modules and regenerated types, followed by selecting their release or commit
-and updating checksums. The wire package `ioc.cf.enforcement.v1` and RPC names stay
-unchanged by the repository move. Live CF qualification is separate from module/build checks.
+CF owns the module declarations, protobuf options and generated files. The wire package
+`ioc.cf.enforcement.v1`, RPC names and message fields are unchanged by this rename.
+Upstream merge/public availability and live CF qualification remain separate from
+local module/build checks.
 
 ## The three tiers
 

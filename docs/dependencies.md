@@ -12,15 +12,31 @@ CFN runtime, management API/UI, CE samples and shared deployment assets under `d
 The observability project formerly called OXP is now [SCOPE](https://github.com/ioc-project/scope).
 Historical module paths and contract links identify
 their exact revisions; a repository move alone does not change the consumed wire contract.
-The proxy consumes public API and CFN modules fixed to the same upstream commit,
-using their current `cisco-eti` Go module names. The eventual
-[upstream module rename](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
-and live migrated-stack qualification remain pending.
+The proxy adopts the `ioc-project` API and CFN modules from the same pinned revision
+of [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135). The
+[module adoption specification](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+records its exact commit and pending merge/public access requirements. Live migrated-stack
+qualification remains pending.
 
 The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
 provisioning. Its installed image-based flows require native MAS inputs, tools and image
 access, but no external source checkout. CF source workflows use that monorepo's
 root environment and bundled deployment assets, without a separate Deployment checkout.
+
+### Cognition Fabric images
+
+CF PR #135 publishes CFN, Management, UI, Demo CE and Template CE images under
+`ghcr.io/ioc-project`, preserving their `ioc-scale-*` package names. The proxy's
+bundled CLI platform and Minikube defaults use that registry; Docker demo owner
+samples select it through `CF_REGISTRY`. Existing installations retain explicit
+registry/tag overrides, including values from an external CF environment file.
+
+The branch publishing run produced `ci-9aec003` for all five images; the database
+uses `ioc-scale-db:0.2.0`. The packages currently require authenticated access.
+Main publication supplies the default `latest` aliases after merge. Before then,
+select `ci-9aec003` through `CFN_SVC_TAG`, `CF_MGMT_SVC_TAG`, `CF_UI_TAG` and
+`CF_DEMO_CE_TAG` as applicable. Package visibility, upstream publication and a live
+run are separate prerequisites; changing a default URL does not establish them.
 
 ### SCOPE Cognition Fabric integration
 

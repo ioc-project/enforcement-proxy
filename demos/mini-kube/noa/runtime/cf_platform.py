@@ -36,7 +36,7 @@ def image_sources(env=None):
     tag = env.get('OXP_IMG_TAG') or 'latest'
     images = {'oxp-' + name: f'{registry}/oxp-worker-{name}:{tag}' for name in WORKERS if analysis_workers_enabled(env)}
     images.update({'rabbitmq': 'rabbitmq:3-management',
-                   'mgmt-ui': f"{env.get('CF_REGISTRY') or 'ghcr.io/cisco-eti'}/ioc-scale-cf-ui:{env.get('CF_UI_TAG') or 'latest'}"})
+                   'mgmt-ui': f"{env.get('CF_REGISTRY') or 'ghcr.io/ioc-project'}/ioc-scale-cf-ui:{env.get('CF_UI_TAG') or 'latest'}"})
     return {key: env.get('NOA_K8S_IMAGE_' + key.upper().replace('-', '_')) or image for key, image in images.items()}
 
 

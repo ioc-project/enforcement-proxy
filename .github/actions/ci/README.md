@@ -8,7 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 `../../workflows/ci.yml` owns triggers, job/check names, runners, matrices, fork
 restrictions, timeouts, permissions and the dependency graph. These local composite
 actions hold execution steps; they inherit the caller's environment and token
-permissions. Public Go modules require no Vault credentials or private-module token.
+permissions. Builds use public Go module resolution without Vault credentials or a
+private-module token. The [pinned CF revision](../../../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+must be publicly retrievable before clean builds can succeed.
 Matrix metadata and publication choices are passed explicitly.
 
 - `native-image`: architecture-native builds/tests, same-commit integration archives

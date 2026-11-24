@@ -7,9 +7,9 @@ credentialsSecret: platform-credentials
 credentialsDigest: ''
 environment: {}
 images:
-  cf-db: ghcr.io/cisco-eti/ioc-scale-db:0.2.0
-  mgmt: ghcr.io/cisco-eti/ioc-scale-cf-mgmt-svc:latest
-  cfn: ghcr.io/cisco-eti/ioc-scale-cfn-svc:latest
+  cf-db: ghcr.io/ioc-project/ioc-scale-db:0.2.0
+  mgmt: ghcr.io/ioc-project/ioc-scale-cf-mgmt-svc:latest
+  cfn: ghcr.io/ioc-project/ioc-scale-cfn-svc:latest
   oxp: ghcr.io/cisco-eti/oxp/container-images/ioc-analytics-api:latest
   redis: redis:7-alpine
   neo4j: neo4j:latest
@@ -17,7 +17,7 @@ images:
   collector: otel/opentelemetry-collector-contrib:0.121.0
   postgres: postgres:17-alpine
   rabbitmq: rabbitmq:3-management
-  mgmt-ui: ghcr.io/cisco-eti/ioc-scale-cf-ui:latest
+  mgmt-ui: ghcr.io/ioc-project/ioc-scale-cf-ui:latest
   oxp-norm: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-norm:latest
   oxp-embedding: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-embedding:latest
   oxp-mce: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-mce:latest

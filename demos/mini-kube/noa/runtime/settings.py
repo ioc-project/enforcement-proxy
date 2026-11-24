@@ -70,7 +70,7 @@ def environment(path=None, environ=None):
 def images(base, env):
     base = expand(base, env)
     refs = {key: value if isinstance(value, str) else value['repository'] + ':' + (value.get('tag') or 'latest') for key, value in base.items()}
-    cf = env.get('CF_REGISTRY') or 'ghcr.io/cisco-eti'
+    cf = env.get('CF_REGISTRY') or 'ghcr.io/ioc-project'
     for key, repository, tag_key, default in (
         ('cf-db', 'ioc-scale-db', 'IOC_SCALE_DB_TAG', '0.2.0'),
         ('mgmt', 'ioc-scale-cf-mgmt-svc', 'CF_MGMT_SVC_TAG', 'latest'),

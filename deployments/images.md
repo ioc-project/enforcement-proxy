@@ -31,8 +31,9 @@ The direct Minikube helper takes adapter selection from `operator.identities` in
 to `pull`. With local building enabled, the launchers build the selected enforcement
 adapter and controller images at `dev`.
 They never publish these builds. `build=false` reuses existing local images;
-Minikube still loads them from the host into its selected profile. CF Go modules are public;
-local builds require no module token or Vault credentials.
+Minikube still loads them from the host into its selected profile. Builds use public CF module resolution without Vault credentials. The pinned
+[CF #135 revision](../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+must become publicly retrievable before clean unauthenticated builds can succeed.
 
 `pull` downloads the selected published enforcement images before starting the runtime or loading
 images into Minikube. It does not build enforcement images or require the Go module build token.
@@ -56,7 +57,8 @@ per-service tags (default `latest`). The legacy `CF_REGISTRY` override is honore
 `ENFORCEMENT_REGISTRY` is unset. Set the latter explicitly when CF and proxy images
 use different registries. CF/OXP images retain their own selectors. Local tags default to `dev`.
 
-CF's repository transfer does not move its published image paths. SCOPE (formerly OXP)
+CF #135 moves CF image publishing to `ghcr.io/ioc-project`; the bundled platform
+uses that registry and waits for main publication of its default `latest` tags. SCOPE (formerly OXP)
 has separate opt-in Analytics API and event-exporter image references; see the
 [upstream integration selectors and release prerequisites](../docs/dependencies.md#scope-cognition-fabric-integration).
 Changing `ENFORCEMENT_REGISTRY` does not migrate those external services or workers.

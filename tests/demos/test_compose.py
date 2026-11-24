@@ -293,7 +293,7 @@ class DemoComposeTest(unittest.TestCase):
 def demo_ce_image():
     # Standalone image check: use the published default or explicit shell settings.
     # Launcher tests cover the .env precedence; do not parse implementation text for a tag.
-    registry = os.environ.get("CF_REGISTRY") or "ghcr.io/cisco-eti"
+    registry = os.environ.get("CF_REGISTRY") or "ghcr.io/ioc-project"
     tag = os.environ.get("CF_DEMO_CE_TAG") or "latest"
     return registry.rstrip("/") + "/ioc-scale-cf-demo-ce/demo-ce:" + tag
 

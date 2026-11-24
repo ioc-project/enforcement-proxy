@@ -46,7 +46,7 @@ x-worker-base:
   environment: *id001
 services:
   ioc-scale-db:
-    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-db:${IOC_SCALE_DB_TAG:-0.2.0}
+    image: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-db:${IOC_SCALE_DB_TAG:-0.2.0}
     platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
     environment:
       POSTGRES_DB: ${IOC_SCALE_DB:-ioc-scale-db}
@@ -85,7 +85,7 @@ services:
       ioc-scale-db:
         condition: service_healthy
   ioc-scale-cf-mgmt-svc:
-    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-mgmt-svc:${CF_MGMT_SVC_TAG:-latest}
+    image: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-mgmt-svc:${CF_MGMT_SVC_TAG:-latest}
     platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
     ports:
     - 9000:9000
@@ -124,7 +124,7 @@ services:
       retries: 3
       start_period: 40s
   ioc-scale-cf-mgmt-plane-ui:
-    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cf-ui:${CF_UI_TAG:-latest}
+    image: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-ui:${CF_UI_TAG:-latest}
     platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
     ports:
     - 9001:9001
@@ -140,7 +140,7 @@ services:
       ioc-scale-cf-mgmt-svc:
         condition: service_healthy
   ioc-scale-cfn-svc:
-    image: ${CF_REGISTRY:-ghcr.io/cisco-eti}/ioc-scale-cfn-svc:${CFN_SVC_TAG:-latest}
+    image: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cfn-svc:${CFN_SVC_TAG:-latest}
     platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
     restart: unless-stopped
     ports:

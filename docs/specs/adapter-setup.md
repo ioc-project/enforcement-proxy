@@ -52,8 +52,8 @@ built-in demo profiles and does not own application runtimes or scenario verific
 
 ### Cognition Fabric and SCOPE image adoption
 
-CF source and contract links use `ioc-project/cognition-fabric`; Go dependencies retain
-the [module identities declared upstream](enforcement-contract.md#repository-transfer-and-go-module-adoption).
+CF source and contract links use `ioc-project/cognition-fabric`; Go dependencies adopt
+the [module identities declared in CF #135](enforcement-contract.md#repository-transfer-and-go-module-adoption).
 The analytics project is `ioc-project/scope`, formerly OXP. The CLI accepts a complete
 `SCOPE_ANALYTICS_API_IMAGE` reference in its platform environment for Docker and
 Kubernetes. NOA and Example MAS demos also accept `SCOPE_EVENT_EXPORTER_IMAGE`.

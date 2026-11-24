@@ -11,7 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	cfaudit "github.com/cisco-eti/cognition-fabric/cfn/pkg/audit"
+	cfaudit "github.com/ioc-project/cognition-fabric/cfn/pkg/audit"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"math/big"
@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	cfpb "github.com/cisco-eti/cognition-fabric/api/enforcement/v1"
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"

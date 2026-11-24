@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/cognition-fabric/api/enforcement/v1"
-	cfaudit "github.com/cisco-eti/cognition-fabric/cfn/pkg/audit"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	cfaudit "github.com/ioc-project/cognition-fabric/cfn/pkg/audit"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 )

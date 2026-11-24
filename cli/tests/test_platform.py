@@ -213,7 +213,7 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(secret['metadata']['name'], values['credentialsSecret'])
         self.assertEqual(secret['stringData']['db-password'], 'private-db-password')
         self.assertEqual(secret['stringData']['OPENAI_API_KEY'], 'private-llm-key')
-        self.assertEqual(values['images']['cfn'], 'ghcr.io/cisco-eti/ioc-scale-cfn-svc:qualified')
+        self.assertEqual(values['images']['cfn'], 'ghcr.io/ioc-project/ioc-scale-cfn-svc:qualified')
         self.assertEqual(values['images']['oxp'], 'registry.example/scope/analytics:v1')
         self.assertEqual(secret_path.stat().st_mode & 0o777, 0o600)
         helm = shutil.which('helm') or '/opt/homebrew/bin/helm'

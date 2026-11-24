@@ -10,7 +10,7 @@ import (
 
 	"testing"
 
-	cfpb "github.com/cisco-eti/cognition-fabric/api/enforcement/v1"
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 )
 

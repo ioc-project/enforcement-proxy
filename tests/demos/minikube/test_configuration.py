@@ -427,7 +427,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui'} <= deployments.keys())
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
                 self.assertEqual(images['noa'], 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest')
-                self.assertEqual(images['demo-ce'], 'ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce:latest')
+                self.assertEqual(images['demo-ce'], 'ghcr.io/ioc-project/ioc-scale-cf-demo-ce/demo-ce:latest')
                 self.assertEqual(images['event-exporter'], 'ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest')
                 for name in workers:
                     pod = deployments[name]['spec']['template']['spec']

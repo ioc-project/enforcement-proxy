@@ -56,7 +56,7 @@ def prepare(config):
         credentials['OPENAI_API_KEY'] = supplied['AI_GATEWAY_API_KEY']
     values = yaml.safe_load((PLATFORM_CHART / 'values.yaml').read_text())
     images = values['images']
-    cf_registry = supplied.get('CF_REGISTRY') or 'ghcr.io/cisco-eti'
+    cf_registry = supplied.get('CF_REGISTRY') or 'ghcr.io/ioc-project'
     oxp_registry = supplied.get('OXP_REGISTRY') or 'ghcr.io/cisco-eti/oxp/container-images'
     for key, image, tag in (
         ('cf-db', 'ioc-scale-db', 'IOC_SCALE_DB_TAG'),

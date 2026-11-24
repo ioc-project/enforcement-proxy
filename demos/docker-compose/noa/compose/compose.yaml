@@ -81,7 +81,7 @@ services:
       event-exporter:
         condition: service_started
 
-  # Demo CE - overlay on the CF service ioc-scale-cf-demo-ce (demo-ce, cisco-eti/ioc-scale-cf-demo-ce). The CF
+  # Demo CE - overlay on the CF service ioc-scale-cf-demo-ce. The CF
   # Compose defines the image, ports, health check and registration with CFN. This overlay adds the profile
   # demo.sh selects; the launcher supplies CF_DEMO_CE_TAG, DEMO_CE_NAME and DEMO_CE_CONFIG_FILE. Here only what is
   # specific to this demo: the MAS ID in the protected identity directory and the

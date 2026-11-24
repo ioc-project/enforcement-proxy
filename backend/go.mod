@@ -33,8 +33,6 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/cisco-eti/cognition-fabric/api v1.0.0
-	github.com/cisco-eti/cognition-fabric/cfn v0.0.0-20261123121005-f19aaa11ee58
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/emicklei/go-restful/v3 v3.12.2 // indirect
 	github.com/evanphx/json-patch/v5 v5.9.11 // indirect
@@ -50,6 +48,8 @@ require (
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 // indirect
+	github.com/ioc-project/cognition-fabric/api v1.0.0
+	github.com/ioc-project/cognition-fabric/cfn v0.0.0-20261124091058-9aec0039386b
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
@@ -97,6 +97,6 @@ require (
 
 exclude github.com/envoyproxy/envoy/contrib/golang/filters/http/source/go v0.0.0-20230324062628-466cf15f1790
 
-// CFN requires an unreleased API v1.0.0; resolve it to the same public monorepo commit.
-// Module names remain cisco-eti until CF updates its go.mod and protobuf go_package.
-replace github.com/cisco-eti/cognition-fabric/api v1.0.0 => github.com/cisco-eti/cognition-fabric/api v0.0.0-20261123121005-f19aaa11ee58
+// CFN requires an unreleased API v1.0.0; resolve it to the same monorepo commit.
+// CF PR #135 declares ioc-project modules and matching protobuf go_package options.
+replace github.com/ioc-project/cognition-fabric/api v1.0.0 => github.com/ioc-project/cognition-fabric/api v0.0.0-20261124091058-9aec0039386b
