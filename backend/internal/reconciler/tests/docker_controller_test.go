@@ -402,3 +402,52 @@ func TestDockerStartupCompilerRevisionReplacesOldGenerationWithoutOwnerEdit(t *t
 		t.Fatal("compiler revision required a fake owner identity change")
 	}
 }
+
+func TestEnvoyControllerStopsDeclaredOriginalsWhenInitialAdoptionPlanFails(t *testing.T) {
+	controller, platform, ids := controllerFixture(t)
+	delete(platform.model.Services, "worker")
+	if err := controller.Reconcile(context.Background()); err == nil {
+		t.Fatal("invalid initial plan unexpectedly activated")
+	}
+	for _, identity := range ids.Workloads {
+		_, service, _ := strings.Cut(identity.Reference, "/service:")
+		found := false
+		for _, stopped := range platform.stopped {
+			found = found || stopped == service
+		}
+		if !found {
+			t.Fatalf("failed adoption left original application %s running", service)
+		}
+	}
+	if !readControl(t, controller).Revoked {
+		t.Fatal("failed adoption kept activation valid")
+	}
+}
+
+func TestEnvoyControllerStopsPriorAppsWhenInputRebuildFails(t *testing.T) {
+	controller, platform, _ := controllerFixture(t)
+	if err := controller.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	prior := append([]string{}, controller.state.Services...)
+	if len(prior) == 0 {
+		t.Fatal("fixture has no active apps")
+	}
+	platform.stopped = nil
+	delete(platform.model.Services, "worker")
+	if err := controller.Reconcile(context.Background()); err == nil {
+		t.Fatal("invalid replacement plan unexpectedly activated")
+	}
+	for _, service := range prior {
+		found := false
+		for _, stopped := range platform.stopped {
+			found = found || stopped == service
+		}
+		if !found {
+			t.Fatalf("input rebuild failure left prior service %s running", service)
+		}
+	}
+	if !readControl(t, controller).Revoked {
+		t.Fatal("failed replacement kept activation valid")
+	}
+}

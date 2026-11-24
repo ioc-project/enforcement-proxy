@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
-	cfaudit "github.com/ioc-project/cognition-fabric/cfn/pkg/audit"
+	cfpb "github.com/cisco-eti/cognition-fabric/api/enforcement/v1"
+	cfaudit "github.com/cisco-eti/cognition-fabric/cfn/pkg/audit"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -167,13 +167,18 @@ func Main() {
 		}
 		return
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
+	if len(os.Args) == 2 && (os.Args[1] == "--healthcheck" || os.Args[1] == "--counts") {
 		client := &http.Client{Timeout: 2 * time.Second}
 		response, err := client.Get("http://127.0.0.1:8080/counts")
 		if err != nil {
 			os.Exit(1)
 		}
-		response.Body.Close()
+		defer response.Body.Close()
+		if os.Args[1] == "--counts" {
+			if _, err := io.Copy(os.Stdout, io.LimitReader(response.Body, 1024*1024)); err != nil {
+				log.Fatal(err)
+			}
+		}
 		if response.StatusCode != http.StatusOK {
 			os.Exit(1)
 		}

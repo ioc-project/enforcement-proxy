@@ -3,7 +3,9 @@
 
 """Live evidence: real calls, independent execution counts and committed CFN records."""
 
+import contextlib
 import json
+import re
 from pathlib import Path
 import sys
 import time
@@ -28,7 +30,36 @@ def request(url, body=None, headers=None):
         return error.code, json.load(error)
 
 
-def counter(role, cluster):
+def envoy_request(cluster, body, headers):
+    """Call the public Service from a disposable client Pod on the cluster network."""
+    catalogue = json.loads(cluster.kubectl("-n", PROJECT, "get", "configmap/demo-images", "-o", "json"))
+    image = catalogue["data"]["example-mas"]
+    if not re.fullmatch(r"[^\s@]+@sha256:[a-f0-9]{64}", image):
+        raise ValueError("Envoy verification requires the installed immutable application image")
+    name = "example-verify-" + uuid.uuid4().hex[:16]
+    code = """import json, sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+url = 'http://coordinator.ioc-example-mas-demo.svc.cluster.local:8000/ask'
+try:
+    response = urlopen(Request(url, data=sys.argv[1].encode(), headers=json.loads(sys.argv[2])), timeout=45)
+except HTTPError as error:
+    response = error
+with response:
+    print(json.dumps([response.status, json.load(response)]))
+"""
+    overrides = {
+        "metadata": {"annotations": {"sidecar.istio.io/inject": "false"}},
+        "spec": {"automountServiceAccountToken": False, "securityContext": {"runAsNonRoot": True, "runAsUser": 10001}},
+    }
+    raw = cluster.kubectl("-n", PROJECT, "run", name, "--image=" + image,
+                          "--image-pull-policy=IfNotPresent", "--restart=Never", "--attach=true", "--rm=true",
+                          "--quiet", "--pod-running-timeout=60s", "--overrides=" + json.dumps(overrides),
+                          "--command", "--", "python", "-c", code, body.decode(), json.dumps(headers))
+    return json.loads(raw.strip().splitlines()[-1])
+
+
+def counter(role, cluster, adapter):
     rows = json.loads(
         cluster.kubectl(
             "-n",
@@ -54,20 +85,14 @@ def counter(role, cluster):
         raise AssertionError("Expected exactly one actual ready " + role + " Pod")
     pod = ready[0]
     port = 8001 if role == "mcp" else 8000
-    raw = cluster.kubectl(
-        "-n",
-        "ioc-example-mas-demo",
-        "exec",
-        pod["metadata"]["name"],
-        "-c",
-        "app",
-        "--",
-        "python",
-        "-c",
-        "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:"
-        + str(port)
-        + "/execution-count',timeout=5))))",
-    )
+    endpoint = f"http://127.0.0.1:{port}/execution-count"
+    if adapter == "envoy":
+        container = "istio-proxy"
+        command = ["/usr/bin/curl", "--fail", "--silent", "--show-error", "--max-time", "5", endpoint]
+    else:
+        container = "app"
+        command = ["python", "-c", f"import urllib.request; print(urllib.request.urlopen({endpoint!r}, timeout=5).read().decode())"]
+    raw = cluster.kubectl("-n", PROJECT, "exec", pod["metadata"]["name"], "-c", container, "--", *command)
     result = json.loads(raw)
     result["pod_uid"] = pod["metadata"]["uid"]
     return result
@@ -141,9 +166,11 @@ def run(cluster, values, ids):
     if not blocked:
         raise ValueError("Configure a BLOCK input matching the actual CE policy")
     try:
-        with cluster.forward("coordinator", 8000) as application, cluster.forward(
-            "ioc-scale-cfn-svc", 9002
-        ) as audit:
+        with contextlib.ExitStack() as stack:
+            audit = stack.enter_context(cluster.forward("ioc-scale-cfn-svc", 9002))
+            adapter = values["DEMO_ADAPTER"]
+            if adapter != "envoy":
+                application = stack.enter_context(cluster.forward("coordinator", 8000))
             for action, text in (("allow", allowed), ("block", blocked)):
                 trace = uuid.uuid4().hex
                 native = None
@@ -157,20 +184,15 @@ def run(cluster, values, ids):
                     }
                 else:
                     before = {
-                        role: counter(role, cluster) for role in ("worker", "mcp")
+                        role: counter(role, cluster, values["DEMO_ADAPTER"]) for role in ("worker", "mcp")
                     }
-                status, result = request(
-                    application + "/ask",
-                    json.dumps({"question": text}).encode(),
-                    {
-                        "Content-Type": "application/json",
-                        "traceparent": "00-"
-                        + trace
-                        + "-"
-                        + uuid.uuid4().hex[:16]
-                        + "-01",
-                    },
-                )
+                body = json.dumps({"question": text}).encode()
+                headers = {"Content-Type": "application/json",
+                           "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01"}
+                if adapter == "envoy":
+                    status, result = envoy_request(cluster, body, headers)
+                else:
+                    status, result = request(application + "/ask", body, headers)
                 if native:
                     after = {
                         role: openshell_verify.counter(cluster, native, role)
@@ -180,7 +202,7 @@ def run(cluster, values, ids):
                         openshell_verify.inventory(cluster, ids) == native
                     ), "Native binding changed during the check"
                 else:
-                    after = {role: counter(role, cluster) for role in ("worker", "mcp")}
+                    after = {role: counter(role, cluster, values["DEMO_ADAPTER"]) for role in ("worker", "mcp")}
                 entry = {
                     "action": action,
                     "trace_id": trace,

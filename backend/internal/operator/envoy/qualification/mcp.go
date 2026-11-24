@@ -6,12 +6,11 @@ package qualification
 import (
 	"encoding/json"
 	"fmt"
-	"reflect"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	contract "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 )
 
@@ -105,9 +104,7 @@ func ValidMCPLoopbackDump(raw []byte, config contract.MCPLoopback) bool {
 }
 
 func ValidMCPGuard(container corev1.Container, image string) bool {
-	disabled, zero := false, int64(0)
-	expected := &corev1.SecurityContext{RunAsUser: &zero, RunAsNonRoot: &disabled, AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}, Add: []corev1.Capability{"NET_ADMIN", "BPF"}}, SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeUnconfined}, AppArmorProfile: &corev1.AppArmorProfile{Type: corev1.AppArmorProfileTypeUnconfined}}
-	return container.RestartPolicy == nil && container.Lifecycle == nil && container.StartupProbe == nil && container.LivenessProbe == nil && container.ReadinessProbe == nil && container.Image == image && common.DigestImage.MatchString(image) && len(container.Command) == 0 && len(container.Args) == 0 && len(container.Env) == 0 && len(container.EnvFrom) == 0 && len(container.VolumeMounts) == 0 && len(container.VolumeDevices) == 0 && container.WorkingDir == "" && len(container.Ports) == 0 && reflect.DeepEqual(container.SecurityContext, expected)
+	return nodeguard.ValidMCPGuard(container, image)
 }
 
 func ValidateCanonicalPodProtection(pod corev1.Pod, dep *appsv1.Deployment, image string) error {
@@ -117,7 +114,7 @@ func ValidateCanonicalPodProtection(pod corev1.Pod, dep *appsv1.Deployment, imag
 	retained := []corev1.Container{}
 	count := 0
 	for _, init := range copy.Spec.InitContainers {
-		if init.Name == "mcp-ingress-guard" {
+		if init.Name == nodeguard.MCPGuardInitName {
 			if image == "" || !ValidMCPGuard(init, image) {
 				return fmt.Errorf("unqualified MCP ingress guard")
 			}

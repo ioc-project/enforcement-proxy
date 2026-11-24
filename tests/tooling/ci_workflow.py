@@ -36,7 +36,11 @@ def workflow():
                         expression = selected[4:-3].strip()
                         if expression.startswith('toJSON(') and expression.endswith(')'):
                             value = value.replace('fromJSON(' + token + ')', expression[7:-1])
-                        value = value.replace(token, expression)
+                        # Composite inputs are strings even when the caller passes
+                        # a boolean expression; preserve that comparison in tests.
+                        replacement = ("format('{0}', (" + expression + "))"
+                                       if token + " == 'true'" in value else expression)
+                        value = value.replace(token, replacement)
                     elif value == '${{ ' + token + ' }}':
                         return selected
                     else:

@@ -331,7 +331,7 @@ class Setup:
             return {'adapter': config.data['adapter'], 'images': values.get('images', {}), 'operator': values.get('operator', {}).get('image', {})}
         values = native.literal_env(config.resolve(config.data['proxy']['env_file']))
         return {'adapter': config.data['adapter'], 'mode': config.data['proxy'].get('images', 'pull'),
-                'overrides': {k: v for k, v in values.items() if k.endswith('_IMAGE') or k.endswith('_TAG') or k == 'CF_REGISTRY'}}
+                'overrides': {k: v for k, v in values.items() if k.endswith('_IMAGE') or k.endswith('_TAG') or k in ('CF_REGISTRY', 'ENFORCEMENT_REGISTRY')}}
 
 
 def redact(value):

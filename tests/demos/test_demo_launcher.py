@@ -364,8 +364,12 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 self.assertEqual([(call['action'], call['build']) for call in runtime], [('up', 'false')])
                 self.assertEqual(runtime[0]['env'], str(self.owner))
                 interfaces = [call for call in self.calls() if 'up' in call and call[-1:] == ['demo-noa-ui']]
-                self.assertEqual(len(interfaces), 1)
-                self.assertIn('--no-deps', interfaces[0], 'UI startup must not recreate controller-owned workloads from their unsteered source definitions')
+                # Envoy enrollment owns the UI private-network attachment.
+                self.assertEqual(len(interfaces), 0 if adapter == 'envoy' else 1)
+                if interfaces:
+                    self.assertIn('--no-deps', interfaces[0], 'UI startup must not recreate controller-owned workloads from their unsteered source definitions')
+                if adapter == 'envoy':
+                    self.assertEqual(json.loads(runtime[0]['owner']['RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS']), {'noa': ['demo-noa-ui']})
                 values = runtime[0]['owner']
                 identity = Path(values['RUNTIME_IDENTITY_FILE'])
                 directory = Path(values['DEMO_IDENTITY_DIRECTORY'])
@@ -423,15 +427,17 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         result = self.run_demo(DEMO_IMAGES='typo')
         self.assertNotEqual(result.returncode, 0)
 
-    def test_build_prepares_selected_canonical_images_without_enrollment_or_identity(self):
+    def test_build_prepares_selected_canonical_images_without_token_or_identity(self):
         for adapter in ('envoy', 'shadi'):
             with self.subTest(adapter=adapter):
                 self.runtime_log.unlink(missing_ok=True)
                 self.log.unlink(missing_ok=True)
-                result = self.run_demo('build', adapter, DEMO_BUILD='true', GITHUB_TOKEN='fixture')
+                result = self.run_demo('build', adapter, DEMO_BUILD='true')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.runtime_calls(), [])
                 builds = [call for call in self.calls() if call[0] == 'build']
+                for call in builds:
+                    self.assertNotIn('--secret', call)
                 self.assertTrue(any('--target' in call and call[call.index('--target') + 1] == adapter for call in builds))
                 operator = next(call for call in builds if any(arg.endswith('/Dockerfile.ioc-operator') for arg in call))
                 self.assertEqual(operator[operator.index('--target') + 1], 'docker-runtime')

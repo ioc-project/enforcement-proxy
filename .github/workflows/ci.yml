@@ -4,12 +4,16 @@
 name: Go and container CI
 
 on:
+  # Stacked PRs need the same checks as PRs targeting main.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
+      publish_images:
+        description: Publish qualified preview images and chart without updating latest
+        type: boolean
+        default: false
       run_live_cf:
         description: Run the separately configured real CF smoke test
         type: boolean
@@ -23,19 +27,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  GOPRIVATE: github.com/cisco-eti/*,github.com/ioc-project/*
-  GONOSUMDB: github.com/cisco-eti/*,github.com/ioc-project/*
   REGISTRY: ghcr.io
-  OPERATOR_DOCKER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator-docker
-  OPERATOR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
-  SIDECAR_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
-  WASM_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
-  SHADI_VERIFIER_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
-  SHADI_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-host
-  OPENSHELL_MIDDLEWARE_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-openshell-middleware
-  SLIM_MCP_HOST_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
-  MCP_GUARD_IMAGE: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
-  HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts
+  OPERATOR_DOCKER_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator-docker
+  OPERATOR_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator
+  SIDECAR_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar
+  WASM_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-wasm
+  SHADI_VERIFIER_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-verifier
+  SHADI_HOST_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-host
+  OPENSHELL_MIDDLEWARE_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-openshell-middleware
+  SLIM_MCP_HOST_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-slim-mcp-host
+  NODE_GUARD_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard
+  PROTECTED_PROXY_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-protected-proxy
+  MCP_GUARD_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard
+  HELM_CHART_REGISTRY: oci://ghcr.io/ioc-project/charts
 
 jobs:
   tooling:
@@ -61,17 +65,16 @@ jobs:
           python3 -m pip install -r tests/requirements.txt
           python3 scripts/ci/lint-composite-actions.py --actionlint "$RUNNER_TEMP/bin/actionlint"
       - name: Check license headers
-        run: pipx run --spec pre-commit==4.6.1 pre-commit run addlicense --all-files --show-diff-on-failure
+        run: |
+          pipx run --spec pre-commit==4.6.1 pre-commit run addlicense --all-files --show-diff-on-failure
+          pipx run --spec pre-commit==4.6.1 pre-commit run addlicense-extra --all-files --show-diff-on-failure
       - name: Test release promotion gates
         run: python3 -m unittest discover -s scripts/deploy/tests -v
   lint:
     name: Go lint
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      GIT_CONFIG_GLOBAL: /tmp/cfn-gitconfig
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -79,34 +82,14 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
-      - name: Generate CFN module token
-        id: cfn-token
-        uses: ./.github/actions/cfn-token
-        with:
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-      - name: Authenticate Git for the private CFN module
-        env:
-          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
-        run: |
-          git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Run local lint and build gates
         run: make lint build
-      - name: Remove CFN module credentials
-        if: always()
-        run: rm -f "$GIT_CONFIG_GLOBAL"
 
   test:
     name: Go test
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      GIT_CONFIG_GLOBAL: /tmp/cfn-gitconfig
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
@@ -117,20 +100,6 @@ jobs:
           go-version: '1.25.9'
           cache-dependency-path: |
             backend/go.sum
-      - name: Generate CFN module token
-        id: cfn-token
-        uses: ./.github/actions/cfn-token
-        with:
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-      - name: Authenticate Git for the private CFN module
-        env:
-          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
-        run: |
-          git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -138,9 +107,6 @@ jobs:
         run: python3 -m pip install -r tests/requirements.txt
       - name: Run tests
         run: make test
-      - name: Remove CFN module credentials
-        if: always()
-        run: rm -f "$GIT_CONFIG_GLOBAL"
 
   proto:
     name: Proto checks
@@ -197,8 +163,7 @@ jobs:
 
   container-images:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ${{ matrix.arch.runner }}
     # The operator builds helper, both operator variants and host on a cold runner.
     timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
@@ -214,58 +179,53 @@ jobs:
             file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
             target: ''
             go: true
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar
           - &image-wasm
             name: wasm
             context: .
             file: deployments/docker/Dockerfile.traceparent-wasm
             target: ''
             go: false
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-wasm
           - &image-shadi-verifier
             name: shadi-verifier
             context: .
             file: deployments/docker/Dockerfile.ioc-shadi-verifier
             target: runtime
             go: true
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-verifier
           - &image-operator
             name: operator
             context: .
             file: deployments/docker/Dockerfile.ioc-operator
             target: ''
             go: true
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator
           - &image-openshell-middleware
             name: openshell-middleware
             context: .
             file: deployments/docker/Dockerfile.ioc-openshell-middleware
             target: runtime
             go: true
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-openshell-middleware
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-openshell-middleware
           - &image-slim-mcp-host
             name: slim-mcp-host
             context: .
             file: deployments/docker/Dockerfile.ioc-slim-mcp-host
             target: ''
             go: false
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-slim-mcp-host
     steps: &native-image-steps
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ci/native-image
         with:
           image: ${{ toJSON(matrix.image) }}
           arch: ${{ toJSON(matrix.arch) }}
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
+          export-images: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_images) }}
 
   container-images-other:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 40
     strategy:
@@ -274,19 +234,32 @@ jobs:
         arch:
           - {name: amd64, platform: linux/amd64, runner: ubuntu-24.04}
         image:
+          - &image-node-guard
+            name: node-guard
+            context: .
+            file: deployments/docker/Dockerfile.ioc-node-guard
+            target: runtime
+            go: true
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard
+          - &image-protected-proxy
+            name: protected-proxy
+            context: .
+            file: deployments/docker/Dockerfile.ioc-protected-proxy
+            target: runtime
+            go: true
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-protected-proxy
           - &image-mcp-ingress-guard
             name: mcp-ingress-guard
             context: .
             file: deployments/docker/Dockerfile.mcp-ingress-guard
             target: ''
             go: false
-            tag: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
+            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard
     steps: *native-image-steps
 
   container-images-arm64:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ${{ matrix.arch.runner }}
     # The operator builds helper, both operator variants and host on a cold runner.
     timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
@@ -302,13 +275,14 @@ jobs:
           - *image-operator
           - *image-openshell-middleware
           - *image-slim-mcp-host
+          - *image-node-guard
+          - *image-protected-proxy
           - *image-mcp-ingress-guard
     steps: *native-image-steps
 
   docker-build:
     name: Container build
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false))
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     needs: [container-images, container-images-other, container-images-arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -337,8 +311,7 @@ jobs:
 
   platform-validation:
     name: Envoy ABI (${{ matrix.platform }})
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     strategy:
@@ -347,19 +320,12 @@ jobs:
         include:
           - {platform: linux/amd64, arch: amd64, runner: ubuntu-24.04}
           - {platform: linux/arm64, arch: arm64, runner: ubuntu-24.04-arm}
-    env:
-      GIT_CONFIG_GLOBAL: /tmp/cfn-platform-gitconfig
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ci/envoy-abi
         with:
           arch: ${{ matrix.arch }}
           platform: ${{ matrix.platform }}
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
 
   helm:
     name: Helm deployment checks
@@ -390,48 +356,32 @@ jobs:
 
   integration-fixtures:
     name: Shared integration fixtures
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ci/integration-fixtures
-        with:
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
 
   integration-suites:
     needs: [container-images, integration-fixtures]
     name: Integration suite (${{ matrix.suite }})
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         suite: [services, envoy, shadi, openshell]
-    env:
-      GIT_CONFIG_GLOBAL: /tmp/cfn-integration-gitconfig
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ci/integration-suite
         with:
           suite: ${{ matrix.suite }}
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
 
   integration:
     name: CFN audit, Envoy and SHADi integration
-    # Paused until private CFN/Vault access is restored; resume with PRIVATE_CFN_CI_ENABLED=true.
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false))
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false)
     needs: [integration-suites]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -443,12 +393,11 @@ jobs:
 
   live-cf:
     name: Opt-in real CF contract smoke test
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' && inputs.run_live_cf)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_cf
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: integration-cf
     env:
-      GIT_CONFIG_GLOBAL: /tmp/cfn-live-gitconfig
       TEST_CF_ENFORCEMENT_ADDRESS: ${{ secrets.TEST_CF_ENFORCEMENT_ADDRESS }}
       TEST_CF_ENFORCEMENT_MAS_ID: ${{ secrets.TEST_CF_ENFORCEMENT_MAS_ID }}
       TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID: ${{ secrets.TEST_CF_ENFORCEMENT_SOURCE_AGENT_ID }}
@@ -461,19 +410,6 @@ jobs:
         with:
           go-version: '1.25.9'
           cache-dependency-path: backend/go.sum
-      - name: Generate CFN module token
-        id: cfn-token
-        uses: ./.github/actions/cfn-token
-        with:
-          vault-url: ${{ vars.KEEPER_URL }}
-          vault-namespace: ${{ vars.VAULT_NAMESPACE }}
-          vault-secret-path: ${{ vars.VAULT_SECRET_PATH }}
-          role-id: ${{ secrets.VAULT_APPROLE_ROLE_ID }}
-          secret-id: ${{ secrets.VAULT_APPROLE_SECRET_ID }}
-      - name: Authenticate private Go module
-        env:
-          CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
-        run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Test configured real CF (missing configuration fails)
         run: make integration-cf
       - name: Upload real CF evidence
@@ -483,13 +419,10 @@ jobs:
           name: live-cf-results
           path: integration-results/
           if-no-files-found: warn
-      - name: Remove CFN module credentials
-        if: always()
-        run: rm -f "$GIT_CONFIG_GLOBAL"
 
   publish:
     name: Publish GHCR images and Helm chart
-    if: vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_images))
     needs: [tooling, lint, test, proto, wasm, shadi-rust, demo-applications, helm, platform-validation, docker-build, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -498,4 +431,17 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      - name: Require every publication gate to pass
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          results = json.loads(os.environ['NEEDS_JSON'])
+          rejected = {name: job['result'] for name, job in results.items() if job['result'] != 'success'}
+          if not results or rejected:
+              raise SystemExit(f'Publication requires all gates to pass: {rejected}')
+          PYTHON
       - uses: ./.github/actions/ci/publish
+        with:
+          update-latest: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

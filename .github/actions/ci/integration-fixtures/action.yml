@@ -3,40 +3,10 @@
 
 name: CI integration-fixtures
 description: Execute integration fixtures checks while the caller owns job gates and permissions.
-inputs:
-  vault-url:
-    description: vault url
-    required: false
-    default: ''
-  vault-namespace:
-    description: vault namespace
-    required: false
-    default: ''
-  vault-secret-path:
-    description: vault secret path
-    required: false
-    default: ''
-  role-id:
-    description: role id
-    required: false
-    default: ''
-  secret-id:
-    description: secret id
-    required: false
-    default: ''
 runs:
   using: composite
   steps:
   - uses: docker/setup-buildx-action@v3
-  - name: Generate CFN module token
-    id: cfn-token
-    uses: ./.github/actions/cfn-token
-    with:
-      vault-url: ${{ inputs.vault-url }}
-      vault-namespace: ${{ inputs.vault-namespace }}
-      vault-secret-path: ${{ inputs.vault-secret-path }}
-      role-id: ${{ inputs.role-id }}
-      secret-id: ${{ inputs.secret-id }}
   - name: Build POSIX application fixture
     uses: docker/build-push-action@v6
     with:
@@ -45,7 +15,6 @@ runs:
       target: posix-runtime
       load: true
       tags: ioc-controller-application:ci-${{ github.sha }}
-      secrets: github_token=${{ steps.cfn-token.outputs.token }}
       cache-from: type=gha,scope=integration-fixtures
   - name: Build protocol fixture from shared build
     uses: docker/build-push-action@v6
@@ -55,7 +24,6 @@ runs:
       target: runtime
       load: true
       tags: ioc-composed-fixture:ci-${{ github.sha }}
-      secrets: github_token=${{ steps.cfn-token.outputs.token }}
       cache-to: type=gha,mode=max,scope=integration-fixtures
   - name: Build native OpenShell application fixture
     uses: docker/build-push-action@v6

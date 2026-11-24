@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Installation controller
 
 The controller owns automatic adapter setup for exact workload references in its
@@ -253,3 +258,15 @@ does not establish a new live continuity measurement.
 
 Audit delivery goes directly to CFN. `AuditCFNReachable` is diagnostic and does not gate
 admission or activation; failed delivery retries in bounded volatile memory, with possible loss.
+
+## Native node containment prerequisite
+
+New Envoy release bundles require `nodeGuardImage` and the installation's public
+`nodeGuardPublicKey`. Enable one administrator-owned `nodeGuard` installer for the selected
+namespaces, with an existing signing Secret and exact CNI conflist. The generated trusted
+helper requires NET_ADMIN; application containers do not receive it. Use the qualified proxy
+derivative so Istio validation dispatches normally and runtime proxy starts under the supervisor.
+The dependent SHADi PR adds native runtime `IOC_NODE_GUARD_IMAGE` and `IOC_NODE_GUARD_PUBLIC_KEY`;
+its application UID must differ from host UID 65532 and networking is IPC-only. Direct providers
+and application HTTP exporters require explicit trusted mediation. See [installation and evidence](../../node-guard/README.md).
+These prerequisites are not retroactively qualified by the historical campaigns above.

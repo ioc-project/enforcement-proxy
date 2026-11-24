@@ -17,6 +17,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	statusreport "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/status"
+	envoydiscovery "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/discovery"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
@@ -99,7 +100,7 @@ func (r *Writer) Write(ctx context.Context, b *unstructured.Unstructured, pods m
 		for _, reason := range r.Observation.Unsupported[workload] {
 			Unsupported = append(Unsupported, reason)
 		}
-		_ = unstructured.SetNestedMap(b.Object, map[string]interface{}{"mediated": mediated, "unsupported": Unsupported}, "status", "coverage")
+		_ = unstructured.SetNestedMap(b.Object, map[string]interface{}{"mediated": mediated, "operationalOnly": envoydiscovery.OperationalOnly(spec), "unsupported": Unsupported}, "status", "coverage")
 	}
 	_ = unstructured.SetNestedField(b.Object, phase, "status", "phase")
 	_ = unstructured.SetNestedField(b.Object, generation, "status", "desiredGeneration")

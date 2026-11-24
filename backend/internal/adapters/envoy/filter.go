@@ -20,6 +20,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy/activitycontext"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/protocolcontext"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
@@ -111,12 +112,37 @@ func (f *HTTPFilter) DecodeHeaders(headers HeaderMap, endStream bool) Status {
 		route, configured = f.cfg.Routes.MatchPeer(headers.Get(":path"), f.callbacks.PeerInfo())
 	}
 	if !configured {
+		if len(f.cfg.Routes.ControlRoutes) > 0 && f.cfg.Routes.MatchControlPeer(headers.Get(":method"), headers.Get(":path"), f.callbacks.PeerInfo()) {
+			// Explicit operational POST routes include telemetry and trusted ingress
+			// forwarding; their body is part of that exact capability. Other
+			// operational methods remain bodyless, as do protocol GET/DELETE controls.
+			if (!endStream && headers.Get(":method") != "POST") || headers.Get("upgrade") != "" {
+				return f.rejectUnmapped()
+			}
+			return Continue
+		}
+		if f.cfg.Routes.UnmatchedAction == "deny" {
+			return f.rejectUnmapped()
+		}
+		return Continue
+	}
+	strict := f.strictRoute(route)
+	if strict {
+		// Strict generated business routes are POST-only. GET and DELETE are
+		// capabilities only when explicitly listed on a protocol route.
+		if strings.ContainsAny(headers.Get(":path"), "?#") || headers.Get("upgrade") != "" {
+			return f.rejectUnmapped()
+		}
+		if headers.Get(":method") != "POST" {
+			if hasMethod(route.ControlHTTPMethods, headers.Get(":method")) && endStream && route.ValidateControlPeer(f.callbacks.PeerInfo()) == nil {
+				return Continue
+			}
+			return f.rejectUnmapped()
+		}
+	} else if len(route.JSONRPCMethods) > 0 && headers.Get(":method") != "POST" {
 		return Continue
 	}
 	metadata := route.Metadata()
-	if len(route.JSONRPCMethods) > 0 && headers.Get(":method") != "POST" {
-		return Continue
-	}
 	f.configured = true
 	f.metadata = metadata
 	f.route = route
@@ -232,7 +258,7 @@ func (f *HTTPFilter) DecodeData(body []byte, endStream bool) Status {
 	}
 	if remaining < len(body) {
 		f.bodyTruncated = true
-		if f.route.ActivityProfile == "boundary" || len(f.route.JSONRPCMethods) > 0 {
+		if f.route.ActivityProfile == "boundary" || f.jsonRPCSelection() {
 			return f.rejectAdmission(413, "boundary input exceeds complete snapshot limit")
 		}
 	}
@@ -256,18 +282,29 @@ func (f *HTTPFilter) DecodeTrailers() Status {
 }
 
 func (f *HTTPFilter) startMediation() Status {
-	if len(f.route.JSONRPCMethods) > 0 {
+	if f.jsonRPCSelection() {
 		// JSON-RPC member names are case-sensitive. Struct decoding folds
 		// keys such as METHOD, unlike the application's exact-key dispatch.
 		var rpc map[string]json.RawMessage
 		var selectedMethod string
-		if json.Unmarshal(f.body, &rpc) != nil || json.Unmarshal(rpc["method"], &selectedMethod) != nil || selectedMethod == "" {
+		var parseErr error
+		if f.strictRoute(f.route) {
+			rpc, parseErr = protocolcontext.Object(f.body)
+		} else {
+			parseErr = json.Unmarshal(f.body, &rpc)
+		}
+		if parseErr != nil || json.Unmarshal(rpc["method"], &selectedMethod) != nil || selectedMethod == "" {
 			return f.rejectAdmission(400, "invalid JSON-RPC envelope")
 		}
 		selected := false
 		for _, method := range f.route.JSONRPCMethods {
 			if method == selectedMethod {
 				selected = true
+			}
+		}
+		if !selected && f.strictRoute(f.route) {
+			if !hasMethod(f.route.JSONRPCControlMethods, selectedMethod) || f.route.ValidateControlPeer(f.callbacks.PeerInfo()) != nil {
+				return f.rejectAdmission(403, "unapproved JSON-RPC operation or peer binding")
 			}
 		}
 		if !selected {
@@ -380,17 +417,23 @@ func (f *HTTPFilter) mediate() {
 	f.callbackMu.Unlock()
 	var decision mediation.Decision
 	var err error
+	// Report only the rejection category, never request data or an error that
+	// could contain credentials, projection paths or a transport response.
+	rejectInput := func(cause error, category string) (mediation.Decision, error) {
+		slog.Warn("Enforcement initial validation rejected", "stage", "enforcement.validation_rejected", "cause", category)
+		return f.cfg.Mediation.Reject(in, cause)
+	}
 	if referenceErr != nil {
-		decision, err = f.cfg.Mediation.Reject(in, referenceErr)
+		decision, err = rejectInput(referenceErr, "activity_context")
 	} else if f.deadlineError != nil {
-		decision, err = f.cfg.Mediation.Reject(in, f.deadlineError)
+		decision, err = rejectInput(f.deadlineError, "decision_deadline")
 	} else if f.mediationCtx.Err() != nil {
-		decision, err = f.cfg.Mediation.Reject(in, f.mediationCtx.Err())
+		decision, err = rejectInput(f.mediationCtx.Err(), "decision_context")
 	} else if activationErr != nil {
-		decision, err = f.cfg.Mediation.Reject(in, activationErr)
+		decision, err = rejectInput(activationErr, "activation")
 	} else if peerErr != nil {
 		slog.Warn("Envoy peer binding rejected", "stage", "peer.rejected", "cause", peerErr, "certificate_validated", peer.CertificateValidated, "uri_san_count", len(peer.URISANs), "upstream_cluster", peer.UpstreamCluster)
-		decision, err = f.cfg.Mediation.Reject(in, peerErr)
+		decision, err = rejectInput(peerErr, "peer_binding")
 	} else {
 		if f.route.ActivityProfile == "boundary" {
 			decision, err = f.cfg.Boundary.Mediate(f.mediationCtx, f.cfg.Mediation, in, f.snapshot, f.transportParent)
@@ -568,4 +611,37 @@ func (f *HTTPFilter) recordFinal(record req.Record) {
 	if err := f.cfg.Mediation.RecordFinal(context.Background(), record); err != nil {
 		slog.Error("sidecar audit final record failed", "audit_record_id", record.ID, "trace_id", record.TraceID, "span_id", f.spanID, "error", err)
 	}
+}
+
+func hasMethod(methods []string, selected string) bool {
+	for _, method := range methods {
+		if method == selected {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *HTTPFilter) strictRoute(route Route) bool {
+	return f.cfg.Routes.UnmatchedAction == "deny" || route.JSONRPCControlMethods != nil || route.ControlHTTPMethods != nil
+}
+
+func (f *HTTPFilter) jsonRPCSelection() bool {
+	return len(f.route.JSONRPCMethods) > 0 || len(f.route.JSONRPCControlMethods) > 0
+}
+
+// Unmapped traffic has no canonical identity or protected activity reference.
+// Deny it locally without creating a fabricated mediation/audit input.
+func (f *HTTPFilter) rejectUnmapped() Status {
+	f.callbackMu.Lock()
+	defer f.callbackMu.Unlock()
+	f.decisionMu.Lock()
+	if f.streamEnded || f.started {
+		f.decisionMu.Unlock()
+		return Running
+	}
+	f.started, f.localReply = true, true
+	f.decisionMu.Unlock()
+	f.callbacks.SendLocalReply(403, "blocked: unapproved HTTP route or method\n")
+	return Running
 }

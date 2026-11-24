@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Backend test layout
 
 All `*_test.go` files live below an owning `tests/` directory, including command and
@@ -40,7 +45,7 @@ executes a bounded echo. The optional physical subtest uses the operator's actua
 observer. Prerequisites and the dated evidence scope are in the
 [operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10).
 
-`fixtures/{adaptersetup,boundaryfixture,composedfixture,tracebridgefixture}` contains the isolated
+`fixtures/{adaptersetup,boundaryfixture,composedfixture,nativeguard,tracebridgefixture}` contains the isolated
 qualification executables. Adapter setup and composed fixture implementations live in
 `internal/application`, with external unit suites in `tests/`. Their command entry points stay separate from
 production commands under `cmd/`. Integration Dockerfiles and runners build these fixture paths.

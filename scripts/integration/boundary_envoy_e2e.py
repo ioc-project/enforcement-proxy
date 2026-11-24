@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--plugin", type=Path, required=True)
     parser.add_argument("--fixture-binary", type=Path, required=True)
     parser.add_argument("--envoy-image", default="envoyproxy/envoy:contrib-v1.38.0")
+    parser.add_argument("--envoy-platform")
     parser.add_argument("--envoy-entrypoint", default="/usr/local/bin/envoy")
     args = parser.parse_args()
     prefix = "ioc-boundary-test-" + secrets.token_hex(6)
@@ -79,7 +80,8 @@ def main():
                            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://fixture:8080/v1/traces", "BOUNDARY_HOLD_TIMEOUT": "5s",
                            "OTEL_SERVICE_NAME": "ioc-boundary-test", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed"}
             env_args = [item for key, value in environment.items() for item in ("-e", key + "=" + value)]
-            docker("run", "-d", "--name", envoy, "--network", prefix, "-p", "127.0.0.1::18080",
+            platform_args = ["--platform", args.envoy_platform] if args.envoy_platform else []
+            docker("run", "-d", "--name", envoy, "--network", prefix, "-p", "127.0.0.1::18080", *platform_args,
                    "--entrypoint", args.envoy_entrypoint,
                    "-v", str(directory) + ":/config:ro", "-v", str(args.plugin.resolve()) + ":/plugin.so:ro",
                    *env_args, args.envoy_image, "-c", "/config/envoy.json", "--concurrency", "1", "--log-level", "warn")

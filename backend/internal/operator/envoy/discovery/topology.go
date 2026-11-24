@@ -22,6 +22,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
 )
 
@@ -121,7 +122,7 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 			return nil, nil, nil, err
 		}
 		members[name] = identity
-		specs[name] = envoy.SidecarSpec{Mediation: &envoy.MediationSpec{Inbound: &envoy.DirectionSpec{Routes: []envoy.Route{}}, Outbound: &envoy.DirectionSpec{Routes: []envoy.Route{}}}}
+		specs[name] = envoy.SidecarSpec{Mediation: &envoy.MediationSpec{Inbound: &envoy.DirectionSpec{Routes: []envoy.Route{}, UnmatchedAction: "deny"}, Outbound: &envoy.DirectionSpec{Routes: []envoy.Route{}, UnmatchedAction: "deny"}}}
 	}
 	services := &corev1.ServiceList{}
 	if err := r.List(ctx, services, client.InNamespace(namespace)); err != nil {
@@ -270,6 +271,9 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 		if err != nil {
 			return nil, nil, nil, err
 		}
+		if _, err := contract.ParseProviderTLS(dep.Spec.Template.Annotations[contract.ProviderTLSAnnotation], settings); err != nil {
+			return nil, nil, nil, err
+		}
 		sa := dep.Spec.Template.Spec.ServiceAccountName
 		if sa == "" {
 			sa = "default"
@@ -277,6 +281,10 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 		local := &envoy.WorkloadIdentity{MASID: ids.MASID, SourceAgentID: member.AgentID, Namespace: namespace, ServiceAccount: sa, DeploymentUID: string(dep.UID)}
 		add := func(t target, destination, protocol, item, activity, path string, methods []string) {
 			route := envoy.Route{Path: path, MASID: ids.MASID, SourceAgentID: member.AgentID, DestinationAgentID: destination, Protocol: protocol, ItemKind: item, OperatingModel: "white-box", ActivityProfile: "external", ActivityContext: activity, UpstreamCluster: fmt.Sprintf("outbound|%d||%s", t.port, t.host), SourceMode: "istio_local_workload", LocalWorkload: local, JSONRPCMethods: methods}
+			if protocol == "mcp" {
+				route.JSONRPCControlMethods = []string{"initialize", "notifications/initialized", "tools/list", "ping", "server/discover"}
+				route.ControlHTTPMethods = []string{"GET", "DELETE"}
+			}
 			specs[name].Mediation.Outbound.Routes = append(specs[name].Mediation.Outbound.Routes, route)
 			if t.dep != "" {
 				route.SourceMode = ""
@@ -345,6 +353,9 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 			}
 		}
 	}
+	if err := r.addOperationalControls(ctx, namespace, byName, specs, resolveIngressTarget(serviceByName, byName)); err != nil {
+		return nil, nil, nil, err
+	}
 	profiles := map[string]string{}
 	mediated := 0
 	for name, spec := range specs {
@@ -352,14 +363,14 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 		mediated += count
 		// Identity propagation also applies to route-free declared members. Keep
 		// their lack of mediated coverage explicit through qualification and status.
-		if count == 0 {
+		if count == 0 && !OperationalOnly(spec) {
 			unsupported[name] = append(unsupported[name], "NoSupportedMediatedConnection")
 		}
 		for _, direction := range []struct {
-			name   string
-			routes []envoy.Route
-		}{{"inbound", spec.Mediation.Inbound.Routes}, {"outbound", spec.Mediation.Outbound.Routes}} {
-			if err := (envoy.RouteTable{Direction: direction.name, Routes: direction.routes}).Validate(); err != nil {
+			name string
+			spec *envoy.DirectionSpec
+		}{{"inbound", spec.Mediation.Inbound}, {"outbound", spec.Mediation.Outbound}} {
+			if err := (envoy.RouteTable{Direction: direction.name, Routes: direction.spec.Routes, UnmatchedAction: direction.spec.UnmatchedAction, ControlRoutes: direction.spec.ControlRoutes}).Validate(); err != nil {
 				return nil, nil, nil, common.DiagnosticError("generated route topology is ambiguous or unsupported")
 			}
 		}
@@ -373,4 +384,37 @@ func (r *Discovery) BuildTopology(ctx context.Context, namespace string, ids rec
 		return nil, nil, nil, common.DiagnosticError("deployment has no supported declared connections")
 	}
 	return profiles, members, unsupported, nil
+}
+
+// OperationalOnly identifies an explicit contained public caller with no
+// business connections. Controls never become CF-authorized business routes.
+func OperationalOnly(spec envoy.SidecarSpec) bool {
+	if spec.Mediation == nil || spec.Mediation.Inbound == nil || spec.Mediation.Outbound == nil {
+		return false
+	}
+	if len(spec.Mediation.Inbound.Routes)+len(spec.Mediation.Outbound.Routes) != 0 {
+		return false
+	}
+	// Only the explicit NOA public caller integration qualifies as operational-only.
+	// Telemetry/probes alone cannot turn an arbitrary route-free member Active.
+	public := false
+	for _, c := range spec.Mediation.Inbound.ControlRoutes {
+		if c.Method == "POST" && c.Path == "/ask" && c.SourceURISAN == "" {
+			public = true
+		}
+	}
+	if !public {
+		return false
+	}
+	for _, ask := range spec.Mediation.Outbound.ControlRoutes {
+		if ask.Method != "POST" || ask.Path != "/ask" {
+			continue
+		}
+		for _, ready := range spec.Mediation.Outbound.ControlRoutes {
+			if ready.Method == "GET" && ready.Path == "/ready" && ready.UpstreamCluster == ask.UpstreamCluster {
+				return true
+			}
+		}
+	}
+	return false
 }

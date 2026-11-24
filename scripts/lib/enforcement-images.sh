@@ -32,7 +32,9 @@ enforcement_image() {
     tag="$(enforcement_setting "$tag_key" "${ENFORCEMENT_LOCAL_ENV_FILES[@]}")" || return
     printf '%s:%s' "$local_repository" "${tag:-dev}"
   else
-    registry="$(enforcement_setting CF_REGISTRY)" || return; registry="${registry:-ghcr.io/cisco-eti}"
+    registry="$(enforcement_setting ENFORCEMENT_REGISTRY)" || return
+    if [[ -z "$registry" ]]; then registry="$(enforcement_setting CF_REGISTRY)" || return; fi
+    registry="${registry:-ghcr.io/ioc-project}"
     tag="$(enforcement_setting "$tag_key")" || return
     printf '%s/%s:%s' "${registry%/}" "$published_repository" "${tag:-latest}"
   fi
@@ -49,7 +51,9 @@ enforcement_resolve_images() {
   SLIM_MCP_HOST_IMAGE="$(enforcement_image SLIM_MCP_HOST_IMAGE ENFORCEMENT_SLIM_MCP_HOST_TAG ioc-enforcement-slim-mcp-host ioc-scaling-enforcement-proxy-slim-mcp-host)" || return
   OPERATOR_IMAGE="$(enforcement_image OPERATOR_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator ioc-scaling-enforcement-proxy-operator)" || return
   MCP_GUARD_IMAGE="$(enforcement_image MCP_GUARD_IMAGE ENFORCEMENT_MCP_GUARD_TAG ioc-mcp-ingress-guard ioc-scaling-enforcement-proxy-mcp-ingress-guard)" || return
-  export SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
+  NODE_GUARD_IMAGE="$(enforcement_image NODE_GUARD_IMAGE ENFORCEMENT_NODE_GUARD_TAG ioc-node-guard ioc-scaling-enforcement-proxy-node-guard)" || return
+  PROTECTED_PROXY_IMAGE="$(enforcement_image PROTECTED_PROXY_IMAGE ENFORCEMENT_PROTECTED_PROXY_TAG ioc-enforcement-protected-proxy ioc-scaling-enforcement-proxy-protected-proxy)" || return
+  export NODE_GUARD_IMAGE PROTECTED_PROXY_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
 }
 
 enforcement_require_buildable() {

@@ -339,10 +339,10 @@ class RuntimeSetupCommandsTest(unittest.TestCase):
         self.assertIn('ioc-enforcement-shadi-verifier:dev', images)
         self.assertNotIn('ioc-enforcement-slim-mcp-host:dev', images)
 
-    def test_build_passes_a_target_only_to_the_docker_operator(self):
+    def test_build_without_token_passes_a_target_only_to_the_docker_operator(self):
         result = subprocess.run(
             ['/bin/bash', str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'build'],
-            cwd=self.root, env=self.env | {'GITHUB_TOKEN': 'unit-build-secret'},
+            cwd=self.root, env=self.env,
             capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         builds = [call['args'] for call in self.log()
@@ -352,6 +352,7 @@ class RuntimeSetupCommandsTest(unittest.TestCase):
                          {'Dockerfile.ioc-operator', 'Dockerfile.enforcement-proxy-runtime-sidecar',
                           'Dockerfile.traceparent-wasm'})
         for args in builds:
+            self.assertNotIn('--secret', args)
             self.assertNotIn('', args)
             dockerfile = Path(args[args.index('-f') + 1]).name
             if dockerfile == 'Dockerfile.ioc-operator':

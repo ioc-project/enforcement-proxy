@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # NOA A2A MAS
 
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
@@ -49,8 +54,9 @@ its dated runtime and does not qualify this direct-delivery architecture.
 | SHADi | Application IPC with generated trusted sender/receiver hosts | Ingress and A2A; experimental native MCP `tools/call`; LLM remains direct |
 | OpenShell | Native HTTP clients in NVIDIA sandboxes | Configured HTTP/1.x A2A/MCP/LLM egress; browser ingress remains unmediated |
 
-Envoy uses the original application URLs as input. Its gateway shares the guarded
-MCP loopback namespace; the controller derives the listener, routes, clusters,
+Envoy uses the original application URLs as input. Its gateway joins per-process private isolated networks; MCP runs on its own
+network rather than sharing the externally connected gateway namespace. Only the UI is an explicit
+trusted ingress peer of `noa`. The controller derives the listener, routes, clusters,
 SidecarSpec and steering. There are no demo Envoy YAML or preparer containers.
 
 All three adapters preserve the ingress caller (`noa`) and moderator
@@ -68,7 +74,7 @@ receiver gate, MLS or non-bypassability claim.
 cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
 chmod 600 demos/docker-compose/noa/.env
 # Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
-# Export GITHUB_TOKEN for local private-module builds, or select published images.
+# Public CF modules require no build token; private application images need registry access.
 make demo name=noa adapter=envoy action=doctor
 make demo name=noa adapter=envoy images=local
 make demo name=noa adapter=envoy action=verify
@@ -205,7 +211,9 @@ containers are removed afterward.
 
 ## Telemetry and events
 
-The MAS exports AGNTCY Observe telemetry to `OTLP_HTTP_ENDPOINT=http://otel-collector:4318`.
+The MAS exports AGNTCY Observe telemetry to `OTLP_HTTP_ENDPOINT=http://otel-collector:4318` as the original input.
+Envoy rewrites the effective endpoint through exact certificate-bound gateway controls; SDK TLS
+settings use that process's generated credentials. Other adapters retain their documented transport.
 The collector configuration in [config/telemetry/otel-collector.yaml](config/telemetry/otel-collector.yaml)
 sends traces, metrics and logs to ClickHouse, and the logs also to the event exporter.
 The exporter normalizes them into realtime client events and POSTs those that match
@@ -557,7 +565,7 @@ suite armed four route BLOCKs per trace through the former `trace-fixture` CE, c
 its audit/OXP/ClickHouse evidence and checked unchanged protected-agent counters, plus
 fail-closed CFN/OXP/verifier outages. The fixture has since been removed; this result
 qualifies the historical disposition-application path, not the current content-rule drivers.
-The [Demo CE README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)
+The [Demo CE README](https://github.com/ioc-project/cognition-fabric/tree/main/samples/demo-ce)
 describes the current CE.
 
 Limits: Demo-CE is the only CE in this demo; this is not production semantic evaluation.

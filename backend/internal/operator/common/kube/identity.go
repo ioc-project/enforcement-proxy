@@ -6,6 +6,7 @@ package kube
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"reflect"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -36,7 +37,7 @@ func PatchEnvironment(dep *appsv1.Deployment, identity reconciler.WorkloadIdenti
 	}
 	for i := range dep.Spec.Template.Spec.Containers {
 		container := &dep.Spec.Template.Spec.Containers[i]
-		if container.Name == "istio-proxy" {
+		if container.Name == "istio-proxy" || container.Name == nodeguard.HelperName {
 			continue
 		}
 		if ledger.Before[container.Name] == nil {
@@ -103,7 +104,7 @@ func ValidateAdmission(pod corev1.Pod, dep appsv1.Deployment, identity reconcile
 		return err
 	}
 	for _, app := range expected.Spec.Template.Spec.Containers {
-		if app.Name == "istio-proxy" {
+		if app.Name == "istio-proxy" || app.Name == nodeguard.HelperName {
 			continue
 		}
 		found := false

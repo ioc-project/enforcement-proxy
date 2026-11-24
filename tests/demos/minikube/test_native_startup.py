@@ -30,17 +30,44 @@ class NativeStartupTest(unittest.TestCase):
         build.assert_not_called();qualification.assert_not_called()
         self.assertFalse(any('boundary' in str(call.args) or 'go' in call.args for call in command.call_args_list))
 
+    def test_envoy_imports_cached_foreign_cf_image_as_an_immutable_artifact(self):
+        current = driver(); cluster = Mock(context='ioc-noa-test')
+        cluster.forward.return_value = contextlib.nullcontext('http://127.0.0.1:5000')
+        cluster.kubectl.return_value = ''
+        def command(*args, **kwargs):
+            if args[:3] == ('docker', 'image', 'inspect'):
+                return '[{"Architecture":"amd64","Os":"linux"}]'
+            if args[:3] == ('minikube', 'image', 'ls'):
+                return 'cached:cf\n'
+            return ''
+        with tempfile.TemporaryDirectory() as directory, patch.object(current, 'ADAPTER', 'envoy'), \
+                patch.object(current, 'ENV', {}), patch.object(current, 'LOCAL_IMAGES', ()), \
+                patch.object(current, 'IMAGE_SOURCES', {'cfn': 'cached:cf'}), \
+                patch.object(current, 'deployment_image_keys', return_value={'cfn'}), \
+                patch.object(current, 'resolve_identity'), patch.object(current, 'require_fresh_installation'), \
+                patch.object(current, 'require_network_policy'), patch.object(current, 'registry'), \
+                patch.object(current, 'credentials', return_value={'llm-base': 'https://provider/v1', 'llm-key': 'key', 'llm-model': 'model'}), \
+                patch.object(current.helm_deploy, 'install'), patch.object(current, 'configure') as configure, \
+                patch.object(current, 'command', side_effect=command), \
+                patch.object(current.native_images, 'push_local', return_value='localhost:5000/cfn@sha256:' + 'a' * 64) as stage:
+            current.up(cluster, Path(directory))
+        stage.assert_called_once()
+        self.assertEqual(stage.call_args.args[0], cluster)
+        self.assertEqual(stage.call_args.args[2:], ('cfn', 'cached:cf', 'http://127.0.0.1:5000'))
+        self.assertEqual(configure.call_args.args[2]['cfn'], 'localhost:5000/cfn@sha256:' + 'a' * 64)
+
     def test_startup_reuses_only_an_existing_digest_qualified_bundle(self):
         import json
-        current=driver();images={'plugin':'registry/filter@sha256:'+'a'*64,'wasm':'registry/wasm@sha256:'+'b'*64}
+        current=driver();images={'node-guard':'guard@sha256:'+'d'*64,'protected-proxy':'proxy@sha256:'+'e'*64,'plugin':'registry/filter@sha256:'+'a'*64,'wasm':'registry/wasm@sha256:'+'b'*64}
         cluster=Mock()
         for raw in ('',json.dumps({'data':{'bundle.json':json.dumps({'abiQualified':True})}})):
             cluster.kubectl.return_value=raw
             with self.assertRaisesRegex(ValueError,'measured qualification'):
                 current.require_release_bundle(cluster,images)
-        bundle={'id':'qualified','istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':current.PROXY,'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64}
+        bundle={'id':'noa-qualified-v2-'+'0'*20,'istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':images['protected-proxy'],'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64,'nodeGuardImage':'guard@sha256:'+'d'*64,'nodeGuardPublicKey':'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='}
         cluster.kubectl.return_value=json.dumps({'data':{'bundle.json':json.dumps(bundle)}})
-        self.assertEqual(current.require_release_bundle(cluster,images),bundle)
+        with patch.dict(current.ENV, {'NOA_K8S_NODE_GUARD_PUBLIC_KEY': bundle['nodeGuardPublicKey']}):
+            self.assertEqual(current.require_release_bundle(cluster,images),bundle)
         cluster.apply.assert_not_called()
         self.assertTrue(all('get' in call.args for call in cluster.kubectl.call_args_list))
 

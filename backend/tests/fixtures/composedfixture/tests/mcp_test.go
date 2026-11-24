@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	cfpb "github.com/cisco-eti/cognition-fabric/api/enforcement/v1"
 )
 
 func TestMCPFixtureCountsOnlyExecutedToolsAndReturnsNativeProtocol(t *testing.T) {

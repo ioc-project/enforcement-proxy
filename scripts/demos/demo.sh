@@ -101,7 +101,7 @@ setting() { enforcement_dotenv "$1" "$cfn_deployment_root/.env" "$demo_env_file"
 demo_images="$(context_key RUNTIME_IMAGES)"
 # The same resolver as the public runtime, without shell/CF aliases overriding policy.
 while IFS= read -r key; do [[ -z "$key" ]] || unset "$key"; done < <(compgen -v | "$python" -c 'import sys; print("\n".join(k.strip() for k in sys.stdin if k.startswith("ENFORCEMENT_") and k.strip().endswith("_TAG")))')
-for key in CF_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
+for key in CF_REGISTRY ENFORCEMENT_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
 enforcement_resolve_images "$demo_images"
 OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)"
 export OPERATOR_DOCKER_IMAGE
@@ -178,14 +178,11 @@ build_runtime_images() {
     for ref in "${refs[@]}"; do docker pull "$ref"; done
     return
   fi
-  GITHUB_TOKEN="${GITHUB_TOKEN:-$(owner GITHUB_TOKEN)}"
-  [[ -n "$GITHUB_TOKEN" ]] || { echo 'GITHUB_TOKEN is required for local private-module builds' >&2; return 2; }
-  export GITHUB_TOKEN
   enforcement_require_buildable "${refs[@]}"
   for ((i=0; i<${#refs[@]}; i++)); do
     local target=()
     [[ "${files[$i]}" != Dockerfile.ioc-operator ]] || target=(--target docker-runtime)
-    docker build ${target[@]+"${target[@]}"} --secret id=github_token,env=GITHUB_TOKEN -t "${refs[$i]}" \
+    docker build ${target[@]+"${target[@]}"} -t "${refs[$i]}" \
       -f "$repo_root/deployments/docker/${files[$i]}" "$repo_root"
   done
   unset GITHUB_TOKEN
@@ -222,7 +219,11 @@ start_workload() {
   fi
   # The controller already qualified all governed dependencies. Letting this
   # source-only Compose call recreate them would remove generated steering.
-  compose up -d --no-deps --no-build --wait demo-noa-ui
+  # Envoy owns the enrolled UI attachment as an explicit ingress capability.
+  # Reapplying the source-only model would detach it from the private network.
+  if [[ "$adapter" != envoy ]]; then
+    compose up -d --no-deps --no-build --wait demo-noa-ui
+  fi
   local ui_port="$(setting NOA_UI_PORT)"
   echo "NOA ready ($adapter). UI http://localhost:${ui_port:-18090} | CFN UI http://localhost:9001"
 }

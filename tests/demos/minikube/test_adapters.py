@@ -75,7 +75,7 @@ class EnvoyParityTest(unittest.TestCase):
     def case_data(self):
         roles = set(driver().CALLERS) - {'noa'}
         destinations = sorted(roles) + ['noa-mcp', 'noa-llm']
-        records = [{'masId':'fixture-mas','sourceAgentId':'noa-moderator', 'destinationAgentId': name, 'protocol':'mcp' if name=='noa-mcp' else 'a2a', 'appliedOutcome': 'APPLIED_OUTCOME_ALLOWED',
+        records = [{'masId':'fixture-mas','sourceAgentId':'noa-moderator', 'destinationAgentId': name, 'protocol':'mcp' if name=='noa-mcp' else ('llm' if name=='noa-llm' else 'a2a'), 'appliedOutcome': 'APPLIED_OUTCOME_ALLOWED',
                     'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_COMPLETED', 'traceId': 'a' * 32,
                     'spanId': str(i) * 16, 'extra': {'ioc.item.kind': 'tool_call' if name == 'noa-mcp' else 'l9_message'}}
                    for i, name in enumerate(destinations, 1)]
@@ -196,7 +196,8 @@ class EnvoyParityTest(unittest.TestCase):
                                  'returnedDisposition': 'DISPOSITION_ACTION_' + ('ALLOW' if i == 1 else 'BLOCK'),
                                  'appliedOutcome': 'APPLIED_OUTCOME_' + ('ALLOWED' if i == 1 else 'BLOCKED'),
                                  'upstreamInvocation': 'UPSTREAM_INVOCATION_STATE_' + ('COMPLETED' if i == 1 else 'NOT_CALLED'),
-                                 'extra': {'ioc.item.kind': 'tool_call', 'ioc.observe.session_id': 'sdk-session',
+                                 'itemKind': 'tool_call' if kind=='noa-mcp' else 'l9_message',
+                                 'extra': {'ioc.item.kind': 'tool_call' if kind=='noa-mcp' else 'l9_message', 'ioc.observe.session_id': 'sdk-session',
                                            'ioc.observe.event_id': f'event-{kind}-{i}'}}
                                 for i in range(1, len(values) + 1)
                                 for hop in range(2 if kind == 'noa-mcp' and i == 1 else 1)]

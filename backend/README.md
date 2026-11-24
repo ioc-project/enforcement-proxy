@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # backend/
 
 Go enforcement adapters, controller and CF-owned clients for IoC Enforcement Proxy. The OSS proxy has no local database,

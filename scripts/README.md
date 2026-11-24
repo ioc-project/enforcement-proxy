@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # scripts/
 
 Developer, documentation and runtime helpers, grouped by responsibility. Run commands
@@ -146,8 +151,8 @@ conflict handling and publication boundaries.
 ## Reproducible integration gates
 
 `make integration-images && make integration-test` requires Docker, Go 1.25.9 or newer,
-Python 3 and `GITHUB_TOKEN` with read access to the private pinned CF Go module. Host Go
-must also be authenticated for that module. Image credentials use BuildKit secrets.
+Python 3 and access to the public pinned CF Go modules. Module builds require no
+GitHub token or Vault credentials. Private application images retain their registry access requirements.
 The runner provisions disposable dependencies, records Go JSON test events and container
 logs in `integration-results/`, and removes its containers and network.
 Tests run with `-count=1`; missing, skipped or failed required tests fail the gate.
@@ -186,18 +191,16 @@ Envoy requires the image built by `make integration-images` (override:
 
 ### CI availability
 
-As of 2026-11-16, private-module jobs are paused unless the repository variable
-`PRIVATE_CFN_CI_ENABLED` is `true`. This applies to trusted PRs and main pushes as
-well as the separate fork restriction. Go lint/test, image builds, Envoy ABI,
-integration and GHCR/Helm publication are omitted while paused. Public workflow,
-Proto, Rust/Wasm, SHADi Rust, demo application, Helm and documentation checks
-continue. A green public workflow neither qualifies the omitted gates nor advances
-`latest`. Do not enable the variable until the CFN/Vault credentials and access
-required by the token action are configured.
+The private CFN pause has been removed: pinned CF modules are public and builds no
+longer depend on Vault. Trusted PRs, main pushes and manual runs execute Go, native
+image, ABI and integration gates alongside the other checks. The fork restriction
+remains; `pull_request_target` is not used.
 
-When enabled, the integration jobs gate main image publication. Fork PRs still
-cannot access the private-module credentials. A qualified trusted run is required
-before release; `pull_request_target` is not used.
+Publication requires every prerequisite to succeed and retains both native
+architectures, revision labels, SBOM and provenance. Main pushes publish all images
+and Helm to `ghcr.io/ioc-project`. A manual run with `publish_images=true` publishes
+commit/date tags and a unique chart version while preserving `latest`.
+See the [CI execution guide](../.github/actions/ci/README.md) for the dispatch command.
 
 Real CF is a separate manual `workflow_dispatch` input, `run_live_cf`, using the
 `integration-cf` GitHub environment. Configure its `TEST_CF_ENFORCEMENT_ADDRESS`,

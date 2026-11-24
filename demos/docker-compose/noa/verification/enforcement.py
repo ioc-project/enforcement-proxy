@@ -138,7 +138,8 @@ def wait_deployment_ready(timeout=None):
     # Status must read the protected owner's state location, not a stale export.
     environment.pop("RUNTIME_STATE_DIRECTORY", None)
     environment["DEV_INFRA"] = "docker"
-    mas_id = load_deployment_identity(ADAPTER).mas_id
+    identities = load_deployment_identity(ADAPTER)
+    mas_id = identities.mas_id
     deadline = time.monotonic() + timeout
     services = {"noa", "noa-moderator", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent", "noa-mcp"}
 
@@ -150,30 +151,70 @@ def wait_deployment_ready(timeout=None):
                                 timeout=min(20, remaining), check=True)
         return result.stdout
 
+    aliases = {"noa": "noa-caller", **{service: service for service in services if service != "noa"}}
+    expected = {service: ("MCP_SERVER_ID" if service == "noa-mcp" else "AGENT_ID",
+                          identities.route(alias, alias)[0]) for service, alias in aliases.items()}
+    observed_items = {}
+
     def containers():
         raw = read(["docker", "ps", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project,
                     "--filter", "label=com.docker.compose.oneoff=False", "--format",
                     '{"id":"{{.ID}}","service":"{{.Label "com.docker.compose.service"}}"}'])
-        selected = {}
+        candidates = {}
         for line in raw.splitlines():
             item = json.loads(line)
-            service = item["service"]
-            if service not in services:
-                continue
-            if service in selected or not isinstance(item["id"], str) or not item["id"]:
+            identifier = item["id"]
+            if not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{64}", identifier) or identifier in candidates:
                 return None
-            selected[service] = item["id"]
-        return selected if set(selected) == services else None
+            candidates[identifier] = item["service"]
+        if not candidates:
+            return None
+        inspected = json.loads(read(["docker", "inspect", *candidates]))
+        if (len(inspected) != len(candidates)
+                or {item["Id"] for item in inspected} != set(candidates)):
+            return None
+        selected, observations = {}, {}
+        for item in inspected:
+            identifier = item["Id"]
+            labels = item["Config"]["Labels"]
+            native = labels.get("com.docker.compose.service")
+            if (labels.get("com.docker.compose.project") != project
+                    or str(labels.get("com.docker.compose.oneoff", "")).lower() != "false"
+                    or native != candidates[identifier]):
+                return None
+            if ADAPTER == "envoy":
+                values = item["Config"].get("Env") or []
+                if "MAS_ID=" + mas_id not in values or "WORKSPACE=default" not in values:
+                    continue
+                matches = [service for service, (key, canonical) in expected.items() if key + "=" + canonical in values]
+                if not matches:
+                    continue
+                if len(matches) != 1:
+                    return None
+                service = matches[0]
+            else:
+                service = native
+                if service not in services:
+                    continue
+            if service in selected:
+                return None
+            selected[service] = identifier
+            observations[service] = item
+        if set(selected) != services:
+            return None
+        observed_items.clear()
+        observed_items.update(observations)
+        return selected
 
     while time.monotonic() < deadline:
         try:
             selected = containers()
             if selected:
-                inspected = json.loads(read(["docker", "inspect", *selected.values()]))
+                inspected = list(observed_items.values())
                 healthy = set()
                 for item in inspected:
                     labels = item["Config"]["Labels"]
-                    service = labels.get("com.docker.compose.service")
+                    service = next((logical for logical, identifier in selected.items() if identifier == item["Id"]), None)
                     state = item["State"]
                     if (labels.get("com.docker.compose.project") == project and service in selected
                             and item["Id"] == selected[service] and state.get("Running") is True

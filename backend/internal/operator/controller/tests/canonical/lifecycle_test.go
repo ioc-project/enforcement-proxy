@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/nodeguard"
 	"reflect"
 	"strings"
 	"testing"
@@ -158,6 +159,7 @@ func TestCanonicalAutomaticallyQualifiesEachActualPodWithoutAuditAndRetires(t *t
 	}
 	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "actual", Namespace: dep.Namespace, UID: "pod-uid", Labels: dep.Spec.Template.Labels, Annotations: dep.Spec.Template.Annotations, OwnerReferences: []metav1.OwnerReference{{Kind: "ReplicaSet", Name: rs.Name, UID: rs.UID, Controller: &controller}}}, Spec: *dep.Spec.Template.Spec.DeepCopy(), Status: corev1.PodStatus{PodIPs: []corev1.PodIP{{IP: "10.0.0.2"}}, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
 	pod.Spec.Containers = append(pod.Spec.Containers, corev1.Container{Name: "istio-proxy", SecurityContext: fixture.QualifiedProxyTestSecurityContext(), Image: r.Config.Release.ProxyImage, VolumeMounts: []corev1.VolumeMount{{Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "ioc-profile", MountPath: "/etc/sidecar/profile", ReadOnly: true}, {Name: "ioc-plugins", MountPath: "/etc/sidecar/plugins", ReadOnly: true}, {Name: "ioc-wasm", MountPath: "/etc/sidecar/wasm", ReadOnly: true}, {Name: "ioc-api", MountPath: "/etc/sidecar/api", ReadOnly: true}}})
+	fixture.SignGuardReceipt(t, pod)
 	if err := c.Create(context.Background(), pod); err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +415,14 @@ func TestQualificationRequiresDesiredReplicaAndPodCounts(t *testing.T) {
 			dep.Spec.Replicas = tt.desired
 			dep.Status = appsv1.DeploymentStatus{ObservedGeneration: tt.observed, Replicas: tt.replicas, UpdatedReplicas: tt.replicas, ReadyReplicas: tt.replicas}
 			for i := 0; i < tt.pods; i++ {
-				pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "team", Name: fmt.Sprintf("agent-%d", i), Labels: map[string]string{fixture.OwnerLabel: "binding"}, Annotations: map[string]string{fixture.HashAnnotation: "hash"}}, Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
+				pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{UID: types.UID(fmt.Sprintf("pod-%d", i)), Namespace: "team", Name: fmt.Sprintf("agent-%d", i), Labels: map[string]string{fixture.OwnerLabel: "binding"}, Annotations: map[string]string{fixture.HashAnnotation: "hash"}}, Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}
+				init, volume, guardErr := nodeguard.Startup(r.Config.Release.NodeGuardImage, r.Config.Release.NodeGuardPublicKey, "envoy")
+				if guardErr != nil {
+					t.Fatal(guardErr)
+				}
+				pod.Spec.InitContainers = []corev1.Container{init}
+				pod.Spec.Volumes = []corev1.Volume{volume}
+				fixture.SignGuardReceipt(t, pod)
 				if err := c.Create(context.Background(), pod); err != nil {
 					t.Fatal(err)
 				}
@@ -593,7 +602,7 @@ func TestAdmittedLocalArtifactsRejectAdmissionRewrites(t *testing.T) {
 	}
 	// Kubernetes' default service-account mount is expected admission behavior.
 	admitted := pod.DeepCopy()
-	admitted.Spec.InitContainers[0].VolumeMounts = append(admitted.Spec.InitContainers[0].VolumeMounts, corev1.VolumeMount{Name: "kube-api-access-default", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true})
+	admitted.Spec.InitContainers[1].VolumeMounts = append(admitted.Spec.InitContainers[1].VolumeMounts, corev1.VolumeMount{Name: "kube-api-access-default", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true})
 	if err := fixture.ValidateAdmittedLocalArtifacts(*admitted, dep, r.Config.Release); err != nil {
 		t.Fatal(err)
 	}

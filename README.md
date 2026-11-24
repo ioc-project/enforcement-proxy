@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # IoC Enforcement Proxy
 
 IoC Enforcement Proxy applies Cognition Fabric decisions to configured interactions in
@@ -5,9 +10,9 @@ multi-agent systems (MAS). It holds an interaction, asks CF for a `Disposition`,
 allow/block and sends audit evidence to CFN. CF owns policy, context and Cognition Engine
 (CE) orchestration.
 
-The [Cognition Fabric monorepo](https://github.com/cisco-eti/cognition-fabric) owns the
-management plane, CFN runtime and CE/enforcement contracts. OXP and the shared Deployment
-repository are maintained separately.
+The [Cognition Fabric monorepo](https://github.com/ioc-project/cognition-fabric) owns the
+management plane, CFN runtime, CE/enforcement contracts and shared deployment assets
+under `deploy/`. OXP is maintained separately.
 
 | Folder | Purpose |
 | --- | --- |

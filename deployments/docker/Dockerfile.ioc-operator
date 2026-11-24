@@ -5,10 +5,7 @@
 FROM golang:1.25.9-bookworm AS build
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
-ENV GOPRIVATE=github.com/cisco-eti/*,github.com/ioc-project/* GONOSUMDB=github.com/cisco-eti/*,github.com/ioc-project/*
-RUN --mount=type=secret,id=github_token,required=true \
-    git config --global url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf "https://github.com/" && \
-    go mod download && git config --global --unset-all url."https://x-access-token:$(cat /run/secrets/github_token)@github.com/".insteadOf
+RUN go mod download
 COPY backend ./
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/ioc-operator ./cmd/ioc-operator
@@ -67,7 +64,17 @@ ENTRYPOINT ["/ioc-operator"]
 
 # Docker/Compose controller packaging. The CLI and bundled Compose plugin come
 # from one fixed release; never fetch a mutable binary at container startup.
-FROM docker:27.5.1-cli AS docker-tools
+FROM docker:29.5.2-cli AS docker-tools
+# Verify reference preservation, not just flag presence: older Compose releases
+# advertise --no-env-resolution but still resolve/discard env_file references.
+RUN set -eu; \
+    probe_dir="$(mktemp -d)"; \
+    printf 'IOC_COMPOSE_REFERENCE_PROBE=owner-value\n' > "$probe_dir/owner.env"; \
+    printf '{"services":{"probe":{"image":"scratch","env_file":["owner.env"]}}}' > "$probe_dir/compose.json"; \
+    docker compose --project-directory "$probe_dir" -p ioc-reference-check -f "$probe_dir/compose.json" config --no-env-resolution --format json > "$probe_dir/model.json"; \
+    grep -F '"env_file"' "$probe_dir/model.json"; \
+    if grep -F 'IOC_COMPOSE_REFERENCE_PROBE' "$probe_dir/model.json"; then exit 1; fi; \
+    rm -rf "$probe_dir"
 
 FROM python:3.12-slim-bookworm AS openshell-tools
 ARG TARGETARCH

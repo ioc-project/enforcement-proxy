@@ -83,13 +83,25 @@ CE scenarios remains `pon`/`58t.3`. No new cognitive detector is implied.
 | Position | Steering and boundary |
 |---|---|
 | SHADi sender verifier | Trusted sender host authorizes synchronously, then sends directly to the peer host over SLIM; no middle enforcement relay. Implemented on main; postponed from the December release (ADR 0045) |
-| Envoy filter | Explicit inbound/outbound HTTP route table; scoped Istio adoption/injection is implemented and demo-qualified |
+| Envoy filter | Generated default-deny HTTP policy, Docker per-process isolated bridges and qualified native Istio CNI/TCP/UDP boundary; platform verification is separate from configuration tests (ADR 0048) |
 | OpenShell supervisor middleware | Experimental v0.1.6 adapter with Docker and native Kubernetes setup. OpenShell owns sandbox egress and calls the middleware before selected HTTP/1.x requests; allow/deny only. Local real CF/OXP evidence includes Docker and a compatible containerd Kubernetes campaign; not production or release acceptance |
 | SDK target | Cooperative in-process interception; no non-bypassability claim |
 
 Only traffic that traverses a supported adapter is mediated. The Go adapters do not implement
 TLS/CONNECT interception; OpenShell owns TLS termination for its selected inspected routes.
 Configured HTTP mediation is not automatic L9 classification or coverage of opaque HTTPS.
+[ADR 0048](decisions/0048-envoy-protected-workloads-deny-network-bypass.md) requires physical
+containment for an untrusted adopted agent. SDK URL rewriting or a non-Active status alone is
+insufficient. Native opaque HTTPS is blocked rather than claimed as inspected. Explicit provider
+TLS origination accepts inspected HTTP in the protected Pod path and generates verified upstream
+TLS through administrator-declared ServiceEntry/DestinationRule resources; active cluster and
+SDS root qualification precede business admission. Explicit operational
+capabilities and trusted public ingress remain outside business CF; legacy pass-through profiles
+carry no containment guarantee. [ADR 0049](decisions/0049-native-node-guard-and-proxy-startup-fencing.md)
+adds a chained CNI, signed physical startup receipts and closed proxy-instance kernel gates to the
+new native Envoy profile. SHADi-specific IPC containment, trusted-host credential separation
+and provider mediation are delivered in the dependent SHADi PR. Legacy Docker SHADi remains cooperative. The [node guard guide](../deployments/node-guard/README.md) separates
+source/kernel fixture evidence from pending platform qualification.
 Cross-organization guarantees require qualified identities, credential custody and traffic steering
 for the actual deployment (`4fo`, `t5u`, `8gt`). Historical relay/channel admission assumptions
 do not establish those guarantees for current SHADi sender hosts or HTTP adapters.
@@ -243,7 +255,7 @@ The Envoy caller forwards HTTP ingress without mediation. The ADR0044 controller
 and `mediation.outbound` specification from native A2A/MCP/LLM connections and
 canonical owner identities. There is no Envoy ingress listener or published MAS API port in this profile.
 Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
-The [Demo CE](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce), derived from the former Fake CE, implements the current
+The [Demo CE](https://github.com/ioc-project/cognition-fabric/tree/main/samples/demo-ce), derived from the former Fake CE, implements the current
 CF-owned RPC, health registration, bounded native callbacks and Cognition Store
 read/write. It evaluates the configured MAS and literal source/destination rules, then resolves
 the evidence kind selected by each content rule from pre-call events and eligible session/span
@@ -451,11 +463,10 @@ is under `integration-results/shadi-verifier/`.
 The shared core and all three adapters have reproducible controlled integration gates
 through `make integration-test`: CFN append/receipt and bounded delivery checks, real Envoy
 TLS/route binding, SHADi/direct SLIM, Envoy Go + Wasm and native OpenShell with direct CFN audit fixture readback.
-Required integration suites reject skipped tests. When enabled, trusted CI requires these gates
-before image publication; external fork PRs cannot run jobs that need the private CF module credential.
-As of 2026-11-16, `PRIVATE_CFN_CI_ENABLED` pauses the private Go, ABI, container, integration
-and publication jobs on trusted branches too. Public CI success alone does not qualify those
-gates or publish current-main images; see [CI availability](../scripts/README.md#ci-availability).
+Required integration suites reject skipped tests. Trusted CI requires these gates
+before image publication; public CF modules require no private-module credential.
+The private CFN pause has been removed. External fork restrictions and the separately
+opted-in real CF smoke test remain; see [CI availability](../scripts/README.md#ci-availability).
 
 The 2026-10-08 post-cleanup composed regression used rebuilt current-source Go filter and fixture images
 and verified seven exact final records. Connected upstream reset/timeout requests remained

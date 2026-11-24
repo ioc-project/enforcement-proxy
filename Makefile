@@ -6,7 +6,6 @@ SHELL := /bin/sh
 BACKEND := backend
 GO_VERSION ?= 1.25.9
 SIDECAR_IMAGE ?= ioc-enforcement-sidecar:$(if $(ENFORCEMENT_SIDECAR_TAG),$(ENFORCEMENT_SIDECAR_TAG),dev)
-BUILD_SECRET := --secret id=github_token,env=GITHUB_TOKEN
 MINIKUBE_PROFILE ?= minikube
 KUBERNETES_NAMESPACE ?= ioc-enforcement
 KUBERNETES_RELEASE ?= ep
@@ -55,10 +54,10 @@ help: demo-help
 	@echo "Applications: make demo-test"
 	@echo "Images: make sidecar-build | make shadi-verifier-image | make shadi-host-image"
 	@echo "Deployment checks: make helm-lint helm-template"
-	@echo "Qualification: make integration-test | make shadi-integration (requires Docker/private access)"
+	@echo "Qualification: make integration-test | make shadi-integration (requires Docker)"
 
 .PHONY: build test proto-generate proto-lint sidecar-build docs-beads-check cf-stack-up cf-stack-down
-.PHONY: check lint python-test backend-test demo-unit-test require-build-token
+.PHONY: check lint python-test backend-test demo-unit-test
 .PHONY: shadi-tools shadi-test shadi-verifier-image license-headers
 .PHONY: shadi-integration
 
@@ -75,23 +74,22 @@ shadi-test: shadi-tools
 	docker run --rm -v "$(CURDIR):/workspace" $(SHADI_CACHE_MOUNTS) ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
 
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint
 
 backend-test:
 	cd $(BACKEND) && go test ./...
 python-test:
 	python3 -m unittest discover -s tests
 test: backend-test python-test
-# Adds missing SPDX headers with addlicense and fails when it had to add any.
+# Adds missing SPDX headers and fails when either hook modifies files.
 license-headers:
 	pre-commit run addlicense --all-files --show-diff-on-failure
+	pre-commit run addlicense-extra --all-files --show-diff-on-failure
 lint:
 	@test -z "$$(find backend demos -name '*.go' -not -path '*/node_modules/*' -print0 | xargs -0 gofmt -l)" || { echo "Go files need gofmt"; exit 1; }
 	cd $(BACKEND) && go vet ./...
 	@find scripts -name '*.sh' -exec bash -n {} \;
 check: lint build test docs-beads-check
-require-build-token:
-	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
 
 proto-generate:
 	bash scripts/proto/proto-generate.sh
@@ -103,8 +101,8 @@ openshell-proto-generate:
 proto-lint:
 	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/backend/third_party/openshell ioc-enforcement-proxy-buf:dev lint
 
-sidecar-build: require-build-token
-	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t $(SIDECAR_IMAGE) .
+sidecar-build:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t $(SIDECAR_IMAGE) .
 
 docs-beads-check:
 	python3 scripts/docs/check_docs_beads_consistency.py
@@ -122,29 +120,36 @@ SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:$(if $(ENFORCEMENT_SHADI_
 SHADI_HOST_IMAGE ?= ioc-enforcement-shadi-host:$(if $(ENFORCEMENT_SHADI_HOST_TAG),$(ENFORCEMENT_SHADI_HOST_TAG),dev)
 OPENSHELL_MIDDLEWARE_IMAGE ?= ioc-enforcement-openshell-middleware:$(if $(ENFORCEMENT_OPENSHELL_TAG),$(ENFORCEMENT_OPENSHELL_TAG),dev)
 .PHONY: openshell-middleware-image openshell-middleware-image-test
-openshell-middleware-image: require-build-token
-	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-openshell-middleware -t $(OPENSHELL_MIDDLEWARE_IMAGE) .
+openshell-middleware-image:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-openshell-middleware -t $(OPENSHELL_MIDDLEWARE_IMAGE) .
 
-openshell-middleware-image-test: require-build-token
-	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-openshell-middleware .
+openshell-middleware-image-test:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-openshell-middleware .
 .PHONY: shadi-verifier-image shadi-verifier-image-test shadi-host-image
-shadi-verifier-image: require-build-token
-	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
+shadi-verifier-image:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
 
-shadi-verifier-image-test: require-build-token
-	docker build $(BUILD_SECRET) --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
+shadi-verifier-image-test:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
 
-# The trusted host is Rust and needs no private-module credentials.
+# The trusted host owns SLIM transport.
 shadi-host-image:
 	docker build -f deployments/docker/Dockerfile.ioc-shadi-host -t $(SHADI_HOST_IMAGE) .
 
-# Requires Docker and private-module credentials; no required suite may skip.
+NODE_GUARD_IMAGE ?= ioc-node-guard:$(if $(ENFORCEMENT_NODE_GUARD_TAG),$(ENFORCEMENT_NODE_GUARD_TAG),dev)
+PROTECTED_PROXY_IMAGE ?= ioc-enforcement-protected-proxy:$(if $(ENFORCEMENT_PROTECTED_PROXY_TAG),$(ENFORCEMENT_PROTECTED_PROXY_TAG),dev)
+.PHONY: node-guard-image protected-proxy-image
+node-guard-image:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-node-guard -t $(NODE_GUARD_IMAGE) .
+protected-proxy-image:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-protected-proxy -t $(PROTECTED_PROXY_IMAGE) .
+
+# Requires Docker; no required suite may skip.
 # CI may explicitly reuse images loaded from its current-source build artifacts.
 INTEGRATION_IMAGES_PREBUILT ?= 0
 .PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-shadi integration-controller-image integration-mcp-image
 integration-images:
-	@test -n "$$GITHUB_TOKEN" || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
-	docker build --secret id=github_token,env=GITHUB_TOKEN -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
+	docker build -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
 
 integration-test: integration-services integration-envoy integration-shadi integration-openshell
 
@@ -158,9 +163,9 @@ integration-controller-image:
 	docker image inspect $(CONTROLLER_OPERATOR_DOCKER_IMAGE)
 	docker image inspect $(CONTROLLER_APPLICATION_IMAGE)
 else
-integration-controller-image: require-build-token
-	docker build $(BUILD_SECRET) --target docker-runtime -f deployments/docker/Dockerfile.ioc-operator -t $(CONTROLLER_OPERATOR_DOCKER_IMAGE) .
-	docker build $(BUILD_SECRET) --target posix-runtime -f scripts/integration/Dockerfile.fixture -t $(CONTROLLER_APPLICATION_IMAGE) .
+integration-controller-image:
+	docker build --target docker-runtime -f deployments/docker/Dockerfile.ioc-operator -t $(CONTROLLER_OPERATOR_DOCKER_IMAGE) .
+	docker build --target posix-runtime -f scripts/integration/Dockerfile.fixture -t $(CONTROLLER_APPLICATION_IMAGE) .
 endif
 
 SLIM_MCP_HOST_IMAGE ?= ioc-enforcement-slim-mcp-host:dev

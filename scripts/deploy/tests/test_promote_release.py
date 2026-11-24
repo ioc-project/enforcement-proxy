@@ -14,7 +14,7 @@ class PromotionTest(unittest.TestCase):
     def test_every_ci_tested_image_variant_is_promoted(self):
         from tests.tooling.ci_workflow import workflow
         ci = workflow()
-        tested = {entry['tag'].split('ghcr.io/cisco-eti/', 1)[1]
+        tested = {entry['tag'].rsplit('/', 1)[-1]
                   for job in ci['jobs'].values()
                   for entry in job.get('strategy', {}).get('matrix', {}).get('image', [])}
         steps = ci['jobs']['container-images']['steps']
@@ -26,7 +26,7 @@ class PromotionTest(unittest.TestCase):
             self.assertEqual(step['if'], "matrix.image.name == 'operator'")
             self.assertEqual(step['with']['target'], target)
             self.assertEqual(step['with']['tags'], '${{ env.' + image_var + ' }}:ci-${{ github.sha }}')
-            tested.add(ci['env'][image_var].split('ghcr.io/cisco-eti/', 1)[1])
+            tested.add(ci['env'][image_var].rsplit('/', 1)[-1])
         self.assertTrue(tested)
         self.assertEqual(set(p.IMAGES), tested)
         self.assertEqual(len(p.IMAGES), len(tested))

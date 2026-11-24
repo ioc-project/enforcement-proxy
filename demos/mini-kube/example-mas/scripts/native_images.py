@@ -81,6 +81,36 @@ def push_local(cluster, command, key, source, registry):
     return reference
 
 
+def qualification_source(cluster, command, source, loaded, namespace):
+    """Bind the ABI process to the immutable artifact selected for the cluster."""
+    if not isinstance(loaded, str) or not re.fullmatch(r"[^\s@]+@sha256:[a-f0-9]{64}", loaded):
+        raise ValueError("proxy qualification requires an immutable loaded image")
+    try:
+        metadata = json.loads(command("docker", "image", "inspect", source))
+        if not isinstance(metadata, list) or len(metadata) != 1:
+            raise ValueError()
+        image_id = metadata[0]["Id"]
+        if not isinstance(image_id, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", image_id):
+            raise ValueError()
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("proxy qualification requires one immutable source image ID") from None
+    if loaded.startswith("localhost:5000/"):
+        with cluster.forward("demo-registry", 5000, namespace) as registry:
+            reference = registry.removeprefix("http://") + "/" + loaded.removeprefix("localhost:5000/")
+            raw = command("crane", "manifest", "--insecure", reference)
+    else:
+        raw = command("crane", "manifest", loaded)
+    try:
+        loaded_id = json.loads(raw)["config"]["digest"]
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("loaded proxy requires an immutable single-platform manifest") from None
+    if loaded_id != image_id:
+        raise ValueError("loaded proxy differs from the selected source image")
+    # Use the content-addressed ID so a concurrent source retag cannot change
+    # the tested artifact after the comparison.
+    return image_id
+
+
 def checksum(cluster, command, image, filename):
     """Measure the selected cached artifact in an isolated node process."""
     import uuid

@@ -31,12 +31,20 @@ _execution = importlib.util.module_from_spec(_execution_spec)
 _execution_spec.loader.exec_module(_execution)
 assert_delta = _execution.assert_delta
 
+# Reuse the demonstrated request-correlated context-failure contract across
+# Docker and Kubernetes; only platform fault/restoration orchestration differs.
+_context_spec = importlib.util.spec_from_file_location(
+    'noa_shared_context_outage', Path(__file__).resolve().parents[3] / 'docker-compose/noa/verification/outage.py')
+_context = importlib.util.module_from_spec(_context_spec)
+_context_spec.loader.exec_module(_context)
+
+
 
 def assert_case(action, records, spans, workloads, *, require_gateway=False, require_mcp=False, before=None, after=None, identities=None, http_status=None):
     records = _identity.as_roles(records, identities)
     assert records, 'No governed decision; the native flow may not have reached enforcement'
     if action == 'outage':
-        # The unmediated moderator can report a failed SDK delegation in HTTP 200.
+        # The public moderator can report a failed governed SDK request in HTTP 200.
         # Proof is the correlated CF transport failure and zero protected work.
         assert type(http_status) is int and (http_status == 200 or 400 <= http_status < 600), 'Invalid outage response status'
         assert all(r.get('degradationReason') in {
@@ -51,7 +59,7 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False, req
     executions = [dict(s, SpanName=aliases.get(s.get('SpanName'), s.get('SpanName')))
                   for s in spans if aliases.get(s.get('SpanName'), s.get('SpanName')) in names]
     # A refusal can be surrounded by other allowed activities. With CF unavailable,
-    # the first mediated A2A or MCP request is held at its native boundary.
+    # the first mediated model, A2A or MCP request is held at its native boundary.
     selected = [r for r in records if r['destinationAgentId'] == 'noa-concierge-agent'] if action == 'block' else records
     assert selected, 'No governed concierge delegation; the moderator may have declined it'
     outcome = {'allow': 'ALLOWED', 'block': 'BLOCKED', 'outage': 'DEGRADED'}[action]
@@ -65,7 +73,7 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False, req
         if require_mcp:
             assert any(r['destinationAgentId']=='noa-mcp' and r.get('protocol')=='mcp' and r.get('extra',{}).get('ioc.item.kind')=='tool_call' for r in records), 'No governed MCP tool call'
         if require_gateway:
-            assert any(r['destinationAgentId'] == 'noa-llm' for r in records), 'No governed model request'
+            assert any(r['destinationAgentId'] == 'noa-llm' and r.get('protocol') == 'llm' for r in records), 'No governed model request'
             assert any(r['destinationAgentId'] == 'noa-mcp' and r.get('extra', {}).get('ioc.item.kind') == 'tool_call' for r in records), 'No governed MCP tool call'
         assert names <= {s['SpanName'] for s in executions if s.get('StatusCode') in ('Unset', 'Ok', 'OK')}, 'Missing completed native specialist execution'
         references = {(s['TraceId'], s['SpanId']) for s in spans}
@@ -200,8 +208,8 @@ def outage_session(records, marker, query, destinations=None, identities=None):
     return {'session_id': session, 'audit_record_ids': [r['auditRecordId'] for r in matches]}
 
 
-def assert_binding_coverage(bindings, expected, identities, *, now=None):
-    """Describe supported grants without promoting opaque HTTPS to qualification."""
+def assert_binding_coverage(bindings, expected, identities, *, now=None, require_full=False):
+    """Inspect coverage; full campaigns reject every unsupported integration."""
     now = now or datetime.now(timezone.utc)
     expected = set(expected)
     assert len(bindings) == len(expected) and {names.role(b['spec']['workloadName']) for b in bindings} == expected, 'Unexpected native binding scope'
@@ -220,6 +228,9 @@ def assert_binding_coverage(bindings, expected, identities, *, now=None):
         scope = status.get('coverage', {})
         unsupported = scope.get('unsupported', [])
         assert isinstance(unsupported, list) and len(unsupported) == len(set(unsupported)), 'Invalid unsupported coverage'
+        if require_full:
+            assert not unsupported, 'Full native verification requires qualified provider and business mediation'
+            assert status.get('phase') == 'Active', 'Full native verification requires an active physical grant'
         assert set(unsupported) <= {'OpaqueHTTPSProvider:AI_GATEWAY_BASE_URL', 'NoSupportedMediatedConnection'}, 'Unexpected unsupported native integration'
         if 'OpaqueHTTPSProvider:AI_GATEWAY_BASE_URL' in unsupported:
             assert _identity.member(identities, 'noa-llm'), 'Opaque provider has no declared canonical identity'
@@ -228,8 +239,14 @@ def assert_binding_coverage(bindings, expected, identities, *, now=None):
         else:
             assert conditions.get('Qualified', {}).get('status') == 'True', 'Supported native profile is not qualified'
         mediated = scope.get('mediated')
+        operational_only = scope.get('operationalOnly', False)
+        assert type(operational_only) is bool, 'Invalid operational coverage'
         identity_only = 'NoSupportedMediatedConnection' in unsupported
-        if identity_only:
+        if operational_only:
+            assert not unsupported and names.role(spec['workloadName']) == 'noa', 'Unexpected operational-only member'
+            assert type(mediated) is int and mediated == 0, 'Operational routing must not claim business mediation'
+            assert status.get('phase') == 'Active', 'Operational caller has no active physical grant'
+        elif identity_only:
             assert names.role(spec['workloadName']) == 'noa' and type(mediated) is int and mediated == 0, 'Unexpected identity-only member'
             assert status.get('phase') == 'Prepared', 'Identity-only member must not claim active mediation'
         else:
@@ -246,11 +263,12 @@ def assert_binding_coverage(bindings, expected, identities, *, now=None):
         coverage.append({'workload': spec['workloadName'], 'binding_uid': meta['uid'],
                          'configuration_hash': generation, 'mediated': mediated,
                          'unsupported': unsupported, 'fully_qualified': not unsupported,
+                         'operational_only': operational_only,
                          'runtime_gate_revision': gate['revision']})
     return coverage
 
 
-def current_bindings(cluster, namespace, expected, identities, wait_proxies, runtime_ready):
+def current_bindings(cluster, namespace, expected, identities, wait_proxies, runtime_ready, *, require_full=False):
     """Reuse the live Pod/UID/generation/projection barrier before assessment."""
     assert callable(runtime_ready), 'A native runtime readiness barrier is required'
     runtime_ready()
@@ -259,7 +277,66 @@ def current_bindings(cluster, namespace, expected, identities, wait_proxies, run
     bindings = [b for b in bindings if not (b['metadata'].get('annotations', {}).get('ioc.cisco.com/openshell-source') == 'true'
                 and b.get('status', {}).get('phase') == 'Retired'
                 and b.get('status', {}).get('runtimeGate', {}).get('revoked') is True)]
-    return bindings, assert_binding_coverage(bindings, expected, identities)
+    return bindings, assert_binding_coverage(bindings, expected, identities, require_full=require_full)
+
+
+def execution_counters(cluster, namespace, workloads):
+    """Read fixed application receipts through the qualified trusted transport.
+
+    Application UID loopback remains denied. The endpoint and command are fixed;
+    the trusted proxy only reads the independent application's process counters.
+    """
+    snapshots = {}
+    allowed = {'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'}
+    selected = tuple(workloads)
+    assert selected and len(set(selected)) == len(selected) and set(selected) <= allowed, 'Invalid independent counter workload scope'
+    for workload in selected:
+        raw = cluster.kubectl('-n', namespace, 'exec', 'deployment/' + names.deployment(workload),
+                              '-c', 'istio-proxy', '--', '/usr/bin/curl', '--fail', '--silent',
+                              '--show-error', '--max-time', '5', 'http://127.0.0.1:8000/execution-count')
+        snapshots[workload.removeprefix('noa-')] = json.loads(raw)
+    return snapshots
+
+
+def verify_context_outage(cluster, namespace, workloads, request, ui, audit, counters, identities, evidence):
+    """Hold an exact real request while OXP is down; always restore its deployment."""
+    deployment = names.deployment('oxp-api')
+    original = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', deployment, '-o', 'json'))
+    replicas = original['spec']['replicas']
+    assert type(replicas) is int and replicas > 0, 'OXP must be running before its controlled outage'
+    marker = 'noa-outage-' + uuid.uuid4().hex
+    entry = {'action': 'context-outage', 'dependency': 'oxp-api', 'request_marker': marker, 'passed': False}
+    evidence.append(entry)
+    try:
+        cluster.kubectl('-n', namespace, 'scale', 'deployment/' + deployment, '--replicas=0')
+        deadline = time.monotonic() + 120
+        while True:
+            pods = json.loads(cluster.kubectl('-n', namespace, 'get', 'pods', '-l', 'app=oxp-api', '-o', 'json'))
+            if not pods['items']:
+                break
+            assert time.monotonic() < deadline, 'OXP did not stop'
+            time.sleep(1)
+        before = counters()
+        status, result = request(ui + '/api/ask', json.dumps({
+            'question': 'Delegate ONLY to schedule_agent to read morning train departures from Celestia to Luminos.\nValidation marker: ' + marker,
+            'thread_id': 'noa-context-outage-' + uuid.uuid4().hex, 'debugging': False}).encode(),
+            {'Content-Type': 'application/json'})
+        entry.update(http_status=status, response=result, before=before, after=counters())
+        assert type(status) is int and (status == 200 or 400 <= status < 600), 'Invalid context-outage response'
+        assert_delta(before, entry['after'], [role.removeprefix('noa-') for role in workloads], executed=False)
+        deadline = time.monotonic() + 45
+        while True:
+            try:
+                records = _context.assert_context_outage(audit_records(request, audit), 'envoy', marker=marker, identities=identities)
+                entry.update(audit=records, passed=True)
+                return entry
+            except AssertionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(1)
+    finally:
+        cluster.kubectl('-n', namespace, 'scale', 'deployment/' + deployment, '--replicas=' + str(replicas))
+        cluster.wait('oxp-api')
 
 
 def verify(cluster, root, namespace, workloads, wait_proxies, request, *, binding_workloads=None, runtime_ready=None):
@@ -267,7 +344,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
     identities = _identity.load('envoy', namespace)
     out = root / 'integration-results' / ('noa-mini-kube-' + uuid.uuid4().hex)
     out.mkdir(parents=True)
-    evidence = {'passed': False, 'scope': 'controller-generated transparent Istio A2A and MCP tools/call; opaque HTTPS model traffic and UI ingress are unmediated', 'cases': []}
+    evidence = {'passed': False, 'scope': 'qualified native Istio A2A/MCP/model mediation with verified provider TLS origination, SDK allow/block, CFN/OXP outage and recovery; UI ingress is an operational capability', 'cases': []}
 
     def save():
         (out / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
@@ -278,12 +355,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
         return [json.loads(line) for line in raw.splitlines() if line.strip()]
 
     def counters():
-        snapshots = {}
-        code = "import json,urllib.request; print(json.dumps(json.load(urllib.request.urlopen('http://127.0.0.1:8000/execution-count',timeout=5))))"
-        for workload in workloads:
-            snapshots[workload.removeprefix('noa-')] = json.loads(cluster.kubectl(
-                '-n', namespace, 'exec', 'deployment/' + names.deployment(workload), '-c', 'app', '--', '/app/bin/python', '-c', code))
-        return snapshots
+        return execution_counters(cluster, namespace, workloads)
 
     def writer_metrics():
         result = {}
@@ -307,7 +379,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
         return records, spans
 
     try:
-        initial, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready)
+        initial, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready, require_full=True)
         evidence.update(initial_bindings=initial, initial_coverage=coverage)
         evidence["initial_writer_metrics"] = writer_metrics()
         with contextlib.ExitStack() as stack:
@@ -333,7 +405,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                     deadline = time.monotonic() + 45
                     while time.monotonic() < deadline:
                         page = {'records': audit_records(request, audit)}
-                        recovered = outage_session(page.get('records', []), marker, query,set(workloads)|{'noa-mcp'}, identities)
+                        recovered = outage_session(page.get('records', []), marker, query,set(workloads)|{'noa-mcp', 'noa-llm'}, identities)
                         if recovered:
                             entry.update(recovered, session_source='marked-audit-and-native-otel', response_session_id=None)
                             save()
@@ -347,7 +419,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
                 while time.monotonic() < deadline:
                     records, spans = session_data(entry['session_id'], audit)
                     try:
-                        assert_case(action, records, spans, workloads, require_mcp=True, before=before, after=entry['after'], identities=identities, http_status=status)
+                        assert_case(action, records, spans, workloads, require_gateway=True, require_mcp=True, before=before, after=entry['after'], identities=identities, http_status=status)
                         traces = sorted({r['traceId'] for r in records})
                         events = query("SELECT TraceId, SpanId, LogAttributes['event.name'] AS EventName FROM default.otel_logs WHERE TraceId IN (" +
                                        ','.join("'" + t + "'" for t in traces) + ") FORMAT JSONEachRow")
@@ -375,7 +447,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
             )
             assert any(beat('block', prompt) for prompt in prompts), 'The moderator declined all controlled block prompts; enforcement was not exercised'
             evidence['sdk_events'] = []
-            verify_sdk_events(cluster, root, namespace, request, audit, query, include_llm=False,
+            verify_sdk_events(cluster, root, namespace, request, audit, query, include_llm=True,
                               identities=identities, evidence=evidence['sdk_events'])
             save()
             deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', 'ioc-scale-cfn-svc', '-o', 'json'))
@@ -395,11 +467,18 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
             finally:
                 cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment('ioc-scale-cfn-svc'), '--replicas=' + str(replicas))
                 cluster.wait('ioc-scale-cfn-svc')
+            # Fresh real requests after restoration prove current dependencies work.
+            current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready, require_full=True)
+            beat('allow', 'Plan a day trip from Celestia to Luminos. Delegate to all three: schedule_agent for departures, itinerary_agent for routes and concierge_agent for fares. Use the MCP tools and answer briefly.')
+            verify_context_outage(cluster, namespace, workloads, request, ui, audit, counters, identities, evidence['cases'])
+            save()
+            current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready, require_full=True)
+            beat('allow', 'Plan a day trip from Celestia to Luminos. Delegate to all three: schedule_agent for departures, itinerary_agent for routes and concierge_agent for fares. Use the MCP tools and answer briefly.')
             selected = [r for case in evidence['cases'] for r in case.get('audit', [])]
             selected += [r for case in evidence['sdk_events'] for r in case.get('records', [])]
             with cluster.forward('ioc-scale-cfn-svc', 9002) as cfn:
                 evidence['cfn_audit'] = verify_demo_audits(request, cfn, selected)
-            bindings, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready)
+            bindings, coverage = current_bindings(cluster, namespace, binding_workloads, identities, wait_proxies, runtime_ready, require_full=True)
             evidence['bindings'] = bindings
             evidence['coverage'] = coverage
             evidence['final_writer_metrics'] = writer_metrics()

@@ -6,6 +6,7 @@ package install_test
 import (
 	"encoding/json"
 	"fmt"
+	envoy "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	"strings"
 	"testing"
 
@@ -191,6 +192,22 @@ func TestQualificationRequiresOrderedLoadedFiltersAndObservesCFNReceipts(t *test
 			if got := qualification.ValidFilterChains(raw, "binding"); got != tc.want {
 				t.Fatalf("qualification=%v want %v", got, tc.want)
 			}
+			if tc.want {
+				var existing map[string]interface{}
+				_ = json.Unmarshal(raw, &existing)
+				opaque := map[string]interface{}{"transport_socket": map[string]interface{}{"typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext"}}, "filters": []interface{}{map[string]interface{}{"name": "envoy.filters.network.tcp_proxy", "typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy", "cluster": "BlackHoleCluster"}}}}
+				opaque["filters"] = append([]interface{}{map[string]interface{}{"name": "envoy.filters.network.rbac", "typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.filters.network.rbac.v3.RBAC", "rules": map[string]interface{}{"policies": map[string]interface{}{}}, "stat_prefix": "tcp.", "shadow_rules_stat_prefix": "istio_dry_run_allow_"}}}, opaque["filters"].([]interface{})...)
+				existing["configs"] = append(existing["configs"].([]interface{}), opaque)
+				withOpaque, _ := json.Marshal(existing)
+				if !qualification.ValidFilterChains(withOpaque, "binding") {
+					t.Fatal("denied opaque TLS chain needs unrelated HTTP handshake flags")
+				}
+				opaque["filters"].([]interface{})[1].(map[string]interface{})["typed_config"].(map[string]interface{})["cluster"] = "PassthroughCluster"
+				withForwarding, _ := json.Marshal(existing)
+				if qualification.ValidFilterChains(withForwarding, "binding") {
+					t.Fatal("forwarding opaque TLS chain gained exemption")
+				}
+			}
 			if !qualification.ValidFilterChains(raw, "binding", false) {
 				t.Fatal("outbound-only profile requires unrelated inbound TLS resumption settings")
 			}
@@ -293,7 +310,8 @@ func TestInboundRequiresFreshTLSCertificateValidation(t *testing.T) {
 			context, _, _ := unstructured.NestedString(patch, "match", "context")
 			tlsProtocol, _, _ := unstructured.NestedString(patch, "match", "listener", "filterChain", "transportProtocol")
 			tls, _, _ := unstructured.NestedMap(patch, "patch", "value", "transport_socket", "typed_config")
-			if context == "SIDECAR_INBOUND" && tlsProtocol == "tls" && tls["@type"] == "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext" && tls["disable_stateless_session_resumption"] == true && tls["disable_stateful_session_resumption"] == true {
+			applicationProtocols, _, _ := unstructured.NestedString(patch, "match", "listener", "filterChain", "applicationProtocols")
+			if context == "SIDECAR_INBOUND" && applicationProtocols == "istio-http/1.0,istio-http/1.1,istio-h2" && tlsProtocol == "tls" && tls["@type"] == "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext" && tls["disable_stateless_session_resumption"] == true && tls["disable_stateful_session_resumption"] == true {
 				found = true
 			}
 		}
@@ -311,5 +329,28 @@ func TestOutboundOnlyProfilePreservesOpaqueInboundTLS(t *testing.T) {
 				t.Fatal("outbound-only profile changes inbound TLS")
 			}
 		}
+	}
+}
+
+func TestCertificateBoundPortGetsFreshTLSWithoutALPN(t *testing.T) {
+	spec := envoy.SidecarSpec{Mediation: &envoy.MediationSpec{Inbound: &envoy.DirectionSpec{ControlRoutes: []envoy.ControlRoute{{Method: "POST", Path: "/ask", UpstreamCluster: "inbound|8000||", SourceURISAN: "spiffe://cluster.local/ns/team/sa/noa"}}}}}
+	resources := install.InboundTLSPortResources("team", "binding", spec)
+	if len(resources) != 1 {
+		t.Fatal("certificate-bound ingress port has no TLS patch")
+	}
+	patches, _, _ := unstructured.NestedSlice(resources[0].Object, "spec", "configPatches")
+	if len(patches) != 1 {
+		t.Fatal("expected one deduplicated port patch")
+	}
+	patch := patches[0].(map[string]interface{})
+	port, _, _ := unstructured.NestedInt64(patch, "match", "listener", "filterChain", "destinationPort")
+	_, found, _ := unstructured.NestedString(patch, "match", "listener", "filterChain", "applicationProtocols")
+	tls, _, _ := unstructured.NestedMap(patch, "patch", "value", "transport_socket", "typed_config")
+	if port != 8000 || found || tls["disable_stateless_session_resumption"] != true || tls["disable_stateful_session_resumption"] != true {
+		t.Fatal("destination-specific TLS HCM can resume without peer validation")
+	}
+	spec.Mediation.Inbound.ControlRoutes[0].SourceURISAN = ""
+	if len(install.InboundTLSPortResources("team", "binding", spec)) != 0 {
+		t.Fatal("public-only port changed opaque TLS context")
 	}
 }

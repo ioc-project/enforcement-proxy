@@ -259,13 +259,13 @@ Unit, mTLS, CF-owned codec/client and direct-delivery fixture checks cover the a
 live production CFN persistence and transport qualification remain separate. The isolated SHADi integration also tests Linux cleanup across
 root setup and nonroot runner ownership, including setup failure, without changing
 runtime key ownership or `0600` permissions.
-When private CI is enabled, container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners,
+Container CI runs normal Go adapter/core tests on native AMD64 and ARM64 runners,
 and the race detector separately on native AMD64. Runtime binaries cross-compile
 with CGO disabled; test stages execute on the target architecture and do not inherit
-the runtime compilation stage. Runtime image packaging targets both architectures. These private
-jobs and publication are currently paused unless `PRIVATE_CFN_CI_ENABLED=true`; see
-[CI availability](../../scripts/README.md#ci-availability). Public CI success alone does not
-establish that these tests ran or that current-main images were published.
+the runtime compilation stage. Runtime image packaging targets both architectures. Public-module
+builds need no Vault credentials; publication requires all qualification jobs to pass.
+See [CI availability](../../scripts/README.md#ci-availability). Inspect a named run for
+its actual executed checks and published artifacts.
 The [2026-10-08 demo qualification](../../demos/docker-compose/noa/README.md)
 separately exercised real CF/OXP, exact activity references, independent execution
 counts and allow/block/outage behavior. Do not infer production security or

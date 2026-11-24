@@ -84,7 +84,11 @@ class StableAdapterIdentityTest(unittest.TestCase):
         policies={o['metadata']['name']:o for o in objects if o['kind']=='NetworkPolicy'}
         self.assertEqual(policies['noa-moderator-ingress']['spec']['ingress'][0]['from'][0]['podSelector']['matchLabels'],{'app':'noa'})
         self.assertEqual(policies['noa-schedule-agent-ingress']['spec']['ingress'][0]['from'][0]['podSelector']['matchLabels'],{'app':'noa-moderator'})
-        self.assertTrue(any(rule.get('to')==[{'podSelector':{'matchLabels':{'app':'noa-moderator'}}}] for rule in policies['noa-egress']['spec']['egress']))
+        # The operator owns the protected egress fence; chart-owned additive
+        # Egress allowances would invalidate it. Ingress remains role-specific.
+        self.assertNotIn('noa-egress', policies)
+        self.assertNotIn('noa-moderator-egress', policies)
+        self.assertTrue(all(o['spec']['policyTypes'] == ['Ingress'] for o in policies.values()))
         peers={o['metadata']['name']:o['spec']['mtls']['mode'] for o in objects if o['kind']=='PeerAuthentication'}
         self.assertEqual(peers['noa'],'PERMISSIVE');self.assertEqual(peers['noa-moderator'],'STRICT')
         authorizations={o['metadata']['name']:o['spec']['rules'][0]['from'][0]['source']['principals'] for o in objects if o['kind']=='AuthorizationPolicy'}

@@ -1,9 +1,35 @@
 # Spec — Enforcement contract
 
-Wire authority: CF-owned `api/enforcement/proto/enforcement/v1/enforcement.proto` in
-`github.com/ioc-project/cognition-fabric`. The future `api/v1.0.0` module is specified in
-[backend/go.mod](../../backend/go.mod); publication and compatibility qualification are pending.
+Wire authority: CF-owned
+[`api/enforcement/proto/enforcement/v1/enforcement.proto`](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/proto/enforcement/v1/enforcement.proto)
+in [`ioc-project/cognition-fabric`](https://github.com/ioc-project/cognition-fabric).
 Use CF-generated types. The activity span is published; response enrichment below remains a proposal.
+
+## Repository transfer and Go module adoption
+
+The Git repository has transferred to `ioc-project` and is public. The proxy consumes
+the actual declared Go package `github.com/cisco-eti/cognition-fabric/api/enforcement/v1`
+from that repository; the Git transfer does not rename the Go module.
+
+At upstream revision
+[`f19aaa11ee58`](https://github.com/ioc-project/cognition-fabric/tree/f19aaa11ee5808500bb0743dc4c74b3d172b49c2),
+inspected on 2026-11-24, `api/go.mod` and `cfn/go.mod` still declare
+`github.com/cisco-eti/cognition-fabric/...`, and the protobuf `go_package` still names
+`github.com/cisco-eti/cognition-fabric/api/enforcement/v1`. No API or CFN release tags
+were available. The repository URL and protobuf source link above already identify
+the transferred source; they do not establish new Go module identities.
+
+Both API and CFN are fixed to public commit `f19aaa11ee58` in
+[backend/go.mod](../../backend/go.mod), with downloaded-module checksums in `go.sum`.
+CFN requests the untagged API version `v1.0.0`; a version-specific replacement maps
+that request to the API pseudo-version from the same commit. This uses upstream
+source and generated types directly, without local rewritten modules or Vault credentials.
+
+CF owns the module declarations, protobuf options and generated files. Adoption of
+`github.com/ioc-project/cognition-fabric/...` Go imports remains pending matching
+upstream modules and regenerated types, followed by selecting their release or commit
+and updating checksums. The wire package `ioc.cf.enforcement.v1` and RPC names stay
+unchanged by the repository move. Live CF qualification is separate from module/build checks.
 
 ## The three tiers
 

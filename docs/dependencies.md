@@ -7,16 +7,19 @@ dates. An external library dependency is distinct from needing an upstream featu
 
 ## Repository ownership
 
-[Cognition Fabric](https://github.com/cisco-eti/cognition-fabric) groups the CF APIs,
-CFN runtime, management API/UI and CE samples. OXP and the shared Deployment repository
-remain separate. The proxy consumes the versioned contracts pinned in its dependency
-manifests; historical module paths and contract links identify those exact revisions.
-A repository move alone does not change the consumed wire contract.
+[Cognition Fabric](https://github.com/ioc-project/cognition-fabric) groups the CF APIs,
+CFN runtime, management API/UI, CE samples and shared deployment assets under `deploy/`.
+OXP remains a separate project. Historical module paths and contract links identify
+their exact revisions; a repository move alone does not change the consumed wire contract.
+The proxy consumes public API and CFN modules fixed to the same upstream commit,
+using their current `cisco-eti` Go module names. The eventual
+[upstream module rename](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+and live migrated-stack qualification remain pending.
 
 The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
 provisioning. Its installed image-based flows require native MAS inputs, tools and image
-access, but no external source checkout. Source-build workflows in the CF repository
-have their own shared Deployment checkout requirement.
+access, but no external source checkout. CF source workflows use that monorepo's
+root environment and bundled deployment assets, without a separate Deployment checkout.
 
 ## Relationship taxonomy
 

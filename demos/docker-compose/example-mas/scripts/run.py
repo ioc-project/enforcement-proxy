@@ -220,6 +220,9 @@ def context(owner, adapter, selected=None, *, require_identity=True):
             else ""
         ),
         "RUNTIME_IDENTITY_PROJECTION": "{}",
+        "RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS": (
+            '{"coordinator":["example-ingress"]}' if adapter == "envoy" else "{}"
+        ),
         "RUNTIME_IMAGES": values.get("RUNTIME_IMAGES", "pull"),
         "EXAMPLE_PLATFORM": mode,
         "DEMO_ROOT": str(DEMO),
@@ -387,7 +390,7 @@ def build(values):
 
 def native_installation(values, env):
     native = module("example_native_installation", DEMO / "openshell/setup.py")
-    registry = values.get("CF_REGISTRY") or "ghcr.io/cisco-eti"
+    registry = values.get("ENFORCEMENT_REGISTRY") or values.get("CF_REGISTRY") or "ghcr.io/ioc-project"
     default_image = (
         "ioc-operator-docker:" + (values.get("ENFORCEMENT_OPERATOR_TAG") or "dev")
         if values["RUNTIME_IMAGES"] == "local"

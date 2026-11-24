@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # TOME Ingest Steering
 
 Use repository files through `github_get_file` / `github_list_dir`; TOME has no `bd` CLI.

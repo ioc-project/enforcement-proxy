@@ -7,26 +7,6 @@ inputs:
   suite:
     description: suite
     required: true
-  vault-url:
-    description: vault url
-    required: false
-    default: ''
-  vault-namespace:
-    description: vault namespace
-    required: false
-    default: ''
-  vault-secret-path:
-    description: vault secret path
-    required: false
-    default: ''
-  role-id:
-    description: role id
-    required: false
-    default: ''
-  secret-id:
-    description: secret id
-    required: false
-    default: ''
 runs:
   using: composite
   steps:
@@ -41,24 +21,8 @@ runs:
     with:
       go-version: 1.25.9
       cache-dependency-path: backend/go.sum
-  - name: Generate CFN module token
-    id: cfn-token
-    uses: ./.github/actions/cfn-token
-    with:
-      vault-url: ${{ inputs.vault-url }}
-      vault-namespace: ${{ inputs.vault-namespace }}
-      vault-secret-path: ${{ inputs.vault-secret-path }}
-      role-id: ${{ inputs.role-id }}
-      secret-id: ${{ inputs.secret-id }}
-  - name: Authenticate private Go module
-    env:
-      CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
-    run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
-    shell: bash
   - name: Build integration images
     if: inputs.suite == 'services'
-    env:
-      GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
     run: make integration-images
     shell: bash
   - name: Download images built by this run
@@ -76,7 +40,6 @@ runs:
     shell: bash
   - name: Run required integration suites (skips fail)
     env:
-      GITHUB_TOKEN: ${{ steps.cfn-token.outputs.token }}
       INTEGRATION_IMAGES_PREBUILT: ${{ inputs.suite != 'services' && '1' || '' }}
       SLIM_MCP_HOST_IMAGE: ioc-enforcement-slim-mcp-host:dev
     run: make integration-${{ inputs.suite }}
@@ -88,7 +51,3 @@ runs:
       name: integration-results-${{ inputs.suite }}
       path: integration-results/
       if-no-files-found: warn
-  - name: Remove CFN module credentials
-    if: always()
-    run: rm -f "$GIT_CONFIG_GLOBAL"
-    shell: bash

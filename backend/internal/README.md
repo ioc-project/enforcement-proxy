@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # backend/internal/
 
 Private Go implementation packages. Commands compose these packages; trusted Rust
@@ -5,6 +10,8 @@ hosts own SHADi/SLIM transport outside the Go backend.
 
 | Package | Current role |
 |---|---|
+| `nodeguard` | Kernel containment policy, signed receipts and admitted Pod/startup contracts |
+| `nodeguard/runtime` | CNI execution, startup verification and private proxy supervision |
 | `core/mediation` | Shared decision/failure/final-record lifecycle |
 | `core/request` | Audit domain and nonblocking writer interface |
 | `adapters/shadi` | Certificate-bound sender authorization and linked response ingestion |

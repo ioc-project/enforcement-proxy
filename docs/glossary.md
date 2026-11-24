@@ -99,7 +99,7 @@ Cognition Engine: policy/context processing reached and orchestrated by CF. The 
 
 ## CF
 
-Cognition Fabric: the proxy’s fabric counterparty, owning context and CE orchestration. Its [monorepo](https://github.com/cisco-eti/cognition-fabric) contains the APIs, CFN runtime and management plane. Published Enforcement is consumed; full tracing remains deferred.
+Cognition Fabric: the proxy’s fabric counterparty, owning context and CE orchestration. Its [monorepo](https://github.com/ioc-project/cognition-fabric) contains the APIs, CFN runtime and management plane. Published Enforcement is consumed; full tracing remains deferred.
 
 ## CF ingestion
 

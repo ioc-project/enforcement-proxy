@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Image selection
 
 This page describes the repository's demo and direct runtime launchers. The
@@ -26,8 +31,8 @@ The direct Minikube helper takes adapter selection from `operator.identities` in
 to `pull`. With local building enabled, the launchers build the selected enforcement
 adapter and controller images at `dev`.
 They never publish these builds. `build=false` reuses existing local images;
-Minikube still loads them from the host into its selected profile. Private CF Go module builds
-require `GITHUB_TOKEN` as a BuildKit secret.
+Minikube still loads them from the host into its selected profile. CF Go modules are public;
+local builds require no module token or Vault credentials.
 
 `pull` downloads the selected published enforcement images before starting the runtime or loading
 images into Minikube. It does not build enforcement images or require the Go module build token.
@@ -46,10 +51,12 @@ their own upstream image settings and are outside this enforcement image selecto
 
 ## Registry, tags and complete references
 
-Published images use `CF_REGISTRY` (default `ghcr.io/cisco-eti`) and per-service tags (default `latest`),
-matching the Cognition Fabric deployment. Local tags default to `dev`.
+Published proxy images use `ENFORCEMENT_REGISTRY` (default `ghcr.io/ioc-project`) and
+per-service tags (default `latest`). The legacy `CF_REGISTRY` override is honored when
+`ENFORCEMENT_REGISTRY` is unset. Set the latter explicitly when CF and proxy images
+use different registries. CF/OXP images retain their own selectors. Local tags default to `dev`.
 
-| Component | Tag selector | Complete image override | Local repository | Published repository under `CF_REGISTRY` |
+| Component | Tag selector | Complete image override | Local repository | Published repository under `ENFORCEMENT_REGISTRY` |
 |---|---|---|---|---|
 | Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
 | Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
@@ -59,6 +66,8 @@ matching the Cognition Fabric deployment. Local tags default to `dev`.
 | OpenShell middleware | `ENFORCEMENT_OPENSHELL_TAG` | `OPENSHELL_MIDDLEWARE_IMAGE` | `ioc-enforcement-openshell-middleware` | `ioc-scaling-enforcement-proxy-openshell-middleware` |
 | SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
 | Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
+| Kubernetes node guard | `ENFORCEMENT_NODE_GUARD_TAG` | `NODE_GUARD_IMAGE` | `ioc-node-guard` | `ioc-scaling-enforcement-proxy-node-guard` |
+| Protected Istio proxy | `ENFORCEMENT_PROTECTED_PROXY_TAG` | `PROTECTED_PROXY_IMAGE` | `ioc-enforcement-protected-proxy` | `ioc-scaling-enforcement-proxy-protected-proxy` |
 | MCP ingress guard (NOA Envoy/SHADi; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
 
 A complete image override takes precedence over registry/tag selectors, including when it contains
@@ -101,7 +110,7 @@ The last assignment wins; an empty file assignment clears an earlier file's valu
 For demos and Minikube, Make `images=` overrides the persistent mode. The standalone
 runtime takes image mode, registry, tags and complete references only from its
 protected installation env; inherited derived image values cannot shadow edits. For the demo's local builds, tags come
-only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `CF_REGISTRY`
+only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `ENFORCEMENT_REGISTRY`
 only selects repositories in pull mode. Direct runtime-script users select `DEV_BUILD=true|false`;
 the public `make dev` forwards `build=true|false` (default `false`); select `build=true`
 to build local images. Adapter selection comes from
@@ -129,8 +138,11 @@ its native artifacts must already be available or pullable under the bundle's po
 image helper does not read that external cluster ConfigMap.
 Disabled components are not built or loaded. Enabling `operator.enabled` in final
 values includes `operator.image` in this same build/pull/load/refresh pipeline;
-the image remains omitted when the option is off. The helper does not enumerate OpenShell's
-runtime image fields; prepare those separately or ensure the generated Pods can pull them.
+the image remains omitted when the option is off. When OpenShell is enabled, its client,
+middleware, gateway, sandbox and supervisor runtime images use the same pull/load pipeline.
+The node guard DaemonSet image is included when rendered, with a conflict check against
+`operator.runtime.IOC_NODE_GUARD_IMAGE`. Its immutable reference can come from `nodeGuard.image`
+or the release's `images.nodeGuard` entry.
 `make minikube-image-refs` inspects these references without building, pulling, loading
 or deploying anything. It can query the selected Minikube profile to resolve the host CF
 address; set `KUBERNETES_CF_ADDRESS` explicitly to avoid that probe.
@@ -142,20 +154,45 @@ and its registry authentication. This preserves the exact digest; Docker archive
 This step installs no registry credential files or registry Secrets. `images=local` reuses pinned
 references already present in that engine and fails if they are missing; use `images=pull` to acquire them. Digest preparation
 requires Minikube's Docker engine to be reachable through `minikube docker-env`.
-After loading and installing, the helper restarts the release's enforcement Deployments so a fresh
+After loading and installing, the helper restarts the release's enforcement Deployments and node guard DaemonSet so a fresh
 build or pull at the same `dev`/`latest` tag reaches running pods. Only the exact rendered enforcement
-Deployment names are restarted.
+Deployment/DaemonSet names are restarted.
 Local `minikube-deploy` without an image preparation step retains Helm's normal selective rollout behavior.
 
 ## Production Helm and releases
 
-As of 2026-11-16, private-module CI and publication are paused unless
-`PRIVATE_CFN_CI_ENABLED=true`. A green public workflow does not publish current-main
-images or advance `latest`. Use an explicitly qualified published revision or build
-from the checkout with `images=local`. See the [CI prerequisites](../scripts/README.md#ci-availability).
+Public-module CI runs Go, image, ABI and integration checks on trusted branches.
+Publication requires all qualification jobs to succeed. Main pushes publish all 11
+images for AMD64 and ARM64 to `ghcr.io/ioc-project` and advance `latest`; an explicitly
+opted-in manual run publishes commit/date tags without changing `latest`.
+See [CI availability](../scripts/README.md#ci-availability).
 
 The chart under `helm/ioc-enforcement-proxy` keeps published GHCR `latest` source defaults and its
 TLS/security requirements. Native Helm users select repository/tag through Helm values; Helm does
 not read the launchers' environment selectors. OCI release preparation still pins the release tag
 and returned image digests. Local Minikube values and resolver-generated files stay outside the
 packaged chart. Disposable integration fixtures also keep their own test image names and tags.
+
+## Adapter recipes by infrastructure
+
+All first-party product Dockerfiles live in `deployments/docker/`. Native CI builds
+`node-guard` and `protected-proxy` for amd64/arm64 and publishes them through the same
+OCI archive, provenance and release catalogue as the other product images. This is
+packaging coverage; it does not certify an installation or bypass containment.
+
+| Adapter | Docker Compose | Kubernetes / Minikube |
+|---|---|---|
+| Envoy | Existing Envoy, Go/Wasm installers and Docker controller | Operator, Go/Wasm installers, MCP guard, node guard and protected Istio proxy |
+| SHADi | Existing verifier, native hosts and Docker controller | Operator, verifier and native hosts; node guard integration in the dependent SHADi PR |
+| OpenShell | Existing middleware and Docker controller with authenticated gateway | Operator/client, middleware and configured upstream gateway/sandbox/supervisor |
+
+The dependent SHADi PR adds provider mediation as a mode of the existing verifier
+image; it does not introduce another image. The node guard installs a Kubernetes CNI chain and is
+not a Compose service. The protected proxy wraps Istio's pilot-agent and is specific
+to the native Envoy deployment; Compose keeps its existing Envoy image.
+
+Both Minikube demos acquire the selected native images before deployment and pass
+loaded immutable references to the operator and node guard. Signing authority, the
+existing Secret and exact CNI conflist remain explicit installation inputs in the
+demo environment samples. This PR selects the guard for Envoy; the dependent SHADi PR extends that selection. Envoy still
+requires a matching qualification record; image publication is not qualification.

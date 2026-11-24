@@ -28,7 +28,7 @@ IMAGE_VARIABLES = ('SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
 def image_policy_environment(repo, environment_file):
     """Use the trusted shared resolver without inheriting derived image policy."""
     environment = {key: value for key, value in os.environ.items()
-        if key not in (*IMAGE_VARIABLES, 'CF_REGISTRY', 'GITHUB_TOKEN')
+        if key not in (*IMAGE_VARIABLES, 'CF_REGISTRY', 'ENFORCEMENT_REGISTRY', 'GITHUB_TOKEN')
         and not (key.startswith('ENFORCEMENT_') and key.endswith('_TAG'))
         and not (key.startswith('DEMO_') and key.endswith('_IMAGE'))}
     environment['PYTHON'] = sys.executable
@@ -66,6 +66,27 @@ def atomic_document(path, value):
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+
+
+
+def envoy_ingress_peers(owner):
+    """Explicit installation capabilities; never infer trust from shared networks."""
+    value = owner.get('RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS', '{}') or '{}'
+    try:
+        peers = json.loads(value)
+    except (ValueError, TypeError):
+        raise ValueError('invalid RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS') from None
+    if not isinstance(peers, dict) or len(peers) > 128:
+        raise ValueError('invalid RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS')
+    service = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$')
+    if any(not isinstance(key, str) or not service.fullmatch(key)
+           or not isinstance(items, list) or not items or len(items) > 128
+           or any(not isinstance(item, str) or not service.fullmatch(item) for item in items)
+           or len(items) != len(set(items)) for key, items in peers.items()):
+        raise ValueError('invalid RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS')
+    if peers and owner.get('RUNTIME_ADAPTER') != 'envoy':
+        raise ValueError('trusted Envoy ingress peers require the Envoy adapter')
+    return peers
 
 
 def capture_context(repo, environment_file, invocation_directory, state_directory=None, components=None):
@@ -160,10 +181,14 @@ def capture_context(repo, environment_file, invocation_directory, state_director
     identity = (environment_file.parent / identity).resolve(strict=True) if not identity.is_absolute() else identity.resolve(strict=True)
     if not identity.is_file():
         raise ValueError('RUNTIME_IDENTITY_FILE must select the canonical identity artifact')
-    return root, {'version': 1, 'installation': installation, 'project': project,
+    entry = {'version': 1, 'installation': installation, 'project': project,
         'project_directory': str(project_directory), 'invocation_directory': str(invocation_directory),
         'files': [*files, recipe], 'env_files': env_files, 'environment_file': str(environment_file),
         'identity_file': str(identity), 'output_directory': str(root / 'installations' / key / installation)}
+    peers = envoy_ingress_peers(owner)
+    if peers:
+        entry['envoy_trusted_ingress_peers'] = peers
+    return root, entry
 
 
 @contextmanager
@@ -476,6 +501,9 @@ def enrollment_ready(root, entry, minimum, read_json=None):
         expected = {'installation': current['installation'], 'adapter': adapter,
             'project': owner.get('COMPOSE_PROJECT_NAME', entry['project']), 'project_directory': entry['project_directory'],
             'files': files, 'env_files': env_files, 'identity_file': identity, 'output_directory': current['output_directory']}
+        peers = envoy_ingress_peers(owner)
+        if peers:
+            expected['envoy_trusted_ingress_peers'] = peers
         journal = read_json(root / 'supervisor/installations.json')
         if journal.get('version') != 1 or not any(all(record.get(key) == value for key, value in expected.items())
                 for record in (journal.get('configurations') or [])):

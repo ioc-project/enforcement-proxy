@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # IoC Enforcement Proxy deployment packaging
 
 For generic MAS setup, start with the [setup CLI](../cli/README.md). It uses
@@ -13,6 +18,10 @@ handwritten Envoy routes, SidecarSpec or SHADi host lists.
 **Release scope:** [ADR 0045](../docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
 selects Sidecar and OpenShell for December; SHADi and its reconciliation follow in a later release.
 The implemented setup below does not imply release qualification.
+
+Native hostile-agent containment now additionally requires the [node guard and derivative proxy](node-guard/README.md).
+Missing node proof or an unqualified proxy instance leaves application network exits closed.
+Its isolated kernel evidence is separate from live Kubernetes release qualification.
 
 ## Automatic setup
 
@@ -47,7 +56,8 @@ The canonical operator Dockerfile has `runtime` for Kubernetes and `docker-runti
 for Docker. Both compile the dedicated `ioc-shadi-identity` executable from this checkout
 using the pinned upstream identity implementation and include its native runtime. Neither requires a separately built/published SHADi
 host image. The Docker target additionally bundles Docker CLI/Compose from fixed
-`docker:27.5.1-cli`.
+`docker:29.5.2-cli` (Compose v5.1.4). Its build verifies `config --no-env-resolution`,
+required to retain native file references without copying owner env-file values.
 CI builds both operator targets and `shadi-runtime` on the same native builder per
 architecture. The host extends the helper build's compiled dependencies, so it is built
 once per architecture. Integration jobs depend only on the required amd64 image group;
@@ -129,11 +139,11 @@ Its planner assigns each source a URI SAN and projects `HTTP_CA_FILE`, `HTTP_CER
 and `HTTP_KEY_FILE` into that workload. Upstream TLS follows the declared application
 URL; an HTTP destination remains plaintext beyond the gateway.
 
-**Configuration gap — 2026-11-18 source audit:** the generated Compose TLS
-template does not yet set the two session-resumption-disable options required above.
-The Istio installer sets both. Compose needs the same alignment and a resumed-session
-regression check; this review did not reproduce a live connection failure. Strict
-certificate validation remains required. Follow-up: `fd0o`.
+The generated Compose listener also disables both forms of session resumption. An
+isolated Envoy 1.38 regression exercised TLS 1.2 and 1.3 with client certificates:
+without these settings resumed requests were denied by strict peer binding; with
+them separate connections used fresh handshakes and reached the decision and upstream
+fixtures. This test does not qualify a production deployment.
 
 Explicit local fixtures can use `allow_insecure_local: true` instead of `source_uri_san`.
 That exception opts out of source authentication only; cluster validation remains mandatory.

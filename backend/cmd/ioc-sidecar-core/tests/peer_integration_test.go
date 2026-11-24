@@ -16,9 +16,11 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	cfpb "github.com/cisco-eti/cognition-fabric/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/internal/host"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
+	planapi "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/plan"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	"google.golang.org/grpc"
 	"io"
@@ -29,6 +31,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sigs.k8s.io/yaml"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -161,7 +164,18 @@ func TestPeerBootstrapRequiresActivation(t *testing.T) {
 // not production CF/CE or durable delivery acceptance. Build the installer image
 // first and set ENVOY_PEER_BINDING_IMAGE to its tag. Docker Desktop is supported;
 // Linux Docker uses the explicit host-gateway mapping below.
-func TestEnvoyPeerBindingIntegration(t *testing.T) {
+func TestEnvoyPeerBindingIntegration(t *testing.T) { testEnvoyPeerBindingIntegration(t, false, false) }
+
+// Exercise the actual rendered downstream TLS context with separate connections.
+func TestEnvoyGeneratedTLSNoResumptionIntegration(t *testing.T) {
+	testEnvoyPeerBindingIntegration(t, true, false)
+}
+
+func TestEnvoyGeneratedTLSResumptionBaselineIntegration(t *testing.T) {
+	testEnvoyPeerBindingIntegration(t, true, true)
+}
+
+func testEnvoyPeerBindingIntegration(t *testing.T, generatedTLS, baseline bool) {
 	installer := os.Getenv("ENVOY_PEER_BINDING_IMAGE")
 	pluginArtifact := os.Getenv("ENVOY_PEER_BINDING_PLUGIN")
 	if installer == "" && pluginArtifact == "" {
@@ -281,6 +295,49 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 	}
 	revoke := peerActivationLease(t, dir)
 	config := peerBootstrap(t, spec, port(upstreamListener))
+	if generatedTLS {
+		ids, err := declaration.DecodeIdentity(strings.NewReader(`mas_id: test
+workloads:
+  - {workload_ref: 'compose:sample/service:caller', kind: agent, agent_id: caller}
+  - {workload_ref: 'compose:sample/service:worker', kind: agent, agent_id: worker}
+`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		model := planapi.ComposeModel{Name: "sample", Services: map[string]planapi.ComposeService{
+			"caller": {Environment: map[string]string{"A2A_HTTP_URLS": `{"worker":"http://worker:8000"}`}},
+			"worker": {}, "gateway": {},
+		}}
+		plan, err := planapi.BuildHTTPPlan(ids, model, planapi.EnvoyOptions{Installation: "installation", Epoch: "epoch", GatewayService: "gateway", GatewayHost: "envoy", ListenerPort: 8444, OutputDirectory: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var generated, fixtureConfig map[string]any
+		if err := json.Unmarshal(plan.EnvoyConfig, &generated); err != nil {
+			t.Fatal(err)
+		}
+		if err := yaml.Unmarshal(config, &fixtureConfig); err != nil {
+			t.Fatal(err)
+		}
+		chain := func(m map[string]any) map[string]any {
+			return m["static_resources"].(map[string]any)["listeners"].([]any)[0].(map[string]any)["filter_chains"].([]any)[0].(map[string]any)
+		}
+		socket := chain(generated)["transport_socket"].(map[string]any)
+		if baseline {
+			delete(socket["typed_config"].(map[string]any), "disable_stateless_session_resumption")
+			delete(socket["typed_config"].(map[string]any), "disable_stateful_session_resumption")
+		}
+		tlsContext := socket["typed_config"].(map[string]any)["common_tls_context"].(map[string]any)
+		cert := tlsContext["tls_certificates"].([]any)[0].(map[string]any)
+		cert["certificate_chain"].(map[string]any)["filename"] = "/test/server.pem"
+		cert["private_key"].(map[string]any)["filename"] = "/test/server.key"
+		tlsContext["validation_context"].(map[string]any)["trusted_ca"].(map[string]any)["filename"] = "/test/ca.pem"
+		chain(fixtureConfig)["transport_socket"] = socket
+		config, err = json.Marshal(fixtureConfig)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.WriteFile(filepath.Join(dir, "envoy.yaml"), config, 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -313,6 +370,32 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	if generatedTLS {
+		for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
+			t.Run(fmt.Sprintf("TLS-%x-fresh-connections", version), func(t *testing.T) {
+				cache := tls.NewLRUClientSessionCache(8)
+				for i := 0; i < 2; i++ {
+					transport := &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "localhost", Certificates: []tls.Certificate{good}, MinVersion: version, MaxVersion: version, ClientSessionCache: cache}}
+					client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+					beforeCF, beforeUpstream := fixture.calls.Load(), upstreamCalls.Load()
+					response, err := client.Get("https://" + endpoint + "/ok")
+					if err != nil {
+						t.Fatal(err)
+					}
+					_, err = io.Copy(io.Discard, response.Body)
+					response.Body.Close()
+					transport.CloseIdleConnections()
+					expectedStatus, expectedCalls := 200, int32(1)
+					if baseline && i > 0 {
+						expectedStatus, expectedCalls = 403, 0
+					}
+					if err != nil || response.StatusCode != expectedStatus || response.TLS == nil || response.TLS.DidResume != (baseline && i > 0) || fixture.calls.Load()-beforeCF != expectedCalls || upstreamCalls.Load()-beforeUpstream != expectedCalls {
+						t.Fatalf("request %d: status=%d tls=%+v CF=%d upstream=%d err=%v", i, response.StatusCode, response.TLS, fixture.calls.Load()-beforeCF, upstreamCalls.Load()-beforeUpstream, err)
+					}
+				}
+			})
+		}
+	}
 	for _, tc := range []struct {
 		name, path string
 		certs      []tls.Certificate
@@ -337,6 +420,16 @@ func TestEnvoyPeerBindingIntegration(t *testing.T) {
 			request.Header.Set("x-forwarded-client-cert", "URI=spiffe://test/source")
 			beforeCF, beforeUpstream := fixture.calls.Load(), upstreamCalls.Load()
 			response, err := client.Do(request)
+			if generatedTLS && tc.name == "missing certificate" {
+				if err == nil {
+					response.Body.Close()
+					t.Fatal("missing certificate accepted")
+				}
+				if fixture.calls.Load() != beforeCF || upstreamCalls.Load() != beforeUpstream {
+					t.Fatal("missing certificate reached CF or upstream")
+				}
+				return
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

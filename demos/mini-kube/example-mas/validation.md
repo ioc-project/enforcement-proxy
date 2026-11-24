@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Example MAS Minikube validation
 
 Live campaign: 2026-11-13. Source includes main `2354b7d` and the example-guide

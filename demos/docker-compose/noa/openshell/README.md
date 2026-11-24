@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # NOA on OpenShell
 
 OpenShell is a third adapter profile for the existing NOA demo, not a second backend.
@@ -31,8 +36,8 @@ untouched. Switching adapters does not guarantee zero downtime.
 
 The normal ports remain: Chat UI `18090` (`NOA_UI_PORT` override), CF management/UI
 `9000`/`9001`.
-Use `images=local|pull` and `build=false` exactly as with the other flavors. Local private-module
-builds require `GITHUB_TOKEN`; published private application/CF images require registry access.
+Use `images=local|pull` and `build=false` exactly as with the other flavors. Local public-module
+builds require no token; published private application images still require registry access.
 
 ## Shared Boundary
 

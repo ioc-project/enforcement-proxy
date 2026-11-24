@@ -376,6 +376,25 @@ class OnboardingTest(unittest.TestCase):
 
 
 class MinikubeImagePreparationTest(unittest.TestCase):
+    def test_example_mas_builds_all_selected_adapters_without_token(self):
+        from tests.demos.test_example_mas_k8s_lifecycle import native_modules
+        with native_modules() as example:
+            images = example.image_manager
+            for adapter, count in (("envoy", 7), ("shadi", 5), ("openshell", 3)):
+                with self.subTest(adapter=adapter):
+                    refs = {key: "local/" + key + ":test"
+                            for key in (*images.native_keys(adapter), "example-mas")}
+                    with patch.object(images, "command", return_value="") as command:
+                        images.prepare(refs, {"DEMO_ADAPTER": adapter, "DEMO_IMAGES": "local"})
+                    builds = [call.args for call in command.call_args_list]
+                    self.assertEqual(len(builds), count)
+                    self.assertEqual({args[args.index("-t") + 1] for args in builds}, set(refs.values()))
+                    for args in builds:
+                        self.assertEqual(args[:2], ("docker", "build"))
+                        self.assertNotIn("--secret", args)
+                    operator = next(args for args in builds if refs["operator"] in args)
+                    self.assertEqual(operator[operator.index("--target") + 1], "runtime")
+
     def test_refresh_preserves_immutable_images_for_init_containers(self):
         saved = dict(driver.IMAGE_SOURCES)
         for key in driver.LOCAL_IMAGES:
@@ -469,12 +488,16 @@ class MinikubeImagePreparationTest(unittest.TestCase):
             driver.build_identity_binary(Path('/tmp/current-binaries'))
         self.assertEqual(calls[-1], ('docker', 'rm', '--force', 'b' * 64))
 
-    def test_envoy_local_build_packages_identity_without_building_trusted_transport_host(self):
-        with patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'build_binaries'), \
+    def test_envoy_local_build_without_token_packages_identity_without_transport_host(self):
+        with patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'ENV', {}), patch.object(driver, 'build_binaries'), \
              patch.object(driver, 'build_identity_binary', create=True) as identity, \
              patch.object(driver, 'build_apps'), patch.object(driver.shutil, 'copy2') as copy, \
              patch.object(driver, 'command', return_value='') as command:
             driver.build_local(Path('/tmp/current-binaries'))
+        builds = [call.args for call in command.call_args_list if call.args[:2] == ('docker', 'build')]
+        self.assertTrue(any(ROOT / 'deployments/docker/Dockerfile.ioc-node-guard' in args for args in builds))
+        for args in builds:
+            self.assertNotIn('--secret', args)
         identity.assert_called_once_with(Path('/tmp/current-binaries'))
         self.assertTrue(any(call.args[0] == Path('/tmp/current-binaries/ioc-shadi-identity').resolve() for call in copy.call_args_list))
         self.assertFalse(any(ROOT / 'deployments/docker/Dockerfile.ioc-shadi-host' in call.args
@@ -483,7 +506,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
     def test_local_shadi_wrapper_targets_published_mas_architecture(self):
         sources = driver.IMAGE_SOURCES | {'shadi-mas': 'ioc-noa-mini-kube-shadi-mas:dev'}
         with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'IMAGE_SOURCES', sources), \
-             patch.object(driver, 'build_binaries'), patch.object(driver, 'build_identity_binary', create=True), patch.object(driver, 'build_apps'), \
+             patch.object(driver, 'ENV', {}), patch.object(driver, 'build_binaries'), patch.object(driver, 'build_identity_binary', create=True), patch.object(driver, 'build_apps'), \
              patch.object(driver.shutil, 'copy2'), patch.object(driver, 'command', return_value='') as command:
             driver.build_local(Path('/tmp/unused'))
         wrapper = next(call.args for call in command.call_args_list if 'ioc-noa-mini-kube-shadi-mas:dev' in call.args)
@@ -493,7 +516,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
 
     def test_pull_with_build_false_acquires_only_selected_enforcement_images(self):
         for adapter, selected in (
-                ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard')),
+                ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard', 'node-guard', 'protected-proxy')),
                 ('shadi', ('operator', 'shadi-verifier', 'shadi-host', 'slim-mcp-host'))):
             with self.subTest(adapter=adapter), patch.object(driver, 'IMAGE_MODE', 'pull'), \
                  patch.object(driver, 'ADAPTER', adapter), patch.object(driver, 'ENV', {'DEMO_BUILD': 'false'}), \

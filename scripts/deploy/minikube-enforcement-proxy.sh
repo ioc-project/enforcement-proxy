@@ -60,7 +60,6 @@ Environment:
                             Registry/tags; local tags default dev, published tags default latest
   KUBERNETES_WAIT_TIMEOUT   Rollout timeout (default: 180s)
   ENFORCEMENT_PLATFORM      Build architecture (default: this host's; same name as in the CF stack)
-  GITHUB_TOKEN              Required by build for the private CF Go module
 
 CF is expected from the cognition-fabric stack on this host (host.minikube.internal:9003, plaintext).
 EOF
@@ -114,23 +113,30 @@ require_deployment_inputs() {
 
 build_images() {
   require_command docker
-  [[ -n "${GITHUB_TOKEN:-}" ]] || { echo "export GITHUB_TOKEN with private CF module read access" >&2; exit 2; }
   local component ref
-  for component in sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
+  for component in sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard nodeGuard openshellMiddleware; do
     ref="$(image_ref "$component")"
     enforcement_require_buildable "$ref"
   done
   local arch; arch="$(platform)"
+  if [[ -n "$(image_ref nodeGuard)" ]]; then
+    docker build --platform "$arch" \
+      -f "$ROOT/deployments/docker/Dockerfile.ioc-node-guard" -t "$(image_ref nodeGuard)" "$ROOT"
+  fi
+  if [[ -n "$(image_ref openshellMiddleware)" ]]; then
+    docker build --platform "$arch" \
+      -f "$ROOT/deployments/docker/Dockerfile.ioc-openshell-middleware" -t "$(image_ref openshellMiddleware)" "$ROOT"
+  fi
   if [[ -n "$(image_ref mcpGuard)" ]]; then
     docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.mcp-ingress-guard" \
       -t "$(image_ref mcpGuard)" "$ROOT"
   fi
   if [[ -n "$(image_ref operator)" ]]; then
-    docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
+    docker build --platform "$arch" \
       -f "$ROOT/deployments/docker/Dockerfile.ioc-operator" -t "$(image_ref operator)" "$ROOT"
   fi
   if [[ -n "$(image_ref shadi)" ]]; then
-    docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
+    docker build --platform "$arch" \
       -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-verifier" -t "$(image_ref shadi)" "$ROOT"
   fi
   if [[ -n "$(image_ref shadiHost)" ]]; then
@@ -143,7 +149,7 @@ build_images() {
   fi
   if [[ -n "$(image_ref sidecar)" ]]; then
     # The Go plugin the sidecar installs must match Envoy's architecture.
-    docker build --platform "$arch" --secret id=github_token,env=GITHUB_TOKEN \
+    docker build --platform "$arch" \
       -f "${ROOT}/deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar" \
       -t "$(image_ref sidecar)" "${ROOT}"
   fi
@@ -154,11 +160,7 @@ build_images() {
 }
 
 selected_images() {
-  local component ref
-  for component in sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard; do
-    ref="$(image_ref "$component")"
-    if [[ -n "$ref" ]]; then printf '%s\n' "$ref"; fi
-  done
+  python3 -c 'import json,sys; print("\n".join(sorted({v for k,v in json.load(open(sys.argv[1])).items() if not k.startswith("_")})))' "$image_refs"
 }
 
 pull_images() {
@@ -195,7 +197,7 @@ deploy_chart() {
 wait_for_release() {
   require_command kubectl
   local deployment
-  for deployment in $(kubectl --context "${PROFILE}" -n "${NAMESPACE}" get deployment \
+  for deployment in $(kubectl --context "${PROFILE}" -n "${NAMESPACE}" get deployment,daemonset \
       -l "app.kubernetes.io/instance=${RELEASE}" -o name); do
     kubectl --context "${PROFILE}" -n "${NAMESPACE}" rollout status "$deployment" --timeout="${WAIT_TIMEOUT}"
   done

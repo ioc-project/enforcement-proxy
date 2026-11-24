@@ -1,3 +1,8 @@
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # sdk/
 
 Unscheduled, unimplemented in-process interceptor SDK target. It requires application adoption
