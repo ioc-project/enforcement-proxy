@@ -5,9 +5,11 @@
 from contextlib import contextmanager, nullcontext
 import hashlib
 import importlib
+import io
 import json
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -15,6 +17,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ID = "sha256:" + "a" * 64
 LOADED_DIGEST = "sha256:" + "b" * 64
+PLATFORM_CONFIG = b'{"architecture":"amd64","os":"linux"}'
+PLATFORM_CONFIG_DIGEST = "sha256:" + hashlib.sha256(PLATFORM_CONFIG).hexdigest()
 
 
 @contextmanager
@@ -51,12 +55,22 @@ class NativeProxyQualificationTest(unittest.TestCase):
         fixture = Path(directory.name) / "qualification/ioc_sidecar_core.so"
         cluster = mock.Mock()
         cluster.forward.return_value = nullcontext("http://127.0.0.1:43210")
-        metadata = json.dumps([{"Id": SOURCE_ID}]) if metadata is None else metadata
-        manifest = json.dumps({"schemaVersion": 2, "config": {"digest": SOURCE_ID}}) if manifest is None else manifest
+        metadata = json.dumps([{"Id": SOURCE_ID, "Os": "linux", "Architecture": "amd64"}]) if metadata is None else metadata
+        config_digest = PLATFORM_CONFIG_DIGEST if name == "noa" else SOURCE_ID
+        manifest = json.dumps({"schemaVersion": 2, "config": {"digest": config_digest}}) if manifest is None else manifest
 
         def command(*args):
             if args[:3] == ("docker", "image", "inspect"):
                 return metadata
+            if args[:3] == ("docker", "image", "save"):
+                archive = Path(args[args.index("-o") + 1])
+                with tarfile.open(archive, "w") as output:
+                    for path, data in (("manifest.json", b'[{"Config":"config.json"}]'),
+                                       ("config.json", PLATFORM_CONFIG)):
+                        entry = tarfile.TarInfo(path)
+                        entry.size = len(data)
+                        output.addfile(entry, io.BytesIO(data))
+                return ""
             if args[:2] == ("crane", "manifest"):
                 return manifest
             if "--envoy-image" in args:
@@ -101,14 +115,22 @@ class NativeProxyQualificationTest(unittest.TestCase):
                     current.qualify_release(cluster, images)
                     args = next(call.args for call in command.call_args_list if "--envoy-image" in call.args)
                     self.assertEqual(args[args.index("--envoy-image") + 1], SOURCE_ID)
+                    manifest_prefix = ("crane", "manifest")
+                    if name == "noa":
+                        self.assertEqual(args[args.index("--envoy-platform") + 1], "linux/amd64")
+                        saved = next(call.args for call in command.call_args_list
+                                     if call.args[:3] == ("docker", "image", "save"))
+                        self.assertEqual(saved[saved.index("--platform") + 1], "linux/amd64")
+                        self.assertEqual(saved[-1], SOURCE_ID)
+                        manifest_prefix += ("--platform", "linux/amd64")
                     bundle = json.loads(cluster.apply.call_args.args[0][0]["data"]["bundle.json"])
                     self.assertEqual(bundle["proxyImage"], image)
                     manifest = next(call.args for call in command.call_args_list if call.args[:2] == ("crane", "manifest"))
                     if registry == "localhost:5000":
-                        self.assertEqual(manifest, ("crane", "manifest", "--insecure", "127.0.0.1:43210/protected-proxy@" + LOADED_DIGEST))
+                        self.assertEqual(manifest, (*manifest_prefix, "--insecure", "127.0.0.1:43210/protected-proxy@" + LOADED_DIGEST))
                         cluster.forward.assert_called_once_with("demo-registry", 5000, current.OPERATOR_NAMESPACE)
                     else:
-                        self.assertEqual(manifest, ("crane", "manifest", image))
+                        self.assertEqual(manifest, (*manifest_prefix, image))
                         cluster.forward.assert_not_called()
 
     def test_missing_or_ambiguous_artifact_identity_cannot_publish_bundle(self):
@@ -125,6 +147,23 @@ class NativeProxyQualificationTest(unittest.TestCase):
                         current.qualify_release(cluster, images)
                     prepare.assert_not_called()
                     cluster.apply.assert_not_called()
+
+    def test_noa_missing_or_invalid_platform_cannot_start_qualification(self):
+        cases = ({"Id": SOURCE_ID},
+                 {"Id": SOURCE_ID, "Os": "linux"},
+                 {"Id": SOURCE_ID, "Architecture": "amd64"},
+                 {"Id": SOURCE_ID, "Os": "linux", "Architecture": ""},
+                 {"Id": SOURCE_ID, "Os": "linux", "Architecture": None})
+        for metadata in cases:
+            with self.subTest(metadata=metadata):
+                current, cluster, images, command, prepare = self.qualify(
+                    "noa", metadata=json.dumps([metadata]))
+                with self.assertRaisesRegex(ValueError, "source image ID and platform"):
+                    current.qualify_release(cluster, images)
+                prepare.assert_not_called()
+                cluster.apply.assert_not_called()
+                self.assertFalse(any(call.args[:3] == ("docker", "image", "save") or
+                                     "--envoy-image" in call.args for call in command.call_args_list))
 
     def test_legacy_bundle_with_matching_images_is_requalified(self):
         for name in ("noa", "example"):
