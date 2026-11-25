@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -317,9 +318,15 @@ func (d *DockerRuntime) CheckOpenShellProbeGroup(ctx context.Context, plan planm
 	for _, key := range keys {
 		w := plan.OpenShell.Sandboxes[key]
 		command := slices.Clone(w.Healthcheck[1:])
-		args := []string{"sandbox", "exec", r.Sandboxes[key].Name, "--no-tty", "--no-login-shell", "--timeout", "2", "--"}
-		if _, err := d.OpenShellClient().Command(ctx, r, 3*time.Second, "", false, append(args, command...)...); err != nil {
-			return errors.New("OpenShell application readiness failed")
+		// A native exec needs CLI startup, TLS, name resolution and relay setup
+		// before the remote probe starts. Keep that overhead outside the probe's
+		// five-second budget. Observation must still fit the existing 30-second
+		// lease to renew admission; a failed probe never renews it.
+		args := []string{"sandbox", "exec", r.Sandboxes[key].Name, "--no-tty", "--no-login-shell", "--timeout", "5", "--"}
+		if _, err := d.OpenShellClient().Command(ctx, r, 10*time.Second, "", false, append(args, command...)...); err != nil {
+			// ExecutePlatform already redacts process output; retain its safe
+			// timeout/cancellation cause and identify the failed workload.
+			return fmt.Errorf("OpenShell application readiness failed for %s: %w", key, err)
 		}
 	}
 	return nil

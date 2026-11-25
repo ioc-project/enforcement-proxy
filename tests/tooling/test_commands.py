@@ -320,7 +320,12 @@ class CIWorkflowTest(unittest.TestCase):
         workflow = (root / ".github/workflows/ci.yml").read_text()
         integration, rest = workflow.split("  integration-suites:\n", 1)[1].split("  live-cf:\n", 1)
         live, publish = rest.split("  publish:\n", 1)
-        self.assertIn("github.event.pull_request.head.repo.fork == false", integration)
+        config = yaml.safe_load(workflow)
+        self.assertIn('merge_group', config.get('on', config.get(True)))
+        for name, job in config['jobs'].items():
+            if name not in ('live-cf', 'publish'):
+                # No event/owner/trust exclusions on the mandatory PR gates.
+                self.assertIn(job.get('if', 'success()'), ('success()', 'always()'), name)
         integration += (root / ".github/actions/ci/integration-suite/action.yml").read_text().replace("inputs.suite", "matrix.suite")
         self.assertIn("make integration-images", integration)
         self.assertIn("suite: [services, envoy, shadi, openshell]", integration)

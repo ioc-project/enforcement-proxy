@@ -51,5 +51,6 @@ int mcp_ingress_guard(struct __sk_buff *skb)
 {
     return inspect_packet((void *)(long)skb->data, (void *)(long)skb->data_end);
 }
-char mcp_guard_license[] __attribute__((section("license"), used)) = "GPL";
+/* SCHED_CLS with direct packet access only; no GPL-only BPF helpers. */
+char mcp_guard_license[] __attribute__((section("license"), used)) = "Apache-2.0";
 #endif

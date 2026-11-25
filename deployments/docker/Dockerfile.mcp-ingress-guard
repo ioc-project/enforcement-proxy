@@ -9,6 +9,7 @@ RUN clang -O2 -g -target bpf -I/usr/include/$(uname -m)-linux-gnu -c /src/mcp_in
 RUN clang -O2 -Wall -Wextra /src/loader.c -o /mcp-guard-load
 
 FROM debian:bookworm-slim
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 RUN apt-get update && apt-get install -y --no-install-recommends iproute2 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /mcp_ingress.o /mcp_ingress.o
 COPY --from=build /mcp-guard-load /mcp-guard-load

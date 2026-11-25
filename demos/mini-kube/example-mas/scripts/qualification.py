@@ -88,7 +88,7 @@ def build_qualification_fixture(directory):
         "GOPROXY=off",
         "--env",
         "GOSUMDB=off",
-        "golang:1.25.9-bookworm",
+        "golang:1.26.11-bookworm",
         "sh",
         "-ec",
         "CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./tests/fixtures/boundaryfixture",

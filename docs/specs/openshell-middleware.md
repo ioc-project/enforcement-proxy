@@ -2,7 +2,7 @@
 
 <!-- kind: source -->
 
-Updated 2026-11-18. The middleware, Docker integration and experimental native Kubernetes
+Updated 2026-11-25. The middleware, Docker integration and experimental native Kubernetes
 integration are on main. Both platforms use canonical deployment identities, native sandbox
 provisioning and bounded generation gates. Named local qualification is scoped below; merging or
 publishing images does not establish production or December release acceptance.
@@ -146,6 +146,15 @@ Shell-form healthchecks resolve the pinned image's `Config.Shell` (or Linux's `/
 default) into exact exec arguments before planning. Shell options and probe argument boundaries
 are preserved; exec-form healthchecks bypass the shell. Qualification does not substitute another
 shell, so options such as Bash `pipefail` retain their readiness semantics.
+
+Docker readiness gives each native probe five seconds of remote execution and ten seconds
+for the complete CLI call, including TLS, sandbox lookup and relay setup. A failed probe
+still suspends admission immediately; no business request is replayed. Renewal is refused
+when qualification exhausts the existing 30-second runtime lease measured from the first
+physical observation. Diagnostics identify the workload and preserve timeout/cancellation
+causes without exposing application output. The required native Docker CI campaign includes
+a healthy peer with a 2.2-second readiness delay to exercise startup and renewal beyond the
+former two-second execution limit.
 
 This profile does not mediate CF content for HTTP/2/3, gRPC, SLIM, opaque TLS, `tls: skip` or
 WebSocket frames. Ungranted hosts/ports are denied by native policy; selected business hosts

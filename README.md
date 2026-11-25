@@ -93,8 +93,9 @@ make docs-beads-check
 `make build` builds the Go backend. The actual Linux Envoy shared library uses
 `make sidecar-build`; the CLI has separate `make cli-check` and `make cli-build` targets.
 See [tests](tests/README.md) and [CI availability](scripts/README.md#ci-availability)
-for prerequisites, private dependency gates and opt-in live checks. Public CI success
-does not qualify disabled integration jobs or publish current images.
+for prerequisites, organization fork policy and opt-in live checks. The workflow
+requires build and controlled integration gates for all PRs, including forks. Main publishes images and Helm after these
+gates pass; controlled fixtures do not establish live CF or production qualification.
 
 ## Documentation
 

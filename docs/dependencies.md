@@ -76,6 +76,53 @@ application image. The proxy and its setup CLI use HTTP/OTLP interfaces and do n
 import the renamed Python client. Switching defaults requires released integration
 images and a live run verifying sessions, event delivery and CF/CE behavior.
 
+## Security updates and transport compatibility
+
+The 2026-11-25 dependency review covers 14 Dependabot alerts across seven advisories.
+FastMCP is pinned to 4.1.2 in both Example MAS applications. The Go OpenTelemetry
+family is pinned to 1.47.0; its minimum Go 1.26 requirement also updates the build,
+CI and demo toolchain to the official 1.26.11 release. These changes address six
+alerts after the manifests reach the default branch and GitHub rescans them.
+
+| Advisory | Manifests / alerts | Treatment and applicability |
+|---|---|---|
+| [GHSA-7xgj-8392-5q4r](https://github.com/advisories/GHSA-7xgj-8392-5q4r) | Both Example MAS requirements; #421, #423 | FastMCP 4.1.2 fixes authorization after transforms |
+| [GHSA-vqqp-x5qm-5qp4](https://github.com/advisories/GHSA-vqqp-x5qm-5qp4) | Both Example MAS requirements; #420, #422 | FastMCP 4.1.2 fixes OAuth issuer binding |
+| [GHSA-q7gw-24fr-5p69](https://github.com/advisories/GHSA-q7gw-24fr-5p69) | `backend/go.mod`; #418, #419 | OpenTelemetry SDK/trace 1.47.0 fixes U+FFFD attribute-limit bypass |
+| [GHSA-2mjx-qc3c-rqvc](https://github.com/advisories/GHSA-2mjx-qc3c-rqvc) | Both Cargo locks; #361, #365 | Potentially applicable TLS 1.3 handshake boundary issue; upgrade blocked by the MLS constraint below |
+| [GHSA-c8m5-c952-6cm4](https://github.com/advisories/GHSA-c8m5-c952-6cm4) | Both Cargo locks; #384, #394 | Requires Debug formatting of secret-bearing session values in a custom store. No such implementation was found in first-party or pinned SHADi/SLIM sources; built-in caches redact diagnostics. Reassess if session storage/logging changes |
+| [GHSA-h2v8-394m-p7vv](https://github.com/advisories/GHSA-h2v8-394m-p7vv) | Both Cargo locks; #383, #393 | The vulnerable certificate decoder requires the rustls `brotli` feature, absent from both resolved feature graphs. Reassess if TLS features change |
+| [GHSA-w44r-93j7-qv28](https://github.com/advisories/GHSA-w44r-93j7-qv28) | Both Cargo locks; #385, #395 | Potentially applicable with TLS resumption and server key-share selection. Do not claim a post-quantum guarantee or dismiss this based on mTLS alone |
+
+The Rust updates cannot be applied independently of the qualified transport:
+
+- SHADi A2A uses `agntcy-slim-bindings 2.3.0` → `agntcy-slim-auth 0.15.4`.
+- The separate native MCP workspace uses `agntcy-slim-config 0.14.5` →
+  `agntcy-slim-auth 0.14.6`.
+- Both resolve `mls-rs-crypto-awslc 0.23.0`, which requires **exactly**
+  `aws-lc-rs 1.16.2`. There is no compatible 0.23.x patch release.
+- rustls 0.23.44 and newer require `aws-lc-rs ^1.18`. Cargo rejects targeted
+  updates to the fixed 0.23.46 in both workspaces with this version conflict.
+
+The existing rustls locks (0.23.43 for A2A and 0.23.37 for MCP), SHADi revision,
+MCP fork revision and SLIM transport/image pins are therefore retained. The eight
+rustls alerts remain open; this is a documented compatibility constraint, not a
+claim that all eight are harmless. Do not force resolution with a crypto fork,
+remove MLS, or silently change SLIM wire versions. The follow-up in Beads
+`ioc-scaling-enforcement-proxy-myg2` requires a compatible upstream MLS/SLIM
+release, both native architecture builds, and renewed TLS/A2A/MCP qualification
+against the selected SLIM images before replacing these pins.
+
+Reproduce the feature review and constrained update in the repository Rust tools
+image (`make shadi-tools`), running each workspace independently:
+
+```sh
+cargo tree --locked -e features -i rustls
+cargo tree --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml -e features -i rustls
+cargo update -p rustls --precise 0.23.46
+cargo update --manifest-path crates/ioc-slim-mcp-host/Cargo.toml -p rustls --precise 0.23.46
+```
+
 ## Relationship taxonomy
 
 `depends on` names a required provider; `blocks` is used only for an actual prerequisite;

@@ -20,6 +20,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp crates/ioc-slim-mcp-host/target/debug/ioc-slim-mcp-host /usr/local/bin/
 
 FROM python:3.12-slim-bookworm
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 COPY --from=build /usr/local/bin/ioc-slim-mcp-host /usr/local/bin/
 RUN mkdir -p /run/host && chown 65532:65532 /run/host
 USER 65532:65532

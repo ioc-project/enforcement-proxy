@@ -470,8 +470,11 @@ Required integration suites reject skipped tests. Trusted CI requires these gate
 before image publication. CI uses public module resolution; the
 [pinned CF revision](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
 is merged and publicly retrievable.
-The private CFN pause has been removed. External fork restrictions and the separately
-opted-in real CF smoke test remain; see [CI availability](../scripts/README.md#ci-availability).
+The private CFN pause and workflow fork exclusions have been removed. The workflow
+requires build and controlled integration gates for all PRs; `ci-summary` rejects
+skipped mandatory checks. Organization policy still blocks starting fork runs
+on the internal repository. The real CF smoke test remains a separate opt-in; see
+[CI availability](../scripts/README.md#ci-availability).
 
 The 2026-10-08 post-cleanup composed regression used rebuilt current-source Go filter and fixture images
 and verified seven exact final records. Connected upstream reset/timeout requests remained

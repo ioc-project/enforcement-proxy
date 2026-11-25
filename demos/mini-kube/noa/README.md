@@ -29,7 +29,7 @@ Set `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL` in
 `demos/mini-kube/noa/config/.env` or the shell. See
 [configuration](docs/configuration.md) for image selectors, capacity, credentials
 and environment precedence. Prerequisites include Docker, Helm, kubectl,
-Minikube, crane and GHCR access. Local application builds also need Go 1.25.9.
+Minikube, crane and GHCR access. Local application builds also need Go 1.26.11.
 Envoy automatically reuses an exact digest qualification record or measures its
 ABI in a separate isolated test phase before enrollment. That phase uses the
 pinned Go container and cached public CF modules (`NOA_K8S_GO_MODULE_CACHE` or

@@ -86,7 +86,7 @@ class NativeStartupTest(unittest.TestCase):
         command.assert_called_once()
         args=command.call_args.args
         self.assertEqual(args[:4],('docker','run','--rm','--network'))
-        self.assertIn('golang:1.25.9-bookworm',args)
+        self.assertIn('golang:1.26.11-bookworm',args)
         self.assertIn('/out/boundaryfixture',args[-1])
         self.assertFalse(any(call.args[:2]==('go','env') for call in command.call_args_list))
 

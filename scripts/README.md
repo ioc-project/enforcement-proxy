@@ -150,7 +150,7 @@ conflict handling and publication boundaries.
 
 ## Reproducible integration gates
 
-`make integration-images && make integration-test` requires Docker, Go 1.25.9 or newer,
+`make integration-images && make integration-test` requires Docker, Go 1.26.11 or newer,
 Python 3 and access to the public pinned CF Go modules. Module builds require no
 GitHub token or Vault credentials. Private application images retain their registry access requirements.
 The runner provisions disposable dependencies, records Go JSON test events and container
@@ -193,9 +193,15 @@ Envoy requires the image built by `make integration-images` (override:
 
 The private CFN pause has been removed and builds no longer depend on Vault.
 Public retrieval of the [pinned CF modules](../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
-is verified through the public Go proxy and checksum database. Trusted PRs, main pushes and manual runs execute Go, native
-image, ABI and integration gates alongside the other checks. The fork restriction
-remains; `pull_request_target` is not used.
+is verified through the public Go proxy and checksum database. All PRs, including
+forks, merge queues, main pushes and manual runs execute Go, native image, ABI and
+integration gates alongside the other checks. PR jobs use read-only permissions
+and no repository secrets; `pull_request_target` is not used. `ci-summary` requires
+each mandatory gate to succeed and waits for missing checks. Skipped or neutral
+mandatory gates block merging; only optional checks may skip. Organization policy
+currently blocks starting fork workflows on the internal repository; see the
+[CI execution guide](../.github/actions/ci/README.md)
+for the remaining owner setting.
 
 Publication requires every prerequisite to succeed and retains both native
 architectures, revision labels, SBOM and provenance. Main pushes publish all images

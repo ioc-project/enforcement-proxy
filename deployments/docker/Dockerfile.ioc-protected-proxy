@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Supply the exact qualified Istio/Go proxy artifact, then qualify this derivative.
 ARG QUALIFIED_PROXY_IMAGE=docker.io/istio/proxyv2@sha256:33d4df3e5ada35be28e86fd84212cab895cd506405f3f5eb3dd4c0a33d90c881
-ARG GO_VERSION=1.25.9
+ARG GO_VERSION=1.26.11
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS entrypoint
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
@@ -11,5 +11,6 @@ ARG TARGETOS=linux
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOMAXPROCS=2 go build -trimpath -o /ioc-proxy-entrypoint ./cmd/ioc-proxy-entrypoint
 FROM ${QUALIFIED_PROXY_IMAGE} AS runtime
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 COPY --from=entrypoint /ioc-proxy-entrypoint /usr/local/bin/ioc-proxy-entrypoint
 ENTRYPOINT ["/usr/local/bin/ioc-proxy-entrypoint"]

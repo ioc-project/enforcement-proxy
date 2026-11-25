@@ -19,7 +19,7 @@ runs:
     shell: bash
   - uses: actions/setup-go@v5
     with:
-      go-version: 1.25.9
+      go-version: 1.26.11
       cache-dependency-path: backend/go.sum
   - name: Build integration images
     if: inputs.suite == 'services'

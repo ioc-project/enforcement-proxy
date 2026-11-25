@@ -11,5 +11,6 @@ COPY wasm/src ./src
 RUN rustup target add wasm32-unknown-unknown && cargo test --locked && cargo build --locked --release --target wasm32-unknown-unknown
 
 FROM debian:bookworm-slim
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 COPY --from=build /src/wasm/target/wasm32-unknown-unknown/release/ioc_traceparent.wasm /ioc_traceparent.wasm
 CMD ["/bin/sh", "-c", "mkdir -p /etc/sidecar/wasm && cp /ioc_traceparent.wasm /etc/sidecar/wasm/ioc_traceparent.wasm"]

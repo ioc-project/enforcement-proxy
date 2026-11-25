@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import threading
+import time
 import uuid
 import urllib.error
 import urllib.request
@@ -96,8 +97,16 @@ def main():
     if args.action == 'serve':
         ThreadingHTTPServer(('0.0.0.0', 8080), Handler).serve_forever()
     elif args.action in ('health', 'counts'):
+        started = time.monotonic()
+        if args.action == 'health':
+            # Controlled CI latency exercises the native readiness execution
+            # budget without delaying business requests or receiver counters.
+            time.sleep(float(os.getenv('IOC_TEST_READINESS_DELAY_SECONDS', '0')))
         with urllib.request.urlopen('http://127.0.0.1:8080/' + ('ready' if args.action == 'health' else 'counts'), timeout=2) as response:
-            print(response.read().decode())
+            result = json.load(response)
+        if args.action == 'health':
+            result['probe_elapsed_seconds'] = time.monotonic() - started
+        print(json.dumps(result))
     elif args.action == 'call':
         print(json.dumps(call(*args.arguments)))
     else:
