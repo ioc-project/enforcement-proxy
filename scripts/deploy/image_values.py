@@ -14,7 +14,7 @@ import sys
 
 IMAGE_KEYS = {"sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
               "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE",
-              "nodeGuard": "NODE_GUARD_IMAGE", "protectedProxy": "PROTECTED_PROXY_IMAGE"}
+              "nodeGuard": "NODE_GUARD_IMAGE", "envoyRuntime": "ENVOY_RUNTIME_IMAGE"}
 CONTAINERS = {"install-sidecar": "sidecar",
               "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
 RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",

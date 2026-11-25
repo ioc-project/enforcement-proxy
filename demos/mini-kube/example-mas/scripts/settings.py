@@ -21,7 +21,7 @@ ENFORCEMENT_IMAGES = {
     "wasm": "TRACEPARENT_WASM_IMAGE",
     "operator": "OPERATOR_IMAGE",
     "node-guard": "NODE_GUARD_IMAGE",
-    "protected-proxy": "PROTECTED_PROXY_IMAGE",
+    "envoy-runtime": "ENVOY_RUNTIME_IMAGE",
     "openshell-middleware": "OPENSHELL_MIDDLEWARE_IMAGE",
     "shadi-verifier": "SHADI_VERIFIER_IMAGE",
     "shadi-host": "SHADI_HOST_IMAGE",
@@ -191,6 +191,6 @@ def node_guard_values(images, env, adapter):
         if not isinstance(dns, list) or not all(isinstance(ip, str) for ip in dns): raise ValueError()
     except (ValueError, TypeError):
         raise ValueError('EXAMPLE_K8S_NODE_GUARD_DNS_IPS must be a JSON IP array') from None
-    transports = [images['protected-proxy']] if adapter == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
+    transports = [images['envoy-runtime']] if adapter == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
     return {'enabled': True, 'image': image, 'signingSecret': secret, 'conflist': conflist, 'dnsIPs': dns,
             'transportImages': transports, 'installerImages': [image] + ([images['plugin'], images['wasm'], images['mcp-guard']] if adapter == 'envoy' else [])}

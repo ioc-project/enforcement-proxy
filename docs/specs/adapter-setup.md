@@ -391,7 +391,7 @@ without revoking siblings, and the last reference closes the poller/transport. S
 change the 30-second lease bound, API-error revocation or same-revision reactivation rejection.
 
 The new native profile requires the [node guard](../../deployments/node-guard/README.md)
-and the qualified derivative proxy image ([ADR 0049](../decisions/0049-native-node-guard-and-proxy-startup-fencing.md)).
+and the qualified `envoy-runtime` derivative proxy image ([ADR 0049](../decisions/0049-native-node-guard-and-proxy-startup-fencing.md)).
 CNI installs/readbacks IPv4/IPv6 INPUT/OUTPUT/FORWARD fences before sandbox release and
 signs an exact Pod UID/generation/netns/binary receipt. A mandatory first init rejects missing,
 forged, stale or wrong-namespace proof. Transparent outbound and protected inbound access start

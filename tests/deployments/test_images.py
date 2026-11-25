@@ -618,14 +618,23 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--shadi-digest", digest,
                 "--operator-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator",
                 "--operator-digest", digest,
+                "--mcp-guard-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard",
+                "--mcp-guard-digest", digest,
+                "--node-guard-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard",
+                "--node-guard-digest", digest,
+                "--envoy-runtime-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-envoy-runtime",
+                "--envoy-runtime-digest", digest,
                 "--revision", "b" * 40,
             ))
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text()
-            self.assertEqual(values.count("@" + digest), 4)
+            self.assertEqual(values.count("@" + digest), 7)
             evidence = json.loads((destination / "release.json").read_text())
             self.assertEqual(evidence["revision"], "b" * 40)
-            self.assertEqual(len(evidence["images"]), 4)
+            self.assertEqual(len(evidence["images"]), 7)
+            runtime = yaml.safe_load(values)["images"]["envoyRuntime"]
+            self.assertEqual(runtime["repository"] + ":" + runtime["tag"], evidence["images"]["envoy-runtime"])
+            self.assertEqual(evidence["images"]["envoy-runtime"], "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-envoy-runtime:2026-09-22-abcdef0@" + digest)
             self.assertEqual(evidence["images"]["operator"], "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator:2026-09-22-abcdef0@" + digest)
             source = Path(__file__).parents[2] / "deployments/helm/ioc-enforcement-proxy"
             render = subprocess.run([

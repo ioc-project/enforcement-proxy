@@ -58,13 +58,13 @@ class NativeStartupTest(unittest.TestCase):
 
     def test_startup_reuses_only_an_existing_digest_qualified_bundle(self):
         import json
-        current=driver();images={'node-guard':'guard@sha256:'+'d'*64,'protected-proxy':'proxy@sha256:'+'e'*64,'plugin':'registry/filter@sha256:'+'a'*64,'wasm':'registry/wasm@sha256:'+'b'*64}
+        current=driver();images={'node-guard':'guard@sha256:'+'d'*64,'envoy-runtime':'proxy@sha256:'+'e'*64,'plugin':'registry/filter@sha256:'+'a'*64,'wasm':'registry/wasm@sha256:'+'b'*64}
         cluster=Mock()
         for raw in ('',json.dumps({'data':{'bundle.json':json.dumps({'abiQualified':True})}})):
             cluster.kubectl.return_value=raw
             with self.assertRaisesRegex(ValueError,'measured qualification'):
                 current.require_release_bundle(cluster,images)
-        bundle={'id':'noa-qualified-v2-'+'0'*20,'istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':images['protected-proxy'],'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64,'nodeGuardImage':'guard@sha256:'+'d'*64,'nodeGuardPublicKey':'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='}
+        bundle={'id':'noa-qualified-v2-'+'0'*20,'istioVersion':current.helm_deploy.ISTIO_VERSION,'envoyVersion':'1.38.3-dev','abiQualified':True,'proxyImage':images['envoy-runtime'],'goImage':images['plugin'],'wasmImage':images['wasm'],'wasmSHA256':'c'*64,'nodeGuardImage':'guard@sha256:'+'d'*64,'nodeGuardPublicKey':'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='}
         cluster.kubectl.return_value=json.dumps({'data':{'bundle.json':json.dumps(bundle)}})
         with patch.dict(current.ENV, {'NOA_K8S_NODE_GUARD_PUBLIC_KEY': bundle['nodeGuardPublicKey']}):
             self.assertEqual(current.require_release_bundle(cluster,images),bundle)

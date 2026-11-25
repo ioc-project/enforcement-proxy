@@ -52,8 +52,8 @@ enforcement_resolve_images() {
   OPERATOR_IMAGE="$(enforcement_image OPERATOR_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator ioc-scaling-enforcement-proxy-operator)" || return
   MCP_GUARD_IMAGE="$(enforcement_image MCP_GUARD_IMAGE ENFORCEMENT_MCP_GUARD_TAG ioc-mcp-ingress-guard ioc-scaling-enforcement-proxy-mcp-ingress-guard)" || return
   NODE_GUARD_IMAGE="$(enforcement_image NODE_GUARD_IMAGE ENFORCEMENT_NODE_GUARD_TAG ioc-node-guard ioc-scaling-enforcement-proxy-node-guard)" || return
-  PROTECTED_PROXY_IMAGE="$(enforcement_image PROTECTED_PROXY_IMAGE ENFORCEMENT_PROTECTED_PROXY_TAG ioc-enforcement-protected-proxy ioc-scaling-enforcement-proxy-protected-proxy)" || return
-  export NODE_GUARD_IMAGE PROTECTED_PROXY_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
+  ENVOY_RUNTIME_IMAGE="$(enforcement_image ENVOY_RUNTIME_IMAGE ENFORCEMENT_ENVOY_RUNTIME_TAG ioc-enforcement-envoy-runtime ioc-scaling-enforcement-proxy-envoy-runtime)" || return
+  export NODE_GUARD_IMAGE ENVOY_RUNTIME_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
 }
 
 enforcement_require_buildable() {

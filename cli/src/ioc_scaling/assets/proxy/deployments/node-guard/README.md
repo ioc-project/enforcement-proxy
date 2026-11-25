@@ -60,7 +60,7 @@ administrator/controller owned; this is not protection against a malicious node 
 ## Installation inputs
 
 Build `deployments/docker/Dockerfile.ioc-node-guard` from the repository root. Build
-`deployments/docker/Dockerfile.ioc-protected-proxy` with `QUALIFIED_PROXY_IMAGE` set to the exact
+`deployments/docker/Dockerfile.ioc-envoy-runtime` with `QUALIFIED_PROXY_IMAGE` set to the exact
 qualified Istio/Go proxy base. Publish through the normal authorized release process;
 installation inputs require immutable sha256 image references.
 

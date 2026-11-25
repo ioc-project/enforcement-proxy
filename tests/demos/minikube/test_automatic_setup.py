@@ -24,7 +24,7 @@ def guard_authority():
             'NOA_K8S_NODE_GUARD_PUBLIC_KEY': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
             'NOA_K8S_NODE_GUARD_SIGNING_SECRET': 'fixture-seed',
             'NOA_K8S_NODE_GUARD_CONFLIST': '10-calico.conflist',
-            'NOA_K8S_PROTECTED_PROXY_IMAGE': 'fixture/proxy@sha256:' + 'd' * 64}
+            'NOA_K8S_ENVOY_RUNTIME_IMAGE': 'fixture/proxy@sha256:' + 'd' * 64}
 
 
 class CanonicalSetupTest(unittest.TestCase):
@@ -174,7 +174,7 @@ class CanonicalSetupTest(unittest.TestCase):
         images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
                   'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
                   'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
-                  'protected-proxy': guard_authority()['NOA_K8S_PROTECTED_PROXY_IMAGE'],
+                  'envoy-runtime': guard_authority()['NOA_K8S_ENVOY_RUNTIME_IMAGE'],
                   'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
         with patch.dict(driver.ENV, {**guard_authority(), 'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
@@ -200,7 +200,7 @@ class CanonicalSetupTest(unittest.TestCase):
         images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
                   'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
                   'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
-                  'protected-proxy': guard_authority()['NOA_K8S_PROTECTED_PROXY_IMAGE'],
+                  'envoy-runtime': guard_authority()['NOA_K8S_ENVOY_RUNTIME_IMAGE'],
                   'operator': 'localhost:5000/operator@sha256:' + 'a' * 64,
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
         env = self.owner_env('envoy') | guard_authority() | {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'}

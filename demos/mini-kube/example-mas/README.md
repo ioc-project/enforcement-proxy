@@ -193,7 +193,7 @@ validation record.
 ## Native image preparation
 
 Image recipes and selectors follow the shared [image catalogue](../../../deployments/images.md).
-Envoy prepares `node-guard` and `protected-proxy` with its filter/Wasm/operator images;
+Envoy prepares `node-guard` and `envoy-runtime` with its filter/Wasm/operator images;
 SHADi prepares `node-guard` with the existing verifier and host images. Provider
 mediation uses the verifier image. OpenShell retains its middleware and native sandbox
 images. The native guard is not installed in Docker Compose.

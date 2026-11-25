@@ -18,7 +18,7 @@ FILES = {
     "wasm": "Dockerfile.traceparent-wasm",
     "operator": "Dockerfile.ioc-operator",
     "node-guard": "Dockerfile.ioc-node-guard",
-    "protected-proxy": "Dockerfile.ioc-protected-proxy",
+    "envoy-runtime": "Dockerfile.ioc-envoy-runtime",
     "openshell-middleware": "Dockerfile.ioc-openshell-middleware",
     "mcp-guard": "Dockerfile.mcp-ingress-guard",
     "shadi-verifier": "Dockerfile.ioc-shadi-verifier",
@@ -29,7 +29,7 @@ FILES = {
 
 def native_keys(adapter):
     choices = {
-        "envoy": ("operator", "plugin", "wasm", "mcp-guard", "node-guard", "protected-proxy"),
+        "envoy": ("operator", "plugin", "wasm", "mcp-guard", "node-guard", "envoy-runtime"),
         "shadi": ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host", "node-guard"),
         "openshell": ("operator", "openshell-middleware"),
     }

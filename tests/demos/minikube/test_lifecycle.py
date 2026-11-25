@@ -522,7 +522,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
 
     def test_pull_with_build_false_acquires_only_selected_enforcement_images(self):
         for adapter, selected in (
-                ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard', 'node-guard', 'protected-proxy')),
+                ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard', 'node-guard', 'envoy-runtime')),
                 ('shadi', ('operator', 'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'node-guard'))):
             with self.subTest(adapter=adapter), patch.object(driver, 'IMAGE_MODE', 'pull'), \
                  patch.object(driver, 'ADAPTER', adapter), patch.object(driver, 'ENV', {'DEMO_BUILD': 'false'}), \
