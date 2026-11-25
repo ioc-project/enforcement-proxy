@@ -108,6 +108,7 @@ class DemoComposeTest(unittest.TestCase):
         self.assertEqual(services['oxp-api']['image'], registry + 'ioc-analytics-api:test')
         self.assertEqual(services['oxp-api']['platform'], 'linux/arm64')
         self.assertEqual(services['oxp-api']['environment']['OXP_API_RELOAD'], 'false')
+        self.assertEqual(services['oxp-api']['environment']['SCOPE_API_RELOAD'], 'false')
         self.assertEqual(services['event-exporter']['image'], registry + 'event-exporter:test')
         self.assertEqual(services['event-exporter']['platform'], 'linux/arm64')
         self.assertEqual(services['event-exporter']['command'], ['-port', '4417', '-config', '/rules.yaml'])

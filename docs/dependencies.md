@@ -52,6 +52,15 @@ SCOPE_ANALYTICS_API_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-f
 SCOPE_EVENT_EXPORTER_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:<version>
 ```
 
+At the reviewed PR revision `a09cdab8` (2026-11-25), the Analytics API reuses SCOPE's
+shared backend. Its dedicated `cognition-fabric` image target installs the CF extras
+and sets `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true`, enabling the realtime and
+Cognition Store routes. The generic SCOPE API image does not enable those routes
+by default and is not a substitute for this integration image. The HTTP port remains
+8000. Proxy demo and CLI manifests set `SCOPE_API_RELOAD=false` explicitly and retain
+`OXP_API_RELOAD=false` for the legacy images. No Python client import is needed by
+the proxy or setup CLI.
+
 The bundled CLI platform takes `SCOPE_ANALYTICS_API_IMAGE` in its platform env file
 for both Docker and Kubernetes. It does not deploy an event exporter. On ARM64,
 set `SCOPE_ANALYTICS_API_PLATFORM=linux/arm64` for Docker and

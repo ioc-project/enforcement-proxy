@@ -751,6 +751,12 @@ func TestOwnerImagePolicyMatchesLauncherForEveryComponent(t *testing.T) {
 	}
 	for _, contents := range []string{
 		"RUNTIME_IMAGES=local\n",
+		"RUNTIME_IMAGES=pull\n",
+		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=proxy.registry/team/\nCF_REGISTRY=cf.registry/team\n",
+		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=\nCF_REGISTRY=legacy.registry/team/\n",
+		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=\nCF_REGISTRY=\n",
+		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=proxy.registry/team\nENFORCEMENT_SHADI_HOST_TAG=release\nSIDECAR_IMAGE=private.registry/sidecar@sha256:opaque\n",
+		"RUNTIME_IMAGES=local\nENFORCEMENT_REGISTRY=ignored.registry/team\nCF_REGISTRY=ignored.registry/cf\n",
 		"RUNTIME_IMAGES=local\nENFORCEMENT_SHADI_HOST_TAG=owner-one\nSIDECAR_IMAGE=private.registry/sidecar@sha256:opaque\n",
 		"RUNTIME_IMAGES=pull\nCF_REGISTRY=private.registry/team/\nENFORCEMENT_SIDECAR_TAG=owner-two\nENFORCEMENT_OPERATOR_TAG=owner-three\nDEMO_SIDECAR_IMAGE=ignored-demo-compatibility:old\n",
 	} {
@@ -783,6 +789,35 @@ for key in SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_
 				t.Fatalf("launcher/backend policy differ for %s", policy.Reference)
 			}
 		}
+	}
+}
+
+func TestOwnerRegistryRemovalClearsInheritedAndPreviouslyResolvedValues(t *testing.T) {
+	t.Setenv("ENFORCEMENT_REGISTRY", "inherited.registry/proxy")
+	runtime, path := ownerRuntime(t, "RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=owner.registry/proxy/\nCF_REGISTRY=cf.registry/team\n")
+	runtime.Setup.Environment = map[string]string{"ENFORCEMENT_REGISTRY": "descriptor.registry/proxy"}
+	for _, step := range []struct {
+		contents string
+		registry string
+		image    string
+	}{
+		{"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=owner.registry/proxy/\nCF_REGISTRY=cf.registry/team\n", "owner.registry/proxy/", "owner.registry/proxy/ioc-scaling-enforcement-proxy-sidecar:latest"},
+		{"RUNTIME_IMAGES=pull\nCF_REGISTRY=cf.registry/team\n", "", "cf.registry/team/ioc-scaling-enforcement-proxy-sidecar:latest"},
+		{"RUNTIME_IMAGES=pull\n", "", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar:latest"},
+	} {
+		if err := os.WriteFile(path, []byte(step.contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := runtimeinput.Environment(runtime.Setup, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := commandValues(raw)
+		if values["ENFORCEMENT_REGISTRY"] != step.registry || values["SIDECAR_IMAGE"] != step.image {
+			t.Fatalf("registry removal retained stale policy: registry=%q image=%q", values["ENFORCEMENT_REGISTRY"], values["SIDECAR_IMAGE"])
+		}
+		// Reuse the resolved context to exercise the next authoritative resync.
+		runtime.Setup.Environment = values
 	}
 }
 

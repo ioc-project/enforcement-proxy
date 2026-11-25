@@ -203,6 +203,7 @@ services:
     environment:
       CLARIS_API_RELOAD: 'false'
       OXP_API_RELOAD: 'false'
+      SCOPE_API_RELOAD: 'false'
       CACHE_REDIS_URL: redis://redis:6379/0
       CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
       CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}

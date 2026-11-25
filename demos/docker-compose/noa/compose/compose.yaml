@@ -18,6 +18,7 @@ services:
     platform: ${SCOPE_ANALYTICS_API_PLATFORM:-${CLARIS_WORKER_PLATFORM:-linux/amd64}}
     environment:
       OXP_API_RELOAD: "false"
+      SCOPE_API_RELOAD: "false"
 
   # Unprivileged namespace anchor. Only the one-shot loader receives BPF and
   # NET_ADMIN; backend/receiver start after it succeeds and retain no caps.

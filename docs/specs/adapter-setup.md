@@ -59,6 +59,10 @@ The analytics project is `ioc-project/scope`, formerly OXP. The CLI accepts a co
 Kubernetes. NOA and Example MAS demos also accept `SCOPE_EVENT_EXPORTER_IMAGE`.
 These selectors take precedence over the existing analytics/exporter image settings;
 explicit per-service Minikube image overrides remain authoritative.
+Docker and Helm platform manifests disable API reload through both `SCOPE_API_RELOAD`
+and the legacy `OXP_API_RELOAD`. The selected SCOPE CF integration image owns the
+optional CF dependencies and endpoint activation; generic SCOPE API images are not
+interchangeable with that target.
 
 The [dependency guide](../dependencies.md#scope-cognition-fabric-integration) owns the
 upstream image names, Docker architecture selectors and release prerequisites.

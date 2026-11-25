@@ -32,8 +32,8 @@ func Environment(setup configuration.DockerSetup, ownerAuthority bool) ([]string
 			return nil, err
 		}
 	}
-	// Private module credentials are consumed only by explicit BuildKit builds,
-	// never by runtime Compose, engine observation, mutation or event streams.
+	// Credentials inherited from the caller must never reach runtime Compose,
+	// engine observation, mutation or event streams.
 	delete(environment, "GITHUB_TOKEN")
 	result := []string{}
 	for _, key := range contract.SortedNames(environment) {
@@ -85,7 +85,7 @@ func ApplyOwnerEnvironment(environment map[string]string, path string) error {
 		delete(environment, policy.Reference)
 		delete(environment, policy.Tag)
 	}
-	for _, key := range []string{"RUNTIME_IMAGES", "CF_REGISTRY", "OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_IMAGE_MODE", "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE"} {
+	for _, key := range []string{"RUNTIME_IMAGES", "ENFORCEMENT_REGISTRY", "CF_REGISTRY", "OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_IMAGE_MODE", "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE"} {
 		delete(environment, key)
 	}
 	for key, value := range values {
@@ -94,9 +94,12 @@ func ApplyOwnerEnvironment(environment map[string]string, path string) error {
 		}
 	}
 	environment["RUNTIME_IMAGES"] = mode
-	registry := values["CF_REGISTRY"]
+	registry := values["ENFORCEMENT_REGISTRY"]
 	if registry == "" {
-		registry = "ghcr.io/cisco-eti"
+		registry = values["CF_REGISTRY"]
+	}
+	if registry == "" {
+		registry = "ghcr.io/ioc-project"
 	}
 	registry = strings.TrimSuffix(registry, "/")
 	for _, policy := range ImagePolicies() {

@@ -56,6 +56,10 @@ Published proxy images use `ENFORCEMENT_REGISTRY` (default `ghcr.io/ioc-project`
 per-service tags (default `latest`). The legacy `CF_REGISTRY` override is honored when
 `ENFORCEMENT_REGISTRY` is unset. Set the latter explicitly when CF and proxy images
 use different registries. CF/OXP images retain their own selectors. Local tags default to `dev`.
+The native controller applies the same precedence when it rereads the protected
+installation environment. Removing a registry override clears its previously resolved
+or inherited value and selects the current fallback; complete image references remain
+authoritative.
 
 CF #135 moves CF image publishing to `ghcr.io/ioc-project`; the bundled platform
 uses that registry with default `latest` tags published by the upstream main workflow. SCOPE (formerly OXP)

@@ -148,6 +148,7 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(services['oxp-api']['image'], 'registry.example/scope/analytics:v1')
         self.assertEqual(services['oxp-api']['platform'], 'linux/arm64')
         self.assertEqual(services['oxp-api']['environment']['OXP_API_RELOAD'], 'false')
+        self.assertEqual(services['oxp-api']['environment']['SCOPE_API_RELOAD'], 'false')
         self.assertEqual(services['norm']['platform'], 'linux/amd64')
         for name, service in services.items():
             env = service.get('environment', {})

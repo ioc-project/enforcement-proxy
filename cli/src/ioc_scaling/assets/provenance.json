@@ -2,7 +2,7 @@
   "files": {
     "platform/.env.example": "15f57b75b09a9a4927b8ea09c279c28d94cfe76b4e482933dc7b2c9b5a3b4e7d",
     "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
-    "platform/docker-compose.yml": "b58fd42c337197e8a903796fb2334426c51f48c946612884a991b0c18509760b",
+    "platform/docker-compose.yml": "2852f6eee941ca14c57d269ebbdab6a54a6040b258e67c2b3e10d86ba7eab360",
     "platform/helm/Chart.yaml": "81d40f3813de0e817520f446cd84ea6871a3021249da6b457108ad722b92c03c",
     "platform/helm/files/clickhouse-rabbitmq-config.xml": "e45bb5fe0f052da4a200589bca269d78e96fb431287a50e359de786ed5d6d66a",
     "platform/helm/files/collector.json": "f53235bb387781012c86b6e7967ea30f538929fa5ff5df2de605b15446701df3",
@@ -21,7 +21,7 @@
     "platform/helm/templates/infra-ioc-scale-db.yaml": "f1940498700017976f5502eb8355d7321ffd9565f9c4d7f5765795a7b60f5711",
     "platform/helm/templates/infra-neo4j.yaml": "122ebe866a364a8a52d9f0d91c765ef991ff2d28d5b2ff0b7b5996069400e675",
     "platform/helm/templates/infra-otel-collector.yaml": "86d19f64302e04f571d64ecdc6c5d96fa72a88f373b1a6cfb38435b6ab531700",
-    "platform/helm/templates/infra-oxp-api.yaml": "c1bb59cc69e249e3426580e4312d4fffc797fe16ac834c4773201501ebfabc37",
+    "platform/helm/templates/infra-oxp-api.yaml": "b287a0b63a16687dfa92b9d0ff907790120bd8b4b1769cd0b7f456bba56855b3",
     "platform/helm/templates/infra-redis.yaml": "db30555349e0212531cf36a896b22c5e41c1243fa0fc073067a4d79cc5a5d6c8",
     "platform/helm/templates/initialization.yaml": "42191c8c83bee23084f9d179cd38a98cc3612878adf9044b0c8b96dd0be171a2",
     "platform/helm/templates/platform.yaml": "e80f272e5a8ed5445c32e02325e4cf8a6bbea0a4e6fdf682741d7a5e052032ce",

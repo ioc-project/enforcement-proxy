@@ -8,6 +8,7 @@ services:
     platform: ${SCOPE_ANALYTICS_API_PLATFORM:-${CLARIS_WORKER_PLATFORM:-linux/amd64}}
     environment:
       OXP_API_RELOAD: "false"
+      SCOPE_API_RELOAD: "false"
   event-exporter:
     image: ${SCOPE_EVENT_EXPORTER_IMAGE:-${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:latest}}
     platform: ${DEMO_EVENT_EXPORTER_PLATFORM:-linux/amd64}

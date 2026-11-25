@@ -79,6 +79,8 @@ spec:
           value: {{ include "noa.env" (dict "root" . "name" "CLARIS_API_RELOAD" "default" "false") | quote }}
         - name: OXP_API_RELOAD
           value: "false"
+        - name: SCOPE_API_RELOAD
+          value: "false"
         - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
