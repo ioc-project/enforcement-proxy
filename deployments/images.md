@@ -78,8 +78,16 @@ Changing `ENFORCEMENT_REGISTRY` does not migrate those external services or work
 | SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
 | Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
 | Kubernetes node guard | `ENFORCEMENT_NODE_GUARD_TAG` | `NODE_GUARD_IMAGE` | `ioc-node-guard` | `ioc-scaling-enforcement-proxy-node-guard` |
-| Protected Istio proxy | `ENFORCEMENT_PROTECTED_PROXY_TAG` | `PROTECTED_PROXY_IMAGE` | `ioc-enforcement-protected-proxy` | `ioc-scaling-enforcement-proxy-protected-proxy` |
+| Envoy runtime (Istio) | `ENFORCEMENT_ENVOY_RUNTIME_TAG` | `ENVOY_RUNTIME_IMAGE` | `ioc-enforcement-envoy-runtime` | `ioc-scaling-enforcement-proxy-envoy-runtime` |
 | MCP ingress guard (NOA Envoy/SHADi; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
+
+The native Envoy image is named `envoy-runtime` (formerly `protected-proxy`). When upgrading,
+use `ENVOY_RUNTIME_IMAGE`, `ENFORCEMENT_ENVOY_RUNTIME_TAG`, Helm `images.envoyRuntime`,
+and `make envoy-runtime-image`; update any corresponding overrides in existing environment
+or values files. NOA's scoped override is `NOA_K8S_ENVOY_RUNTIME_IMAGE`. The new GHCR package
+is populated by the first successful main publication after this rename; older published
+references remain under their original repository. The Istio base, startup supervision and
+node-guard contract are unchanged.
 
 A complete image override takes precedence over registry/tag selectors, including when it contains
 a digest. Digest-pinned references can be pulled or reused; they cannot be Docker build tags.
@@ -187,7 +195,7 @@ packaged chart. Disposable integration fixtures also keep their own test image n
 ## Adapter recipes by infrastructure
 
 All first-party product Dockerfiles live in `deployments/docker/`. Native CI builds
-`node-guard` and `protected-proxy` for amd64/arm64 and publishes them through the same
+`node-guard` and `envoy-runtime` for amd64/arm64 and publishes them through the same
 OCI archive, provenance and release catalogue as the other product images. This is
 packaging coverage; it does not certify an installation or bypass containment.
 
@@ -199,7 +207,7 @@ packaging coverage; it does not certify an installation or bypass containment.
 
 The native SHADi provider mediator is a mode of the existing verifier image; it does
 not introduce another image. The node guard installs a Kubernetes CNI chain and is
-not a Compose service. The protected proxy wraps Istio's pilot-agent and is specific
+not a Compose service. The `envoy-runtime` image wraps Istio's pilot-agent and is specific
 to the native Envoy deployment; Compose keeps its existing Envoy image.
 
 Both Minikube demos acquire the selected native images before deployment and pass

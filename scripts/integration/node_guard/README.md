@@ -47,7 +47,7 @@ on the local trusted Debian base. Package `/fixture` on the local Python base so
 Build the derivative proxy from the exact qualified base pinned by
 `scripts/integration/istio_trace_bridge_e2e.py`; copy the compiled dispatcher to
 `/usr/local/bin/ioc-proxy-entrypoint` and use that entrypoint, as in
-`deployments/docker/Dockerfile.ioc-protected-proxy`. Use the actual local Go/Wasm installer
+`deployments/docker/Dockerfile.ioc-envoy-runtime`. Use the actual local Go/Wasm installer
 artifacts; record the Go filter and Wasm checksums. Do not claim that the fixture
 itself provides release ABI qualification.
 

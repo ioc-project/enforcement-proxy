@@ -26,8 +26,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--operator-image")
     parser.add_argument("--mcp-guard-image")
     parser.add_argument("--node-guard-image")
-    parser.add_argument("--protected-proxy-image")
-    for image in ("sidecar", "wasm", "shadi", "operator", "mcp-guard", "node-guard", "protected-proxy"):
+    parser.add_argument("--envoy-runtime-image")
+    for image in ("sidecar", "wasm", "shadi", "operator", "mcp-guard", "node-guard", "envoy-runtime"):
         parser.add_argument(f"--{image}-digest")
     parser.add_argument("--revision", default="")
     parser.add_argument("--tag", required=True)
@@ -67,7 +67,7 @@ def main() -> int:
         return 2
 
     images = {}
-    for name in ("sidecar", "wasm", "shadi", "operator", "mcp-guard", "node-guard", "protected-proxy"):
+    for name in ("sidecar", "wasm", "shadi", "operator", "mcp-guard", "node-guard", "envoy-runtime"):
         argument = name.replace("-", "_")
         repository = getattr(args, f"{argument}_image")
         digest = getattr(args, f"{argument}_digest")
@@ -83,7 +83,7 @@ def main() -> int:
     try:
         values = values_path.read_text(encoding="utf-8")
         for name, (repository, tag) in images.items():
-            values_name = {"mcp-guard": "mcpGuard", "node-guard": "nodeGuard", "protected-proxy": "protectedProxy"}.get(name, name)
+            values_name = {"mcp-guard": "mcpGuard", "node-guard": "nodeGuard", "envoy-runtime": "envoyRuntime"}.get(name, name)
             values = replace_image(values, values_name, repository, tag)
         values_path.write_text(values, encoding="utf-8")
 

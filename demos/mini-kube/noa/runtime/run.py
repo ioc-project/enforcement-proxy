@@ -44,7 +44,7 @@ IMAGE_MODE = settings.enforcement_selection(ENV)[0]
 NAMESPACE = "ioc-noa-demo"
 OPERATOR_NAMESPACE = "ioc-noa-operator"
 WORKLOADS = ("noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent")
-LOCAL_IMAGES = ("chat", "plugin", "operator", "wasm", "mcp-guard", "node-guard", "protected-proxy")
+LOCAL_IMAGES = ("chat", "plugin", "operator", "wasm", "mcp-guard", "node-guard", "envoy-runtime")
 def image_reference(value):
     if isinstance(value, str):
         return value
@@ -53,7 +53,7 @@ def image_reference(value):
 
 IMAGE_SOURCES = settings.images(yaml.safe_load((DEMO_ROOT / "helm/values.yaml").read_text())["images"], ENV)
 IMAGE_SOURCES.update(cf_platform.image_sources(ENV))
-for key, legacy in (("node-guard", "NOA_K8S_NODE_GUARD_IMAGE"), ("protected-proxy", "NOA_K8S_PROTECTED_PROXY_IMAGE")):
+for key, legacy in (("node-guard", "NOA_K8S_NODE_GUARD_IMAGE"), ("envoy-runtime", "NOA_K8S_ENVOY_RUNTIME_IMAGE")):
     if ENV.get(legacy) and not ENV.get(settings.ENFORCEMENT_IMAGES[key]):
         IMAGE_SOURCES[key] = ENV[legacy]
 if ADAPTER == "shadi":
@@ -262,8 +262,8 @@ def build_local(directory):
                 "-f", ROOT / "deployments/docker/Dockerfile.ioc-node-guard",
                 "-t", IMAGE_SOURCES["node-guard"], ROOT)
     if ADAPTER == "envoy":
-        command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.ioc-protected-proxy",
-                "-t", IMAGE_SOURCES["protected-proxy"], ROOT)
+        command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.ioc-envoy-runtime",
+                "-t", IMAGE_SOURCES["envoy-runtime"], ROOT)
     build_binaries(directory)
     build_identity_binary(directory)
     if ADAPTER == "shadi":
@@ -309,7 +309,7 @@ def enforcement_keys():
     if ADAPTER == "openshell":
         return ("operator", "openshell-middleware")
     shared = ("node-guard",)
-    return shared + (("plugin", "wasm", "operator", "mcp-guard", "protected-proxy") if ADAPTER == "envoy" else
+    return shared + (("plugin", "wasm", "operator", "mcp-guard", "envoy-runtime") if ADAPTER == "envoy" else
                      ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"))
 
 
@@ -468,7 +468,7 @@ def node_guard_values(images):
         if not isinstance(dns, list) or not all(isinstance(ip, str) for ip in dns): raise ValueError()
     except (ValueError, TypeError):
         raise ValueError('NOA_K8S_NODE_GUARD_DNS_IPS must be a JSON IP array') from None
-    transports = [images['protected-proxy']] if ADAPTER == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
+    transports = [images['envoy-runtime']] if ADAPTER == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
     return {'enabled': True, 'image': image, 'signingSecret': secret, 'conflist': conflist, 'dnsIPs': dns,
             'transportImages': transports, 'installerImages': [image] + ([images['plugin'], images['wasm'], images['mcp-guard']] if ADAPTER == 'envoy' else [])}
 
@@ -482,7 +482,7 @@ def require_release_bundle(cluster, images):
         if (not isinstance(bundle.get('id'), str) or not re.fullmatch(r'noa-qualified-v2-[a-f0-9]{20}', bundle['id'])
                 or bundle.get('istioVersion') != helm_deploy.ISTIO_VERSION
                 or bundle.get('envoyVersion') != '1.38.3-dev'
-                or bundle.get('abiQualified') is not True or bundle.get('proxyImage') != images['protected-proxy']
+                or bundle.get('abiQualified') is not True or bundle.get('proxyImage') != images['envoy-runtime']
                 or bundle.get('nodeGuardImage') != images['node-guard']
                 or bundle.get('nodeGuardPublicKey') != ENV.get('NOA_K8S_NODE_GUARD_PUBLIC_KEY')
                 or not valid_guard_authority(bundle.get('nodeGuardImage', ''), bundle.get('nodeGuardPublicKey', ''))
@@ -511,7 +511,7 @@ def qualify_release(cluster, images=None):
     if not valid_guard_authority(guard_image,guard_public):
         raise ValueError('qualification requires the explicit node guard authority and derivative proxy image; ABI-only evidence is insufficient')
     proxy_image, proxy_platform = native_images.qualification_source(
-        cluster, command, IMAGE_SOURCES['protected-proxy'], images['protected-proxy'], OPERATOR_NAMESPACE)
+        cluster, command, IMAGE_SOURCES['envoy-runtime'], images['envoy-runtime'], OPERATOR_NAMESPACE)
     directory = Path(ENV.get('NOA_K8S_LINUX_DIR') or ROOT / 'integration-results/noa-mini-kube-build') / 'qualification'
     prepare_qualification(directory)
     print(command(sys.executable, ROOT / 'scripts/integration/boundary_envoy_e2e.py',
@@ -524,9 +524,9 @@ def qualify_release(cluster, images=None):
     if actual != hashlib.sha256((directory / 'ioc_sidecar_core.so').read_bytes()).hexdigest():
         raise ValueError('loaded filter differs from the explicitly measured ABI artifact')
     wasm = artifact_checksum(native_images.checksum(cluster, command, images['wasm'], '/ioc_traceparent.wasm'), '/ioc_traceparent.wasm')
-    measured = json.dumps({'proxy': images['protected-proxy'], 'go': images['plugin'], 'wasm': images['wasm'], 'filterSHA256': actual, 'wasmSHA256': wasm}, sort_keys=True)
+    measured = json.dumps({'proxy': images['envoy-runtime'], 'go': images['plugin'], 'wasm': images['wasm'], 'filterSHA256': actual, 'wasmSHA256': wasm}, sort_keys=True)
     bundle = {'id': 'noa-qualified-v2-' + hashlib.sha256(measured.encode()).hexdigest()[:20], 'istioVersion': helm_deploy.ISTIO_VERSION, 'envoyVersion': '1.38.3-dev',
-              'proxyImage': images['protected-proxy'], 'goImage': images['plugin'], 'wasmImage': images['wasm'],
+              'proxyImage': images['envoy-runtime'], 'goImage': images['plugin'], 'wasmImage': images['wasm'],
               'wasmSHA256': wasm, 'abiQualified': True, 'nodeGuardImage':guard_image, 'nodeGuardPublicKey':guard_public}
     cluster.apply([obj('ConfigMap', 'demo-release', namespace=OPERATOR_NAMESPACE, data={'bundle.json': json.dumps(bundle)})])
 

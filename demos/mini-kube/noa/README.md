@@ -213,8 +213,8 @@ workload refs. This does not change the database schema.
 For new Envoy/SHADi enrollment, select `NODE_GUARD_IMAGE` and configure
 `NOA_K8S_NODE_GUARD_PUBLIC_KEY`, `NOA_K8S_NODE_GUARD_SIGNING_SECRET`,
 `NOA_K8S_NODE_GUARD_CONFLIST` and JSON `NOA_K8S_NODE_GUARD_DNS_IPS`.
-Envoy also requires the measured derivative `PROTECTED_PROXY_IMAGE`. Legacy
-`NOA_K8S_NODE_GUARD_IMAGE` / `NOA_K8S_PROTECTED_PROXY_IMAGE` overrides remain supported.
+Envoy also requires the measured derivative `ENVOY_RUNTIME_IMAGE`. NOA-specific
+`NOA_K8S_NODE_GUARD_IMAGE` / `NOA_K8S_ENVOY_RUNTIME_IMAGE` overrides remain supported.
 The public key must match the existing operator-namespace signing Secret (`seed` key).
 See the [node guard guide](../../../deployments/node-guard/README.md). Older ABI-only bundles
 cannot authorize this startup contract. The launcher does not infer these platform facts.
@@ -228,7 +228,7 @@ Full live qualification of this native profile is tracked separately from histor
 ## Native image preparation
 
 Image recipes and selectors follow the shared [image catalogue](../../../deployments/images.md).
-Envoy prepares `node-guard` and `protected-proxy` with its filter/Wasm/operator images;
+Envoy prepares `node-guard` and `envoy-runtime` with its filter/Wasm/operator images;
 SHADi prepares `node-guard` with the existing verifier and host images. Provider
 mediation uses the verifier image. OpenShell retains its middleware and native sandbox
 images. The native guard is not installed in Docker Compose.

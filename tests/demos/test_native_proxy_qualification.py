@@ -48,9 +48,9 @@ class NativeProxyQualificationTest(unittest.TestCase):
             prefix + "_K8S_NODE_GUARD_CONFLIST": "10-calico.conflist",
         }
         images = {key: "localhost:5000/" + key + "@" + LOADED_DIGEST
-                  for key in ("plugin", "wasm", "node-guard", "protected-proxy", "mcp-guard")}
+                  for key in ("plugin", "wasm", "node-guard", "envoy-runtime", "mcp-guard")}
         if image is not None:
-            images["protected-proxy"] = image
+            images["envoy-runtime"] = image
         payload = b"selected-filter"
         fixture = Path(directory.name) / "qualification/ioc_sidecar_core.so"
         cluster = mock.Mock()
@@ -86,7 +86,7 @@ class NativeProxyQualificationTest(unittest.TestCase):
             return digest + "  " + filename
 
         patches = [mock.patch.object(current, "ENV", env),
-                   mock.patch.object(current, "IMAGE_SOURCES", {"protected-proxy": "fixture/proxy:mutable"}),
+                   mock.patch.object(current, "IMAGE_SOURCES", {"envoy-runtime": "fixture/proxy:mutable"}),
                    mock.patch.object(current, "command", side_effect=command),
                    mock.patch.object(current, "prepare_qualification", side_effect=prepare),
                    mock.patch.object(current.native_images, "checksum", side_effect=checksum)]
@@ -110,7 +110,7 @@ class NativeProxyQualificationTest(unittest.TestCase):
         for name in ("noa", "example"):
             for registry in ("localhost:5000", "registry.example"):
                 with self.subTest(demo=name, registry=registry):
-                    image = registry + "/protected-proxy@" + LOADED_DIGEST
+                    image = registry + "/envoy-runtime@" + LOADED_DIGEST
                     current, cluster, images, command, _ = self.qualify(name, image=image)
                     current.qualify_release(cluster, images)
                     args = next(call.args for call in command.call_args_list if "--envoy-image" in call.args)
@@ -127,7 +127,7 @@ class NativeProxyQualificationTest(unittest.TestCase):
                     self.assertEqual(bundle["proxyImage"], image)
                     manifest = next(call.args for call in command.call_args_list if call.args[:2] == ("crane", "manifest"))
                     if registry == "localhost:5000":
-                        self.assertEqual(manifest, (*manifest_prefix, "--insecure", "127.0.0.1:43210/protected-proxy@" + LOADED_DIGEST))
+                        self.assertEqual(manifest, (*manifest_prefix, "--insecure", "127.0.0.1:43210/envoy-runtime@" + LOADED_DIGEST))
                         cluster.forward.assert_called_once_with("demo-registry", 5000, current.OPERATOR_NAMESPACE)
                     else:
                         self.assertEqual(manifest, (*manifest_prefix, image))
@@ -138,7 +138,7 @@ class NativeProxyQualificationTest(unittest.TestCase):
                  {"metadata": json.dumps([{"Id": SOURCE_ID}, {"Id": SOURCE_ID}])},
                  {"metadata": json.dumps([{"Id": "mutable-tag"}])},
                  {"manifest": "not-json"}, {"manifest": json.dumps({"manifests": []})},
-                 {"image": "localhost:5000/protected-proxy:mutable"}]
+                 {"image": "localhost:5000/envoy-runtime:mutable"}]
         for name in ("noa", "example"):
             for case in cases:
                 with self.subTest(demo=name, case=case):
@@ -175,7 +175,7 @@ class NativeProxyQualificationTest(unittest.TestCase):
                     "id": prefix + "d" * 20,
                     "istioVersion": current.helm_deploy.ISTIO_VERSION,
                     "envoyVersion": "1.38.3-dev", "abiQualified": True,
-                    "proxyImage": images["protected-proxy"],
+                    "proxyImage": images["envoy-runtime"],
                     "nodeGuardImage": images["node-guard"], "nodeGuardPublicKey": public,
                     "goImage": images["plugin"], "wasmImage": images["wasm"],
                     "wasmSHA256": "c" * 64,
@@ -188,7 +188,7 @@ class NativeProxyQualificationTest(unittest.TestCase):
                 cluster.apply.assert_not_called()
                 qualified = current.ensure_release_bundle(cluster, images)
                 self.assertRegex(qualified["id"], "^" + prefix + "v2-[a-f0-9]{20}$")
-                self.assertEqual(qualified["proxyImage"], images["protected-proxy"])
+                self.assertEqual(qualified["proxyImage"], images["envoy-runtime"])
                 cluster.apply.assert_called_once()
 
     def test_native_guard_allows_the_selected_immutable_mcp_loader(self):

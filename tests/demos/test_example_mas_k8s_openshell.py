@@ -680,9 +680,9 @@ class ExampleOpenShell(unittest.TestCase):
         cluster.forward.return_value = nullcontext("http://127.0.0.1:43210")
         images = {
             key: "localhost:5000/" + key + "@sha256:" + "a" * 64
-            for key in ("plugin", "wasm", "node-guard", "protected-proxy", "mcp-guard")
+            for key in ("plugin", "wasm", "node-guard", "envoy-runtime", "mcp-guard")
         }
-        sources = {"plugin": "example/plugin:local", "protected-proxy": "example/protected-proxy:local"}
+        sources = {"plugin": "example/plugin:local", "envoy-runtime": "example/envoy-runtime:local"}
         payload = b"selected-filter-bytes"
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "qualification/ioc_sidecar_core.so"

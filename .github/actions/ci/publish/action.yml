@@ -133,12 +133,12 @@ runs:
         --tag '${{ steps.metadata.outputs.image_tag }}' \
         --update-latest '${{ inputs.update-latest }}'
     shell: bash
-  - name: Publish protected-proxy image
-    id: protected_proxy
+  - name: Publish envoy-runtime image
+    id: envoy_runtime
     run: |
       python3 scripts/ci/publish-native-image.py \
         --directory "$RUNNER_TEMP/release-images" \
-        --name protected-proxy --image "${PROTECTED_PROXY_IMAGE}" \
+        --name envoy-runtime --image "${ENVOY_RUNTIME_IMAGE}" \
         --tag '${{ steps.metadata.outputs.image_tag }}' \
         --update-latest '${{ inputs.update-latest }}'
     shell: bash
@@ -161,8 +161,8 @@ runs:
         --mcp-guard-digest "${{ steps.mcp_guard.outputs.digest }}" \
         --node-guard-image "${NODE_GUARD_IMAGE}" \
         --node-guard-digest "${{ steps.node_guard.outputs.digest }}" \
-        --protected-proxy-image "${PROTECTED_PROXY_IMAGE}" \
-        --protected-proxy-digest "${{ steps.protected_proxy.outputs.digest }}" \
+        --envoy-runtime-image "${ENVOY_RUNTIME_IMAGE}" \
+        --envoy-runtime-digest "${{ steps.envoy_runtime.outputs.digest }}" \
         --revision "$GITHUB_SHA" \
         --tag "${{ steps.metadata.outputs.image_tag }}" \
         --chart-version "${{ steps.metadata.outputs.chart_version }}"

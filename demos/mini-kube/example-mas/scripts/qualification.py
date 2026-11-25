@@ -144,7 +144,7 @@ def require_release_bundle(cluster, images):
             or bundle.get("istioVersion") != helm_deploy.ISTIO_VERSION
             or bundle.get("envoyVersion") != "1.38.3-dev"
             or bundle.get("abiQualified") is not True
-            or bundle.get("proxyImage") != images["protected-proxy"]
+            or bundle.get("proxyImage") != images["envoy-runtime"]
             or bundle.get("nodeGuardImage") != images["node-guard"]
             or bundle.get("nodeGuardPublicKey") != ENV.get("EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY")
             or not settings.valid_guard_authority(bundle.get("nodeGuardImage", ""), bundle.get("nodeGuardPublicKey", ""))
@@ -178,7 +178,7 @@ def qualify_release(cluster, images):
     """Isolated ABI test phase, separate from enrollment and application builds."""
     guard = settings.node_guard_values(images, ENV, "envoy")
     proxy_image = native_images.qualification_source(
-        cluster, command, IMAGE_SOURCES["protected-proxy"], images["protected-proxy"], OPERATOR_NAMESPACE
+        cluster, command, IMAGE_SOURCES["envoy-runtime"], images["envoy-runtime"], OPERATOR_NAMESPACE
     )
     directory = (
         Path(
@@ -227,7 +227,7 @@ def qualify_release(cluster, images):
     )
     measured = json.dumps(
         {
-            "proxy": images["protected-proxy"],
+            "proxy": images["envoy-runtime"],
             "go": images["plugin"],
             "wasm": images["wasm"],
             "filterSHA256": actual,
@@ -240,7 +240,7 @@ def qualify_release(cluster, images):
         + hashlib.sha256(measured.encode()).hexdigest()[:20],
         "istioVersion": helm_deploy.ISTIO_VERSION,
         "envoyVersion": "1.38.3-dev",
-        "proxyImage": images["protected-proxy"],
+        "proxyImage": images["envoy-runtime"],
         "nodeGuardImage": guard["image"],
         "nodeGuardPublicKey": ENV["EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY"],
         "goImage": images["plugin"],

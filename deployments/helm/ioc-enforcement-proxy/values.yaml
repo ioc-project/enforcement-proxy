@@ -14,8 +14,8 @@ images:
     repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard
     tag: latest
     pullPolicy: IfNotPresent
-  protectedProxy:
-    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-protected-proxy
+  envoyRuntime:
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-envoy-runtime
     tag: latest
     pullPolicy: IfNotPresent
   envoy:

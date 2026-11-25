@@ -137,12 +137,12 @@ shadi-host-image:
 	docker build -f deployments/docker/Dockerfile.ioc-shadi-host -t $(SHADI_HOST_IMAGE) .
 
 NODE_GUARD_IMAGE ?= ioc-node-guard:$(if $(ENFORCEMENT_NODE_GUARD_TAG),$(ENFORCEMENT_NODE_GUARD_TAG),dev)
-PROTECTED_PROXY_IMAGE ?= ioc-enforcement-protected-proxy:$(if $(ENFORCEMENT_PROTECTED_PROXY_TAG),$(ENFORCEMENT_PROTECTED_PROXY_TAG),dev)
-.PHONY: node-guard-image protected-proxy-image
+ENVOY_RUNTIME_IMAGE ?= ioc-enforcement-envoy-runtime:$(if $(ENFORCEMENT_ENVOY_RUNTIME_TAG),$(ENFORCEMENT_ENVOY_RUNTIME_TAG),dev)
+.PHONY: node-guard-image envoy-runtime-image
 node-guard-image:
 	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-node-guard -t $(NODE_GUARD_IMAGE) .
-protected-proxy-image:
-	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-protected-proxy -t $(PROTECTED_PROXY_IMAGE) .
+envoy-runtime-image:
+	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-envoy-runtime -t $(ENVOY_RUNTIME_IMAGE) .
 
 # Requires Docker; no required suite may skip.
 # CI may explicitly reuse images loaded from its current-source build artifacts.
