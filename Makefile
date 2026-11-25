@@ -4,7 +4,7 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := build
 BACKEND := backend
-GO_VERSION ?= 1.25.9
+GO_VERSION ?= 1.26.11
 SIDECAR_IMAGE ?= ioc-enforcement-sidecar:$(if $(ENFORCEMENT_SIDECAR_TAG),$(ENFORCEMENT_SIDECAR_TAG),dev)
 MINIKUBE_PROFILE ?= minikube
 KUBERNETES_NAMESPACE ?= ioc-enforcement

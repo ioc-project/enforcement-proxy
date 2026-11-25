@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-ARG GO_VERSION=1.25.9
+ARG GO_VERSION=1.26.11
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS source
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
@@ -31,6 +31,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     go test -race -count=1 ./internal/adapters/openshell/... ./internal/core/mediation/...
 
 FROM debian:bookworm-slim AS runtime
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 USER 65532:65532
 COPY --from=build /out/ioc-openshell-middleware /ioc-openshell-middleware

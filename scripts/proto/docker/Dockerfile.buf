@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-FROM golang:1.25-alpine3.22
+FROM golang:1.26.11-alpine3.23
 RUN apk add --no-cache git && \
     go install github.com/bufbuild/buf/cmd/buf@v1.71.0 && \
     go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11 && \

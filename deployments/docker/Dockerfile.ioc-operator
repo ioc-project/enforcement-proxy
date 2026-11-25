@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-FROM golang:1.25.9-bookworm AS build
+FROM golang:1.26.11-bookworm AS build
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
@@ -55,6 +55,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # Both operator targets carry the helper and its matching native runtime.
 FROM python:3.12-slim-bookworm AS operator-base
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 RUN apt-get update && apt-get install -y --no-install-recommends openssl libgcc-s1 libstdc++6 && rm -rf /var/lib/apt/lists/*
 COPY --from=identity-build /out/ioc-shadi-identity /usr/local/bin/ioc-shadi-identity
 COPY --from=build /out/ioc-operator /ioc-operator
@@ -91,6 +92,7 @@ COPY scripts/runtime/openshell_tunnels.py /usr/local/libexec/ioc-openshell-tunne
 # CI builds the host alongside both operator variants using this build graph.
 # Keep the same runtime contract as the standalone local-development Dockerfile.
 FROM python:3.12-slim-bookworm AS shadi-runtime
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 RUN apt-get update && apt-get install -y --no-install-recommends openssl libgcc-s1 libstdc++6 && rm -rf /var/lib/apt/lists/*
 COPY --from=host-build /out/ioc-shadi-host /usr/local/bin/ioc-shadi-host
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

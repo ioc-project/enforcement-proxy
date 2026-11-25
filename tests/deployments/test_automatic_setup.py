@@ -139,7 +139,7 @@ class AutomaticSetupTests(unittest.TestCase):
             if current:
                 match=re.search(r'COPY\s+--from=(\S+)',line)
                 if match:stages[current]['copies'].add(match.group(1))
-        public_bases={'golang:1.25.9-bookworm','rust:1.98.1-bookworm',
+        public_bases={'golang:1.26.11-bookworm','rust:1.98.1-bookworm',
                       'python:3.12-slim-bookworm','docker:29.5.2-cli'}
         def prerequisites(name,seen=None):
             seen=set() if seen is None else seen
@@ -158,7 +158,7 @@ class AutomaticSetupTests(unittest.TestCase):
             with self.subTest(target=target):
                 bases=prerequisites(target)
                 self.assertIn('rust:1.98.1-bookworm',bases)
-                self.assertIn('golang:1.25.9-bookworm',bases)
+                self.assertIn('golang:1.26.11-bookworm',bases)
         self.assertNotIn('docker:29.5.2-cli',prerequisites('runtime'))
         self.assertIn('docker:29.5.2-cli',prerequisites('docker-runtime'))
         self.assertNotIn('SHADI_HOST_IMAGE',source)

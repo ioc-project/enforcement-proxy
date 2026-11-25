@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Test-only fixture using the same pinned published CF Go module as the proxy.
-FROM golang:1.25-alpine3.22 AS build
+FROM golang:1.26.11-alpine3.23 AS build
 RUN apk add --no-cache git
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./

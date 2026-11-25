@@ -28,7 +28,7 @@ private dependencies; the fixture does not require fetching private credentials:
 
 ```sh
 # Run in backend; choose an absolute disposable build directory first.
-export GOTOOLCHAIN=go1.25.9 GOMAXPROCS=2 GOFLAGS=-p=2
+export GOTOOLCHAIN=go1.26.11 GOMAXPROCS=2 GOFLAGS=-p=2
 export CGO_ENABLED=0 GOOS=linux GOARCH=arm64
 go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$BUILD_DIR/ioc-node-guard" ./cmd/ioc-node-guard
 go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$BUILD_DIR/ioc-operator" ./cmd/ioc-operator

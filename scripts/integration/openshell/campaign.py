@@ -121,7 +121,11 @@ class Campaign:
                 'A2A_HTTP_URLS': json.dumps({'peer': 'http://peer:8080'}), 'MCP_SERVER_URL': 'http://tools:8080/mcp',
                 'AI_GATEWAY_BASE_URL': f'http://host.openshell.internal:{self.provider_port}/v1'},
                 'depends_on': {'peer': {'condition': 'service_healthy'}, 'tools': {'condition': 'service_healthy'}}},
-            'peer': {'image': self.images['application']}, 'tools': {'image': self.images['application']},
+            # A healthy native probe deliberately exceeds the former 2s exec
+            # budget. Startup and every lease renewal must still qualify it.
+            'peer': {'image': self.images['application'],
+                     'environment': {'IOC_TEST_READINESS_DELAY_SECONDS': '2.2'}},
+            'tools': {'image': self.images['application']},
             'fixture': {'image': self.images['fixture'], 'ports': [f'127.0.0.1:{self.ports[3]}:8080']},
             'provider': {'image': self.images['application'], 'ports': [f'0.0.0.0:{self.provider_port}:8080']},
             'openshell-middleware': {'image': self.images['middleware'], 'user': f'{os.getuid()}:{os.getgid()}',
@@ -152,7 +156,8 @@ class Campaign:
         self.runtime_ready = True
         self.reader = state_reader(self.state)
         self.refresh()
-        self.report['migration'] = {'original_container_ids': self.originals, 'native': self.sandboxes}
+        self.report['migration'] = {'original_container_ids': self.originals, 'native': self.sandboxes,
+                                    'peer_readiness_delay_seconds': 2.2}
         for original in self.originals:
             assert run('docker', 'inspect', original, check=False).returncode, 'Original application remains outside native isolation'
         print('PASS: public controller migrated three original applications to real native sandboxes', flush=True)
@@ -299,6 +304,10 @@ class Campaign:
 
     def execute(self):
         self.prepare()
+        readiness = self.native('peer', 'health')
+        assert readiness['ready'] and readiness['probe_elapsed_seconds'] >= 2.2, 'Slow healthy readiness regression not exercised'
+        self.report['slow_readiness'] = readiness
+        print('PASS: native healthy readiness probe exceeds the former two-second execution limit', flush=True)
         for protocol in ('a2a', 'mcp', 'llm'):
             self.case(protocol)
             self.case(protocol, 'block')

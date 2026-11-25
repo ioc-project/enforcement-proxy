@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # CI execution blocks
 
-`../../workflows/ci.yml` owns triggers, job/check names, runners, matrices, fork
-restrictions, timeouts, permissions and the dependency graph. These local composite
+`../../workflows/ci.yml` owns triggers, job/check names, runners, matrices,
+timeouts, permissions and the dependency graph. These local composite
 actions hold execution steps; they inherit the caller's environment and token
 permissions. Builds use public Go module resolution without Vault credentials or a
 private-module token. The [pinned CF revision](../../../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
@@ -30,11 +30,27 @@ its matrix also requires OpenShell.
 
 ## Public build and qualification gates
 
-The Go lint/test, native container, Envoy ABI and required integration jobs run on
-trusted pull requests, main pushes and manual dispatches. Their former private-CFN
-pause has been removed. Existing fork restrictions remain: external fork pull
-requests run the public workflow/script, protobuf, Rust/Wasm, SHADi Rust and Helm
-checks but skip the trusted build/integration jobs. Pull requests never publish.
+The Go lint/test, native container, Envoy ABI and required integration jobs are
+configured for all pull requests (including forks), merge queues, main pushes and manual
+dispatches. These jobs use public dependencies, read-only repository permissions
+and source-built fixtures without repository secrets. Pull requests never publish.
+GitHub policy can still prevent a fork run from starting. On 2026-11-25 the
+internal repository setting `run_workflows_from_fork_pull_requests` was false;
+enabling it was rejected with `Policy is forbidden by entity owner`. An owner
+must allow fork workflows at the organization/enterprise level before enabling
+them here. Require maintainer approval and keep write tokens and parent-repository
+secrets/variables disabled. Workflow support alone does not override this policy.
+
+`ci-summary` requires success from every mandatory gate, including the container
+and integration aggregators. A skipped or neutral mandatory check fails; a missing
+check remains pending until it appears or the workflow times out. Optional live CF
+and publication checks may skip. Keep job names and `scripts/ci/ci-summary.cjs`
+aligned when adding or renaming gates.
+
+Every release runtime includes the project Apache-2.0 license at
+`/usr/share/licenses/enforcement-proxy/LICENSE.txt`. The eBPF classifier and loader
+declare Apache-2.0 consistently; the classifier uses no GPL-only helpers and its
+load/packet-policy qualification runs on both native Linux kernels.
 
 Native amd64 and arm64 runners build every release image; the Docker operator and
 SHADi host share their architecture's operator build. Integration suites consume

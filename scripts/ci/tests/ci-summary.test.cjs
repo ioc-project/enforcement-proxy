@@ -28,3 +28,38 @@ test('pending checks are awaited and successful, neutral and skipped are accepte
   assert.equal(result.failed.length, 0);
   assert.equal(result.others.length, 4);
 });
+
+// These gates cover the native build and integration matrices through their
+// aggregators, plus each independent validation job.
+const requiredNames = [
+  'Workflow and script checks', 'Go lint', 'Go test', 'Proto checks',
+  'Rust/Wasm test', 'SHADi Rust workspace', 'Container build',
+  'Demo applications', 'Envoy ABI (linux/amd64)', 'Envoy ABI (linux/arm64)',
+  'Helm deployment checks', 'Shared integration fixtures',
+  'CFN audit, Envoy and SHADi integration',
+];
+const passing = () => requiredNames.map(name => check(name, 'success'));
+
+test('skipped and neutral mandatory gates cannot approve a fork PR', () => {
+  for (const name of requiredNames) {
+    for (const conclusion of ['skipped', 'neutral']) {
+      const runs = passing().map(c => c.name === name ? check(name, conclusion) : c);
+      assert.deepEqual(evaluate(runs).failed.map(c => c.name), [name]);
+    }
+  }
+});
+
+test('missing mandatory checks are awaited, including an empty run', () => {
+  assert.deepEqual(evaluate([]).missing, requiredNames);
+  for (const name of requiredNames) {
+    assert.deepEqual(evaluate(passing().filter(c => c.name !== name)).missing, [name]);
+  }
+});
+
+test('all mandatory checks must succeed; optional publication and live CF may skip', () => {
+  const result = evaluate([...passing(), check('Publish GHCR images and Helm chart', 'skipped'),
+    check('Opt-in real CF contract smoke test', 'skipped'), check('optional check', 'neutral')]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.failed, []);
+  assert.deepEqual(result.pending, []);
+});

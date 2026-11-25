@@ -139,7 +139,8 @@ int main(int argc, char **argv)
     attr.prog_type = BPF_PROG_TYPE_SCHED_CLS;
     attr.insn_cnt = count;
     attr.insns = (unsigned long)instructions;
-    attr.license = (unsigned long)"GPL";
+    /* Match the Apache-2.0 classifier; it requires no GPL-only helpers. */
+    attr.license = (unsigned long)"Apache-2.0";
     attr.log_buf = (unsigned long)log;
     attr.log_size = sizeof(log);
     attr.log_level = 1;

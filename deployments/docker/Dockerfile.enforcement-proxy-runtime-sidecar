@@ -4,7 +4,7 @@
 
 # Local-development sidecar build against the published CF Go contract
 # pinned in backend/go.mod.
-ARG GO_VERSION=1.25.9
+ARG GO_VERSION=1.26.11
 FROM golang:${GO_VERSION}-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential git && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
@@ -16,6 +16,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 GOOS=linux go build -trimpath -buildvcs=false -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core
 
 FROM debian:bookworm-slim
+COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 COPY --from=build /out/ioc_sidecar_core.so /ioc_sidecar_core.so
 # Never truncate an inode that a running Envoy has mapped as executable code.
 CMD ["/bin/sh", "-c", "mkdir -p /etc/sidecar/plugins && cp /ioc_sidecar_core.so /etc/sidecar/plugins/ioc_sidecar_core.so.tmp && mv -f /etc/sidecar/plugins/ioc_sidecar_core.so.tmp /etc/sidecar/plugins/ioc_sidecar_core.so"]

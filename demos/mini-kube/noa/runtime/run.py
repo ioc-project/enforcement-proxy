@@ -184,7 +184,7 @@ def build_binaries(directory):
         "--mount", f"type=bind,src={module_cache},dst=/go/pkg/mod,readonly",
         "--mount", f"type=bind,src={directory},dst=/out",
         "--workdir", "/src", "--env", "GOTOOLCHAIN=local", "--env", "GOCACHE=/out/go-cache",
-        "--env", "GOPROXY=off", "--env", "GOSUMDB=off", "golang:1.25.9-bookworm", "sh", "-ec",
+        "--env", "GOPROXY=off", "--env", "GOSUMDB=off", "golang:1.26.11-bookworm", "sh", "-ec",
         commands)
     print("Linux artifacts ready:", directory, flush=True)
 
@@ -360,7 +360,7 @@ def build_qualification_fixture(directory):
             '--mount', f'type=bind,src={module_cache},dst=/go/pkg/mod,readonly',
             '--mount', f'type=bind,src={directory.resolve()},dst=/out',
             '--workdir', '/src', '--env', 'GOTOOLCHAIN=local', '--env', 'GOCACHE=/out/go-cache',
-            '--env', 'GOPROXY=off', '--env', 'GOSUMDB=off', 'golang:1.25.9-bookworm', 'sh', '-ec',
+            '--env', 'GOPROXY=off', '--env', 'GOSUMDB=off', 'golang:1.26.11-bookworm', 'sh', '-ec',
             'CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./tests/fixtures/boundaryfixture')
 
 
