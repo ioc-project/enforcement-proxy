@@ -22,10 +22,13 @@ API. [Request log](request-log.md) defines the evidence and capture semantics.
 ## CFN gRPC — implementation note
 
 The adopted operation is `ioc.cf.enforcement.v1.Enforcement/AppendAuditRecord`, from the same
-published service as `GetDisposition`. The proxy pins `github.com/cisco-eti/ioc-scale-cfn-svc` to
-`v0.0.0-20261110112402-a4db709ea43d` in [go.mod](../../backend/go.mod).
-The authoritative external contract is CF's
-[proxy audit ingestion specification](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/a4db709ea43d2ef64ed69a221537006537040a68/docs/specs/proxy-audit-ingestion.md).
+published service as `GetDisposition`. The source now lives in `ioc-project/cognition-fabric`.
+The proxy's API and CFN requirements in [go.mod](../../backend/go.mod) adopt the
+`ioc-project` modules at the same pinned CF #135 revision. The
+[module adoption status](enforcement-contract.md#repository-transfer-and-go-module-adoption)
+records the merged revision and verified public retrieval; live qualification remains separate. The upstream
+[proxy audit ingestion specification](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/docs/proxy-audit-ingestion.md)
+describes the contract; audit validation remains in CF's `cfn/pkg/audit` package.
 
 Send one finalized record in CF's `AppendAuditRecordRequest`. Generate each audit UUID once and
 preserve its contents on retry. Response observations have separate UUIDs and retain their

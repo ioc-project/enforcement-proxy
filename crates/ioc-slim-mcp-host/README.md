@@ -107,9 +107,8 @@ Tests and Clippy run during the image build.
 
 ## Prebuilt Image
 
-When private-module CI and publication are enabled, a successful qualified
-main-branch run publishes
-`ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-slim-mcp-host` for
+A successful qualified main-branch run publishes
+`ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-slim-mcp-host` for
 `linux/amd64` and `linux/arm64`. Tags follow the repository's date/short-SHA,
 `sha-<full-commit>` and `latest` convention. Pin a commit tag or image digest
 for reproducible deployments. These images remain experimental, not an upstream

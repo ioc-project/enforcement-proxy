@@ -10,26 +10,6 @@ inputs:
   platform:
     description: platform
     required: true
-  vault-url:
-    description: vault url
-    required: false
-    default: ''
-  vault-namespace:
-    description: vault namespace
-    required: false
-    default: ''
-  vault-secret-path:
-    description: vault secret path
-    required: false
-    default: ''
-  role-id:
-    description: role id
-    required: false
-    default: ''
-  secret-id:
-    description: secret id
-    required: false
-    default: ''
 runs:
   using: composite
   steps:
@@ -50,20 +30,6 @@ runs:
   - name: Inject Go compiler cache
     run: bash scripts/ci/go-build-cache.sh restore "$RUNNER_TEMP/go-build-cache"
     shell: bash
-  - name: Generate CFN module token
-    id: cfn-token
-    uses: ./.github/actions/cfn-token
-    with:
-      vault-url: ${{ inputs.vault-url }}
-      vault-namespace: ${{ inputs.vault-namespace }}
-      vault-secret-path: ${{ inputs.vault-secret-path }}
-      role-id: ${{ inputs.role-id }}
-      secret-id: ${{ inputs.secret-id }}
-  - name: Authenticate private Go module
-    env:
-      CFN_TOKEN: ${{ steps.cfn-token.outputs.token }}
-    run: git config --global url."https://x-access-token:${CFN_TOKEN}@github.com/".insteadOf "https://github.com/"
-    shell: bash
   - name: Load platform-specific filter
     uses: docker/build-push-action@v6
     with:
@@ -72,7 +38,6 @@ runs:
       platforms: ${{ inputs.platform }}
       load: true
       tags: ioc-platform-sidecar:validation
-      secrets: github_token=${{ steps.cfn-token.outputs.token }}
       cache-from: type=gha,scope=sidecar-${{ inputs.arch }}
   - name: Verify real Envoy ABI and mTLS peer binding
     env:
@@ -128,14 +93,9 @@ runs:
       if-no-files-found: warn
   - name: Extract Go compiler cache
     if: steps.go-cache.outputs.cache-hit != 'true'
-    timeout-minutes: 3
     run: |
       if ! timeout --kill-after=10s 120s bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"; then
         rm -rf -- "$RUNNER_TEMP/go-build-cache"
         echo "::warning::Go compiler cache export failed or timed out; discarding partial cache."
       fi
-    shell: bash
-  - name: Remove CFN module credentials
-    if: always()
-    run: rm -f "$GIT_CONFIG_GLOBAL"
     shell: bash

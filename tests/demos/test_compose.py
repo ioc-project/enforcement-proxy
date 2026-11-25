@@ -29,7 +29,9 @@ class DemoComposeTest(unittest.TestCase):
     def render_noa(self, adapter, overrides=None, cf_compose=None, cf_env=None):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            base = directory / "compose.yaml"
+            project_directory = directory / "deploy" if cf_compose and cf_compose.parent.name == "deploy" else directory
+            project_directory.mkdir(exist_ok=True)
+            base = project_directory / "compose.yaml"
             if cf_compose:
                 shutil.copy(cf_compose, base)
                 shutil.copy(cf_env, directory / ".env")
@@ -50,7 +52,7 @@ class DemoComposeTest(unittest.TestCase):
             values.update(overrides or {})
             settings = directory / "integration.env"
             settings.write_text("".join(f"{key}={value}\n" for key, value in values.items()))
-            command = ["docker", "compose", "--project-name", "noa-test", "--project-directory", str(directory),
+            command = ["docker", "compose", "--project-name", "noa-test", "--project-directory", str(project_directory),
                        "--profile", adapter, "--profile", "demo-ce", "--profile", "ui"]
             if cf_env:
                 command += ["--env-file", str(cf_env)]
@@ -92,6 +94,25 @@ class DemoComposeTest(unittest.TestCase):
         # Socket and plugin volumes belong to adapters; backend storage does not.
         for model in models[1:]:
             self.assertNotIn('postgres', model.get('volumes', {}))
+
+    def test_scope_images_keep_the_analytics_services_and_exporter_contract(self):
+        registry = 'ghcr.io/ioc-project/container-images/scope-cognition-fabric-'
+        services = self.render_noa_profile('envoy', {
+            'SCOPE_ANALYTICS_API_IMAGE': registry + 'ioc-analytics-api:test',
+            'SCOPE_EVENT_EXPORTER_IMAGE': registry + 'event-exporter:test',
+            'SCOPE_ANALYTICS_API_PLATFORM': 'linux/arm64',
+            'DEMO_EVENT_EXPORTER_PLATFORM': 'linux/arm64',
+            'OXP_API_IMAGE': 'local/legacy-analytics:test',
+            'DEMO_EVENT_EXPORTER_IMAGE': 'local/legacy-exporter:test',
+        })
+        self.assertEqual(services['oxp-api']['image'], registry + 'ioc-analytics-api:test')
+        self.assertEqual(services['oxp-api']['platform'], 'linux/arm64')
+        self.assertEqual(services['oxp-api']['environment']['OXP_API_RELOAD'], 'false')
+        self.assertEqual(services['oxp-api']['environment']['SCOPE_API_RELOAD'], 'false')
+        self.assertEqual(services['event-exporter']['image'], registry + 'event-exporter:test')
+        self.assertEqual(services['event-exporter']['platform'], 'linux/arm64')
+        self.assertEqual(services['event-exporter']['command'], ['-port', '4417', '-config', '/rules.yaml'])
+        self.assertIn('event-exporter', services['otel-collector']['depends_on'])
 
     def test_container_display_names_match_main_without_changing_native_service_keys(self):
         common = {
@@ -255,11 +276,12 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_real_cf_compose_services_and_volumes_are_preserved(self):
         candidates = ([Path(os.environ["DEMO_CFN_DEPLOYMENT_ROOT"])] if os.getenv("DEMO_CFN_DEPLOYMENT_ROOT")
-                      else [parent / "ioc-scale-cf-deployment" for parent in ROOT.parents])
+                      else [parent / "cognition-fabric" for parent in ROOT.parents])
         cf = next((path for path in candidates if path.is_dir()), candidates[0])
-        if not (cf / "docker-compose.yml").is_file() or not (cf / ".env.example").is_file():
+        compose = cf / "deploy/docker-compose.yml" if (cf / "deploy/docker-compose.yml").is_file() else cf / "docker-compose.yml"
+        if not compose.is_file() or not (cf / ".env.example").is_file():
             self.skipTest("CF checkout required for actual native stack rendering")
-        model = self.render_noa("envoy", cf_compose=cf / "docker-compose.yml", cf_env=cf / ".env.example")
+        model = self.render_noa("envoy", cf_compose=compose, cf_env=cf / ".env.example")
         self.assertIn("ioc-scale-db", model["services"])
         self.assertIn("ioc_scale_db_data", model["volumes"])
         self.assertNotIn("postgres", model["services"])
@@ -272,7 +294,7 @@ class DemoComposeTest(unittest.TestCase):
 def demo_ce_image():
     # Standalone image check: use the published default or explicit shell settings.
     # Launcher tests cover the .env precedence; do not parse implementation text for a tag.
-    registry = os.environ.get("CF_REGISTRY") or "ghcr.io/cisco-eti"
+    registry = os.environ.get("CF_REGISTRY") or "ghcr.io/ioc-project"
     tag = os.environ.get("CF_DEMO_CE_TAG") or "latest"
     return registry.rstrip("/") + "/ioc-scale-cf-demo-ce/demo-ce:" + tag
 

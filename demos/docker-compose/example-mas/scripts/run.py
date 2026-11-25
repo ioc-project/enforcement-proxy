@@ -172,14 +172,15 @@ def context(owner, adapter, selected=None, *, require_identity=True):
         cf = Path(
             os.environ.get("DEMO_CFN_DEPLOYMENT_ROOT")
             or values.get("DEMO_CFN_DEPLOYMENT_ROOT")
-            or common.parent.parent / "ioc-scale-cf-deployment"
+            or common.parent.parent / "cognition-fabric"
         ).resolve()
-        if not (cf / "docker-compose.yml").is_file() or not (cf / ".env").is_file():
+        cf_compose = cf / "deploy/docker-compose.yml" if (cf / "deploy/docker-compose.yml").is_file() else cf / "docker-compose.yml"
+        if not cf_compose.is_file() or not (cf / ".env").is_file():
             raise ValueError(
-                "Configure the sibling ioc-scale-cf-deployment checkout and its .env, or set DEMO_CFN_DEPLOYMENT_ROOT"
+                "Configure the sibling cognition-fabric checkout and its .env, or set DEMO_CFN_DEPLOYMENT_ROOT"
             )
     files = (
-        [cf / "docker-compose.yml", DEMO / "compose/compose.platform.yaml"]
+        [cf_compose, DEMO / "compose/compose.platform.yaml"]
         if cf
         else []
     ) + [
@@ -237,7 +238,7 @@ def context(owner, adapter, selected=None, *, require_identity=True):
         "RUNTIME_CONTROLLER_NAME": PROJECT + "-enforcement-operator",
         "RUNTIME_CONTROLLER_PROJECT": PROJECT,
         "COMPOSE_PROJECT_NAME": PROJECT,
-        "COMPOSE_PROJECT_DIRECTORY": str(cf or DEMO),
+        "COMPOSE_PROJECT_DIRECTORY": str(cf_compose.parent if cf else DEMO),
         "COMPOSE_ENV_FILES": ",".join(
             map(str, ([cf / ".env"] if cf else []) + [owner])
         ),
@@ -389,7 +390,7 @@ def build(values):
 
 def native_installation(values, env):
     native = module("example_native_installation", DEMO / "openshell/setup.py")
-    registry = values.get("CF_REGISTRY") or "ghcr.io/cisco-eti"
+    registry = values.get("ENFORCEMENT_REGISTRY") or values.get("CF_REGISTRY") or "ghcr.io/ioc-project"
     default_image = (
         "ioc-operator-docker:" + (values.get("ENFORCEMENT_OPERATOR_TAG") or "dev")
         if values["RUNTIME_IMAGES"] == "local"

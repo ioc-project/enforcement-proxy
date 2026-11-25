@@ -5,10 +5,7 @@ ARG GO_VERSION=1.25.9
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS build
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
-ENV GOPRIVATE=github.com/cisco-eti/* GONOSUMDB=github.com/cisco-eti/*
-RUN --mount=type=secret,id=github_token,required=true \
-    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
-      GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$(cat /run/secrets/github_token)" | base64 -w0)" && go mod download
+RUN go mod download
 COPY backend/ ./
 ARG TARGETOS=linux
 ARG TARGETARCH

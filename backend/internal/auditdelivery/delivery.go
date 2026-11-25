@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	cfapi "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
+	cfapi "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

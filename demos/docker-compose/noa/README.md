@@ -21,7 +21,7 @@ and a complete canonical identity artifact. See [ADR0044](../../../docs/decision
 
 ## Contract with the CF stack
 
-Keep a sibling `ioc-scale-cf-deployment` checkout with its configured `.env`.
+Keep a sibling `cognition-fabric` checkout with its configured `.env`.
 `DEMO_CFN_DEPLOYMENT_ROOT` overrides its path, including from a Git worktree.
 The launcher validates [cf-contract.json](cf-contract.json) against the rendered
 CF services, endpoints and OXP settings before starting anything. Set
@@ -74,7 +74,7 @@ receiver gate, MLS or non-bypassability claim.
 cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
 chmod 600 demos/docker-compose/noa/.env
 # Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
-# Export GITHUB_TOKEN for local private-module builds, or select published images.
+# Public CF modules require no build token; private application images need registry access.
 make demo name=noa adapter=envoy action=doctor
 make demo name=noa adapter=envoy images=local
 make demo name=noa adapter=envoy action=verify
@@ -565,7 +565,7 @@ suite armed four route BLOCKs per trace through the former `trace-fixture` CE, c
 its audit/OXP/ClickHouse evidence and checked unchanged protected-agent counters, plus
 fail-closed CFN/OXP/verifier outages. The fixture has since been removed; this result
 qualifies the historical disposition-application path, not the current content-rule drivers.
-The [Demo CE README](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce)
+The [Demo CE README](https://github.com/ioc-project/cognition-fabric/tree/main/samples/demo-ce)
 describes the current CE.
 
 Limits: Demo-CE is the only CE in this demo; this is not production semantic evaluation.

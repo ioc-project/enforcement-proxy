@@ -18,8 +18,8 @@ the proxy has no database, UI or local audit fallback.
 ## Prerequisites
 
 Use Docker Compose, a Python environment containing `tests/requirements.txt`, and
-the configured `ioc-scale-cf-deployment` checkout beside the primary proxy checkout,
-as required by NOA. Set `DEMO_CFN_DEPLOYMENT_ROOT=/absolute/path/to/ioc-scale-cf-deployment`
+the configured `cognition-fabric` checkout beside the primary proxy checkout,
+as required by NOA. Set `DEMO_CFN_DEPLOYMENT_ROOT=/absolute/path/to/cognition-fabric`
 if it is elsewhere. Its `.env` supplies the CF/OXP credentials; keep
 `CACHE_ENABLED=false` for repeated evidence checks. Registry access must permit
 pulling the published CF/OXP/proxy images. Product tags default to `latest`.

@@ -83,7 +83,7 @@ def main():
             raise TimeoutError('Timed out waiting for exact-commit CI publication')
         print('Waiting for main CI publication...', flush=True)
         time.sleep(30)
-    rows = plan(['ghcr.io/' + os.environ.get('GITHUB_REPOSITORY_OWNER', 'cisco-eti').lower() + '/' + name for name in IMAGES], args.sha, args.tag)
+    rows = plan(['ghcr.io/' + os.environ.get('GITHUB_REPOSITORY_OWNER', 'ioc-project').lower() + '/' + name for name in IMAGES], args.sha, args.tag)
     for row in rows:
         run(['crane', 'tag', row['image'] + '@' + row['digest'], args.tag])
         if digest(row['image'] + ':' + args.tag) != row['digest']:

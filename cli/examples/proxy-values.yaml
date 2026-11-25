@@ -4,7 +4,7 @@
 # Merge with qualified adapter images and installation-owned CF trust.
 operator:
   image:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator
     digest: sha256:REPLACE_WITH_QUALIFIED_OPERATOR_DIGEST
   # Envoy only:
   release:

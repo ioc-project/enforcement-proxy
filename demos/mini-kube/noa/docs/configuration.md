@@ -35,7 +35,7 @@ using the same explicit tag for two different build targets replaces that tag.
 Published pull references keep the selected release registry and tags.
 Envoy reuses exact digest qualification or automatically
 runs an isolated ABI test before enrollment. Its fixture uses only the pinned Go
-container and cached private modules (`NOA_K8S_GO_MODULE_CACHE`, otherwise
+container and cached public CF modules (`NOA_K8S_GO_MODULE_CACHE`, otherwise
 `$GOPATH/pkg/mod` or `~/go/pkg/mod`); it is never shipped in application images.
 Activation requires the loaded qualified artifacts under
 immutable digests. Local operator packaging includes the pinned `ioc-shadi-identity`

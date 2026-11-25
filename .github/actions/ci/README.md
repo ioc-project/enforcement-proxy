@@ -7,8 +7,11 @@ SPDX-License-Identifier: Apache-2.0
 
 `../../workflows/ci.yml` owns triggers, job/check names, runners, matrices, fork
 restrictions, timeouts, permissions and the dependency graph. These local composite
-actions hold execution steps only; they inherit the caller's environment and token
-permissions. Vault inputs and matrix metadata are passed explicitly.
+actions hold execution steps; they inherit the caller's environment and token
+permissions. Builds use public Go module resolution without Vault credentials or a
+private-module token. The [pinned CF revision](../../../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+is merged and verified through the public Go proxy and checksum database.
+Matrix metadata and publication choices are passed explicitly.
 
 - `native-image`: architecture-native builds/tests, same-commit integration archives
   and qualified release exports.
@@ -17,34 +20,53 @@ permissions. Vault inputs and matrix metadata are passed explicitly.
   HTTP receiver application.
 - `integration-suite`: current-run image acquisition and required suites, including
   native OpenShell. Missing prerequisites or evidence fail the suite.
-- `publish`: validate and publish qualified image archives and Helm, only after the
-  caller's main-push condition and all gates pass.
+- `publish`: validate all 22 current-revision native image archives and their
+  attestations, then publish the 11 multi-architecture images and a digest-pinned Helm chart.
 
 `tooling` runs actionlint on both the workflow and synthetic, never-executed
 workflows built from the composite bodies by `scripts/ci/lint-composite-actions.py`.
 The aggregate integration check keeps its existing name for branch-rule stability;
-its matrix now also requires OpenShell.
+its matrix also requires OpenShell.
 
-## Temporary private CFN pause
+## Public build and qualification gates
 
-Private-CFN/Vault-dependent jobs are temporarily skipped for both pull requests
-and main pushes. They run only when repository variable `PRIVATE_CFN_CI_ENABLED`
-is explicitly set to `true`. The same gate applies to pull requests and main
-pushes. No trigger or branch protection is changed.
+The Go lint/test, native container, Envoy ABI and required integration jobs run on
+trusted pull requests, main pushes and manual dispatches. Their former private-CFN
+pause has been removed. Existing fork restrictions remain: external fork pull
+requests run the public workflow/script, protobuf, Rust/Wasm, SHADi Rust and Helm
+checks but skip the trusted build/integration jobs. Pull requests never publish.
 
-The pause covers Go lint/tests, native image builds, Envoy ABI, integration
-fixtures/suites, their aggregate gates, the opt-in real CF smoke test and
-publication. Skipped qualification does not count as successful qualification
-and cannot publish images. Workflow/script, protobuf, Rust/Wasm, SHADi Rust,
-demo application, Helm and documentation checks remain enabled. `ci-summary`
-continues to fail on actual failures and accepts skipped jobs.
+Native amd64 and arm64 runners build every release image; the Docker operator and
+SHADi host share their architecture's operator build. Integration suites consume
+artifacts from their own run and reject skipped required tests. Container and
+integration aggregate jobs fail unless their dependencies succeed. Publication
+also explicitly requires success from every qualification prerequisite, including
+on manual runs; skipped, failed, cancelled or missing gates cannot authorize writes.
+Only the publication job receives `packages: write`.
 
-After restoring and verifying private CFN/Vault access, resume with:
+Real CF qualification is separate: `run_live_cf` defaults to `false` and runs only
+on explicit manual opt-in, using the configured `integration-cf` environment and
+`TEST_CF_ENFORCEMENT_*` secrets. Missing configuration fails that test. Controlled
+integration fixtures do not establish live CF or production verification.
+
+## Main and preview publication
+
+All owned images publish under `ghcr.io/ioc-project`; charts publish under
+`oci://ghcr.io/ioc-project/charts`. Main pushes publish only after every required
+gate succeeds and update the image `latest` aliases alongside SHA/date tags.
+
+A manual dispatch normally validates without publication. Set the boolean
+`publish_images` input to `true` to publish the selected branch after the same full
+qualification. For example, when explicitly authorized:
 
 ```sh
-gh variable set PRIVATE_CFN_CI_ENABLED --body true --repo ioc-project/enforcement-proxy
+gh workflow run ci.yml --repo ioc-project/enforcement-proxy \
+  --ref fix/cognition-fabric-migration -f publish_images=true -f run_live_cf=false
 ```
 
-An unset variable or a value other than `true` keeps the jobs skipped. Set it to
-`false` to pause again. The existing fork, manual opt-in and publication gates
-remain required when these jobs are enabled.
+The opt-in also enables release archive exports on both native architectures.
+Manual publication uses `sha-<full-commit>` and `YYYY-MM-DD-<short-commit>` image
+tags and a dated, commit-specific chart prerelease version. It never updates image
+`latest` or a stable chart version, even if manually dispatched against main.
+Publication promotes the same-run OCI archives with SBOM/provenance attached;
+it does not rebuild, consume another run's artifacts or fall back to cached images.

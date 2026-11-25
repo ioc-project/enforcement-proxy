@@ -52,6 +52,19 @@ def canonical():
 
 
 class ExampleMasSetupTest(unittest.TestCase):
+    def test_managed_monorepo_uses_deploy_compose_and_root_env(self):
+        cf = self.root / 'cognition-fabric'
+        (cf / 'deploy').mkdir(parents=True)
+        (cf / 'deploy/docker-compose.yml').write_text('services: {}\n')
+        (cf / '.env').write_text('CFN_NAME=fixture\n')
+        with self.owner.open('a') as owner:
+            owner.write('\nEXAMPLE_PLATFORM=managed\n')
+        with patch.dict(os.environ, {'DEMO_CFN_DEPLOYMENT_ROOT': str(cf)}):
+            values, _ = setup.context(self.owner, 'envoy')
+        self.assertEqual(values['COMPOSE_PROJECT_DIRECTORY'], str(cf / 'deploy'))
+        self.assertIn(str(cf / 'deploy/docker-compose.yml'), values['COMPOSE_FILE'])
+        self.assertIn(str(cf / '.env'), values['COMPOSE_ENV_FILES'])
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

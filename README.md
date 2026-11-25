@@ -10,9 +10,12 @@ multi-agent systems (MAS). It holds an interaction, asks CF for a `Disposition`,
 allow/block and sends audit evidence to CFN. CF owns policy, context and Cognition Engine
 (CE) orchestration.
 
-The [Cognition Fabric monorepo](https://github.com/cisco-eti/cognition-fabric) owns the
-management plane, CFN runtime and CE/enforcement contracts. OXP and the shared Deployment
-repository are maintained separately.
+The [Cognition Fabric monorepo](https://github.com/ioc-project/cognition-fabric) owns the
+management plane, CFN runtime, CE/enforcement contracts and shared deployment assets
+under `deploy/`. [SCOPE](https://github.com/ioc-project/scope), formerly OXP, is maintained
+separately. The [dependency guide](docs/dependencies.md#scope-cognition-fabric-integration)
+records its opt-in integration images and the upstream releases still needed before
+changing the deployment defaults.
 
 | Folder | Purpose |
 | --- | --- |
@@ -38,7 +41,7 @@ cli/.venv/bin/ioc-scaling init
 
 Supply your MAS's native Compose files or existing Kubernetes workloads, endpoint
 configuration and existing identities or registration inputs. Choose Envoy, SHADi or
-OpenShell, connect to an existing CF/OXP platform or provision one, and optionally manage
+OpenShell, connect to an existing CF analytics platform or provision one, and optionally manage
 a CE. Run `doctor` and `plan` before `up`.
 
 The installed package contains its deployment recipes and uses published or prebuilt

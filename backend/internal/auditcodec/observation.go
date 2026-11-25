@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/trace"
 
-	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
 func authorizationToProto(a req.AuthorizationContext) *api.AuthorizationContext {

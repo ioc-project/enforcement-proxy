@@ -71,7 +71,7 @@ def checked_digest(value):
     return value
 
 
-def publish(directory, name, image, tag, sha):
+def publish(directory, name, image, tag, sha, *, update_latest=False):
     # Check both architectures before the first registry write.
     for arch in ARCHES:
         validate_archive(directory / f'{name}-{arch}.tar', arch, sha)
@@ -89,10 +89,11 @@ def publish(directory, name, image, tag, sha):
                             'docker://' + staging], check=True)
             sources.append(image + '@' + checked_digest(digestfile.read_text()))
         metadata = root / 'metadata.json'
-        subprocess.run(['docker', 'buildx', 'imagetools', 'create',
-                        '--tag', f'{image}:{tag}', '--tag', f'{image}:sha-{sha}',
-                        '--tag', f'{image}:latest', '--metadata-file', str(metadata),
-                        *sources], check=True)
+        tags = ['--tag', f'{image}:{tag}', '--tag', f'{image}:sha-{sha}']
+        if update_latest:
+            tags += ['--tag', f'{image}:latest']
+        subprocess.run(['docker', 'buildx', 'imagetools', 'create', *tags,
+                        '--metadata-file', str(metadata), *sources], check=True)
         return checked_digest(json.loads(metadata.read_text())['containerimage.descriptor']['digest'])
 
 
@@ -103,6 +104,8 @@ def main():
     parser.add_argument('--name', choices=IMAGES)
     parser.add_argument('--image')
     parser.add_argument('--tag')
+    parser.add_argument('--update-latest', choices=('true', 'false'), default='false',
+                        help='Update latest only for a qualified main push')
     args = parser.parse_args()
     sha = os.environ['GITHUB_SHA']
     if not re.fullmatch(r'[0-9a-f]{40}', sha):
@@ -115,7 +118,8 @@ def main():
     else:
         if not all((args.name, args.image, args.tag)):
             parser.error('--name, --image and --tag are required for publication')
-        digest = publish(args.directory, args.name, args.image, args.tag, sha)
+        digest = publish(args.directory, args.name, args.image, args.tag, sha,
+                         update_latest=args.update_latest == 'true')
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             output.write(f'digest={digest}\n')
         print(f'Published {args.image}@{digest}')

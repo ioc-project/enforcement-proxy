@@ -10,26 +10,9 @@ inputs:
   arch:
     description: arch
     required: true
-  vault-url:
-    description: vault url
-    required: false
-    default: ''
-  vault-namespace:
-    description: vault namespace
-    required: false
-    default: ''
-  vault-secret-path:
-    description: vault secret path
-    required: false
-    default: ''
-  role-id:
-    description: role id
-    required: false
-    default: ''
-  secret-id:
-    description: secret id
-    required: false
-    default: ''
+  export-images:
+    description: Retain qualified images for main publication or an opted-in preview
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -51,16 +34,6 @@ runs:
     if: fromJSON(inputs.image).go
     run: bash scripts/ci/go-build-cache.sh restore "$RUNNER_TEMP/go-build-cache"
     shell: bash
-  - name: Generate CFN module token
-    if: fromJSON(inputs.image).go
-    id: cfn-token
-    uses: ./.github/actions/cfn-token
-    with:
-      vault-url: ${{ inputs.vault-url }}
-      vault-namespace: ${{ inputs.vault-namespace }}
-      vault-secret-path: ${{ inputs.vault-secret-path }}
-      role-id: ${{ inputs.role-id }}
-      secret-id: ${{ inputs.secret-id }}
   - name: Race-test authorization adapter image
     if: (fromJSON(inputs.image).name == 'shadi-verifier' || fromJSON(inputs.image).name == 'openshell-middleware') && fromJSON(inputs.arch).name == 'amd64'
     uses: docker/build-push-action@v6
@@ -70,7 +43,6 @@ runs:
       file: ${{ fromJSON(inputs.image).file }}
       target: race-test
       push: false
-      secrets: github_token=${{ steps.cfn-token.outputs.token }}
       cache-from: type=gha,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
       cache-to: type=gha,mode=max,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
   - name: Test authorization adapter image
@@ -82,7 +54,6 @@ runs:
       file: ${{ fromJSON(inputs.image).file }}
       target: test
       push: false
-      secrets: github_token=${{ steps.cfn-token.outputs.token }}
       cache-from: type=gha,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
       cache-to: type=gha,mode=max,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
   - name: Build runtime image
@@ -103,14 +74,13 @@ runs:
       load: ${{ fromJSON(inputs.image).name == 'mcp-ingress-guard' || (fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","openshell-middleware"]'),
         fromJSON(inputs.image).name)) }}
       tags: ${{ fromJSON(inputs.image).tag }}:ci-${{ github.sha }}
-      secrets: ${{ fromJSON(inputs.image).go && format('github_token={0}', steps.cfn-token.outputs.token) || '' }}
       cache-from: |
         type=gha,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
         ${{ fromJSON(inputs.image).name == 'operator' && format('type=gha,scope=operator-runtime-{0}', fromJSON(inputs.arch).name) || '' }}
       cache-to: ${{ fromJSON(inputs.image).name != 'operator' && format('type=gha,mode=max,scope={0}-{1}', fromJSON(inputs.image).name, fromJSON(inputs.arch).name)
         || '' }}
   - name: Export native runtime release image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: inputs.export-images == 'true'
     uses: ./.github/actions/export-native-image
     with:
       name: ${{ fromJSON(inputs.image).name }}
@@ -119,7 +89,6 @@ runs:
       file: ${{ fromJSON(inputs.image).file }}
       target: ${{ fromJSON(inputs.image).target }}
       arch: ${{ fromJSON(inputs.arch).name }}
-      token: ${{ fromJSON(inputs.image).go && steps.cfn-token.outputs.token || '' }}
   - name: Build Docker operator from the shared native build
     if: fromJSON(inputs.image).name == 'operator'
     uses: docker/build-push-action@v6
@@ -136,10 +105,9 @@ runs:
         org.opencontainers.image.revision=${{ github.sha }}
       push: false
       tags: ${{ env.OPERATOR_DOCKER_IMAGE }}:ci-${{ github.sha }}
-      secrets: github_token=${{ steps.cfn-token.outputs.token }}
       cache-to: type=gha,mode=max,scope=operator-runtime-${{ fromJSON(inputs.arch).name }}
   - name: Export native Docker operator release image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON(inputs.image).name == 'operator'
+    if: inputs.export-images == 'true' && fromJSON(inputs.image).name == 'operator'
     uses: ./.github/actions/export-native-image
     with:
       name: operator-docker
@@ -148,7 +116,6 @@ runs:
       file: deployments/docker/Dockerfile.ioc-operator
       target: docker-runtime
       arch: ${{ fromJSON(inputs.arch).name }}
-      token: ${{ fromJSON(inputs.image).go && steps.cfn-token.outputs.token || '' }}
   - name: Build SHADi host from the shared native build
     if: fromJSON(inputs.image).name == 'operator'
     uses: docker/build-push-action@v6
@@ -170,7 +137,7 @@ runs:
         type=gha,scope=operator-runtime-${{ fromJSON(inputs.arch).name }}
       cache-to: type=gha,mode=max,scope=operator-${{ fromJSON(inputs.arch).name }}
   - name: Export native SHADi host release image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && fromJSON(inputs.image).name == 'operator'
+    if: inputs.export-images == 'true' && fromJSON(inputs.image).name == 'operator'
     uses: ./.github/actions/export-native-image
     with:
       name: shadi-host
@@ -179,7 +146,6 @@ runs:
       file: deployments/docker/Dockerfile.ioc-operator
       target: shadi-runtime
       arch: ${{ fromJSON(inputs.arch).name }}
-      token: ${{ fromJSON(inputs.image).go && steps.cfn-token.outputs.token || '' }}
   - name: Archive current-run integration image
     if: fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator","openshell-middleware"]'), fromJSON(inputs.image).name)
     env:
@@ -220,7 +186,6 @@ runs:
       if-no-files-found: warn
   - name: Extract Go compiler cache
     if: fromJSON(inputs.image).go && steps.go-cache.outputs.cache-hit != 'true'
-    timeout-minutes: 3
     run: |
       if ! timeout --kill-after=10s 120s bash scripts/ci/go-build-cache.sh save "$RUNNER_TEMP/go-build-cache"; then
         rm -rf -- "$RUNNER_TEMP/go-build-cache"

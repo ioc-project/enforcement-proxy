@@ -55,7 +55,8 @@ class IntegrationImagesTest(unittest.TestCase):
                     self.assertNotIn("--skip-build", commands)
                     self.assertIn("--target docker-runtime", commands)
                     self.assertIn("--target posix-runtime", commands)
-                    self.assertIn("GITHUB_TOKEN", commands)
+                    self.assertNotIn("GITHUB_TOKEN", commands)
+                    self.assertNotIn("--secret", commands)
                     if adapter == "shadi":
                         self.assertIn("docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host", commands)
 

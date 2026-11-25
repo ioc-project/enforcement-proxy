@@ -11,11 +11,11 @@ openshell:
   agentSandboxInstalled: false
 images:
   nodeGuard:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-node-guard
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard
     tag: latest
     pullPolicy: IfNotPresent
   protectedProxy:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-protected-proxy
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-protected-proxy
     tag: latest
     pullPolicy: IfNotPresent
   envoy:
@@ -23,19 +23,19 @@ images:
     tag: contrib-v1.38.0
     pullPolicy: IfNotPresent
   sidecar:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-sidecar
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar
     tag: latest
     pullPolicy: Always
   wasm:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-wasm
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-wasm
     tag: latest
     pullPolicy: Always
   shadi:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-shadi-verifier
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-verifier
     tag: latest
     pullPolicy: Always
   mcpGuard:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard
     tag: latest
     pullPolicy: Always
 operator:
@@ -44,7 +44,7 @@ operator:
   crd:
     create: true
   image:
-    repository: ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-operator
+    repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator
     tag: latest
     pullPolicy: Always
   imagePullSecrets: []

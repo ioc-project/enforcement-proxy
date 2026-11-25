@@ -7,16 +7,74 @@ dates. An external library dependency is distinct from needing an upstream featu
 
 ## Repository ownership
 
-[Cognition Fabric](https://github.com/cisco-eti/cognition-fabric) groups the CF APIs,
-CFN runtime, management API/UI and CE samples. OXP and the shared Deployment repository
-remain separate. The proxy consumes the versioned contracts pinned in its dependency
-manifests; historical module paths and contract links identify those exact revisions.
-A repository move alone does not change the consumed wire contract.
+[Cognition Fabric](https://github.com/ioc-project/cognition-fabric) groups the CF APIs,
+CFN runtime, management API/UI, CE samples and shared deployment assets under `deploy/`.
+The observability project formerly called OXP is now [SCOPE](https://github.com/ioc-project/scope).
+Historical module paths and contract links identify
+their exact revisions; a repository move alone does not change the consumed wire contract.
+The proxy adopts the `ioc-project` API and CFN modules from the same pinned revision
+of [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135). The
+[module adoption specification](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+records its merged main commit and verified public module retrieval. Live migrated-stack
+qualification remains pending.
 
 The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
 provisioning. Its installed image-based flows require native MAS inputs, tools and image
-access, but no external source checkout. Source-build workflows in the CF repository
-have their own shared Deployment checkout requirement.
+access, but no external source checkout. CF source workflows use that monorepo's
+root environment and bundled deployment assets, without a separate Deployment checkout.
+
+### Cognition Fabric images
+
+CF PR #135 publishes CFN, Management, UI, Demo CE and Template CE images under
+`ghcr.io/ioc-project`, preserving their `ioc-scale-*` package names. The proxy's
+bundled CLI platform and Minikube defaults use that registry; Docker demo owner
+samples select it through `CF_REGISTRY`. Existing installations retain explicit
+registry/tag overrides, including values from an external CF environment file.
+
+The [merged-main publication](https://github.com/ioc-project/cognition-fabric/actions/runs/45412071226)
+succeeded on 2026-11-24. All five images have `latest` and `2026-11-24-a5d8370`;
+Management and UI also have `main`. The database uses `ioc-scale-db:0.2.0`.
+Use the dated tag through `CFN_SVC_TAG`, `CF_MGMT_SVC_TAG`, `CF_UI_TAG` and
+`CF_DEMO_CE_TAG` when pinning this release. The packages still require authenticated
+access despite the public source repository. Package access and live migrated-stack
+qualification remain separate prerequisites.
+
+### SCOPE Cognition Fabric integration
+
+[SCOPE PR #38](https://github.com/ioc-project/scope/pull/38) moves the CF Analytics API
+and event exporter to an opt-in integration. Its workflow publishes AMD64 and ARM64
+images under `ghcr.io/ioc-project/container-images` on a `cognition-fabric-v*` tag.
+The release version is the part after `v`. After a release, pin that version in
+the demo owner environment for NOA and Example MAS on Docker or Minikube:
+
+```dotenv
+SCOPE_ANALYTICS_API_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:<version>
+SCOPE_EVENT_EXPORTER_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:<version>
+```
+
+At the reviewed PR revision `a09cdab8` (2026-11-25), the Analytics API reuses SCOPE's
+shared backend. Its dedicated `cognition-fabric` image target installs the CF extras
+and sets `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true`, enabling the realtime and
+Cognition Store routes. The generic SCOPE API image does not enable those routes
+by default and is not a substitute for this integration image. The HTTP port remains
+8000. Proxy demo and CLI manifests set `SCOPE_API_RELOAD=false` explicitly and retain
+`OXP_API_RELOAD=false` for the legacy images. No Python client import is needed by
+the proxy or setup CLI.
+
+The bundled CLI platform takes `SCOPE_ANALYTICS_API_IMAGE` in its platform env file
+for both Docker and Kubernetes. It does not deploy an event exporter. On ARM64,
+set `SCOPE_ANALYTICS_API_PLATFORM=linux/arm64` for Docker and
+`DEMO_EVENT_EXPORTER_PLATFORM=linux/arm64` for the Docker demo exporter. These
+settings do not change the platform used for the workers.
+
+The existing image overrides and defaults apply when the new settings are absent.
+Service DNS (`oxp-api`, `event-exporter`), CE URL settings, telemetry rules and
+persistent stores keep their existing interfaces. SCOPE's generic service and worker
+images have a separate release workflow. The integration still references a legacy
+normalization worker, so this change does not substitute the existing workers or NOA
+application image. The proxy and its setup CLI use HTTP/OTLP interfaces and do not
+import the renamed Python client. Switching defaults requires released integration
+images and a live run verifying sessions, event delivery and CF/CE behavior.
 
 ## Relationship taxonomy
 

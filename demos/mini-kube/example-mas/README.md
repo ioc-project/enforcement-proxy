@@ -63,7 +63,7 @@ Native image references are resolved to immutable digests
 before admission. `build=true` builds this application; `build=false` reuses it.
 `images=local` selects the public local-development image policy. Envoy measures
 its exact filter/Wasm/proxy ABI in a separate qualification phase, using the
-pinned Go test container and cached private modules (`EXAMPLE_K8S_GO_MODULE_CACHE`
+pinned Go test container and cached public CF modules (`EXAMPLE_K8S_GO_MODULE_CACHE`
 or `~/go/pkg/mod`). Qualification binaries never enter application images.
 Kubernetes admission separately checks each actual Pod, generation and lease.
 

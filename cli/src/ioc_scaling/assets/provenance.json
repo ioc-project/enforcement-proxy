@@ -1,8 +1,8 @@
 {
   "files": {
-    "platform/.env.example": "eccc484f622fd17cdf4a83ccc07dc252119f95076203b587234ac66f0ea005b2",
+    "platform/.env.example": "15f57b75b09a9a4927b8ea09c279c28d94cfe76b4e482933dc7b2c9b5a3b4e7d",
     "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
-    "platform/docker-compose.yml": "e3e8aea945276bb1aecb10e16bce7c0beb2bf0ba8f83d84f896897e3039a64ea",
+    "platform/docker-compose.yml": "2852f6eee941ca14c57d269ebbdab6a54a6040b258e67c2b3e10d86ba7eab360",
     "platform/helm/Chart.yaml": "81d40f3813de0e817520f446cd84ea6871a3021249da6b457108ad722b92c03c",
     "platform/helm/files/clickhouse-rabbitmq-config.xml": "e45bb5fe0f052da4a200589bca269d78e96fb431287a50e359de786ed5d6d66a",
     "platform/helm/files/collector.json": "f53235bb387781012c86b6e7967ea30f538929fa5ff5df2de605b15446701df3",
@@ -21,12 +21,12 @@
     "platform/helm/templates/infra-ioc-scale-db.yaml": "f1940498700017976f5502eb8355d7321ffd9565f9c4d7f5765795a7b60f5711",
     "platform/helm/templates/infra-neo4j.yaml": "122ebe866a364a8a52d9f0d91c765ef991ff2d28d5b2ff0b7b5996069400e675",
     "platform/helm/templates/infra-otel-collector.yaml": "86d19f64302e04f571d64ecdc6c5d96fa72a88f373b1a6cfb38435b6ab531700",
-    "platform/helm/templates/infra-oxp-api.yaml": "83214eeea7443879237411e8048bd79ba57ae173965d36cdb5570da64026bbd9",
+    "platform/helm/templates/infra-oxp-api.yaml": "b287a0b63a16687dfa92b9d0ff907790120bd8b4b1769cd0b7f456bba56855b3",
     "platform/helm/templates/infra-redis.yaml": "db30555349e0212531cf36a896b22c5e41c1243fa0fc073067a4d79cc5a5d6c8",
     "platform/helm/templates/initialization.yaml": "42191c8c83bee23084f9d179cd38a98cc3612878adf9044b0c8b96dd0be171a2",
     "platform/helm/templates/platform.yaml": "e80f272e5a8ed5445c32e02325e4cf8a6bbea0a4e6fdf682741d7a5e052032ce",
     "platform/helm/templates/storage.yaml": "92caffa8105617026bb017a35d97928484ad48a1ac6721c27ca797cf84747804",
-    "platform/helm/values.yaml": "7c9322297fb0ab216703243d4d2af7a19bc47e0a25b93089fde81e846a897e29",
+    "platform/helm/values.yaml": "68859fbb516fa345770383e5d82a73e1f3ef7a65d5d66de08022a3cb362e1da3",
     "platform/mce_config.yaml": "cf201ac12e42213da8ff005d8bc699318d8b5c85ffc31c060f9e10569da1616e",
     "platform/otel-collector-config.yaml": "5565aa3e791e89ce868a7d8a380b9f58c85e0f132548b954595ce96901553949",
     "platform/scripts/ensure-databases.sh": "335a36c36eb994dbcccf1eb7ea07caba383400b3fa819824e9cff85c0c36a6d9",
@@ -35,9 +35,9 @@
     "platform/scripts/init-oxp-clickhouse.sql": "d00f96397712abb95c1c69cbd2f9a91224e244721c0f51fe36bb5116f450f372",
     "platform/scripts/init-oxp-rabbitmq.sh": "a144dbb928a3f9e2223dc3454ac63fb637b9f4ff58ae85ae8add2d766e17987a",
     "proxy/deployments/compose/enforcement-proxy-runtime/README.md": "58e339ce05b2525e5e5ea4214181b8abdcc33de5a3388f028dc091bd0f52e202",
-    "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "c46a2acdfbea809b184fa4c23f5ec2068069f8291d5b586e226aa2fee146843f",
+    "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "98ecc74bf30c02b5075f6b80bb5134c4da4b49c19d2f2186b544f83cfed66c9d",
     "proxy/deployments/compose/enforcement-proxy-runtime/identities.yaml.sample": "9bb9db90d035d4b229aa82a69d0fc7cfa34f93faac662b163eb8ae4909c174d1",
-    "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "db873b647c3b526e96ee75893a48573b81fbd5770d68d9b04957a1818f1fadc4",
+    "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "add0124a3e52d4171ba432b1f7ee49fd9cfed295a8fa326909e9448330757b53",
     "proxy/deployments/helm/ioc-enforcement-proxy/Chart.yaml": "f4720facb2ffd10d6eb3ef1f3686c869c81e3aefd11f9d20514979a55215588a",
     "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "6baae4ea5f058e60d9e92cfa6b39db69de72842eae5b843b22782b7f8f965515",
     "proxy/deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml": "ea404a330b2e07e0786c47ebf6e27ad0b18a6dbc287c0d43a78b838fd68d5965",
@@ -52,15 +52,15 @@
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/openshell-rbac.yaml": "1e142f44fa14035875396aca68dc4e2bba1ae36fce4be0b48776da7aec923930",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "39d1ad6f1f99e78ca4c3030d45b618c5d4a286744e6143101e3ab9332ce55611",
     "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "70ce80a678d9720175572679c7cda7adf375c00a2dee563f92805fde7e8565df",
-    "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "c5e4e062a8a892dc1a61d9aad3e97abfaa2df53c49f6706dae87215577903a34",
+    "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "7e8157cde161246826252f372903fc7df6374871a2342c46ca3b59c38cdd9565",
     "proxy/deployments/node-guard/README.md": "fca987e416f9f448e44ace1e51d58c281440c8408fb0923753b89683ed5eb5b2",
-    "proxy/scripts/lib/enforcement-images.sh": "0243e66a3b477cd1b1b73ecf41e46694269949d0f49d9d654028cedb9f83621a",
+    "proxy/scripts/lib/enforcement-images.sh": "960adb51a094efe6a0aeb473c3c5e88116dde34bcaccbe54170bddc97b0c97c6",
     "proxy/scripts/lib/literal_dotenv.py": "2e36416105e4c8d46213817e0ab9370d43ea49d1e75ec81cb9cd9b7f751f2e5c",
-    "proxy/scripts/runtime/adapter_controller.py": "83dbaf0251b3b33583a96cd820cd3825839a04c365b7c9df6c0e893b64cc718c",
+    "proxy/scripts/runtime/adapter_controller.py": "bb75ccd50e250622b1b2ad807592db596c1367047ea0c64cc04a98ffa45c512d",
     "proxy/scripts/runtime/install_openshell_cli.py": "b0d67ceb9eaa30efd0fbebc49e15aeb47af974148c29e44c707cc8095d206b08",
-    "proxy/scripts/runtime/native_storage.py": "d87ba25b6f7f45849e0bd92a3149c54106d0f6ff039881e17ca4092cdb3ea005",
+    "proxy/scripts/runtime/native_storage.py": "fc45bc6c62b86b8282286ba1a049e9439d095ffb4ed12bae4d49511a9f3f61b5",
     "proxy/scripts/runtime/openshell_tunnels.py": "de1d36d7c7108ea537303e841c0a01502a6b62b14aa1e7f3aedde0cdc957fd18",
-    "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "6c693dd818bd9c107046a5aec76c69e21aa080cbf426bb670ad70bb4d61c17ac"
+    "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "cc81ba3da000a9d01f639af53158f30c5a4eb525e2f795e9300c0bbd66fbacca"
   },
   "monorepo_adaptations": {
     "files": [
@@ -105,6 +105,21 @@
       {
         "path": "proxy/scripts/lib/enforcement-images.sh",
         "upstream_sha256": "f0bad7959afada1e0b5529b48d726213748f9df3a578d217b956e96cc8c06453"
+      },
+      {
+        "path": "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml",
+        "source_revision": "c366e0c0a468fb48de3df8c61910ed411a4d9daa",
+        "upstream_sha256": "c46a2acdfbea809b184fa4c23f5ec2068069f8291d5b586e226aa2fee146843f"
+      },
+      {
+        "path": "proxy/scripts/runtime/native_storage.py",
+        "source_revision": "c366e0c0a468fb48de3df8c61910ed411a4d9daa",
+        "upstream_sha256": "d87ba25b6f7f45849e0bd92a3149c54106d0f6ff039881e17ca4092cdb3ea005"
+      },
+      {
+        "path": "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh",
+        "source_revision": "c366e0c0a468fb48de3df8c61910ed411a4d9daa",
+        "upstream_sha256": "6c693dd818bd9c107046a5aec76c69e21aa080cbf426bb670ad70bb4d61c17ac"
       }
     ]
   },
@@ -121,11 +136,14 @@
     }
   },
   "transformations": {
+    "cf_registry": "Bundled CF images default to ghcr.io/ioc-project following CF #135, retaining package names, version selectors and explicit owner overrides. Historical imported source provenance is retained; default latest tags require upstream main publication.",
     "platform_compose": "CF/OXP services only; exclude sample MAS, proxy and CE; fixed container names removed; container connections use internal database port and OXP service DNS.",
     "platform_environment": "Remove unrelated application/demo/proxy settings; credentials remain installation-owned.",
     "platform_kubernetes": "Standalone CF/OXP-only Helm resources, generic names/ownership, Secret references and retained PVCs; no application deployment.",
+    "platform_license_headers": "Apply the repository license header to the bundled Compose recipe and its shell scripts.",
     "proxy_documentation": "Use the public project name; distinguish Docker/native Kubernetes support, adapter-specific audit reachability and local versus release qualification. Replace links outside the bundled chart with GitHub permalinks at the pinned proxy revision; preserve runtime resources.",
     "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved. Envoy ingress capability parsing/sample and egress-policy cleanup RBAC follow the monorepo containment implementation; changed imported files are listed above.",
-    "platform_license_headers": "Apply the repository license header to the bundled Compose recipe and its shell scripts."
+    "public_builds": "Proxy resources use public CF module resolution without a build token; the pinned merged CF #135 revision is publicly retrievable. Proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback.",
+    "scope_integration": "Allow the released SCOPE Cognition Fabric Analytics API image in bundled Compose and Kubernetes, preserving existing worker images, DNS and platform state."
   }
 }

@@ -1,9 +1,34 @@
 # Spec — Enforcement contract
 
-Current wire authority: CF-owned `api/proto/enforcement/v1/enforcement.proto` in
-`github.com/cisco-eti/ioc-scale-cfn-svc`, consumed at
-`v0.0.0-20261110112402-a4db709ea43d` by [backend/go.mod](../../backend/go.mod).
+Wire authority: CF-owned
+[`api/enforcement/proto/enforcement/v1/enforcement.proto`](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/proto/enforcement/v1/enforcement.proto)
+in [`ioc-project/cognition-fabric`](https://github.com/ioc-project/cognition-fabric).
 Use CF-generated types. The activity span is published; response enrichment below remains a proposal.
+
+## Repository transfer and Go module adoption
+
+The proxy adopts the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
+fixed to its merged main commit [`a5d837076975`](https://github.com/ioc-project/cognition-fabric/tree/a5d837076975a657405b51000a800777efa632e9).
+At that revision, `api/go.mod`, `cfn/go.mod`, imports and generated protobuf options
+use `github.com/ioc-project/cognition-fabric/...`. The enforcement Go package is
+`github.com/ioc-project/cognition-fabric/api/enforcement/v1`.
+
+Both API and CFN use that exact revision in [backend/go.mod](../../backend/go.mod),
+with downloaded-module checksums in `go.sum`. CFN still requests the unreleased API
+version `v1.0.0`; a version-specific replacement maps it to the API pseudo-version
+from the same commit. The proxy consumes upstream source and generated types directly,
+without locally rewriting the CF modules.
+
+**Adoption status, 2026-11-24:** CF #135 is merged and the repository is public.
+Both modules at this main revision were retrieved through `proxy.golang.org` with
+the default checksum database, without credentials or private-module exceptions.
+CI/container builds use the same public module resolution. This is a pinned commit,
+not a released API/CFN version; no private-module token or checksum bypass is needed.
+
+CF owns the module declarations, protobuf options and generated files. The wire package
+`ioc.cf.enforcement.v1`, RPC names and message fields are unchanged by this rename.
+Live CF qualification remains separate from public module availability and
+local module/build checks.
 
 ## The three tiers
 

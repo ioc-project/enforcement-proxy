@@ -99,6 +99,26 @@ class NativePublicationTest(unittest.TestCase):
                 self.module.publish(root, 'openshell-middleware', 'registry/openshell', 'release', SHA)
             run.assert_not_called()
 
+    def test_preview_does_not_update_latest_and_main_can_opt_in(self):
+        for update_latest in (False, True):
+            with self.subTest(update_latest=update_latest), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                for arch in self.module.ARCHES:
+                    archive(root / f'operator-{arch}.tar', arch=arch)
+                calls = []
+                def run(args, **kwargs):
+                    calls.append(args)
+                    if args[0] == 'skopeo':
+                        Path(args[args.index('--digestfile') + 1]).write_text('sha256:' + 'b' * 64)
+                    else:
+                        Path(args[args.index('--metadata-file') + 1]).write_text(json.dumps({'containerimage.descriptor': {'digest': 'sha256:' + 'c' * 64}}))
+                with patch.object(self.module.subprocess, 'run', side_effect=run):
+                    self.module.publish(root, 'operator', 'registry/operator', '2026-11-24-aaaaaaa', SHA,
+                                        update_latest=update_latest)
+                self.assertEqual('registry/operator:latest' in calls[-1], update_latest)
+                self.assertIn('registry/operator:sha-' + SHA, calls[-1])
+                self.assertIn('registry/operator:2026-11-24-aaaaaaa', calls[-1])
+
     def test_promotion_copies_all_attestations_and_combines_immutable_digests(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -112,7 +132,7 @@ class NativePublicationTest(unittest.TestCase):
                 else:
                     Path(args[args.index('--metadata-file')+1]).write_text(json.dumps({'containerimage.descriptor': {'digest': 'sha256:'+'c'*64}}))
             with patch.object(self.module.subprocess, 'run', side_effect=run):
-                digest = self.module.publish(root, 'operator', 'registry/operator', 'release', SHA)
+                digest = self.module.publish(root, 'operator', 'registry/operator', 'release', SHA, update_latest=True)
             self.assertEqual(digest, 'sha256:'+'c'*64)
             self.assertEqual(len(calls), 3)
             for call in calls[:2]:

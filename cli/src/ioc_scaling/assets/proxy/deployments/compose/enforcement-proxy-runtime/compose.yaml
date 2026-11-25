@@ -10,9 +10,6 @@ services:
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.ioc-shadi-verifier
-      secrets:
-      - source: github_token
-        target: github_token
     environment:
       SHADI_VERIFIER_CONFIG: /run/shadi-verifier/config.json
       LOG_FORMAT: ${LOG_FORMAT:-console}
@@ -45,9 +42,6 @@ services:
     build:
       context: ../../..
       dockerfile: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
-      secrets:
-      - source: github_token
-        target: github_token
     volumes:
     - sidecar-plugin:/etc/sidecar/plugins
   traceparent-wasm-installer:
@@ -239,6 +233,3 @@ services:
 volumes:
   sidecar-plugin: null
   traceparent-wasm: null
-secrets:
-  github_token:
-    environment: GITHUB_TOKEN

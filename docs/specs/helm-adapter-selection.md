@@ -79,14 +79,14 @@ admissions. No manually approved or static-profile deployment fallback is instal
 Unsupported routes remain inactive with explicit coverage status.
 
 OCI release preparation applies published image digests, including the operator and SHADi verifier,
-and records them in release metadata. When private CI is enabled, each native AMD64/ARM64 build
+and records them in release metadata. Each native AMD64/ARM64 build
 exports an OCI archive with revision labels, SBOM and provenance using the same builder and runtime stage.
 The gated publisher downloads only current-run artifacts, validates the expected image pairs before
 registry writes, copies their manifests and attestations unchanged, and combines them by digest.
 Publication does not rebuild images, import compiler caches or execute target code through QEMU.
 These checks establish artifact promotion; a hosted CI run remains necessary to qualify the
-complete release path. Private jobs and publication are currently paused unless
-`PRIVATE_CFN_CI_ENABLED=true`; see [CI availability](../../scripts/README.md#ci-availability).
+complete release path. Public modules need no Vault token; main publication and explicit
+manual previews remain fully gated. See [CI availability](../../scripts/README.md#ci-availability).
 
 Local Minikube helpers build/load the selected compatible
 images and install the same controller chart with owner-provided values. Offline Helm rendering

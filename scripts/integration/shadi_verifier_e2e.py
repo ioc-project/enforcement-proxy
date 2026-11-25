@@ -54,7 +54,7 @@ def main():
         # The host is Rust: a release build is slower than the 15 minute limit of each command, and this test does not
         # need optimized code. The published image is built in release mode by CI.
         profile =["--build-arg", "CARGO_PROFILE=dev"] if key == "host" else []
-        docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", *profile, "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
+        docker("build", *profile, "-f", str(ROOT / file), "-t", images[key], str(ROOT), capture=False)
     prefix = "ioc-shadi-test-" + secrets.token_hex(5)
     containers = []
     report = {"passed": False, "cf": "contract fixture, not real CF/OXP", "cases": []}

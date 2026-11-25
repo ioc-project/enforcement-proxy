@@ -56,7 +56,7 @@ def prepare(config):
         credentials['OPENAI_API_KEY'] = supplied['AI_GATEWAY_API_KEY']
     values = yaml.safe_load((PLATFORM_CHART / 'values.yaml').read_text())
     images = values['images']
-    cf_registry = supplied.get('CF_REGISTRY') or 'ghcr.io/cisco-eti'
+    cf_registry = supplied.get('CF_REGISTRY') or 'ghcr.io/ioc-project'
     oxp_registry = supplied.get('OXP_REGISTRY') or 'ghcr.io/cisco-eti/oxp/container-images'
     for key, image, tag in (
         ('cf-db', 'ioc-scale-db', 'IOC_SCALE_DB_TAG'),
@@ -65,7 +65,8 @@ def prepare(config):
         ('cfn', 'ioc-scale-cfn-svc', 'CFN_SVC_TAG'),
     ):
         images[key] = cf_registry.rstrip('/') + '/' + image + ':' + (supplied.get(tag) or ('0.2.0' if key == 'cf-db' else 'latest'))
-    images['oxp'] = supplied.get('OXP_API_IMAGE') or (oxp_registry.rstrip('/') + '/ioc-analytics-api:' + (supplied.get('OXP_API_IMG_TAG') or 'latest'))
+    images['oxp'] = supplied.get('SCOPE_ANALYTICS_API_IMAGE') or supplied.get('OXP_API_IMAGE') or (
+        oxp_registry.rstrip('/') + '/ioc-analytics-api:' + (supplied.get('OXP_API_IMG_TAG') or 'latest'))
     for key in images:
         if key.startswith('oxp-'):
             images[key] = oxp_registry.rstrip('/') + '/oxp-worker-' + key[4:] + ':' + (supplied.get('OXP_IMG_TAG') or 'latest')

@@ -7,10 +7,7 @@ FROM golang:1.25-alpine3.22 AS build
 RUN apk add --no-cache git
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
-RUN --mount=type=secret,id=github_token,required=true \
-    token="$(cat /run/secrets/github_token)" && \
-    git config --global url."https://x-access-token:${token}@github.com/".insteadOf "https://github.com/" && \
-    go mod download && rm -f /root/.gitconfig
+RUN go mod download
 COPY backend/tests/fixtures/composedfixture ./tests/fixtures/composedfixture
 RUN CGO_ENABLED=0 go build -o /fixture ./tests/fixtures/composedfixture
 # Explicit POSIX application integration for canonical-controller qualification.

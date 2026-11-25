@@ -23,7 +23,7 @@ def main():
     parser.add_argument('action', choices=('prepare', 'validate', 'gateway-up', 'gateway-down'))
     args = parser.parse_args()
     owner = Path(os.getenv('DEMO_ENV_FILE', DEMO / '.env')).resolve()
-    cf = Path(os.getenv('DEMO_CFN_DEPLOYMENT_ROOT', ROOT.parent / 'ioc-scale-cf-deployment')).resolve()
+    cf = Path(os.getenv('DEMO_CFN_DEPLOYMENT_ROOT', ROOT.parent / 'cognition-fabric')).resolve()
     context = configure(owner, ROOT, cf, 'openshell', preview=True)
     env = execution_environment(owner, cf, context)
     state = Path(context['NOA_OPENSHELL_STATE_DIRECTORY'])

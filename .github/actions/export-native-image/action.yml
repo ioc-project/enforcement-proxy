@@ -22,9 +22,6 @@ inputs:
   arch:
     required: true
     description: Native architecture
-  token:
-    default: ''
-    description: Private module token when required
 runs:
   using: composite
   steps:
@@ -42,7 +39,6 @@ runs:
         labels: |
           org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           org.opencontainers.image.revision=${{ github.sha }}
-        secrets: ${{ inputs.token != '' && format('github_token={0}', inputs.token) || '' }}
         provenance: true
         sbom: true
         outputs: type=oci,dest=${{ runner.temp }}/release-images/${{ inputs.name }}-${{ inputs.arch }}.tar

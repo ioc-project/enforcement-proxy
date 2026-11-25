@@ -7,7 +7,7 @@ set -Eeuo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 common_dir="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)"
 primary_root="$(dirname "$common_dir")"
-cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/ioc-scale-cf-deployment}"
+cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/cognition-fabric}"
 usage() {
   cat <<'HELP'
 usage: make demo name=noa|example-mas adapter=envoy|shadi|openshell infra=docker|mini-kube action=<action>
@@ -50,7 +50,9 @@ case "$action" in up|doctor|config|images|build|verify|mcp-verify|status|logs|do
 demo_root="$repo_root/demos/docker-compose/noa"
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 [[ -f "$demo_env_file" ]] || { echo "Copy $demo_root/.env.example to $demo_env_file" >&2; exit 2; }
-[[ -f "$cfn_deployment_root/docker-compose.yml" && -f "$cfn_deployment_root/.env" ]] || { echo "Missing configured CF deployment: $cfn_deployment_root" >&2; exit 2; }
+cf_compose_dir="$cfn_deployment_root"
+[[ ! -f "$cfn_deployment_root/deploy/docker-compose.yml" ]] || cf_compose_dir="$cfn_deployment_root/deploy"
+[[ -f "$cf_compose_dir/docker-compose.yml" && -f "$cfn_deployment_root/.env" ]] || { echo "Missing configured CF deployment: $cfn_deployment_root" >&2; exit 2; }
 owner_adapter="$("$python" "$repo_root/scripts/lib/literal_dotenv.py" --key RUNTIME_ADAPTER "$demo_env_file")"
 explicit_adapter="$adapter"
 adapter="${adapter:-${owner_adapter:-envoy}}"
@@ -99,7 +101,7 @@ setting() { enforcement_dotenv "$1" "$cfn_deployment_root/.env" "$demo_env_file"
 demo_images="$(context_key RUNTIME_IMAGES)"
 # The same resolver as the public runtime, without shell/CF aliases overriding policy.
 while IFS= read -r key; do [[ -z "$key" ]] || unset "$key"; done < <(compgen -v | "$python" -c 'import sys; print("\n".join(k.strip() for k in sys.stdin if k.startswith("ENFORCEMENT_") and k.strip().endswith("_TAG")))')
-for key in CF_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
+for key in CF_REGISTRY ENFORCEMENT_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
 enforcement_resolve_images "$demo_images"
 OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)"
 export OPERATOR_DOCKER_IMAGE
@@ -112,7 +114,7 @@ export COMPOSE_PROJECT_NAME="$cf_project"
 native_files=()
 while IFS= read -r file; do native_files+=(-f "$file"); done < <(context_key COMPOSE_FILE | "$python" -c 'import os,sys; print("\n".join(sys.stdin.read().strip().split(os.pathsep)))')
 compose() {
-  "$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --exec docker compose --project-directory "$cfn_deployment_root" --project-name "$cf_project" \
+  "$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --exec docker compose --project-directory "$cf_compose_dir" --project-name "$cf_project" \
     --profile demo-ce --profile ui --profile "$adapter" \
     --env-file "$cfn_deployment_root/.env" --env-file "$demo_env_file" \
     "${native_files[@]}" \
@@ -176,14 +178,11 @@ build_runtime_images() {
     for ref in "${refs[@]}"; do docker pull "$ref"; done
     return
   fi
-  GITHUB_TOKEN="${GITHUB_TOKEN:-$(owner GITHUB_TOKEN)}"
-  [[ -n "$GITHUB_TOKEN" ]] || { echo 'GITHUB_TOKEN is required for local private-module builds' >&2; return 2; }
-  export GITHUB_TOKEN
   enforcement_require_buildable "${refs[@]}"
   for ((i=0; i<${#refs[@]}; i++)); do
     local target=()
     [[ "${files[$i]}" != Dockerfile.ioc-operator ]] || target=(--target docker-runtime)
-    docker build ${target[@]+"${target[@]}"} --secret id=github_token,env=GITHUB_TOKEN -t "${refs[$i]}" \
+    docker build ${target[@]+"${target[@]}"} -t "${refs[$i]}" \
       -f "$repo_root/deployments/docker/${files[$i]}" "$repo_root"
   done
   unset GITHUB_TOKEN

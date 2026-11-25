@@ -52,7 +52,7 @@ prepare_images() {
   local mode="$(enforcement_dotenv RUNTIME_IMAGES "$runtime_env")" ref file key
   # This protected file owns image policy. Derived shell values cannot shadow
   # a later registry/tag/full-reference edit in the backend's fresh snapshots.
-  for key in CF_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE ENFORCEMENT_OPENSHELL_TAG \
+  for key in CF_REGISTRY ENFORCEMENT_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE ENFORCEMENT_OPENSHELL_TAG \
       ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG ENFORCEMENT_SHADI_HOST_TAG ENFORCEMENT_SLIM_MCP_HOST_TAG ENFORCEMENT_OPERATOR_TAG ENFORCEMENT_MCP_GUARD_TAG \
       DEMO_SIDECAR_IMAGE DEMO_WASM_IMAGE DEMO_SHADI_VERIFIER_IMAGE DEMO_SHADI_HOST_IMAGE; do unset "$key"; done
   ENFORCEMENT_DISABLE_LEGACY_IMAGES=true
@@ -73,14 +73,11 @@ prepare_images() {
   if [[ "$ENFORCEMENT_IMAGE_MODE" == pull ]]; then
     for ref in "${refs[@]}"; do docker pull "$ref"; done
   elif [[ "${DEV_BUILD:-false}" == true || "$action" == build ]]; then
-    GITHUB_TOKEN="$(enforcement_setting GITHUB_TOKEN)"
-    [[ -n "$GITHUB_TOKEN" ]] || { echo "GITHUB_TOKEN required for local private-module builds" >&2; return 2; }
-    export GITHUB_TOKEN
     enforcement_require_buildable "${refs[@]}"
     for ((i=0;i<${#refs[@]};i++)); do
       local target=()
       if [[ "${files[$i]}" == Dockerfile.ioc-operator ]]; then target=(--target docker-runtime); fi
-      docker build ${target[@]+"${target[@]}"} --secret id=github_token,env=GITHUB_TOKEN -f "$root/deployments/docker/${files[$i]}" -t "${refs[$i]}" "$root"
+      docker build ${target[@]+"${target[@]}"} -f "$root/deployments/docker/${files[$i]}" -t "${refs[$i]}" "$root"
     done
   else
     for ref in "${refs[@]}"; do docker image inspect "$ref" >/dev/null; done

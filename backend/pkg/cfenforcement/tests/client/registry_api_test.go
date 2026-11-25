@@ -10,8 +10,8 @@ import (
 
 	"testing"
 
-	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
 func TestRegisteredExtraKeysReachTheWire(t *testing.T) {

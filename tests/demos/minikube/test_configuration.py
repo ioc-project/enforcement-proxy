@@ -375,6 +375,11 @@ class NoaSettingsTest(unittest.TestCase):
         self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/oxp/event-exporter:latest')
         env['DEMO_EVENT_EXPORTER_IMAGE'] = 'private.example/exporter@sha256:' + 'a' * 64
         self.assertEqual(settings.images(base, env)['event-exporter'], env['DEMO_EVENT_EXPORTER_IMAGE'])
+        env['SCOPE_ANALYTICS_API_IMAGE'] = 'registry.example/scope/analytics:v1'
+        env['SCOPE_EVENT_EXPORTER_IMAGE'] = 'registry.example/scope/exporter:v1'
+        refs = settings.images(base, env)
+        self.assertEqual(refs['oxp'], env['SCOPE_ANALYTICS_API_IMAGE'])
+        self.assertEqual(refs['event-exporter'], env['SCOPE_EVENT_EXPORTER_IMAGE'])
         env['NOA_K8S_IMAGE_EVENT_EXPORTER'] = 'local/exporter:dev'
         self.assertEqual(settings.images(base, env)['event-exporter'], 'local/exporter:dev')
 
@@ -422,7 +427,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui'} <= deployments.keys())
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
                 self.assertEqual(images['noa'], 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest')
-                self.assertEqual(images['demo-ce'], 'ghcr.io/cisco-eti/ioc-scale-cf-demo-ce/demo-ce:latest')
+                self.assertEqual(images['demo-ce'], 'ghcr.io/ioc-project/ioc-scale-cf-demo-ce/demo-ce:latest')
                 self.assertEqual(images['event-exporter'], 'ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest')
                 for name in workers:
                     pod = deployments[name]['spec']['template']['spec']

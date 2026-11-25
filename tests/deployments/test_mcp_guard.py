@@ -55,11 +55,11 @@ class McpBoundaryTest(unittest.TestCase):
                 env={item['name']:item.get('value') for item in backend['env']}
                 self.assertEqual(env['MCP_SERVER_HOST'],'127.0.0.1')
                 self.assertEqual(env['MCP_SERVER_PORT'],'8001')
-                self.assertIn('127.0.0.1',backend['readinessProbe']['exec']['command'][-1])
-                if adapter == 'envoy':
-                    self.assertNotIn('socket.create_connection', backend['readinessProbe']['exec']['command'][-1])
-                    self.assertEqual(backend['readinessProbe']['timeoutSeconds'], 5)
-                    self.assertEqual(backend['readinessProbe']['exec'], backend['livenessProbe']['exec'])
+                # /proc/net/tcp encodes 127.0.0.1:8001 as a little-endian IPv4 address and hex port.
+                self.assertIn('0100007F:1F41', backend['readinessProbe']['exec']['command'][-1])
+                self.assertNotIn('socket.create_connection', backend['readinessProbe']['exec']['command'][-1])
+                self.assertEqual(backend['readinessProbe']['timeoutSeconds'], 5)
+                self.assertEqual(backend['readinessProbe']['exec'], backend['livenessProbe']['exec'])
                 self.assertNotIn('tcpSocket',backend['readinessProbe'])
                 self.assertFalse(pod.get('hostNetwork',False))
                 self.assertFalse(pod['automountServiceAccountToken'])

@@ -28,7 +28,7 @@ IMAGE_VARIABLES = ('SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
 def image_policy_environment(repo, environment_file):
     """Use the trusted shared resolver without inheriting derived image policy."""
     environment = {key: value for key, value in os.environ.items()
-        if key not in (*IMAGE_VARIABLES, 'CF_REGISTRY', 'GITHUB_TOKEN')
+        if key not in (*IMAGE_VARIABLES, 'CF_REGISTRY', 'ENFORCEMENT_REGISTRY', 'GITHUB_TOKEN')
         and not (key.startswith('ENFORCEMENT_') and key.endswith('_TAG'))
         and not (key.startswith('DEMO_') and key.endswith('_IMAGE'))}
     environment['PYTHON'] = sys.executable

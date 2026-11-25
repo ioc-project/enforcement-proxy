@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	cfpb "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
-	cfaudit "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/audit"
+	cfpb "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	cfaudit "github.com/ioc-project/cognition-fabric/cfn/pkg/audit"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

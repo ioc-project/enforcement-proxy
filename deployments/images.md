@@ -31,8 +31,9 @@ The direct Minikube helper takes adapter selection from `operator.identities` in
 to `pull`. With local building enabled, the launchers build the selected enforcement
 adapter and controller images at `dev`.
 They never publish these builds. `build=false` reuses existing local images;
-Minikube still loads them from the host into its selected profile. Private CF Go module builds
-require `GITHUB_TOKEN` as a BuildKit secret.
+Minikube still loads them from the host into its selected profile. Builds use public CF module resolution without Vault credentials. The pinned
+[CF #135 revision](../docs/specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+is merged and publicly retrievable; no private-module token is required.
 
 `pull` downloads the selected published enforcement images before starting the runtime or loading
 images into Minikube. It does not build enforcement images or require the Go module build token.
@@ -51,10 +52,22 @@ their own upstream image settings and are outside this enforcement image selecto
 
 ## Registry, tags and complete references
 
-Published images use `CF_REGISTRY` (default `ghcr.io/cisco-eti`) and per-service tags (default `latest`),
-matching `ioc-scale-cf-deployment`. Local tags default to `dev`.
+Published proxy images use `ENFORCEMENT_REGISTRY` (default `ghcr.io/ioc-project`) and
+per-service tags (default `latest`). The legacy `CF_REGISTRY` override is honored when
+`ENFORCEMENT_REGISTRY` is unset. Set the latter explicitly when CF and proxy images
+use different registries. CF/OXP images retain their own selectors. Local tags default to `dev`.
+The native controller applies the same precedence when it rereads the protected
+installation environment. Removing a registry override clears its previously resolved
+or inherited value and selects the current fallback; complete image references remain
+authoritative.
 
-| Component | Tag selector | Complete image override | Local repository | Published repository under `CF_REGISTRY` |
+CF #135 moves CF image publishing to `ghcr.io/ioc-project`; the bundled platform
+uses that registry with default `latest` tags published by the upstream main workflow. SCOPE (formerly OXP)
+has separate opt-in Analytics API and event-exporter image references; see the
+[upstream integration selectors and release prerequisites](../docs/dependencies.md#scope-cognition-fabric-integration).
+Changing `ENFORCEMENT_REGISTRY` does not migrate those external services or workers.
+
+| Component | Tag selector | Complete image override | Local repository | Published repository under `ENFORCEMENT_REGISTRY` |
 |---|---|---|---|---|
 | Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
 | Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
@@ -108,7 +121,7 @@ The last assignment wins; an empty file assignment clears an earlier file's valu
 For demos and Minikube, Make `images=` overrides the persistent mode. The standalone
 runtime takes image mode, registry, tags and complete references only from its
 protected installation env; inherited derived image values cannot shadow edits. For the demo's local builds, tags come
-only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `CF_REGISTRY`
+only from the shell or demo `.env`; published CF `.env` pins do not relabel local builds. `ENFORCEMENT_REGISTRY`
 only selects repositories in pull mode. Direct runtime-script users select `DEV_BUILD=true|false`;
 the public `make dev` forwards `build=true|false` (default `false`); select `build=true`
 to build local images. Adapter selection comes from
@@ -120,7 +133,7 @@ Its SHADi application wrapper is built for `linux/amd64`, matching the published
 
 ```sh
 ENFORCEMENT_OPERATOR_TAG=<published-tag> make minikube-run images=pull KUBERNETES_VALUES=/path/to/installation.yaml
-KUBERNETES_ENV=/path/to/ioc-scale-cf-deployment/.env make minikube-image-refs images=pull KUBERNETES_VALUES=/path/to/installation.yaml
+KUBERNETES_ENV=/path/to/cognition-fabric/.env make minikube-image-refs images=pull KUBERNETES_VALUES=/path/to/installation.yaml
 make minikube-run images=pull KUBERNETES_VALUES=/path/to/overrides.yaml
 ```
 
@@ -159,10 +172,11 @@ Local `minikube-deploy` without an image preparation step retains Helm's normal 
 
 ## Production Helm and releases
 
-As of 2026-11-16, private-module CI and publication are paused unless
-`PRIVATE_CFN_CI_ENABLED=true`. A green public workflow does not publish current-main
-images or advance `latest`. Use an explicitly qualified published revision or build
-from the checkout with `images=local`. See the [CI prerequisites](../scripts/README.md#ci-availability).
+Public-module CI runs Go, image, ABI and integration checks on trusted branches.
+Publication requires all qualification jobs to succeed. Main pushes publish all 11
+images for AMD64 and ARM64 to `ghcr.io/ioc-project` and advance `latest`; an explicitly
+opted-in manual run publishes commit/date tags without changing `latest`.
+See [CI availability](../scripts/README.md#ci-availability).
 
 The chart under `helm/ioc-enforcement-proxy` keeps published GHCR `latest` source defaults and its
 TLS/security requirements. Native Helm users select repository/tag through Helm values; Helm does

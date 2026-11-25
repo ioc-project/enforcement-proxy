@@ -167,7 +167,9 @@ model through bundled, provenance-pinned resources. The installed package uses p
 or prebuilt images without requiring a proxy, CF or application source checkout.
 
 It accepts existing canonical identities or registers a MAS through the management API.
-Managed CF/OXP and a CE are optional. `platform-up` starts the complete selected platform
+Managed CF analytics and a CE are optional. The bundled platform supports selecting
+the [SCOPE Analytics API image](dependencies.md#scope-cognition-fabric-integration).
+`platform-up` starts the complete selected platform
 without MAS registration or proxy enrollment. CF/OXP storage belongs to those services;
 including their deployment recipes does not add persistence to the proxy data plane.
 
@@ -256,7 +258,7 @@ The Envoy caller forwards HTTP ingress without mediation. The ADR0044 controller
 and `mediation.outbound` specification from native A2A/MCP/LLM connections and
 canonical owner identities. There is no Envoy ingress listener or published MAS API port in this profile.
 Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
-The [Demo CE](https://github.com/cisco-eti/ioc-scale-cf-demo-ce/tree/main/demo-ce), derived from the former Fake CE, implements the current
+The [Demo CE](https://github.com/ioc-project/cognition-fabric/tree/main/samples/demo-ce), derived from the former Fake CE, implements the current
 CF-owned RPC, health registration, bounded native callbacks and Cognition Store
 read/write. It evaluates the configured MAS and literal source/destination rules, then resolves
 the evidence kind selected by each content rule from pre-call events and eligible session/span
@@ -464,11 +466,12 @@ is under `integration-results/shadi-verifier/`.
 The shared core and all three adapters have reproducible controlled integration gates
 through `make integration-test`: CFN append/receipt and bounded delivery checks, real Envoy
 TLS/route binding, SHADi/direct SLIM, Envoy Go + Wasm and native OpenShell with direct CFN audit fixture readback.
-Required integration suites reject skipped tests. When enabled, trusted CI requires these gates
-before image publication; external fork PRs cannot run jobs that need the private CF module credential.
-As of 2026-11-16, `PRIVATE_CFN_CI_ENABLED` pauses the private Go, ABI, container, integration
-and publication jobs on trusted branches too. Public CI success alone does not qualify those
-gates or publish current-main images; see [CI availability](../scripts/README.md#ci-availability).
+Required integration suites reject skipped tests. Trusted CI requires these gates
+before image publication. CI uses public module resolution; the
+[pinned CF revision](specs/enforcement-contract.md#repository-transfer-and-go-module-adoption)
+is merged and publicly retrievable.
+The private CFN pause has been removed. External fork restrictions and the separately
+opted-in real CF smoke test remain; see [CI availability](../scripts/README.md#ci-availability).
 
 The 2026-10-08 post-cleanup composed regression used rebuilt current-source Go filter and fixture images
 and verified seven exact final records. Connected upstream reset/timeout requests remained

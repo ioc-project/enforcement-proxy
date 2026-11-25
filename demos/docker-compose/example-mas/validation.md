@@ -108,9 +108,8 @@ make demo name=example-mas infra=docker adapter=openshell bootstrap=no action=at
 make demo name=example-mas infra=docker action=verify
 ```
 
-Use `images=local` for current-checkout product builds and supply the private-module
-build token through the supported environment/BuildKit secret. No token belongs
-in committed setup files. `build=false` reuses the application image.
+Use `images=local` for current-checkout product builds; public CF modules need no
+build token. `build=false` reuses the application image.
 
 ## SHADi authorization audit regression — 2026-11-18
 

@@ -78,8 +78,11 @@ does not prove reference availability, CF evaluation or destination non-executio
 
 ### CFN audit compatibility
 
-The pinned [CFN schema](https://github.com/cisco-eti/ioc-scale-cfn-svc/blob/a4db709ea43d2ef64ed69a221537006537040a68/api/proto/enforcement/v1/enforcement.proto)
+The upstream [CFN schema](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/proto/enforcement/v1/enforcement.proto)
 includes middleware authorization and response-observation variants from CFN PR #78.
+The proxy adopts the `ioc-project` modules from CF #135. The
+[module adoption status](enforcement-contract.md#repository-transfer-and-go-module-adoption)
+records the merged revision and verified public retrieval; live qualification remains separate.
 The proxy maps its [domain middleware records](../../backend/internal/core/request/types.go)
 to those CF-owned generated types and validates them with CF's exported validator before append.
 The common bounded volatile queue and committed-receipt checks apply. There is no local fallback.

@@ -13,7 +13,7 @@ import (
 	"os"
 	"sync"
 
-	cf "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
+	cf "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
 type fixture struct {

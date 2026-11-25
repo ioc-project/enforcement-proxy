@@ -60,12 +60,6 @@ def prepare(images, env):
                 "-t",
                 images[key],
             ]
-            if key in ("operator", "plugin", "shadi-verifier", "openshell-middleware", "node-guard"):
-                if not env.get("GITHUB_TOKEN"):
-                    raise ValueError(
-                        "GITHUB_TOKEN is required for local private-module product builds"
-                    )
-                args += ["--secret", "id=github_token,env=GITHUB_TOKEN"]
             if key == "operator":
                 args += ["--target", "runtime"]
             command(*args, ROOT)

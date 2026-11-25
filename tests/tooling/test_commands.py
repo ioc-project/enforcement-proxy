@@ -95,13 +95,34 @@ class DevCommandsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Usage:", result.stdout)
 
-    def test_private_image_builds_fail_before_docker_without_token(self):
+    def test_image_builds_run_without_private_module_credentials(self):
         root = Path(__file__).parents[2]
-        for target in ("sidecar-build", "shadi-verifier-image"):
-            result = subprocess.run(["make", target], cwd=root,
-                                    env=os.environ | {"GITHUB_TOKEN": ""}, text=True, capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("export GITHUB_TOKEN", result.stderr)
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            log = folder / "builds.jsonl"
+            docker = folder / "docker"
+            docker.write_text('#!' + sys.executable + '\n' +
+                'import json, os, sys\n' +
+                'with open(os.environ["BUILD_LOG"], "a") as output:\n' +
+                '    output.write(json.dumps(sys.argv[1:]) + "\\n")\n')
+            docker.chmod(0o755)
+            env = os.environ | {"PATH": directory + os.pathsep + os.environ["PATH"],
+                                "GITHUB_TOKEN": "", "BUILD_LOG": str(log),
+                                "INTEGRATION_IMAGES_PREBUILT": "0"}
+            for target, count in (("sidecar-build", 1), ("shadi-verifier-image", 1),
+                                  ("shadi-verifier-image-test", 1), ("openshell-middleware-image", 1),
+                                  ("openshell-middleware-image-test", 1), ("node-guard-image", 1),
+                                  ("integration-images", 1), ("integration-controller-image", 2)):
+                with self.subTest(target=target):
+                    log.unlink(missing_ok=True)
+                    result = subprocess.run(["make", target], cwd=root, env=env,
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    builds = [json.loads(line) for line in log.read_text().splitlines()]
+                    self.assertEqual(len(builds), count)
+                    for args in builds:
+                        self.assertEqual(args[0], "build")
+                        self.assertNotIn("--secret", args)
 
 class ComposeFlavorGraphTest(unittest.TestCase):
     def test_runtime_components_require_controller_generated_configuration(self):
@@ -146,11 +167,16 @@ class CIWorkflowTest(unittest.TestCase):
                     self.assertEqual((folder / 'go-build-cache/entry').exists(), outcome == 'success')
                     self.assertEqual('::warning::' in result.stdout, outcome != 'success')
 
-    def test_published_images_match_tested_builds_and_require_main(self):
+    def test_published_images_match_tested_builds_and_require_authorized_event(self):
         workflow = ci_workflow()
         build = workflow['jobs']['container-images']
         publish = workflow['jobs']['publish']
-        self.assertEqual(publish['if'], "vars.PRIVATE_CFN_CI_ENABLED == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main')")
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publish['if'])
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.publish_images", publish['if'])
+        self.assertIn('always()', publish['if'])
+        gate = publish['steps'][1]
+        self.assertEqual(gate['env']['NEEDS_JSON'], '${{ toJSON(needs) }}')
+        self.assertIn("result", gate['run'])
         self.assertIn('docker-build', publish['needs'])
         image_jobs = [job for name, job in workflow['jobs'].items() if name.startswith('container-images')]
         images = {(image['file'], image.get('target') or ''): image for job in image_jobs for image in job['strategy']['matrix']['image']}
@@ -172,7 +198,7 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertFalse(any(step.get('uses', '').startswith(('docker/build-push-action@', 'docker/setup-qemu-action@')) for step in publish['steps']))
         exports = [step for step in build['steps'] if step.get('uses') == './.github/actions/export-native-image']
         self.assertEqual(len(exports), 3)
-        self.assertTrue(all("github.event_name == 'push' && github.ref == 'refs/heads/main'" in step['if'] for step in exports))
+        self.assertTrue(all("inputs.publish_images" in step['if'] for step in exports))
         runtime_export = exports[0]['with']
         for field in ('context', 'file', 'target'):
             self.assertEqual(runtime_export[field], primary['with'][field])
@@ -200,6 +226,41 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertEqual({arch['platform'] for job in image_jobs for arch in job['strategy']['matrix']['arch']},
                          {'linux/amd64', 'linux/arm64'})
 
+    def test_public_builds_have_no_private_credentials_and_manual_publish_is_opt_in(self):
+        root = Path(__file__).parents[2]
+        raw = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
+        dispatch = raw.get('on', raw.get(True))['workflow_dispatch']['inputs']
+        self.assertFalse(dispatch['publish_images']['default'])
+        self.assertEqual(dispatch['publish_images']['type'], 'boolean')
+        public_files = [root / '.github/workflows/ci.yml', *sorted((root / '.github/actions/ci').glob('*/action.yml')),
+                        root / '.github/actions/export-native-image/action.yml']
+        for path in public_files:
+            source = path.read_text()
+            for retired in ('PRIVATE_CFN_CI_ENABLED', 'cfn-token', 'vault-', 'GIT_CONFIG_GLOBAL', 'github_token='):
+                self.assertNotIn(retired, source, str(path))
+        publish_call = raw['jobs']['publish']['steps'][-1]
+        self.assertEqual(publish_call['with']['update-latest'], "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}")
+        self.assertEqual(raw['permissions'], {'contents': 'read'})
+        for name, job in raw['jobs'].items():
+            if name != 'publish':
+                self.assertNotEqual(job.get('permissions', {}).get('packages'), 'write')
+
+    def test_publication_requires_success_from_every_dependency(self):
+        workflow = ci_workflow()
+        publish = workflow['jobs']['publish']
+        gate = next(step for step in publish['steps'] if step.get('name') == 'Require every publication gate to pass')
+        passing = {name: {'result': 'success'} for name in publish['needs']}
+        for state in ('success', 'failure', 'cancelled', 'skipped'):
+            for name in publish['needs']:
+                with self.subTest(name=name, state=state):
+                    results = passing | {name: {'result': state}}
+                    result = subprocess.run(['bash', '-c', gate['run']], text=True, capture_output=True,
+                                            env=os.environ | {'NEEDS_JSON': json.dumps(results)})
+                    self.assertEqual(result.returncode == 0, state == 'success', result.stderr)
+        result = subprocess.run(['bash', '-c', gate['run']], text=True, capture_output=True,
+                                env=os.environ | {'NEEDS_JSON': '{}'})
+        self.assertNotEqual(result.returncode, 0)
+
     def test_integration_artifacts_are_run_scoped_and_override_global_mcp_tag(self):
         workflow = ci_workflow()
         integration = workflow['jobs']['integration-suites']
@@ -219,7 +280,7 @@ class CIWorkflowTest(unittest.TestCase):
     def test_mcp_guard_is_native_kernel_tested_and_published_by_trusted_workflow(self):
         root = Path(__file__).parents[2]
         workflow = ci_workflow()
-        image = 'ghcr.io/cisco-eti/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
+        image = 'ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
         self.assertEqual(workflow['env'].get('MCP_GUARD_IMAGE'), image)
         build = workflow['jobs']['container-images-other']
         guard = next(entry for entry in build['strategy']['matrix']['image'] if entry['name'] == 'mcp-ingress-guard')
@@ -240,7 +301,7 @@ class CIWorkflowTest(unittest.TestCase):
         workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         publish = (root / ".github/actions/ci/publish/action.yml").read_text()
 
-        self.assertIn("HELM_CHART_REGISTRY: oci://ghcr.io/cisco-eti/charts", workflow)
+        self.assertIn("HELM_CHART_REGISTRY: oci://ghcr.io/ioc-project/charts", workflow)
         self.assertIn("azure/setup-helm@v4", publish)
         self.assertIn("python3 scripts/deploy/prepare_helm_release.py", publish)
         self.assertIn("chart_base_version", publish)

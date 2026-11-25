@@ -9,10 +9,10 @@ import (
 	"log/slog"
 	"time"
 
-	cfapi "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
-	cfaudit "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/audit"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	cfapi "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	cfaudit "github.com/ioc-project/cognition-fabric/cfn/pkg/audit"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

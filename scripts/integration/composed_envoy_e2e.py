@@ -4,8 +4,7 @@
 
 """Provision an isolated real Envoy/Go/Wasm/direct CFN audit adapter contract run.
 
-Requires Docker and (unless --skip-build) GITHUB_TOKEN for the pinned private CF
-Go module. The CF contract fixture is NOT a production CF/CE deployment.
+Requires Docker. The CF contract fixture is NOT a production CF/CE deployment.
 """
 import argparse
 from contextlib import ExitStack
@@ -85,8 +84,6 @@ def main():
         "envoy": "envoyproxy/envoy:contrib-v1.38.0",
     }
     if not args.skip_build:
-        if not os.environ.get("GITHUB_TOKEN"):
-            raise RuntimeError("GITHUB_TOKEN is required to build the pinned private CF dependency")
         dockerfiles = {
             "sidecar": "deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar",
             "wasm": "deployments/docker/Dockerfile.traceparent-wasm",
@@ -94,7 +91,7 @@ def main():
         }
         for component, dockerfile in dockerfiles.items():
             print(f"Building {component} from current source", flush=True)
-            docker("build", "--secret", "id=github_token,env=GITHUB_TOKEN", "-f", str(ROOT / dockerfile),
+            docker("build", "-f", str(ROOT / dockerfile),
                    "-t", images[component], str(ROOT), capture=False)
     prefix = "ioc-composed-" + secrets.token_hex(6)
     containers = []

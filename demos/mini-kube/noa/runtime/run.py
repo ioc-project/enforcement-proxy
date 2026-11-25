@@ -169,7 +169,7 @@ def build_binaries(directory):
     directory = directory.resolve()
     module_cache = Path(command("go", "env", "GOMODCACHE").strip())
     if not module_cache.is_dir():
-        raise ValueError("Go module cache missing; run go mod download from backend with private-module access first")
+        raise ValueError("Go module cache missing; run go mod download from backend first")
     directory.mkdir(parents=True, exist_ok=True)
     commands = "CGO_ENABLED=0 go build -trimpath -o /out/ioc-operator ./cmd/ioc-operator"
     if ADAPTER == "envoy":
@@ -258,9 +258,7 @@ def build_identity_binary(directory):
 
 def build_local(directory):
     if ADAPTER in ("envoy", "shadi"):
-        if not ENV.get("GITHUB_TOKEN"):
-            raise ValueError("GITHUB_TOKEN is required for local private-module product builds")
-        command("docker", "build", "--secret", "id=github_token,env=GITHUB_TOKEN",
+        command("docker", "build",
                 "-f", ROOT / "deployments/docker/Dockerfile.ioc-node-guard",
                 "-t", IMAGE_SOURCES["node-guard"], ROOT)
     if ADAPTER == "envoy":

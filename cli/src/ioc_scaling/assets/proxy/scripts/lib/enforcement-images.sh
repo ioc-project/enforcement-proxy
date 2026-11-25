@@ -32,7 +32,9 @@ enforcement_image() {
     tag="$(enforcement_setting "$tag_key" "${ENFORCEMENT_LOCAL_ENV_FILES[@]}")" || return
     printf '%s:%s' "$local_repository" "${tag:-dev}"
   else
-    registry="$(enforcement_setting CF_REGISTRY)" || return; registry="${registry:-ghcr.io/cisco-eti}"
+    registry="$(enforcement_setting ENFORCEMENT_REGISTRY)" || return
+    if [[ -z "$registry" ]]; then registry="$(enforcement_setting CF_REGISTRY)" || return; fi
+    registry="${registry:-ghcr.io/ioc-project}"
     tag="$(enforcement_setting "$tag_key")" || return
     printf '%s/%s:%s' "${registry%/}" "$published_repository" "${tag:-latest}"
   fi
