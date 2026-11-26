@@ -204,7 +204,7 @@ class IdentitySelectionTest(unittest.TestCase):
              patch.object(__import__('onboarding'), 'associate', side_effect=lambda *args: events.append('associate-ce')), \
              patch.object(current, 'activate', side_effect=lambda *args: events.append('activate')):
             current.adopt(cluster, {})
-        self.assertEqual(events, ['install-real-owner', 'ready:oxp-api',
+        self.assertEqual(events, ['install-real-owner', 'ready:ioc-analytics-api',
                                   'ready:ioc-scale-cf-demo-ce', 'associate-ce', 'activate'])
 
     def test_unready_real_store_stops_before_ce_association_and_business_activation(self):
@@ -216,7 +216,7 @@ class IdentitySelectionTest(unittest.TestCase):
              patch.object(current, 'activate') as activate:
             with self.assertRaisesRegex(RuntimeError, 'Cognition Store not ready'):
                 current.adopt(cluster, {})
-        cluster.wait.assert_called_once_with('oxp-api')
+        cluster.wait.assert_called_once_with('ioc-analytics-api')
         associate.assert_not_called(); activate.assert_not_called()
 
     def test_external_owner_selection_wins_over_old_auto_artifact_after_restart(self):

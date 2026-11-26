@@ -54,8 +54,8 @@ elif os.environ.get('FAIL_SERVICE') in args:
         self.assertEqual(operations[0], ['up', '--wait-timeout', '60', '-d', '--wait', 'ioc-scale-db'])
         self.assertIn('CREATE DATABASE cfn_audit', ' '.join(operations[1]))
         self.assertIn('ioc-scale-cfn-svc', operations[2])
-        self.assertEqual(operations[3], ['run', '--rm', '-T', 'oxp-clickhouse-init'])
-        self.assertEqual(operations[4][:3], ['exec', '-T', 'oxp-api'])
+        self.assertEqual(operations[3], ['run', '--rm', '-T', 'scope-clickhouse-init'])
+        self.assertEqual(operations[4][:3], ['exec', '-T', 'ioc-analytics-api'])
         self.assertEqual(operations[5][:3], ['exec', '-T', 'clickhouse-server'])
         for operation in operations:
             if '--wait' in operation:
@@ -77,4 +77,4 @@ elif os.environ.get('FAIL_SERVICE') in args:
         result, calls = self.start(FAIL_SERVICE='ioc-scale-cfn-svc')
         self.assertEqual(result.returncode, 42, result.stderr)
         self.assertFalse(any(call[0].endswith('/bootstrap/bootstrap.py') for call in calls))
-        self.assertFalse(any('oxp-clickhouse-init' in call for call in calls))
+        self.assertFalse(any('scope-clickhouse-init' in call for call in calls))

@@ -335,7 +335,7 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
             calls.append(argv)
             self.assertGreater(options['timeout'], 0)
             self.assertLessEqual(options['timeout'], timeout - now[0])
-            if argv[:2] == ['docker', 'ps'] and 'label=com.docker.compose.service=oxp-api' in argv:
+            if argv[:2] == ['docker', 'ps'] and 'label=com.docker.compose.service=ioc-analytics-api' in argv:
                 value = 'oxp-current\n'
             elif argv[:2] == ['docker', 'exec']:
                 self.assertEqual(argv[2:5], ['oxp-current', 'python', '-c'])

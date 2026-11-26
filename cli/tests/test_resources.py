@@ -29,7 +29,7 @@ class ResourceTest(unittest.TestCase):
 
     def test_builtin_platform_contains_cf_oxp_but_not_a_sample_mas(self):
         value = yaml.safe_load((ASSETS / 'platform/docker-compose.yml').read_text())
-        self.assertTrue({'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'oxp-api'} <= set(value['services']))
+        self.assertTrue({'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-analytics-api'} <= set(value['services']))
         self.assertNotIn('noa-trip-planner', value['services'])
         self.assertNotIn('ioc-scale-cf-demo-ce', value['services'])
 

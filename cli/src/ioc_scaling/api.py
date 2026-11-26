@@ -133,7 +133,7 @@ class Setup:
                     scope = namespace(self.config)
                     for service, port, path in (
                         ('ioc-scale-cf-mgmt-svc', 9000, '/api/internal/diagnostics/health'),
-                        ('oxp-api', 8000, '/api/v1/sessions/?limit=1'),
+                        ('ioc-analytics-api', 8000, '/api/v1/sessions/?limit=1'),
                     ):
                         native.execute(native.kubectl(self.config, 'get', '--request-timeout=5s', '--raw',
                             '/api/v1/namespaces/' + scope + '/services/http:' + service + ':' + str(port) + '/proxy' + path))

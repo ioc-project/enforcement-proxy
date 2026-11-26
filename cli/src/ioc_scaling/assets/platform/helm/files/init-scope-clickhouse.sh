@@ -4,7 +4,7 @@
 
 set -eu
 
-sleep "${OXP_INIT_DELAY_SECONDS:-5}"
+sleep "${SCOPE_INIT_DELAY_SECONDS:-5}"
 
 attempt=1
 while [ "$attempt" -le 180 ]; do
@@ -34,7 +34,7 @@ until clickhouse-client \
     --port "$CLICKHOUSE_NATIVE_PORT" \
     --user "$CLICKHOUSE_USERNAME" \
     --password "$CLICKHOUSE_PASSWORD" \
-    --multiquery < /scripts/init-oxp-clickhouse.sql; do
+    --multiquery < /scripts/init-scope-clickhouse.sql; do
     if [ "$attempt" -ge 180 ]; then
         echo "Timed out initializing the ClickHouse-to-RabbitMQ bridge" >&2
         exit 1

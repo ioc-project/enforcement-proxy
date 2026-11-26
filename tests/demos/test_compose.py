@@ -29,7 +29,7 @@ class DemoComposeTest(unittest.TestCase):
     def render_noa(self, adapter, overrides=None, cf_compose=None, cf_env=None):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
-            project_directory = directory / "deploy" if cf_compose and cf_compose.parent.name == "deploy" else directory
+            project_directory = directory / "deploy" if cf_compose else directory
             project_directory.mkdir(exist_ok=True)
             base = project_directory / "compose.yaml"
             if cf_compose:
@@ -38,7 +38,7 @@ class DemoComposeTest(unittest.TestCase):
             else:
                 base.write_text("services:\n" + "".join(
                     f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
-                    for name in ("oxp-api", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
+                    for name in ("ioc-analytics-api", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
                                  "ioc-scale-cf-mgmt-svc", "ioc-scale-db", "ioc-scale-db-init")) + CF_DEMO_CE_STUB)
             root = ROOT / "demos/docker-compose/noa"
             values = dict(DEMO_ROOT=str(root), DEMO_PLATFORM="linux/arm64", DEMO_MAS_IMAGE=MAS_FIXTURE,
@@ -87,13 +87,29 @@ class DemoComposeTest(unittest.TestCase):
         settings = {'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}
         models = [self.render_noa(adapter, settings) for adapter in ('envoy', 'shadi', 'openshell')]
         for name in ('ioc-scale-db', 'ioc-scale-cfn-svc',
-                     'ioc-scale-cf-mgmt-svc', 'oxp-api', 'clickhouse-server', 'otel-collector', 'event-exporter'):
+                     'ioc-scale-cf-mgmt-svc', 'ioc-analytics-api', 'clickhouse-server', 'otel-collector', 'event-exporter'):
             with self.subTest(service=name):
                 self.assertEqual(models[0]['services'][name], models[1]['services'][name])
                 self.assertEqual(models[0]['services'][name], models[2]['services'][name])
         # Socket and plugin volumes belong to adapters; backend storage does not.
         for model in models[1:]:
             self.assertNotIn('postgres', model.get('volumes', {}))
+
+    def test_cf139_real_compose_preserves_callbacks_for_every_adapter(self):
+        fixture = ROOT / 'tests/deployments/fixtures/cf139'
+        for adapter in ('envoy', 'shadi', 'openshell'):
+            with self.subTest(adapter=adapter):
+                config = self.render_noa(adapter, cf_compose=fixture / 'compose.yaml', cf_env=fixture / 'env.sample')
+                services = config['services']
+                self.assertNotIn('oxp-api', set(services))
+                self.assertIn('/scope-cognition-fabric-ioc-analytics-api:', services['ioc-analytics-api']['image'])
+                self.assertIn('/scope-norm-worker:', services['norm']['image'])
+                mounts = services['event-exporter']['volumes']
+                self.assertEqual([v['target'] for v in mounts], ['/config.yaml'])
+                rules = yaml.safe_load(Path(mounts[0]['source']).read_text())
+                self.assertEqual(rules['rules'][0]['callback_url'], 'http://ioc-scale-cf-demo-ce:18000/events')
+                for retired in ('embedding', 'mce', 'grouping', 'analysis', 'decision-block', 'stateful-eval', 'hierarchical-grouping'):
+                    self.assertNotIn(retired, set(services))
 
     def test_scope_images_keep_the_analytics_services_and_exporter_contract(self):
         registry = 'ghcr.io/ioc-project/container-images/scope-cognition-fabric-'
@@ -105,13 +121,13 @@ class DemoComposeTest(unittest.TestCase):
             'OXP_API_IMAGE': 'local/legacy-analytics:test',
             'DEMO_EVENT_EXPORTER_IMAGE': 'local/legacy-exporter:test',
         })
-        self.assertEqual(services['oxp-api']['image'], registry + 'ioc-analytics-api:test')
-        self.assertEqual(services['oxp-api']['platform'], 'linux/arm64')
-        self.assertEqual(services['oxp-api']['environment']['OXP_API_RELOAD'], 'false')
-        self.assertEqual(services['oxp-api']['environment']['SCOPE_API_RELOAD'], 'false')
+        self.assertEqual(services['ioc-analytics-api']['image'], registry + 'ioc-analytics-api:test')
+        self.assertEqual(services['ioc-analytics-api']['platform'], 'linux/arm64')
+        self.assertEqual(services['ioc-analytics-api']['environment']['OXP_API_RELOAD'], 'false')
+        self.assertEqual(services['ioc-analytics-api']['environment']['SCOPE_API_RELOAD'], 'false')
         self.assertEqual(services['event-exporter']['image'], registry + 'event-exporter:test')
         self.assertEqual(services['event-exporter']['platform'], 'linux/arm64')
-        self.assertEqual(services['event-exporter']['command'], ['-port', '4417', '-config', '/rules.yaml'])
+        self.assertEqual(services['event-exporter']['command'], ['-port', '4417', '-config', '/config.yaml'])
         self.assertIn('event-exporter', services['otel-collector']['depends_on'])
 
     def test_container_display_names_match_main_without_changing_native_service_keys(self):
@@ -270,7 +286,7 @@ class DemoComposeTest(unittest.TestCase):
         self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
         self.assertEqual(ce["environment"]["CE_EVENT_SERVICE"], "noa-trip-planner-mas")
         self.assertTrue(next(v["read_only"] for v in ce["volumes"] if v["target"] == "/demo-state"))
-        self.assertEqual(envoy["event-exporter"]["image"], "ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest")
+        self.assertEqual(envoy["event-exporter"]["image"], "ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:latest")
         self.assertIn("event-exporter", envoy["otel-collector"]["depends_on"])
         self.assertFalse(any(name in envoy for name in ("demo-fake-ce", "ioc-scale-cf-policy-ce")))
 

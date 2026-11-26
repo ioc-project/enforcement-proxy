@@ -132,6 +132,14 @@ preserve mode for operator-managed Istio chains.
 | SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/CFN delivery path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
 
+The managed deployment recipes follow CF #139: SCOPE's CF integration API at
+`ioc-analytics-api`, normalization only, and an OTLP event exporter. Demo callbacks
+remain enabled; the standalone CLI starts with no callback rules. Persistent
+storage identities and the RabbitMQ `claris` contract are preserved. The
+[dependency guide](dependencies.md#scope-cognition-fabric-integration) owns version
+selectors, compatibility aliases and migration steps. This configuration update
+does not requalify the historical live runs recorded below.
+
 The [2026-11-13 native NOA campaign](../demos/mini-kube/noa/docs/validation.md) records real CF/OXP bootstrap, existing-ID attachment and identity replacement for Envoy, SHADi and the generic Kubernetes OpenShell backend, with adapter-specific coverage limits.
 
 The [public NOA Minikube launcher](../demos/mini-kube/noa/README.md) now implements

@@ -466,7 +466,7 @@ def up(cluster, env, ids, path, ce_only=False):
     for role in (
         "ioc-scale-cf-mgmt-svc",
         "ioc-scale-cfn-svc",
-        "oxp-api",
+        "ioc-analytics-api",
         "event-exporter",
         "otel-collector",
     ):

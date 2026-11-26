@@ -302,8 +302,8 @@ class NativeContextOutageTest(unittest.TestCase):
                 current.verify_context_outage(cluster, 'ioc-noa-demo', ['noa-schedule-agent'], request,
                     'http://ui', 'http://audit', Mock(side_effect=[before,after]), identities, evidence)
         finally:
-            cluster.kubectl.assert_any_call('-n', 'ioc-noa-demo', 'scale', 'deployment/' + current.names.deployment('oxp-api'), '--replicas=2')
-            cluster.wait.assert_called_once_with('oxp-api')
+            cluster.kubectl.assert_any_call('-n', 'ioc-noa-demo', 'scale', 'deployment/' + current.names.deployment('ioc-analytics-api'), '--replicas=2')
+            cluster.wait.assert_called_once_with('ioc-analytics-api')
         return evidence
 
     def test_model_first_oxp_failure_requires_exact_held_audit_and_no_execution(self):

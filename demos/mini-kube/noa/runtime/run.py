@@ -318,7 +318,7 @@ def deployment_image_keys():
     if ADAPTER == 'openshell':
         inactive.add('noa')  # Build input; native workload owners run openshell-mas.
     if not cf_platform.analysis_workers_enabled(ENV):
-        inactive.update('oxp-' + name for name in cf_platform.WORKERS)
+        inactive.update('scope-' + name for name in cf_platform.WORKERS)
     return set(IMAGE_SOURCES) - inactive
 
 
@@ -543,7 +543,7 @@ def configure(cluster, directory, images=None):
     # Helm-owned Jobs create databases and repair the existing OTLP schema.
     # Init containers gate dependent processes on those explicit prerequisites.
     cf_platform.initialize(cluster, infrastructure(images))
-    for name in ("ioc-scale-cf-mgmt-svc", "ioc-scale-cfn-svc", "oxp-api", "event-exporter", "otel-collector"):
+    for name in ("ioc-scale-cf-mgmt-svc", "ioc-scale-cfn-svc", "ioc-analytics-api", "event-exporter", "otel-collector"):
         cluster.wait(name)
     # Persist only public run metadata; credential material stays in Kubernetes.
     if ADAPTER == 'envoy':
@@ -713,7 +713,7 @@ def adopt(cluster, images=None):
     helm_deploy.install(cluster, command, images, supplied["mas_id"], activate=False, ce_active=True)
     # OXP initializes its PostgreSQL connector lazily. Its real owner-scoped
     # findings probe must finish before CF can call the CE's bounded query.
-    cluster.wait("oxp-api")
+    cluster.wait("ioc-analytics-api")
     cluster.wait("ioc-scale-cf-demo-ce")
     if ENV.get("DEMO_BOOTSTRAP", "yes") != "no":
         onboarding.associate(cluster, NAMESPACE, supplied["mas_id"], ENV)

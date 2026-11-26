@@ -65,10 +65,10 @@ class ExamplePlatform:
             "--wait-timeout",
             str(int(self.timeout)),
             "ioc-scale-cfn-svc",
-            "oxp-api",
+            "ioc-analytics-api",
             "otel-collector",
         )
-        self.compose("run", "--rm", "-T", "oxp-clickhouse-init")
+        self.compose("run", "--rm", "-T", "scope-clickhouse-init")
         sql = (self.root / "config/telemetry/otel-logs-compat.sql").read_text()
         self.compose(
             "exec",
@@ -86,15 +86,8 @@ class ExamplePlatform:
             "--no-build",
             "ioc-scale-cf-mgmt-plane-ui",
             "norm",
-            "embedding",
-            "mce",
-            "grouping",
-            "hierarchical-grouping",
-            "analysis",
-            "decision-block",
-            "stateful-eval",
         )
-        self.compose("up", "-d", "--no-build", "oxp-rabbitmq-init")
+        self.compose("up", "-d", "--no-build", "scope-rabbitmq-init")
         self.compose(
             "up",
             "-d",

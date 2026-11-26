@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 Configure a multi-agent system (MAS) with the IoC Enforcement Proxy.
 Choose Envoy, SHADi or OpenShell on Docker Compose or Kubernetes, connect an
-existing CF/OXP platform or deploy a managed stack, and optionally manage a
+existing CF/SCOPE platform or deploy a managed stack, and optionally manage a
 Cognition Engine (CE).
 
 The command and Python distribution are named `ioc-scaling`; the Python import
@@ -33,7 +33,7 @@ python3 -m pip install ./cli
 ```
 
 The colored terminal assistant asks for the installation name, adapter,
-infrastructure, existing cluster or Minikube, managed or external CF/OXP,
+infrastructure, existing cluster or Minikube, managed or external CF/SCOPE,
 existing MAS identities or registration, and optional CE. It writes configuration
 and starter input files without acquiring images or starting services.
 
@@ -72,7 +72,7 @@ context and namespace settings. Review generated YAML before `up`.
 Paths in the installation YAML resolve relative to that file. Files passed directly
 to `init` flags are resolved from the current working directory and must already
 exist. `--env-file` selects the proxy runtime environment; `--platform-env` selects
-the CF/OXP environment.
+the CF/SCOPE environment.
 They can contain different container-facing and helper-facing addresses. Keep
 credentials in protected environment files, environment variables or Kubernetes
 Secrets. Dotenv files are parsed literally and are never evaluated as shell code.
@@ -94,7 +94,7 @@ Secrets. Dotenv files are parsed literally and are never evaluated as shell code
 | `proxy.images` | Compose proxy runtime: `pull` published images, `local` images already built/acquired |
 
 `--images local` selects existing images for the Compose proxy runtime. It does
-not control managed CF/OXP or CE image acquisition, or Kubernetes pull policies.
+not control managed CF/SCOPE or CE image acquisition, or Kubernetes pull policies.
 Build custom images in their owning projects before running setup. Select qualified
 image tags or digests that implement the bundled runtime contract; default image
 names do not establish compatibility. `images` lists Compose image/tag overrides;
@@ -266,13 +266,13 @@ revision, observed/applied generation and unexpired runtime grants. A running Po
 alone does not establish activation. Adapter transitions retain the native
 controller's restrictions; OpenShell retirement waits for native-resource cleanup.
 
-## Optional CF and OXP
+## Optional CF and SCOPE
 
-With `platform.mode: external`, supply existing management, CF and OXP endpoints.
+With `platform.mode: external`, supply existing management, CF and SCOPE endpoints.
 Management authentication uses the variable named by `platform.token_env`
 (default `IOC_SCALING_TOKEN`); `init` does not save tokens.
 
-With `platform.mode: managed`, the package supplies CF/OXP Compose resources and
+With `platform.mode: managed`, the package supplies CF/SCOPE Compose resources and
 a Kubernetes platform chart, including their databases and initialization assets.
 Fill `platform.env_file` for the bundled Compose or Kubernetes platform; the
 Kubernetes recipe derives its credentials Secret and runtime settings from this
@@ -280,10 +280,18 @@ file. Working files are materialized privately under the installation state
 directory. For Compose, use the MAS's project/network or configure cross-project
 networking explicitly.
 
-Use `SCOPE_ANALYTICS_API_IMAGE` in `platform.env_file` to select a released
-[SCOPE Cognition Fabric Analytics API image](../docs/dependencies.md#scope-cognition-fabric-integration)
-on Docker or Kubernetes. Existing `OXP_API_IMAGE` and registry settings still
-apply when it is absent.
+Use `SCOPE_API_IMAGE` or `SCOPE_REGISTRY` / `SCOPE_API_IMG_TAG` in
+`platform.env_file` to select the [SCOPE CF integration API](../docs/dependencies.md#scope-cognition-fabric-integration).
+`SCOPE_ANALYTICS_API_IMAGE` and `OXP_API_IMAGE` remain full-image compatibility aliases.
+`SCOPE_IMG_TAG` selects normalization; `SCOPE_EVENT_EXPORTER_IMG_TAG` or
+`SCOPE_EVENT_EXPORTER_IMAGE` selects the bundled event exporter. The API service is
+`ioc-analytics-api`; the public `platform.oxp_url` field remains compatible.
+
+Only normalization runs in the background. The exporter receives OTLP logs and
+defaults to no callbacks. Compose owners can supply `EVENT_EXPORTER_CONFIG_FILE`;
+standalone Helm owners can override `platform.configs.event-rules.yaml`.
+See the [migration notes](../docs/dependencies.md#existing-deployment-migration)
+before reusing an existing platform; preserve its state and credentials.
 
 Kubernetes creates platform credentials once. It rejects an existing Secret with
 conflicting installation scope or stable database/authentication credentials;
@@ -295,7 +303,7 @@ bundled Kubernetes Helm/job waits in seconds (positive integer, default `900`).
 You can select custom `platform.compose_files`, or a Kubernetes `chart` with
 `values_files`, or `manifests`. Kubernetes `namespace` and `release` scope the
 platform; custom deployments must also declare the `workloads` to stop, such as
-`[deployment/ioc-scale-cfn-svc, deployment/oxp-api]`.
+`[deployment/ioc-scale-cfn-svc, deployment/ioc-analytics-api]`.
 
 ```sh
 ioc-scaling platform-up --dry-run
@@ -303,7 +311,7 @@ ioc-scaling platform-up
 ioc-scaling platform-stop
 ```
 
-`platform-up` starts the complete managed CF/OXP platform independently. It does
+`platform-up` starts the complete managed CF/SCOPE platform independently. It does
 not register a MAS, deploy a CE or enroll proxy workloads. `platform-stop` stops
 platform workloads while retaining databases' persistent volumes and other data.
 
@@ -431,7 +439,7 @@ package and documentation publication are deferred.
 [Resource provenance](src/ioc_scaling/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track
 native main `ebc0fdd2d6e6809441d42dd265874c1fac314d0e`, including CFN-only audit and
-all three adapters. CF/OXP assets retain their recorded source lineage. Refresh
+all three adapters. CF/SCOPE assets retain their recorded source lineage. Refresh
 assets deliberately and rerun packaging/rendering checks. Offline tests establish
 packaging and orchestration behavior; live image, cluster and enforcement
 qualification remains separate.

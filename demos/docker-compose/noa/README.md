@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
-All three flavors use the same running CF/OXP services and their external storage,
+All three flavors use the same running CF/SCOPE services and their external storage,
 the same protected `.env`, canonical IDs and controller state. Only the adapter and
 application runtime change. LLM December scope remains Proposed, not Accepted.
 
@@ -24,9 +24,9 @@ and a complete canonical identity artifact. See [ADR0044](../../../docs/decision
 Keep a sibling `cognition-fabric` checkout with its configured `.env`.
 `DEMO_CFN_DEPLOYMENT_ROOT` overrides its path, including from a Git worktree.
 The launcher validates [cf-contract.json](cf-contract.json) against the rendered
-CF services, endpoints and OXP settings before starting anything. Set
+CF services, endpoints and SCOPE settings before starting anything. Set
 `CACHE_ENABLED=false` in the CF env so repeated requests receive fresh evidence.
-CF/OXP credentials and platform image settings remain in that checkout.
+CF/SCOPE credentials and platform image settings remain in that checkout.
 
 Audit records go directly to CFN through the adapters' existing `CF_ENFORCEMENT_*`
 endpoint and authentication. A bounded volatile queue uses `AUDIT_QUEUE_CAPACITY`
@@ -612,3 +612,10 @@ forwards only the `a2a.message.sent` event ID, which is the `event.id` the SDK c
 plus the trace/span references to CF as `ioc.observe.event_id`. The CE reads that event from OXP
 realtime the same way for both adapters. Local acceptance must identify the CE image being
 tested, especially when using a newer candidate than the published `latest`.
+
+### CF/SCOPE deployment migration
+
+The managed stack uses the SCOPE CF integration API, event exporter and normalization
+worker. Follow the [image selectors and migration notes](../../../docs/dependencies.md#scope-cognition-fabric-integration)
+when upgrading an existing installation. Docker demos require CF #139; retain
+existing persistent data and CE callback rules.

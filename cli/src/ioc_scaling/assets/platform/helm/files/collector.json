@@ -29,6 +29,12 @@
         "max_interval": "5s",
         "max_elapsed_time": "60s"
       }
+    },
+    "otlp/events": {
+      "endpoint": "event-exporter:4417",
+      "tls": {
+        "insecure": true
+      }
     }
   },
   "service": {
@@ -46,7 +52,8 @@
           "otlp"
         ],
         "exporters": [
-          "clickhouse"
+          "clickhouse",
+          "otlp/events"
         ]
       }
     }

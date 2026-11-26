@@ -36,7 +36,7 @@ spec:
         - name: CFN_URL
           value: {{ include "example.ceEnv" (dict "root" . "name" "CFN_URL" "default" "http://ioc-scale-cfn-svc:9002") | quote }}
         - name: OXP_API_URL
-          value: {{ include "example.ceEnv" (dict "root" . "name" "OXP_API_URL" "default" "http://oxp-api:8000") | quote }}
+          value: {{ include "example.ceEnv" (dict "root" . "name" "OXP_API_URL" "default" "http://ioc-analytics-api:8000") | quote }}
         - name: ADVERTISED_GRPC_ADDRESS
           value: {{ include "example.ceEnv" (dict "root" . "name" "ADVERTISED_GRPC_ADDRESS" "default" "ioc-scale-cf-demo-ce:18001") | quote }}
         - name: ADVERTISED_HEALTH_URL

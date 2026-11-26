@@ -53,23 +53,18 @@ built-in demo profiles and does not own application runtimes or scenario verific
 ### Cognition Fabric and SCOPE image adoption
 
 CF source and contract links use `ioc-project/cognition-fabric`; Go dependencies adopt
-the [module identities declared in CF #135](enforcement-contract.md#repository-transfer-and-go-module-adoption).
-The analytics project is `ioc-project/scope`, formerly OXP. The CLI accepts a complete
-`SCOPE_ANALYTICS_API_IMAGE` reference in its platform environment for Docker and
-Kubernetes. NOA and Example MAS demos also accept `SCOPE_EVENT_EXPORTER_IMAGE`.
-These selectors take precedence over the existing analytics/exporter image settings;
-explicit per-service Minikube image overrides remain authoritative.
-Docker and Helm platform manifests disable API reload through both `SCOPE_API_RELOAD`
-and the legacy `OXP_API_RELOAD`. The selected SCOPE CF integration image owns the
-optional CF dependencies and endpoint activation; generic SCOPE API images are not
-interchangeable with that target.
+[module identities from CF #135](enforcement-contract.md#repository-transfer-and-go-module-adoption).
+The managed Docker and Kubernetes stacks follow the CF #139 deployment topology:
+`ioc-analytics-api`, SCOPE initializers, normalization only, and event export.
+All three platform charts and both Docker demos use the SCOPE CF integration images.
+The CLI includes the exporter with callbacks disabled until the owner configures rules;
+demos retain their CE callbacks. The API explicitly enables CF endpoints and disables reload.
 
-The [dependency guide](../dependencies.md#scope-cognition-fabric-integration) owns the
-upstream image names, Docker architecture selectors and release prerequisites.
-Existing service DNS, endpoints, worker images and persistent stores remain compatible
-with the current platform. The SCOPE integration is opt-in until its images are released
-and live CF/CE behavior is qualified; configuration and build checks do not establish
-that runtime qualification.
+The [dependency guide](../dependencies.md#scope-cognition-fabric-integration) owns
+image selectors, compatibility aliases, migration instructions and upstream versions.
+Existing persistence identities and RabbitMQ exchange `claris` are preserved.
+Docker demos require a CF checkout containing #139. Configuration and build checks
+do not establish live CF/CE qualification.
 
 ### Controller lifecycle
 

@@ -31,15 +31,15 @@ def render(values=None):
 
 class PlatformValuesTest(unittest.TestCase):
     def test_native_platform_selectors_and_explicit_image_override(self):
-        values = platform.values(images={'oxp-norm': 'local/norm:qualified'}, env={
-            'OXP_REGISTRY': 'registry.test/oxp', 'OXP_IMG_TAG': 'qualified',
+        values = platform.values(images={'scope-norm': 'local/norm:qualified'}, env={
+            'SCOPE_REGISTRY': 'registry.test/oxp', 'SCOPE_IMG_TAG': 'qualified',
             'CF_REGISTRY': 'registry.test/cf', 'CF_UI_TAG': 'qualified',
-            'EMBEDDING_MAX_INFLIGHT_MESSAGES': '7',
+            'NORM_MAX_INFLIGHT_MESSAGES': '7',
             'RABBITMQ_PASSWORD': 'must-never-enter-public-values'})
-        self.assertEqual(values['images']['oxp-norm'], 'local/norm:qualified')
-        self.assertEqual(values['images']['oxp-analysis'], 'registry.test/oxp/oxp-worker-analysis:qualified')
+        self.assertEqual(values['images']['scope-norm'], 'local/norm:qualified')
+        self.assertEqual(set(values['platform']['workerEnvironment']), {'norm'})
         self.assertEqual(values['images']['mgmt-ui'], 'registry.test/cf/ioc-scale-cf-ui:qualified')
-        self.assertEqual(values['platform']['workerEnvironment']['embedding']['MAX_INFLIGHT_MESSAGES'], '7')
+        self.assertEqual(values['platform']['workerEnvironment']['norm']['MAX_INFLIGHT_MESSAGES'], '7')
         self.assertNotIn('must-never-enter-public-values', json.dumps(values))
 
     def test_demo_specific_selectors_have_no_noa_compatibility(self):
@@ -47,18 +47,16 @@ class PlatformValuesTest(unittest.TestCase):
                                      'EXAMPLE_K8S_ANALYSIS_WORKERS': 'false'})
         self.assertEqual(values['images']['rabbitmq'], 'local/broker:test')
         self.assertFalse(values['platform']['analysisWorkers'])
-        self.assertFalse(any(key.startswith('oxp-') for key in values['images']))
+        self.assertFalse(any(key.startswith('scope-') for key in values['images']))
         with self.assertRaisesRegex(ValueError, 'must be true or false'):
             platform.values(env={'EXAMPLE_K8S_ANALYSIS_WORKERS': 'invalid'})
 
-    def test_custom_mce_config_is_read_from_owned_demo_or_explicit_file(self):
-        with tempfile.TemporaryDirectory() as directory:
-            config = Path(directory) / 'custom.yaml'
-            config.write_text('engine: {max_workers: 2}\n')
-            values = platform.values(env={'MCE_CONFIG_FILE': str(config)})
-        self.assertEqual(values['platform']['configs']['mce_config.yaml'], 'engine: {max_workers: 2}\n')
-        with self.assertRaises(FileNotFoundError):
-            platform.values(env={'MCE_CONFIG_FILE': '/does/not/exist.yaml'})
+    def test_retired_worker_configuration_is_not_loaded(self):
+        values = platform.values(env={'MCE_CONFIG_FILE': '/does/not/exist.yaml',
+                                     'EMBEDDING_MODEL': 'retired', 'NORM_MAX_INFLIGHT_MESSAGES': '7'})
+        self.assertEqual(values['platform']['configs'], {})
+        self.assertNotIn('embeddingModel', values['platform'])
+        self.assertEqual(values['platform']['workerEnvironment'], {'norm': {'MAX_INFLIGHT_MESSAGES': '7'}})
 
 
 @unittest.skipUnless(shutil.which('helm'), 'Helm is required for local chart contract checks')
@@ -71,7 +69,7 @@ class PlatformRenderTest(unittest.TestCase):
     def test_real_stack_contains_workers_and_only_cf_management_ui(self):
         required = {'ioc-scale-db', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cfn-svc',
                     'ioc-scale-cf-demo-ce', 'ioc-scale-cf-mgmt-plane-ui',
-                    'ioc-scale-oxp-api', 'ioc-scale-oxp-clickhouse', 'ioc-scale-oxp-neo4j',
+                    'ioc-scale-scope-api', 'ioc-scale-oxp-clickhouse', 'ioc-scale-oxp-neo4j',
                     'ioc-scale-oxp-redis', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-otel-collector',
                     'ioc-scale-demo-example-mas-event-exporter'}
         required.update('ioc-scale-oxp-' + worker for worker in platform.WORKERS)
@@ -129,13 +127,13 @@ class PlatformRenderTest(unittest.TestCase):
         disabled = render(platform.values(env={'EXAMPLE_K8S_ANALYSIS_WORKERS': 'false'}))
         names = {item['metadata']['name'] for item in disabled if item['kind'] == 'Deployment'}
         self.assertFalse(any('ioc-scale-oxp-' + worker in names for worker in platform.WORKERS))
-        broker = next(item for item in disabled if item['kind'] == 'Job' and item['metadata']['name'].startswith('oxp-rabbitmq-init-'))
+        broker = next(item for item in disabled if item['kind'] == 'Job' and item['metadata']['name'].startswith('scope-rabbitmq-init-'))
         self.assertTrue(broker['spec']['suspend'])
         self.assertEqual(render({'stack': {'enabled': False}, 'registry': {'enabled': False}}), [])
 
     def test_canonical_mas_reaches_cognition_store_probe_and_ce_state(self):
         objects = render({'mas': {'id': 'canonical-mas'}, 'workloads': {'ioc-scale-cf-demo-ce': {'replicas': 1}}})
-        api = next(item for item in objects if item['kind'] == 'Deployment' and item['metadata']['name'] == 'ioc-scale-oxp-api')
+        api = next(item for item in objects if item['kind'] == 'Deployment' and item['metadata']['name'] == 'ioc-scale-scope-api')
         self.assertEqual(api['spec']['template']['spec']['containers'][0]['readinessProbe']['httpGet']['path'],
                          '/api/v1/cognition-store/findings?mas_id=canonical-mas&limit=1')
         state = next(item for item in objects if item['kind'] == 'ConfigMap' and item['metadata']['name'] == 'demo-state')

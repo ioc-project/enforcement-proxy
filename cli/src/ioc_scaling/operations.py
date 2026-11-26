@@ -131,7 +131,7 @@ def prepare_ce(config, identity):
     image = text(ce.get('image'), 'ce.image')
     address, health = text(ce.get('address'), 'ce.address'), text(ce.get('health_url'), 'ce.health_url')
     cfn_url = ce.get('cfn_url') or ('http://ioc-scale-cfn-svc:9002' if platform['mode'] == 'managed' else platform.get('cfn_url'))
-    oxp_url = ce.get('oxp_url') or ('http://oxp-api:8000' if platform['mode'] == 'managed' else platform.get('oxp_url'))
+    oxp_url = ce.get('oxp_url') or ('http://ioc-analytics-api:8000' if platform['mode'] == 'managed' else platform.get('oxp_url'))
     env = {'CFN_URL': text(cfn_url, 'CE CFN endpoint'), 'OXP_API_URL': text(oxp_url, 'CE OXP endpoint'),
            'CE_NAME': config.data['name'] + '-ce', 'CE_TYPE': ce.get('type', 'CASA'),
            'CE_CONFIG_FILE': '/etc/ce/config.json', 'CE_MAS_FILE': '/state/mas-id',

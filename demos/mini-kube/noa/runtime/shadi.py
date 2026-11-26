@@ -52,7 +52,7 @@ def values_overlay(base_values, images=None, namespace=NAMESPACE):
         obsolete = {'AGENT_ROLE', 'A2A_TRANSPORT', 'A2A_HTTP_URLS', 'NOA_ROLE', 'OXP_API_URL',
                     'NOA_DECISION_TIMEOUT', 'MCP_SERVER_URL', 'MCP_CONTROL_URL', 'NOA_MODERATOR_URL'}
         app['env'] = [entry for entry in app.get('env', []) if entry['name'] not in obsolete]
-        facts = {'NOA_ROLE': role, 'OXP_API_URL': 'http://oxp-api:8000', 'NOA_DECISION_TIMEOUT': '2s'}
+        facts = {'NOA_ROLE': role, 'OXP_API_URL': 'http://ioc-analytics-api:8000', 'NOA_DECISION_TIMEOUT': '2s'}
         if role == 'ingress':
             facts.update(SHADI_HOST_SERVICE='noa-caller-host', SHADI_PUBLIC_INGRESS_PORT='8000',
                          OTLP_HTTP_ENDPOINT='${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}',

@@ -203,3 +203,10 @@ does not implement a complete A2A AgentCard/server or replace the upstream A2A S
 Its SLIM mode selects the native SHADi IPC path explicitly and refuses HTTP fallback.
 
 See [Docker validation](validation.md) for the dated local evidence and limitations.
+
+### CF/SCOPE deployment migration
+
+The managed stack uses the SCOPE CF integration API, event exporter and normalization
+worker. Follow the [image selectors and migration notes](../../../docs/dependencies.md#scope-cognition-fabric-integration)
+when upgrading an existing installation. Docker demos require CF #139; retain
+existing persistent data and CE callback rules.

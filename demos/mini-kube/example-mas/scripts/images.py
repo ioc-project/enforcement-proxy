@@ -143,7 +143,7 @@ def load(cluster, images, env):
     import cf_platform
 
     if not cf_platform.analysis_workers_enabled(env):
-        inactive.update("oxp-" + name for name in cf_platform.WORKERS)
+        inactive.update("scope-" + name for name in cf_platform.WORKERS)
     cached = set(command("minikube", "image", "ls", "-p", cluster.context).splitlines())
     for image in sorted(
         {

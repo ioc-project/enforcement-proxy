@@ -55,6 +55,6 @@ class NamesTest(unittest.TestCase):
             self.assertTrue({'noa', 'noa-mcp'} <= services)
             pvc = {o['metadata']['name'] for o in objects if o['kind'] == 'PersistentVolumeClaim'}
             self.assertNotIn('postgres-data', pvc)
-            self.assertTrue({'ioc-scale-oxp-api', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-clickhouse',
+            self.assertTrue({'ioc-scale-scope-api', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-clickhouse',
                              'ioc-scale-oxp-otel-collector', 'ioc-scale-oxp-analysis'} <= deployments)
             self.assertIn(prefix+'-event-exporter', deployments)

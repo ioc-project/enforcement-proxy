@@ -91,7 +91,7 @@ def retry_failed_initializers(cluster, objects):
     for desired in objects:
         meta = desired['metadata']
         name, namespace = meta['name'], meta.get('namespace')
-        if desired['kind'] != 'Job' or not re.fullmatch(r'(demo-postgres|oxp-(clickhouse|rabbitmq))-init-[a-f0-9]{10}', name):
+        if desired['kind'] != 'Job' or not re.fullmatch(r'(demo-postgres|scope-(clickhouse|rabbitmq))-init-[a-f0-9]{10}', name):
             continue
         if namespace != NAMESPACE:
             raise ValueError('initialization Job crossed namespace boundary')

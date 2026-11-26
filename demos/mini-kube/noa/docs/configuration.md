@@ -51,8 +51,8 @@ Putting `KUBECONFIG` in the parsed native `.env` does not export it to those
 processes. New profiles use Calico, eight CPUs and ten GiB. OpenShell selects containerd
 and requires native Strict supplemental-group support; existing incompatible
 profiles are refused without data replacement. The full
-OXP analysis stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
-omits only analysis workers; it preserves CFN, OXP API, broker, stores, SDK,
+SCOPE normalization stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
+omits only the normalization worker; it preserves CFN, SCOPE API, broker, stores, SDK,
 Observe collector and CE. `MCE_CONFIG_FILE` and worker queue/concurrency settings
 remain native public platform values. Initialization Jobs are bounded and content
 addressed; workload init containers wait for their database/schema prerequisites.
@@ -60,7 +60,7 @@ addressed; workload init containers wait for their database/schema prerequisites
 The application namespace is `ioc-noa-demo`; the operator/registry namespace is
 `ioc-noa-operator`. Helm owns application resources, accounts, persistent stores
 and initialization. The operator owns generated native adapters and grants.
-During management bootstrap, OXP process readiness uses `/docs` while the
+During management bootstrap, SCOPE API readiness uses `/docs` while the
 protected applications remain stopped. Once a real canonical MAS ID exists,
 its startup/readiness probes query the real Cognition Store findings endpoint
 with that URL-encoded ID and `limit=1`, using a finite five-second timeout. The
@@ -130,7 +130,7 @@ still requires its configured pre-call context before granting a call.
 
 LLM/database credentials live in Kubernetes Secrets outside Helm values and
 rendered public configuration. Application settings use references to
-`demo-credentials`; OXP workers use `demo-worker-env`. Enforcement settings are
+`demo-credentials`; SCOPE normalization uses `demo-worker-env`. Enforcement settings are
 owned by the generated adapter, never application environment overrides.
 Audit delivery shares the configured `CF_ENFORCEMENT_*` endpoint and authentication.
 `AUDIT_QUEUE_CAPACITY` defaults to 256 and `AUDIT_RPC_TIMEOUT` to 2s. Queues are
@@ -159,7 +159,7 @@ verification; `NOA_OPENSHELL_LLM_RECEIPT_URL` selects an independent upstream
 execution counter. Focused `mcp-verify` needs neither setting.
 
 `NOA_K8S_APPLICATION_LLM_BASE_URL` optionally changes only the application's
-`AI_GATEWAY_BASE_URL` connection declaration. CF/OXP workers retain the primary
+`AI_GATEWAY_BASE_URL` connection declaration. CF/SCOPE services retain the primary
 `AI_GATEWAY_BASE_URL`; this keeps an application-specific upstream receiver
 independent from analysis-worker model calls during qualification.
 

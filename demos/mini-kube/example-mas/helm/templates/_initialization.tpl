@@ -21,7 +21,7 @@ spec:
       imagePullPolicy: IfNotPresent
       command:
         - /bin/sh
-        - {{ if eq $kind "postgres" }}/scripts/init-postgres.sh{{ else }}/scripts/init-oxp-{{ $kind }}.sh{{ end }}
+        - {{ if eq $kind "postgres" }}/scripts/init-postgres.sh{{ else }}/scripts/init-scope-{{ $kind }}.sh{{ end }}
       env:
         {{- if eq $kind "postgres" }}
         - name: PGHOST
@@ -39,7 +39,7 @@ spec:
           value: "8123"
         - name: CLICKHOUSE_NATIVE_PORT
           value: "9000"
-        - name: OXP_INIT_DELAY_SECONDS
+        - name: SCOPE_INIT_DELAY_SECONDS
           value: "5"
         - name: CLICKHOUSE_USERNAME
           valueFrom:

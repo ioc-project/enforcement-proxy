@@ -300,18 +300,18 @@ def execution_counters(cluster, namespace, workloads):
 
 def verify_context_outage(cluster, namespace, workloads, request, ui, audit, counters, identities, evidence):
     """Hold an exact real request while OXP is down; always restore its deployment."""
-    deployment = names.deployment('oxp-api')
+    deployment = names.deployment('ioc-analytics-api')
     original = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', deployment, '-o', 'json'))
     replicas = original['spec']['replicas']
     assert type(replicas) is int and replicas > 0, 'OXP must be running before its controlled outage'
     marker = 'noa-outage-' + uuid.uuid4().hex
-    entry = {'action': 'context-outage', 'dependency': 'oxp-api', 'request_marker': marker, 'passed': False}
+    entry = {'action': 'context-outage', 'dependency': 'ioc-analytics-api', 'request_marker': marker, 'passed': False}
     evidence.append(entry)
     try:
         cluster.kubectl('-n', namespace, 'scale', 'deployment/' + deployment, '--replicas=0')
         deadline = time.monotonic() + 120
         while True:
-            pods = json.loads(cluster.kubectl('-n', namespace, 'get', 'pods', '-l', 'app=oxp-api', '-o', 'json'))
+            pods = json.loads(cluster.kubectl('-n', namespace, 'get', 'pods', '-l', 'app=ioc-analytics-api', '-o', 'json'))
             if not pods['items']:
                 break
             assert time.monotonic() < deadline, 'OXP did not stop'
@@ -336,7 +336,7 @@ def verify_context_outage(cluster, namespace, workloads, request, ui, audit, cou
                 time.sleep(1)
     finally:
         cluster.kubectl('-n', namespace, 'scale', 'deployment/' + deployment, '--replicas=' + str(replicas))
-        cluster.wait('oxp-api')
+        cluster.wait('ioc-analytics-api')
 
 
 def verify(cluster, root, namespace, workloads, wait_proxies, request, *, binding_workloads=None, runtime_ready=None):

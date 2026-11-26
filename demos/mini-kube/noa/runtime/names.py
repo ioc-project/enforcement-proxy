@@ -13,10 +13,9 @@ SUFFIXES = {'noa': 'api', 'noa-moderator': 'moderator', 'noa-schedule-agent': 's
             'noa-mcp': 'mcp', 'noa-ui': 'ui', 'operator': 'enforcement-operator',
             'event-exporter': 'event-exporter'}
 PLATFORM = {name: 'ioc-scale-oxp-' + suffix for name, suffix in {
-    'rabbitmq': 'rabbitmq', 'oxp-api': 'api', 'redis': 'redis', 'neo4j': 'neo4j',
+    'rabbitmq': 'rabbitmq', 'ioc-analytics-api': 'scope-api', 'redis': 'redis', 'neo4j': 'neo4j',
     'clickhouse-server': 'clickhouse', 'otel-collector': 'otel-collector',
-    **{worker: worker for worker in ('norm', 'embedding', 'mce', 'grouping', 'hierarchical-grouping',
-                                   'analysis', 'decision-block', 'stateful-eval')}}.items()}
+    'norm': 'norm'}.items()}
 
 
 def prefix(env=None):
@@ -47,3 +46,6 @@ def role(name, env=None):
         return fixed
     selected = prefix(env) + "-"
     return next((key for key, suffix in SUFFIXES.items() if selected + suffix == name), name)
+
+# The renamed API needs a new Deployment because its selector changes.
+PLATFORM['ioc-analytics-api'] = 'ioc-scale-scope-api'

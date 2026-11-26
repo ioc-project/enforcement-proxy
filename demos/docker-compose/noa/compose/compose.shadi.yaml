@@ -16,7 +16,7 @@ x-noa-common: &noa_common
   tmpfs: [/tmp]
   environment: &noa_env
     OTLP_HTTP_ENDPOINT: http://otel-collector:4318
-    OXP_API_URL: http://oxp-api:8000
+    OXP_API_URL: http://ioc-analytics-api:8000
     AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
     AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
     NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
@@ -131,7 +131,7 @@ services:
     environment:
       NOA_ROLE: ingress
       OTLP_HTTP_ENDPOINT: http://otel-collector:4318
-      OXP_API_URL: http://oxp-api:8000
+      OXP_API_URL: http://ioc-analytics-api:8000
       NOA_DECISION_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
       SHADI_HOST_SERVICE: noa-caller-host
       A2A_HTTP_URLS: '{"planner":"http://noa-moderator:8000/shadi/ask"}'
