@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Visible Kubernetes names follow the Compose container_name contract."""
+"""Kubernetes names preserve storage identities while adopting the SCOPE API."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -56,5 +56,5 @@ class NamesTest(unittest.TestCase):
             pvc = {o['metadata']['name'] for o in objects if o['kind'] == 'PersistentVolumeClaim'}
             self.assertNotIn('postgres-data', pvc)
             self.assertTrue({'ioc-scale-scope-api', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-clickhouse',
-                             'ioc-scale-oxp-otel-collector', 'ioc-scale-oxp-analysis'} <= deployments)
+                             'ioc-scale-oxp-otel-collector', 'ioc-scale-oxp-norm'} <= deployments)
             self.assertIn(prefix+'-event-exporter', deployments)
