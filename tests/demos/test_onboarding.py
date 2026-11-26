@@ -214,10 +214,10 @@ class CfContractTest(unittest.TestCase):
     def test_the_command_exits_zero_when_conforming_and_two_when_not(self):
         self.assertEqual(self.run_checker(conforming(self.contract)).returncode, 0)
         broken = copy.deepcopy(conforming(self.contract))
-        broken["services"].pop("mce")
+        broken["services"].pop("norm")
         result = self.run_checker(broken)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("service mce is missing", result.stderr)
+        self.assertIn("service norm is missing", result.stderr)
         self.assertIn("update the contract and the demo together", result.stderr)
 
     def test_an_empty_rendering_is_not_checked_but_a_malformed_one_fails(self):
