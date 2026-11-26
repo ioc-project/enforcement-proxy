@@ -46,7 +46,7 @@ func ListBindings(ctx context.Context, reader client.Reader, config common.Confi
 			return nil, err
 		}
 		for _, binding := range list.Items {
-			if binding.GetAnnotations()[SourceAnnotation] == source {
+			if binding.GetAnnotations()[SourceAnnotation] == source && OwnedByInstallation(&binding, config) {
 				result = append(result, binding)
 			}
 		}

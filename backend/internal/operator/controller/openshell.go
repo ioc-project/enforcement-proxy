@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	openshellmiddleware "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/openshell"
+	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	statusreport "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/status"
 	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
 	state "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/state"
@@ -35,7 +36,7 @@ func (r *Reconciler) openShellKubeBinding(ctx context.Context, source *corev1.Co
 	err := r.Get(ctx, client.ObjectKeyFromObject(b), b)
 	if apierrors.IsNotFound(err) {
 		b.SetLabels(map[string]string{ownerLabel: name})
-		b.SetAnnotations(map[string]string{canonicalSourceAnnotation: source.Name, openShellSourceAnnotation: "true"})
+		b.SetAnnotations(map[string]string{canonicalSourceAnnotation: source.Name, openShellSourceAnnotation: "true", kube.InstallationAnnotation: kube.InstallationOwner(r.Config)})
 		b.SetFinalizers([]string{finalizer})
 		b.Object["spec"] = map[string]any{"masName": source.Name, "masUID": string(source.UID), "workloadName": source.Name, "deploymentUID": string(source.UID), "profileName": source.Name, "configurationHash": "pending"}
 		return b, r.Create(ctx, b)
@@ -43,7 +44,7 @@ func (r *Reconciler) openShellKubeBinding(ctx context.Context, source *corev1.Co
 	if err != nil {
 		return nil, err
 	}
-	if b.GetDeletionTimestamp() != nil || b.GetLabels()[ownerLabel] != name || b.GetAnnotations()[canonicalSourceAnnotation] != source.Name || b.GetAnnotations()[openShellSourceAnnotation] != "true" {
+	if !kube.OwnedByInstallation(b, r.Config) || b.GetDeletionTimestamp() != nil || b.GetLabels()[ownerLabel] != name || b.GetAnnotations()[canonicalSourceAnnotation] != source.Name || b.GetAnnotations()[openShellSourceAnnotation] != "true" {
 		return nil, errors.New("OpenShell binding ownership differs")
 	}
 	return b, nil

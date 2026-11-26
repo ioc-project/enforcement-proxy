@@ -18,12 +18,51 @@ installations must use different IDs and retain distinct resource names and
 non-overlapping ownership. The lease name hashes the ID to a bounded Kubernetes-safe
 name. This does not make the node guard multi-owner or change workload ownership.
 
-The chart uses `Recreate` for operator upgrades so a controller using the former
-fixed lease cannot overlap one using the installation-scoped lease. Custom
-deployments must stop **all** old replicas of the installation before starting
-the new version (also on rollback). Do not change the installation ID to perform
-an upgrade. Reconciliation pauses during replacement; existing fail-closed
-activation leases may expire until the new controller requalifies workloads.
+Both shipped charts use `Recreate` and a Pod-template migration annotation
+(`ioc.cisco.com/leader-election: installation-v1`). The annotation replaces the
+legacy Pod even when its image reference remains `:latest`; use a qualified
+version/digest for repeatable upgrades. This marker covers this migration, not
+every future change to a mutable image tag.
+
+**Crossing the legacy election boundary requires a maintenance window, including
+Helm rollback.** An older chart restores its old rollout strategy and Lease;
+`Recreate` in the new chart cannot protect that rollback. Suspend GitOps/automation
+that could restart operators, then stop **every operator in the operator namespace**
+before upgrading or rolling back across this boundary:
+
+```sh
+kubectl -n "$OPERATOR_NAMESPACE" scale deployment \
+  -l app.kubernetes.io/name=ioc-operator --replicas=0
+kubectl -n "$OPERATOR_NAMESPACE" wait --for=delete pod \
+  -l app.kubernetes.io/name=ioc-operator --timeout=180s
+# Confirm no operator Pods remain, including custom/unlabelled deployments.
+# Only then run helm upgrade ... or helm rollback "$RELEASE" "$REVISION" --wait.
+```
+
+Do not restart another installation in that namespace while a legacy operator is
+running: it watches all identity inputs and ignores installation ownership. Move
+independent installations to separate operator namespaces before such a rollback.
+Do not change installation IDs to upgrade. Existing fail-closed activation leases
+may expire during this pause.
+
+Each identity ConfigMap and generated MediationBinding carries
+`ioc.cisco.com/installation-owner: <operator-namespace>/<INSTALLATION_ID>`.
+Only that installation reconciles or writes status for it, even when workload
+namespace scopes overlap. Conflicting assignments to the same Deployment still
+fail closed. The charts stamp their identity ConfigMaps; manually managed inputs
+must carry the same annotation. Unmarked/foreign bindings are never adopted.
+
+For existing bindings, while controllers are stopped, inspect the original source
+ConfigMap/UID, workload owner and runtime epoch to establish their installation.
+Annotate only individually verified bindings (and manually managed identity inputs):
+
+```sh
+kubectl -n "$WORKLOAD_NAMESPACE" annotate mediationbinding "$BINDING" \
+  "ioc.cisco.com/installation-owner=$OPERATOR_NAMESPACE/$INSTALLATION_ID"
+```
+
+Never bulk-assign unknown bindings or overwrite another owner's annotation.
+Unresolved bindings remain fenced; recover their ownership before resuming.
 
 Native SHADi also requires `operator.runtime.SHADI_HOST_IMAGE`,
 `SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE`. Supply qualified immutable

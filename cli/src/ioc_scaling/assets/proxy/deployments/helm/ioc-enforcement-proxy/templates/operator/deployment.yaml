@@ -20,6 +20,8 @@ spec:
       app.kubernetes.io/instance: {{ .Release.Name }}
   template:
     metadata:
+      annotations:
+        ioc.cisco.com/leader-election: installation-v1
       labels:
         {{- include "operator.labels" . | nindent 8 }}
     spec:

@@ -40,7 +40,7 @@ func TestPhysicalReplacementResumesRetirementBeforePublishingResources(t *testin
 	if err := c.Update(ctx, dep); err != nil {
 		t.Fatal(err)
 	}
-	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "adapter": "openshell", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-agent\n"}}
+	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "team", "adapter": "openshell", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-agent\n"}}
 	if err := c.Create(ctx, source); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestPhysicalReplacementResumesRetirementBeforePublishingResources(t *testin
 	b := kube.Object(kube.BindingGVK, "team", name)
 	b.SetUID("binding-uid")
 	b.SetLabels(map[string]string{kube.OwnerLabel: name})
-	b.SetAnnotations(map[string]string{kube.SourceAnnotation: source.Name, "ioc.cisco.com/openshell-source": "true"})
+	b.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", kube.SourceAnnotation: source.Name, "ioc.cisco.com/openshell-source": "true"})
 	ids, err := reconciler.DecodeIdentity(strings.NewReader(source.Data["identity.yaml"]))
 	if err != nil {
 		t.Fatal(err)
@@ -136,7 +136,7 @@ func TestDeletingOpenShellBindingFinalizesWithoutValidSource(t *testing.T) {
 				r, c, _, _ := fixture.Fixture(t)
 				r.Config.Installation, r.Config.WorkloadNamespaces = "installation", []string{"team"}
 				if sourceExists {
-					source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}}
+					source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}}
 					if err := c.Create(ctx, source); err != nil {
 						t.Fatal(err)
 					}
@@ -144,7 +144,7 @@ func TestDeletingOpenShellBindingFinalizesWithoutValidSource(t *testing.T) {
 				b := kube.Object(kube.BindingGVK, "team", "binding")
 				b.SetUID("binding-uid")
 				b.SetFinalizers([]string{kube.Finalizer, "example.com/other-owner"})
-				annotations := map[string]string{kube.SourceAnnotation: "source", "ioc.cisco.com/openshell-source": "true"}
+				annotations := map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", kube.SourceAnnotation: "source", "ioc.cisco.com/openshell-source": "true"}
 				if lostReceipt {
 					annotations["ioc.cisco.com/openshell-receipt-issued"] = "true"
 				}
@@ -198,7 +198,7 @@ func TestCanonicalOpenShellPublishesIdentityRevisionBeforeActivation(t *testing.
 			if err := c.Update(ctx, dep); err != nil {
 				t.Fatal(err)
 			}
-			source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "adapter": "openshell", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-agent\n"}}
+			source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "team", "adapter": "openshell", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-agent\n"}}
 			if err := c.Create(ctx, source); err != nil {
 				t.Fatal(err)
 			}
@@ -217,7 +217,7 @@ func TestCanonicalOpenShellPublishesIdentityRevisionBeforeActivation(t *testing.
 			b := kube.Object(kube.BindingGVK, "team", name)
 			b.SetUID("binding-uid")
 			b.SetLabels(map[string]string{kube.OwnerLabel: name})
-			b.SetAnnotations(map[string]string{kube.SourceAnnotation: source.Name, "ioc.cisco.com/openshell-source": "true"})
+			b.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", kube.SourceAnnotation: source.Name, "ioc.cisco.com/openshell-source": "true"})
 			ids, err := reconciler.DecodeIdentity(strings.NewReader(source.Data["identity.yaml"]))
 			if err != nil {
 				t.Fatal(err)

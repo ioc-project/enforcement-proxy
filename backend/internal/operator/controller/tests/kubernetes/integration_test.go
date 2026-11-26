@@ -205,7 +205,7 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 	if dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 || dep.Spec.Template.Spec.DNSPolicy != corev1.DNSClusterFirst {
 		t.Fatal("real API did not default Deployment replicas/DNS policy")
 	}
-	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: catalogNS, Name: "canonical", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": ns, "adapter": "envoy", "identity.yaml": "workspace: default\nmas_id: qualification-mas\nworkloads:\n- workload_ref: kubernetes:" + ns + "/Deployment:agent\n  kind: agent\n  agent_id: qualification-agent\nexternal_destinations:\n- setting: OPENAI_BASE_URL\n  agent_id: qualification-provider\n"}}
+	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: catalogNS, Name: "canonical", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": ns, "adapter": "envoy", "identity.yaml": "workspace: default\nmas_id: qualification-mas\nworkloads:\n- workload_ref: kubernetes:" + ns + "/Deployment:agent\n  kind: agent\n  agent_id: qualification-agent\nexternal_destinations:\n- setting: OPENAI_BASE_URL\n  agent_id: qualification-provider\n"}}
 	if err := admin.Create(ctx, source); err != nil {
 		t.Fatal(err)
 	}

@@ -66,6 +66,9 @@ func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.R
 	if err != nil {
 		return ctrl.Result{}, err
 	}
+	if !kube.OwnedByInstallation(source, r.Config) {
+		return ctrl.Result{}, nil
+	}
 	if source.DeletionTimestamp != nil || source.Labels[IdentityConfigLabel] != "true" {
 		return ctrl.Result{}, r.retireCanonical(ctx, name, nil)
 	}
@@ -172,7 +175,7 @@ func (r *Reconciler) canonicalBindings(ctx context.Context, source string) ([]un
 
 func (r *Reconciler) suspendCanonical(ctx context.Context, source, reason string) error {
 	cm := &corev1.ConfigMap{}
-	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: source}, cm); err == nil && cm.Labels[IdentityConfigLabel] == "true" {
+	if err := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: source}, cm); err == nil && cm.Labels[IdentityConfigLabel] == "true" && kube.OwnedByInstallation(cm, r.Config) {
 		if err := statusreport.Identity(ctx, r, cm, "Suspended", reason); err != nil {
 			return err
 		}
@@ -449,13 +452,16 @@ func (r *Reconciler) pendingCanonicalBinding(ctx context.Context, mas *unstructu
 	err := r.Get(ctx, client.ObjectKeyFromObject(b), b)
 	if apierrors.IsNotFound(err) {
 		b.Object["spec"] = map[string]interface{}{"masName": mas.GetName(), "masUID": string(mas.GetUID()), "masID": r.canonical.ids.MASID, "workloadName": workload, "deploymentUID": "", "profileName": r.canonical.source.Name, "configurationHash": "", "identityRevision": r.canonical.revision}
-		b.SetAnnotations(map[string]string{canonicalSourceAnnotation: r.canonical.source.Name})
+		b.SetAnnotations(map[string]string{canonicalSourceAnnotation: r.canonical.source.Name, kube.InstallationAnnotation: kube.InstallationOwner(r.Config)})
 		b.SetFinalizers([]string{finalizer})
 		if err := r.Create(ctx, b); err != nil {
 			return err
 		}
 	} else if err != nil {
 		return err
+	}
+	if !kube.OwnedByInstallation(b, r.Config) {
+		return diagnosticError("binding belongs to another or unknown installation")
 	}
 	if err := r.reporter().Fail(ctx, b, reason); err != nil {
 		return err

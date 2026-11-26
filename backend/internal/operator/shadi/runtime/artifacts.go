@@ -51,7 +51,7 @@ func (r *Runtime) Binding(ctx context.Context, source *corev1.ConfigMap) (*unstr
 		name := "ioc-shadi-" + common.Hash([]byte(r.Config.Installation + "|" + namespace + "|" + string(source.UID)))[:20]
 		binding = kube.Object(kube.BindingGVK, namespace, name)
 		if err := r.Get(ctx, client.ObjectKeyFromObject(binding), binding); apierrors.IsNotFound(err) {
-			binding.SetAnnotations(map[string]string{kube.SourceAnnotation: source.Name, shadiCredentialEpoch: "1"})
+			binding.SetAnnotations(map[string]string{kube.SourceAnnotation: source.Name, shadiCredentialEpoch: "1", kube.InstallationAnnotation: kube.InstallationOwner(r.Config)})
 			binding.SetLabels(map[string]string{kube.OwnerLabel: name})
 			binding.Object["spec"] = map[string]interface{}{"masName": source.Name, "masUID": string(source.UID), "workloadName": source.Name, "deploymentUID": string(source.UID), "profileName": source.Name, "configurationHash": "pending"}
 			return binding, r.Create(ctx, binding)
@@ -65,7 +65,7 @@ func (r *Runtime) Binding(ctx context.Context, source *corev1.ConfigMap) (*unstr
 		originalUID = oldUID
 	}
 	expected := "ioc-shadi-" + common.Hash([]byte(r.Config.Installation + "|" + namespace + "|" + originalUID))[:20]
-	if oldUID == "" || binding.GetName() != expected || binding.GetDeletionTimestamp() != nil || binding.GetAnnotations()[kube.SourceAnnotation] != source.Name || binding.GetLabels()[kube.OwnerLabel] != binding.GetName() {
+	if !kube.OwnedByInstallation(binding, r.Config) || oldUID == "" || binding.GetName() != expected || binding.GetDeletionTimestamp() != nil || binding.GetAnnotations()[kube.SourceAnnotation] != source.Name || binding.GetLabels()[kube.OwnerLabel] != binding.GetName() {
 		return nil, fmt.Errorf("SHADi binding ownership differs")
 	}
 	for field, want := range map[string]string{"masName": source.Name, "workloadName": source.Name, "profileName": source.Name, "deploymentUID": oldUID} {

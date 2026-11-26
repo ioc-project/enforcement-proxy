@@ -18,7 +18,7 @@ func TestCanonicalOpenShellReportsNativePrerequisitesWithoutMutatingWorkload(t *
 	r, c, dep, _ := fixture.Fixture(t)
 	r.Config.Installation = "installation"
 	r.Config.WorkloadNamespaces = []string{"team"}
-	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "openshell-source", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "adapter": "openshell", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-agent\n"}}
+	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "openshell-source", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "team", "adapter": "openshell", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-agent\n"}}
 	if err := c.Create(context.Background(), source); err != nil {
 		t.Fatal(err)
 	}

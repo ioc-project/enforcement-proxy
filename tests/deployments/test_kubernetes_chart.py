@@ -11,17 +11,38 @@ ROOT = Path(__file__).resolve().parents[2]
 CHART = ROOT / 'deployments/helm/ioc-enforcement-proxy'
 
 class KubernetesChartTests(unittest.TestCase):
-    def test_operator_upgrade_does_not_overlap_legacy_and_scoped_elections(self):
+    def test_operator_upgrade_replaces_even_an_unchanged_latest_image(self):
         charts = (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy')
         for chart in charts:
             with self.subTest(chart=chart):
                 result = subprocess.run(['helm', 'template', 'test', str(chart),
-                                         '-f', str(chart / 'tests/operator-values.yaml')],
+                                         '-f', str(chart / 'tests/operator-values.yaml'),
+                                         '--set-string', 'operator.image.tag=latest'],
                                         text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 deployment = next(obj for obj in yaml.safe_load_all(result.stdout)
                                   if obj and obj['kind'] == 'Deployment')
                 self.assertEqual(deployment['spec']['strategy'], {'type': 'Recreate'})
+                template = deployment['spec']['template']
+                self.assertEqual(template['metadata']['annotations']['ioc.cisco.com/leader-election'],
+                                 'installation-v1')
+                self.assertEqual(template['spec']['containers'][0]['imagePullPolicy'], 'Always')
+                self.assertTrue(template['spec']['containers'][0]['image'].endswith(':latest'))
+
+    def test_identity_is_bound_to_installation_in_both_charts(self):
+        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+            with self.subTest(chart=chart):
+                result = subprocess.run(['helm', 'template', 'test', str(chart), '--namespace', 'catalog',
+                                         '-f', str(chart / 'tests/operator-values.yaml'),
+                                         '-f', str(chart / 'examples/automatic-identities.values.yaml'),
+                                         '--set-string', 'operator.installationID=installation-a'],
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                identity = next(obj for obj in yaml.safe_load_all(result.stdout)
+                                if obj and obj['kind'] == 'ConfigMap'
+                                and obj['metadata']['name'] == 'travel-prod-identity')
+                self.assertEqual(identity['metadata']['annotations']['ioc.cisco.com/installation-owner'],
+                                 'catalog/installation-a')
 
     def test_operator_installation_has_no_local_audit_services(self):
         docs = self.render()
