@@ -42,7 +42,7 @@
     "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "66b39ad494e72e557488a2382b2036bfaa4f506130f43695460c043b05870f59",
     "proxy/deployments/helm/ioc-enforcement-proxy/Chart.yaml": "f4720facb2ffd10d6eb3ef1f3686c869c81e3aefd11f9d20514979a55215588a",
     "proxy/deployments/helm/ioc-enforcement-proxy/LICENSE.txt": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
-    "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "6baae4ea5f058e60d9e92cfa6b39db69de72842eae5b843b22782b7f8f965515",
+    "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "82ef5cfc300631860252dea7466114a4ec440b98652dc0b294944eece3ed4ea5",
     "proxy/deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml": "ea404a330b2e07e0786c47ebf6e27ad0b18a6dbc287c0d43a78b838fd68d5965",
     "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "2b7edae105b186a8109f2ed5341fa0e9c85e58685c19b48f50753ca1612baf46",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/_helpers.tpl": "d8fcc505f2e988b34375b4a8a6b95cdc3772f3c3d11fa5b0477fb8080697c3f2",
@@ -51,7 +51,7 @@
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/deployment.yaml": "8a48228f50d683baa940814fb1188bc142f90b6bbaa658095f4e01ddf1a21173",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/identities.yaml": "daf558d64a983b7eb5403c75f2d69e16d2752d033f2fb315072149f0ab907d65",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/mediationbindings-crd.yaml": "330e9e94fdaacbd7edb3b0dd8e99550ee716580c0a29bc1b68a040f12000759c",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml": "af2eac0d1861fa761695f2ee93a97a02f3f0ba1fd3006cfcea3a8681274f8853",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml": "712dc37b64e7aaaaf01048b27f8a4c0a64635b4cd634346c16583417920f49c1",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/openshell-rbac.yaml": "1e142f44fa14035875396aca68dc4e2bba1ae36fce4be0b48776da7aec923930",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "39d1ad6f1f99e78ca4c3030d45b618c5d4a286744e6143101e3ab9332ce55611",
     "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "70ce80a678d9720175572679c7cda7adf375c00a2dee563f92805fde7e8565df",
@@ -63,7 +63,8 @@
     "proxy/scripts/runtime/install_openshell_cli.py": "b0d67ceb9eaa30efd0fbebc49e15aeb47af974148c29e44c707cc8095d206b08",
     "proxy/scripts/runtime/native_storage.py": "a90c7a007b9c107f77ab6d5b09f2823102251381470068a9997e87f075bb76a3",
     "proxy/scripts/runtime/openshell_tunnels.py": "de1d36d7c7108ea537303e841c0a01502a6b62b14aa1e7f3aedde0cdc957fd18",
-    "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "496174bdf8e43ad02369c3378607e7a8df95abe944f7c0f5ce46f2a354251066"
+    "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "496174bdf8e43ad02369c3378607e7a8df95abe944f7c0f5ce46f2a354251066",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_node-guard.tpl": "944e59d0eac7d5479b07952737b92161ebe187fca0f1320f29ff6d7fe4b601d1"
   },
   "monorepo_adaptations": {
     "files": [
@@ -152,6 +153,6 @@
     "public_builds": "Proxy resources use public CF module resolution without a build token; the pinned merged CF #135 revision is publicly retrievable. Proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback.",
     "scope_integration": "Align with ioc-project/cognition-fabric PR #139 at 90383c4add84dc22c44009cbdaf1e43db78efacd: ioc-analytics-api, scope initializers, scope-norm-worker only and the SCOPE CF event exporter. Enable CF endpoints, fan out OTLP logs, keep callbacks opt-in and preserve persistent storage identities. Historical import revisions remain unchanged.",
     "operator_leader_election": "Scope election and reconciliation by installation; migration marker forces replacement. Require drained migration, explicit legacy binding ownership and a verified legacy image digest when restoring mutable-tag Helm revisions.",
-    "node_guard_owner": "Bind the node guard to its Helm namespace/release and document singleton ownership, serialized reconciliation and explicit legacy retirement."
+    "node_guard_owner": "Persistent cluster Lease plus per-node ownership record, immutable versioned configuration and legacy-drain/image-contract checks; preserve imported runtime inputs."
   }
 }

@@ -8,6 +8,14 @@
 {{- $conflist := required "nodeGuard.conflist required; no auto-discovery" .Values.nodeGuard.conflist }}
 {{- $transports := required "nodeGuard.transportImages must pin trusted transport images" .Values.nodeGuard.transportImages }}
 {{- $installers := required "nodeGuard.installerImages must pin trusted artifact installer images" .Values.nodeGuard.installerImages }}
+{{- $owner := printf "%s/%s" .Release.Namespace .Release.Name }}
+{{- $config := dict "owner" $owner "namespaces" $namespaces "dnsIPs" .Values.nodeGuard.dnsIPs "transportImages" $transports "installerImages" $installers | toJson }}
+{{- $settingsName := printf "%s-ng-v1-%s" (include "ep.fullname" . | trunc 39 | trimSuffix "-") ($config | sha256sum | trunc 12) }}
+{{- $claimRole := printf "ioc-node-guard-claim-%s" ($owner | sha256sum | trunc 16) }}
+{{/* Never allow a legacy installer to keep writing while ownership is migrated. */}}
+{{- range $resource := list (dict "api" "apps/v1" "kind" "DaemonSet") (dict "api" "v1" "kind" "Pod") }}
+{{- include "nodeGuard.requireDrainedLegacy" ((lookup $resource.api $resource.kind "" "").items | default list) }}
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -17,10 +25,40 @@ metadata:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "ep.fullname" . }}-node-guard
+  name: {{ $settingsName }}
   namespace: {{ .Release.Namespace }}
+immutable: true
 data:
-  plugin.json: {{ dict "owner" (printf "%s/%s" .Release.Namespace .Release.Name) "namespaces" $namespaces "dnsIPs" .Values.nodeGuard.dnsIPs "transportImages" $transports "installerImages" $installers | toJson | quote }}
+  plugin.json: {{ $config | quote }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $claimRole }}
+  namespace: kube-system
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [ioc-node-guard-owner]
+    verbs: [get]
+  # Kubernetes cannot restrict top-level create by resourceNames. No update/delete.
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $claimRole }}
+  namespace: kube-system
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "ep.fullname" . }}-node-guard
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $claimRole }}
 {{- range $namespace := $namespaces }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -53,6 +91,7 @@ kind: DaemonSet
 metadata:
   name: {{ include "ep.fullname" . }}-node-guard
   namespace: {{ .Release.Namespace }}
+  annotations: {ioc.cisco.com/node-guard-ownership: cluster-v1}
   labels:
     {{- include "ep.labels" . | nindent 4 }}
     app.kubernetes.io/component: ioc-node-guard
@@ -62,7 +101,7 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/component: ioc-node-guard, app.kubernetes.io/instance: {{ .Release.Name | quote }}}
-      annotations: {sidecar.istio.io/inject: "false"}
+      annotations: {sidecar.istio.io/inject: "false", ioc.cisco.com/node-guard-ownership: cluster-v1}
     spec:
       # Recover copied CNI credentials without invoking that CNI for the installer.
       hostNetwork: true
@@ -72,7 +111,15 @@ spec:
       containers:
         - name: install
           image: {{ $image | quote }}
-          command: [python3, /usr/local/libexec/ioc-node-guard-install.py]
+          # An unchanged legacy image must fail before it can consume the new config.
+          command:
+            - python3
+            - -c
+            - >-
+              import runpy, sys;
+              installer = runpy.run_path('/usr/local/libexec/ioc-node-guard-install.py');
+              installer.get('OWNERSHIP_PROTOCOL') == 'cluster-v1' or sys.exit('incompatible node guard installer image');
+              installer['main']()
           env:
             - {name: GUARD_IMAGE, value: {{ $image | quote }}}
             - {name: CNI_CONFLIST, value: {{ $conflist | quote }}}
@@ -100,7 +147,7 @@ spec:
         - name: config
           hostPath: {path: /etc/cni/net.d, type: Directory}
         - name: settings
-          configMap: {name: {{ include "ep.fullname" . }}-node-guard}
+          configMap: {name: {{ $settingsName }}}
         - name: signing
           secret: {secretName: {{ $secret }}, defaultMode: 256}
         - name: temp

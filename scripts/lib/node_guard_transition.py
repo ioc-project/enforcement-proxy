@@ -30,6 +30,11 @@ def retire(cluster, command, namespace, operator_namespace, release):
     if [n["metadata"]["name"] for n in objects("nodes")] != [cluster.context]:
         raise ValueError("node guard retirement requires the dedicated Minikube node")
     check_pods()
+    raw_claim = cluster.kubectl("get", "lease", "ioc-node-guard-owner", "-n", "kube-system",
+                               "--ignore-not-found", "-o", "json", "--request-timeout=5s")
+    claim = json.loads(raw_claim) if raw_claim.strip() else None
+    if claim and claim.get("spec", {}).get("holderIdentity") != f"{operator_namespace}/{release}":
+        raise ValueError("node guard cluster claim belongs to another Helm release")
     installers = objects("daemonsets", "-A", "-l", INSTALLER)
     if len(installers) > 1:
         raise ValueError("multiple node guard installers share the Minikube node")
@@ -59,3 +64,12 @@ def retire(cluster, command, namespace, operator_namespace, release):
     result = command("minikube", "ssh", "-p", cluster.context, "--", remote)
     if result.strip():
         print(result.strip(), flush=True)
+    # This helper verified a dedicated single node and drained all installers/Pods.
+    # A cluster-wide claim must never be released by a per-node installer.
+    if claim:
+        options = {"apiVersion": "v1", "kind": "DeleteOptions",
+                   "preconditions": {"uid": claim["metadata"]["uid"],
+                                     "resourceVersion": claim["metadata"]["resourceVersion"]}}
+        cluster.kubectl("delete", "--raw",
+                        "/apis/coordination.k8s.io/v1/namespaces/kube-system/leases/ioc-node-guard-owner",
+                        "-f", "-", "--request-timeout=15s", data=json.dumps(options))

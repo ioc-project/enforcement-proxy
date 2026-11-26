@@ -57,6 +57,7 @@ This is local exported work state, not live remote state or runtime verification
 | `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iu1h` | Fix remaining PR365 retirement ownership and watch gaps | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
+| `jck5` | Reject conflicting node-guard installers before host mutation | closed | P1 | copasseron | — |
 | `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
@@ -98,7 +99,6 @@ This is local exported work state, not live remote state or runtime verification
 | `fd0o` | Align generated Compose TLS with strict peer-binding resumption requirements | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | rafaelsi | — |
 | `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
-| `jck5` | Reject conflicting node-guard installers before host mutation | closed | P2 | copasseron | — |
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
 | `n6yr` | NOA demo bootstrap registers the MAS agents in the CFN | closed | P2 | — | — |

@@ -22,6 +22,11 @@ transition = importlib.util.module_from_spec(transition_spec)
 transition_spec.loader.exec_module(transition)
 
 class NodeGuardInstallerTests(unittest.TestCase):
+    def setUp(self):
+        # API ownership is exercised separately; these tests isolate node state.
+        self.claim = patch.object(installer, 'claim_cluster').start()
+        self.addCleanup(patch.stopall)
+
     def test_transition_drains_the_owned_installer_before_editing_the_node(self):
         meta = {'name': 'demo-guard', 'namespace': 'operator', 'uid': 'guard-uid', 'resourceVersion': '12',
                 'annotations': {'meta.helm.sh/release-name': 'demo', 'meta.helm.sh/release-namespace': 'operator'}}
@@ -29,6 +34,8 @@ class NodeGuardInstallerTests(unittest.TestCase):
         cluster = Mock(context='ioc-noa-test')
 
         def kubectl(verb, resource, *args, **kwargs):
+            if resource == 'lease':
+                return ''
             if verb == 'delete':
                 self.assertEqual(json.loads(kwargs['data'])['preconditions'], {'uid': 'guard-uid', 'resourceVersion': '12'})
                 return ''
@@ -42,7 +49,7 @@ class NodeGuardInstallerTests(unittest.TestCase):
             self.assertEqual(args[:5], ('minikube', 'ssh', '-p', cluster.context, '--'))
             self.assertEqual(shlex.split(args[-1])[-3:], ['remove', 'team', 'operator/demo'])
             self.assertEqual(cluster.kubectl.call_args.args[:2], ('get', 'pods'))
-            self.assertEqual(cluster.kubectl.call_args_list[3].args[:2], ('delete', '--raw'))
+            self.assertEqual(cluster.kubectl.call_args_list[4].args[:2], ('delete', '--raw'))
             return ''
 
         transition.retire(cluster, command, 'team', 'operator', 'demo')
@@ -58,6 +65,44 @@ class NodeGuardInstallerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'protected Pods'):
             transition.retire(cluster, command, 'team', 'operator', 'demo')
         command.assert_not_called()
+
+    def test_transition_releases_claim_only_after_successful_owned_node_cleanup(self):
+        for owner, fail in (('operator/demo', False), ('operator/demo', True), ('operator/foreign', False)):
+            with self.subTest(owner=owner, failure=fail):
+                cluster = Mock(context='ioc-noa-test')
+                claim = {'metadata': {'uid': 'claim-uid', 'resourceVersion': '7'},
+                         'spec': {'holderIdentity': owner}}
+                events = []
+
+                def kubectl(verb, resource, *args, **kwargs):
+                    if resource == 'lease':
+                        return json.dumps(claim)
+                    if verb == 'delete':
+                        events.append('release')
+                        self.assertEqual(json.loads(kwargs['data'])['preconditions'],
+                                         {'uid': 'claim-uid', 'resourceVersion': '7'})
+                        return ''
+                    return json.dumps({'items': [{'metadata': {'name': cluster.context}}]
+                                       if resource == 'nodes' else []})
+
+                def command(*args):
+                    events.append('cleanup')
+                    if fail:
+                        raise RuntimeError('cleanup failed')
+                    return ''
+
+                cluster.kubectl.side_effect = kubectl
+                if owner != 'operator/demo':
+                    with self.assertRaisesRegex(ValueError, 'cluster claim belongs'):
+                        transition.retire(cluster, command, 'team', 'operator', 'demo')
+                    self.assertEqual(events, [])
+                elif fail:
+                    with self.assertRaisesRegex(RuntimeError, 'cleanup failed'):
+                        transition.retire(cluster, command, 'team', 'operator', 'demo')
+                    self.assertEqual(events, ['cleanup'])
+                else:
+                    transition.retire(cluster, command, 'team', 'operator', 'demo')
+                    self.assertEqual(events, ['cleanup', 'release'])
 
     def test_remove_retains_current_chain_and_is_retryable(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -132,7 +177,7 @@ class NodeGuardInstallerTests(unittest.TestCase):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 host = root / 'host'; host.mkdir()
-                source = root / 'settings.json'; source.write_text('{}')
+                source = root / 'settings.json'; source.write_text('{"owner":"operator/demo"}')
                 selected = host / '10-test.conflist'
                 original = json.dumps({'cniVersion': version, 'plugins': [{'type': 'calico'}]}).encode()
                 selected.write_bytes(original)
@@ -239,6 +284,50 @@ class NodeGuardInstallerTests(unittest.TestCase):
                 installer.reconcile(**args)
             self.assertFalse((host / 'ioc-node-guard').exists())
             self.assertEqual(list(args['binary_dir'].iterdir()), [])
+
+    def test_cluster_claim_failure_prevents_all_host_writes(self):
+        for error in (ValueError('foreign owner'), OSError('API unavailable')):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                host, args, env = self.installation(Path(directory))
+                before = self.installed_files(host, args['binary_dir'])
+                self.claim.side_effect = error
+                with patch.dict(os.environ, env), self.assertRaises(type(error)):
+                    installer.reconcile(**args)
+                self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+
+    def test_rewritten_conflist_keeps_persistent_owner_until_retirement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host, args, env = self.installation(Path(directory))
+            selected = host / env['CNI_CONFLIST']
+            primary = selected.read_bytes()
+            with patch.dict(os.environ, env):
+                installer.reconcile(**args)
+                selected.write_bytes(primary)
+                before = self.installed_files(host, args['binary_dir'])
+                source = args['settings'].read_bytes()
+                args['settings'].write_text('{"owner":"operator/other","namespaces":["team"]}')
+                with self.assertRaisesRegex(ValueError, 'persistent node guard ownership'):
+                    installer.reconcile(**args)
+                self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+                args['settings'].write_bytes(source)
+                installer.reconcile(**args)
+                self.assertEqual(json.loads(selected.read_bytes())['plugins'][-1]['owner'], 'operator/demo')
+                selected.write_bytes(primary)
+                self.assertTrue(installer.remove('team', host=host, owner='operator/demo'))
+                self.assertFalse((host / 'ioc-node-guard/owner.json').exists())
+                self.assertFalse((host / 'ioc-node-guard/token').exists())
+                self.assertEqual(selected.read_bytes(), primary)
+
+    def test_legacy_entry_cannot_be_adopted_by_adding_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host, args, env = self.installation(Path(directory))
+            with patch.dict(os.environ, env):
+                installer.reconcile(**args)
+                (host / 'ioc-node-guard/owner.json').unlink()
+                before = self.installed_files(host, args['binary_dir'])
+                with self.assertRaisesRegex(ValueError, 'legacy node guard'):
+                    installer.reconcile(**args)
+                self.assertEqual(self.installed_files(host, args['binary_dir']), before)
 
     @staticmethod
     def installed_files(host, binary_dir):
