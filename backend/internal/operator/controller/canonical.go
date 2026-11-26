@@ -67,7 +67,9 @@ func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.R
 		return ctrl.Result{}, err
 	}
 	if !kube.OwnedByInstallation(source, r.Config) {
-		return ctrl.Result{}, nil
+		// A deleted name may already belong to a new installation. Only retire
+		// bindings independently verified as ours; never mutate the new source.
+		return ctrl.Result{}, r.retireCanonical(ctx, name, nil)
 	}
 	if source.DeletionTimestamp != nil || source.Labels[IdentityConfigLabel] != "true" {
 		return ctrl.Result{}, r.retireCanonical(ctx, name, nil)
@@ -158,7 +160,10 @@ func (r *Reconciler) rejectCanonicalConflicts(ctx context.Context, source *corev
 		}
 		config, err := reconciler.DecodeIdentity(strings.NewReader(other.Data["identity.yaml"]))
 		if err != nil {
-			return diagnosticError("another scoped identity configuration cannot be read completely")
+			if kube.OwnedByInstallation(&other, r.Config) {
+				return diagnosticError("another scoped identity configuration cannot be read completely")
+			}
+			continue
 		}
 		for _, member := range config.Workloads {
 			if references[member.Reference] {

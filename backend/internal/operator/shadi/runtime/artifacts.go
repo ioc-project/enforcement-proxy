@@ -32,14 +32,23 @@ func (r *Runtime) Binding(ctx context.Context, source *corev1.ConfigMap) (*unstr
 	if source.UID == "" || source.DeletionTimestamp != nil {
 		return nil, fmt.Errorf("SHADi source is unavailable")
 	}
-	candidates, err := kube.ListBindings(ctx, r, r.Config, source.Name)
-	if err != nil {
+	// Include unmarked legacy candidates in this read-only scan. Filtering them
+	// out would allow a recreated source UID to create a competing binding.
+	candidates := &unstructured.UnstructuredList{}
+	candidates.SetGroupVersionKind(kube.BindingGVK.GroupVersion().WithKind("MediationBindingList"))
+	if err := r.List(ctx, candidates, client.InNamespace(namespace)); err != nil {
 		return nil, err
 	}
 	var binding *unstructured.Unstructured
-	for i := range candidates {
-		candidate := &candidates[i]
-		if candidate.GetNamespace() != namespace || candidate.GetAnnotations()[shadiCredentialEpoch] == "" {
+	for i := range candidates.Items {
+		candidate := &candidates.Items[i]
+		if candidate.GetAnnotations()[kube.SourceAnnotation] != source.Name || candidate.GetAnnotations()[shadiCredentialEpoch] == "" {
+			continue
+		}
+		if candidate.GetAnnotations()[kube.InstallationAnnotation] == "" {
+			return nil, fmt.Errorf("legacy SHADi binding requires verified installation ownership before reconciliation")
+		}
+		if !kube.OwnedByInstallation(candidate, r.Config) {
 			continue
 		}
 		if binding != nil {
