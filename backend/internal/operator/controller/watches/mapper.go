@@ -42,6 +42,9 @@ func (r *Mapper) Requests(ctx context.Context, object client.Object) []ctrl.Requ
 		}
 	}
 	for _, config := range configs.Items {
+		if !kube.OwnedByInstallation(&config, r.Config) {
+			continue
+		}
 		if object.GetNamespace() == r.Config.Namespace || config.Data["namespace"] == object.GetNamespace() {
 			enqueue(config.Name)
 		}
@@ -55,7 +58,9 @@ func (r *Mapper) Requests(ctx context.Context, object client.Object) []ctrl.Requ
 			return requests
 		}
 		for _, binding := range bindings.Items {
-			enqueue(binding.GetAnnotations()[kube.SourceAnnotation])
+			if kube.OwnedByInstallation(&binding, r.Config) {
+				enqueue(binding.GetAnnotations()[kube.SourceAnnotation])
+			}
 		}
 	}
 	return requests

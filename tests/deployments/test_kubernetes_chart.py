@@ -11,6 +11,53 @@ ROOT = Path(__file__).resolve().parents[2]
 CHART = ROOT / 'deployments/helm/ioc-enforcement-proxy'
 
 class KubernetesChartTests(unittest.TestCase):
+    def test_operator_upgrade_replaces_even_an_unchanged_latest_image(self):
+        charts = (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy')
+        for chart in charts:
+            with self.subTest(chart=chart):
+                result = subprocess.run(['helm', 'template', 'test', str(chart),
+                                         '-f', str(chart / 'tests/operator-values.yaml'),
+                                         '--set-string', 'operator.image.tag=latest'],
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                deployment = next(obj for obj in yaml.safe_load_all(result.stdout)
+                                  if obj and obj['kind'] == 'Deployment')
+                self.assertEqual(deployment['spec']['strategy'], {'type': 'Recreate'})
+                template = deployment['spec']['template']
+                self.assertEqual(template['metadata']['annotations']['ioc.cisco.com/leader-election'],
+                                 'installation-v1')
+                self.assertEqual(template['spec']['containers'][0]['imagePullPolicy'], 'Always')
+                self.assertTrue(template['spec']['containers'][0]['image'].endswith(':latest'))
+
+    def test_identity_is_bound_to_installation_in_both_charts(self):
+        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+            with self.subTest(chart=chart):
+                result = subprocess.run(['helm', 'template', 'test', str(chart), '--namespace', 'catalog',
+                                         '-f', str(chart / 'tests/operator-values.yaml'),
+                                         '-f', str(chart / 'examples/automatic-identities.values.yaml'),
+                                         '--set-string', 'operator.installationID=installation-a'],
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                identity = next(obj for obj in yaml.safe_load_all(result.stdout)
+                                if obj and obj['kind'] == 'ConfigMap'
+                                and obj['metadata']['name'] == 'travel-prod-identity')
+                self.assertEqual(identity['metadata']['annotations']['ioc.cisco.com/installation-owner'],
+                                 'catalog/installation-a')
+
+    def test_operator_image_accepts_tag_and_digest_for_pinned_restore(self):
+        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+            digest = 'sha256:' + 'a' * 64
+            result = subprocess.run(['helm', 'template', 'test', str(chart),
+                                     '-f', str(chart / 'tests/operator-values.yaml'),
+                                     '--set-string', 'operator.image.repository=registry.example/operator',
+                                     '--set-string', 'operator.image.tag=legacy@' + digest],
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            deployment = next(obj for obj in yaml.safe_load_all(result.stdout)
+                              if obj and obj['kind'] == 'Deployment')
+            self.assertEqual(deployment['spec']['template']['spec']['containers'][0]['image'],
+                             'registry.example/operator:legacy@' + digest)
+
     def test_operator_installation_has_no_local_audit_services(self):
         docs = self.render()
         deployments = {obj['metadata']['name'] for obj in docs if obj['kind'] == 'Deployment'}

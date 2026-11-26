@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-26T09:52:49Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-26T12:47:03Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-50 active, 13 blocked, 12 deferred and 392 closed records.
+50 active, 13 blocked, 12 deferred and 393 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -39,6 +39,7 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `kwak` | Scope Kubernetes leader election to installation identity | closed | P1 | copasseron | — |
 | `6fe2` | Rename protected-proxy image to envoy-runtime | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `z1vz` | Stabilize native OpenShell readiness qualification under CI load | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `c6ph` | Fix and qualify Envoy NOA Compose and Minikube for PR396 | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -46,6 +47,5 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `fuz1` | Consolidate current documentation and remaining release tracking | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `qpc` | Use native TOME ingestion instead of a repository webhook | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `bbj7` | Align architecture audit summary after SHADi fix and reconcile local Beads | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

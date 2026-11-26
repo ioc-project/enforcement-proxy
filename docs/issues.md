@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-26T09:52:49Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-26T12:47:03Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -61,6 +61,7 @@ This is local exported work state, not live remote state or runtime verification
 | `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
 | `k3ds` | Import the SHADi host cache in its own native build step | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `kwak` | Scope Kubernetes leader election to installation identity | closed | P1 | copasseron | — |
 | `lqyw.10` | Recover SHADi Pods after lost credential installation acknowledgement | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lvt1` | Remove deleted Go identity shim from NOA Minikube native build | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `m75b` | Allow main cold native adapter build to finish | closed | P1 | Rafael Silva (rafaelsi) | — |

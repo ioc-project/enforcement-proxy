@@ -82,7 +82,7 @@ func TestCanonicalConfigReconcileStagesGeneratedProfileAndIDs(t *testing.T) {
 	if err := c.Update(context.Background(), source); err != nil {
 		t.Fatal(err)
 	}
-	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "operator", Name: "identity-one", UID: "config-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "adapter": "envoy", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-src\nexternal_destinations:\n- setting: OPENAI_BASE_URL\n  agent_id: canonical-provider\n"}}
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "operator", Name: "identity-one", UID: "config-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "team", "adapter": "envoy", "identity.yaml": "mas_id: canonical-mas\nworkloads:\n- workload_ref: kubernetes:team/Deployment:agent\n  kind: agent\n  agent_id: canonical-src\nexternal_destinations:\n- setting: OPENAI_BASE_URL\n  agent_id: canonical-provider\n"}}
 	if err := c.Create(context.Background(), cm); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestCanonicalAutomaticallyQualifiesEachActualPodWithoutAuditAndRetires(t *t
 		t.Fatalf("actual qualified Pod did not get its own lease: %+v", grant)
 	}
 	// An unrelated invalid deployment input must not revoke an active MAS.
-	other := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "other-invalid", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "unrelated", "identity.yaml": "[invalid"}}
+	other := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "other-invalid", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "unrelated", "identity.yaml": "[invalid"}}
 	if err := c.Create(context.Background(), other); err != nil {
 		t.Fatal(err)
 	}
@@ -716,7 +716,7 @@ func TestProductionConflictValidationIsScopedToWorkloadNamespace(t *testing.T) {
 	for _, namespace := range []string{"other", "team"} {
 		t.Run(namespace, func(t *testing.T) {
 			r, c, _, source := fixture.CanonicalStageFixture(t)
-			other := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Config.Namespace, Name: "malformed", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": namespace, "identity.yaml": "[invalid"}}
+			other := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: r.Config.Namespace, Name: "malformed", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": namespace, "identity.yaml": "[invalid"}}
 			if err := c.Create(context.Background(), other); err != nil {
 				t.Fatal(err)
 			}

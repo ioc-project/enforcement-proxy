@@ -32,14 +32,23 @@ func (r *Runtime) Binding(ctx context.Context, source *corev1.ConfigMap) (*unstr
 	if source.UID == "" || source.DeletionTimestamp != nil {
 		return nil, fmt.Errorf("SHADi source is unavailable")
 	}
-	candidates, err := kube.ListBindings(ctx, r, r.Config, source.Name)
-	if err != nil {
+	// Include unmarked legacy candidates in this read-only scan. Filtering them
+	// out would allow a recreated source UID to create a competing binding.
+	candidates := &unstructured.UnstructuredList{}
+	candidates.SetGroupVersionKind(kube.BindingGVK.GroupVersion().WithKind("MediationBindingList"))
+	if err := r.List(ctx, candidates, client.InNamespace(namespace)); err != nil {
 		return nil, err
 	}
 	var binding *unstructured.Unstructured
-	for i := range candidates {
-		candidate := &candidates[i]
-		if candidate.GetNamespace() != namespace || candidate.GetAnnotations()[shadiCredentialEpoch] == "" {
+	for i := range candidates.Items {
+		candidate := &candidates.Items[i]
+		if candidate.GetAnnotations()[kube.SourceAnnotation] != source.Name || candidate.GetAnnotations()[shadiCredentialEpoch] == "" {
+			continue
+		}
+		if candidate.GetAnnotations()[kube.InstallationAnnotation] == "" {
+			return nil, fmt.Errorf("legacy SHADi binding requires verified installation ownership before reconciliation")
+		}
+		if !kube.OwnedByInstallation(candidate, r.Config) {
 			continue
 		}
 		if binding != nil {
@@ -51,7 +60,7 @@ func (r *Runtime) Binding(ctx context.Context, source *corev1.ConfigMap) (*unstr
 		name := "ioc-shadi-" + common.Hash([]byte(r.Config.Installation + "|" + namespace + "|" + string(source.UID)))[:20]
 		binding = kube.Object(kube.BindingGVK, namespace, name)
 		if err := r.Get(ctx, client.ObjectKeyFromObject(binding), binding); apierrors.IsNotFound(err) {
-			binding.SetAnnotations(map[string]string{kube.SourceAnnotation: source.Name, shadiCredentialEpoch: "1"})
+			binding.SetAnnotations(map[string]string{kube.SourceAnnotation: source.Name, shadiCredentialEpoch: "1", kube.InstallationAnnotation: kube.InstallationOwner(r.Config)})
 			binding.SetLabels(map[string]string{kube.OwnerLabel: name})
 			binding.Object["spec"] = map[string]interface{}{"masName": source.Name, "masUID": string(source.UID), "workloadName": source.Name, "deploymentUID": string(source.UID), "profileName": source.Name, "configurationHash": "pending"}
 			return binding, r.Create(ctx, binding)
@@ -65,7 +74,7 @@ func (r *Runtime) Binding(ctx context.Context, source *corev1.ConfigMap) (*unstr
 		originalUID = oldUID
 	}
 	expected := "ioc-shadi-" + common.Hash([]byte(r.Config.Installation + "|" + namespace + "|" + originalUID))[:20]
-	if oldUID == "" || binding.GetName() != expected || binding.GetDeletionTimestamp() != nil || binding.GetAnnotations()[kube.SourceAnnotation] != source.Name || binding.GetLabels()[kube.OwnerLabel] != binding.GetName() {
+	if !kube.OwnedByInstallation(binding, r.Config) || oldUID == "" || binding.GetName() != expected || binding.GetDeletionTimestamp() != nil || binding.GetAnnotations()[kube.SourceAnnotation] != source.Name || binding.GetLabels()[kube.OwnerLabel] != binding.GetName() {
 		return nil, fmt.Errorf("SHADi binding ownership differs")
 	}
 	for field, want := range map[string]string{"masName": source.Name, "workloadName": source.Name, "profileName": source.Name, "deploymentUID": oldUID} {

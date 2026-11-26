@@ -65,6 +65,17 @@ const Finalizer = "ioc.cisco.com/mediation-protection"
 
 const SourceAnnotation = "ioc.cisco.com/identity-source"
 
+const InstallationAnnotation = "ioc.cisco.com/installation-owner"
+
+func InstallationOwner(config common.Config) string {
+	return config.Namespace + "/" + config.Installation
+}
+
+func OwnedByInstallation(object metav1.Object, config common.Config) bool {
+	return config.Namespace != "" && config.Installation != "" &&
+		object.GetAnnotations()[InstallationAnnotation] == InstallationOwner(config)
+}
+
 const IdentityEnvironmentAnnotation = "ioc.cisco.com/identity-environment"
 
 var BindingGVK = schema.GroupVersionKind{Group: "ioc.cisco.com", Version: "v1alpha1", Kind: "MediationBinding"}

@@ -52,7 +52,7 @@ func TestRetirementWithoutOptionalIstioAPIs(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Cleanup is shared with SHADi, which does not require these optional APIs.
-			binding.SetAnnotations(map[string]string{fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
+			binding.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
 			if err := c.Update(ctx, binding); err != nil {
 				t.Fatal(err)
 			}

@@ -326,14 +326,14 @@ func TestCanonicalSHADiReconcileStagesAllConsumersAndRemainsInactiveWithoutRecei
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(ids)
-	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "declared-warehouse", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "adapter": "shadi", "identity.yaml": string(raw)}}
+	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "declared-warehouse", Namespace: r.Config.Namespace, UID: "source-uid", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "team", "adapter": "shadi", "identity.yaml": string(raw)}}
 	if err := r.Create(ctx, source); err != nil {
 		t.Fatal(err)
 	}
 	name := "ioc-shadi-" + fixture.Hash([]byte(r.Config.Installation + "|team|" + string(source.UID)))[:20]
 	binding := fixture.Object(fixture.BindingGVK, "team", name)
 	binding.SetUID("binding-uid")
-	binding.SetAnnotations(map[string]string{fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
+	binding.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
 	binding.SetLabels(map[string]string{fixture.OwnerLabel: name})
 	binding.Object["spec"] = map[string]interface{}{"masName": source.Name, "masUID": string(source.UID), "workloadName": source.Name, "deploymentUID": string(source.UID), "profileName": source.Name, "configurationHash": "pending"}
 	if err := r.Create(ctx, binding); err != nil {
@@ -654,7 +654,7 @@ func TestCanonicalReplacementCannotBorrowAnotherBindingTemplate(t *testing.T) {
 func TestCanonicalSHADiSourceRecreationReusesOnlyItsProtectedBinding(t *testing.T) {
 	r, ids, _, _, _, images := shadiFixture(t)
 	ctx := context.Background()
-	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "declared-shadi", Namespace: r.Config.Namespace, UID: "original-source", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "adapter": "shadi"}}
+	source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "declared-shadi", Namespace: r.Config.Namespace, UID: "original-source", Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "team", "adapter": "shadi"}}
 	raw, _ := json.Marshal(ids)
 	source.Data["identity.yaml"] = string(raw)
 	if err := r.Create(ctx, source); err != nil {
@@ -679,7 +679,7 @@ func TestCanonicalSHADiSourceRecreationReusesOnlyItsProtectedBinding(t *testing.
 	binding := fixture.Object(fixture.BindingGVK, "team", name)
 	binding.SetUID("protected-binding")
 	binding.SetLabels(map[string]string{fixture.OwnerLabel: name})
-	binding.SetAnnotations(map[string]string{fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
+	binding.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
 	binding.Object["spec"] = map[string]interface{}{"masName": source.Name, "masUID": string(source.UID), "workloadName": source.Name, "deploymentUID": string(source.UID), "profileName": source.Name, "configurationHash": "pending"}
 	if err := r.Create(ctx, binding); err != nil {
 		t.Fatal(err)
@@ -736,7 +736,7 @@ func TestCanonicalSHADiBindingRejectsAmbiguousOrBorrowedOwnership(t *testing.T) 
 			binding := fixture.Object(fixture.BindingGVK, "team", name)
 			binding.SetUID("protected-binding")
 			binding.SetLabels(map[string]string{fixture.OwnerLabel: name})
-			binding.SetAnnotations(map[string]string{fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
+			binding.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
 			binding.Object["spec"] = map[string]interface{}{"masName": source.Name, "masUID": "original", "workloadName": source.Name, "deploymentUID": "original", "profileName": source.Name, "configurationHash": "pending"}
 			if scenario == "borrowed" {
 				binding.SetLabels(map[string]string{fixture.OwnerLabel: "unrelated-binding"})
@@ -870,7 +870,7 @@ func TestCanonicalSHADiToEnvoyTransitionDoesNotCreateCompetingNativeSetup(t *tes
 	name := "ioc-shadi-" + fixture.Hash([]byte(r.Config.Installation + "|team|" + string(source.UID)))[:20]
 	old := fixture.Object(fixture.BindingGVK, "team", name)
 	old.SetUID("prior-shadi-binding")
-	old.SetAnnotations(map[string]string{fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
+	old.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
 	old.SetLabels(map[string]string{fixture.OwnerLabel: name})
 	old.Object["spec"] = map[string]interface{}{"masName": source.Name, "masUID": string(source.UID), "workloadName": source.Name, "deploymentUID": string(source.UID), "profileName": source.Name, "configurationHash": "prior-shadi-generation"}
 	if err := c.Create(ctx, old); err != nil {
@@ -1088,7 +1088,7 @@ func TestSHADiHostCustodyCleanupOnRemovedOrInvalidIdentitySource(t *testing.T) {
 			generation := fixture.Hash([]byte("obsolete-host-generation"))
 			binding := fixture.Object(fixture.BindingGVK, "team", "binding")
 			binding.SetUID("binding-uid")
-			binding.SetAnnotations(map[string]string{fixture.CanonicalSourceAnnotation: "source", fixture.ShadiCredentialEpoch: "1"})
+			binding.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", fixture.CanonicalSourceAnnotation: "source", fixture.ShadiCredentialEpoch: "1"})
 			binding.Object["spec"] = map[string]interface{}{"configurationHash": generation, "workloadName": "removed-workload"}
 			if err := c.Create(ctx, binding); err != nil {
 				t.Fatal(err)
@@ -1107,7 +1107,7 @@ func TestSHADiHostCustodyCleanupOnRemovedOrInvalidIdentitySource(t *testing.T) {
 			if action == "removed" {
 				_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: r.Config.Namespace, Name: fixture.IdentityRequestPrefix + "source"}})
 			} else {
-				source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}}, Data: map[string]string{"namespace": "team", "identity.yaml": "invalid: ["}}
+				source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"namespace": "team", "identity.yaml": "invalid: ["}}
 				if createErr := c.Create(ctx, source); createErr != nil {
 					t.Fatal(createErr)
 				}

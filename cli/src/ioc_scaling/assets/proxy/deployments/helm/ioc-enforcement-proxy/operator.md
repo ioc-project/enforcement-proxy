@@ -7,6 +7,95 @@ Envoy additionally needs qualified `operator.release.bundleConfigMap` and existi
 `operator.istio.telemetryProvider`; native SHADi does not. External transport trust
 remains an installation requirement.
 
+Kubernetes leader election is scoped to `INSTALLATION_ID` inside the operator
+namespace. Replicas of one installation must use the same ID; independent
+installations must use different IDs and retain distinct resource names and
+non-overlapping ownership. The lease name hashes the ID to a bounded Kubernetes-safe
+name. This does not make the node guard multi-owner or change workload ownership.
+
+Both shipped charts use `Recreate` and a Pod-template migration annotation
+(`ioc.cisco.com/leader-election: installation-v1`). The annotation replaces the
+legacy Pod even when its image reference remains `:latest`; use a qualified
+version/digest for repeatable upgrades. This marker covers this migration, not
+every future change to a mutable image tag.
+
+**Crossing the legacy election boundary requires a maintenance window, including
+Helm rollback.** An older chart restores its old rollout strategy and Lease;
+`Recreate` in the new chart cannot protect that rollback. Suspend GitOps/automation
+that could restart operators, then stop **every operator in the operator namespace**
+before upgrading or rolling back across this boundary:
+
+```sh
+kubectl -n "$OPERATOR_NAMESPACE" scale deployment \
+  -l app.kubernetes.io/name=ioc-operator --replicas=0
+kubectl -n "$OPERATOR_NAMESPACE" wait --for=delete pod \
+  -l app.kubernetes.io/name=ioc-operator --timeout=180s
+# Confirm no operator Pods remain, including custom/unlabelled deployments.
+# Choose the verified-image restore procedure below before restarting.
+```
+
+**Rollback must restore a known legacy binary as well as its chart.** Helm reuses
+the saved revision's manifest. A saved `:latest` image with `Always` can therefore
+run today's binary with yesterday's unannotated ConfigMaps, leaving reconciliation
+inactive. Never use plain `helm rollback` for such a mutable-image legacy revision.
+
+While every operator remains stopped, obtain the exact historical chart archive or
+checkout and review its historical values. Use a verified pre-migration operator
+image digest, not merely an old-looking tag. For these charts, the image renderer
+accepts `repository:tag@sha256:...`:
+
+```sh
+umask 077
+helm get values "$RELEASE" -n "$OPERATOR_NAMESPACE" --revision "$REVISION" \
+  --all -o yaml > "$LEGACY_VALUES"
+# LEGACY_CHART is the exact old chart, not the current checkout.
+# LEGACY_OPERATOR_DIGEST is sha256:<verified pre-migration image digest>.
+helm upgrade "$RELEASE" "$LEGACY_CHART" -n "$OPERATOR_NAMESPACE" \
+  --reset-values -f "$LEGACY_VALUES" \
+  --set-string operator.image.repository="$LEGACY_OPERATOR_REPOSITORY" \
+  --set-string operator.image.tag="${LEGACY_OPERATOR_TAG}@${LEGACY_OPERATOR_DIGEST}" \
+  --wait
+```
+
+This creates a new Helm revision restoring the old chart with a pinned binary. Keep
+the values file private; it may contain credentials. Inspect the rendered manifest
+before applying and verify the running Pod image/build identity afterward. If the
+legacy image or chart cannot be verified, keep the operators stopped and recover
+those artifacts; do not guess or rely on the node's image cache. Direct
+`helm rollback` is appropriate only when the saved manifest already pins the
+verified legacy digest. See [Helm's saved-manifest rollback](https://github.com/helm/helm/blob/v3.16.3/pkg/action/rollback.go#L132-L176).
+
+Do not restart another installation in that namespace while a legacy operator is
+running: it watches all identity inputs and ignores installation ownership. Move
+independent installations to separate operator namespaces before such a rollback.
+Do not change installation IDs to upgrade. Existing fail-closed activation leases
+may expire during this pause.
+
+Each identity ConfigMap and generated MediationBinding carries
+`ioc.cisco.com/installation-owner: <operator-namespace>/<INSTALLATION_ID>`.
+Only that installation reconciles or writes status for it, even when workload
+namespace scopes overlap. Conflicting assignments to the same Deployment still
+fail closed when both inputs are valid; malformed foreign inputs are handled by
+their owning installation and cannot suspend this one's bindings. If a source
+name is reused by another installation, the previous owner retires only its own
+verified bindings without touching the replacement input. The charts stamp their identity ConfigMaps; manually managed inputs
+must carry the same annotation. Unmarked/foreign bindings are never adopted.
+
+For existing bindings, while controllers are stopped, inspect the original source
+ConfigMap/UID, workload owner and runtime epoch to establish their installation.
+Annotate only individually verified bindings (and manually managed identity inputs):
+
+```sh
+kubectl -n "$WORKLOAD_NAMESPACE" annotate mediationbinding "$BINDING" \
+  "ioc.cisco.com/installation-owner=$OPERATOR_NAMESPACE/$INSTALLATION_ID"
+```
+
+Never bulk-assign unknown bindings or overwrite another owner's annotation.
+Unresolved bindings remain fenced; recover their ownership before resuming. A
+matching unmarked legacy SHADi binding blocks creation of a new binding, even if
+the identity ConfigMap has been recreated with a different UID. Verify and annotate
+the original binding first so reconciliation can reuse it and rotate its credentials.
+
 Native SHADi also requires `operator.runtime.SHADI_HOST_IMAGE`,
 `SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE`. Supply qualified immutable
 `repository@sha256:<digest>` references for the trusted A2A host, native MCP host

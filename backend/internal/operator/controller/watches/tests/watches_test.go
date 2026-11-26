@@ -51,7 +51,7 @@ func TestBindingWatchFinishesLateDeletionAfterSourceAndWorkloadGone(t *testing.T
 	}
 	binding := Object(BindingGVK, dep.Namespace, "retained-binding")
 	binding.SetUID("binding-uid")
-	binding.SetAnnotations(map[string]string{canonicalSourceAnnotation: "removed-source"})
+	binding.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", canonicalSourceAnnotation: "removed-source"})
 	binding.SetFinalizers([]string{finalizer})
 	binding.Object["spec"] = map[string]interface{}{"workloadName": dep.Name, "deploymentUID": string(dep.UID)}
 	if err := c.Create(ctx, binding); err != nil {
@@ -203,7 +203,7 @@ func TestBindingWatchPredicate(t *testing.T) {
 	base := Object(BindingGVK, "team", "binding")
 	base.SetResourceVersion("1")
 	base.SetFinalizers([]string{finalizer})
-	base.SetAnnotations(map[string]string{canonicalSourceAnnotation: "source"})
+	base.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", canonicalSourceAnnotation: "source"})
 	base.Object["spec"] = map[string]interface{}{"workloadName": "agent"}
 	p := watchscope.BindingPredicate()
 	for _, test := range []struct {
@@ -221,7 +221,7 @@ func TestBindingWatchPredicate(t *testing.T) {
 		{"finalizers", func(b *unstructured.Unstructured) { b.SetFinalizers(nil) }, true},
 		{"spec without generation change", func(b *unstructured.Unstructured) { b.Object["spec"].(map[string]interface{})["workloadName"] = "next" }, true},
 		{"source", func(b *unstructured.Unstructured) {
-			b.SetAnnotations(map[string]string{canonicalSourceAnnotation: "next"})
+			b.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", canonicalSourceAnnotation: "next"})
 		}, true},
 		{"labels", func(b *unstructured.Unstructured) { b.SetLabels(map[string]string{"repair": "required"}) }, true},
 	} {
