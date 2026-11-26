@@ -41,7 +41,7 @@ local module/build checks.
 ## The Enforcing-tier exchange
 
 Proxy → CF `GetDisposition` → CF-selected CEs → CF disposition → proxy application.
-The proxy neither orchestrates CEs nor reads OXP, trajectories or the Cognition Store.
+The proxy neither orchestrates CEs nor reads SCOPE, trajectories or the Cognition Store.
 A deterministic external CE is permitted for the integration profile in
 [ADR 0034](../decisions/0034-demo-profiles-and-permitted-claims.md), not as proof of semantic enforcement.
 
@@ -98,7 +98,7 @@ and [specification index](README.md) for the related adapter contracts.
 [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md), amended 2026-10-02, selects
 the application OTel pair `(trace_id, span_id)`. CFN published this request extension in
 PR #24 on 2026-10-02; the proxy consumes it. CF owns generated types and release compatibility.
-Publication and forwarding do not establish OXP evidence completeness or a CASA decision.
+Publication and forwarding do not establish SCOPE evidence completeness or a CASA decision.
 
 ### Published request and proposed response additions
 
@@ -164,15 +164,15 @@ the activity span. Release qualification remains tracked under `hck.1`.
   or rejection; metadata never overrides authenticated peer identity.
 - Preserve the pair and identity envelope on retries; use distinct spans for distinct activities.
   These IDs imply neither exactly-once evaluation nor exactly-once execution.
-- The CE retrieves evidence through supported OXP REST routes within authorized application/session
-  scope. A SLIM session ID is not automatically an OXP session ID.
+- The CE retrieves evidence through supported SCOPE REST routes within authorized application/session
+  scope. A SLIM session ID is not automatically an SCOPE session ID.
 - Verify the exact trace/span pair, causal provenance and evidence required by the selected checks.
   [CASA requirements](https://github.com/cisco-eti/ioc-governance-casa-ce/blob/main/docs/requirements.md)
   include trusted task, applicable LLM selection, capabilities, prior facts/results and
   authorization lineage. Cross-trace relationships retain trace-qualified identities.
 - For MCP checks, CASA retrieves the tool names, descriptions and parameter schemas presented
-  to the LLM through OXP, and authoritative definitions from the trusted catalogue, directly or
-  through OXP with source provenance. Availability and activity correlation still need validation;
+  to the LLM through SCOPE, and authoritative definitions from the trusted catalogue, directly or
+  through SCOPE with source provenance. Availability and activity correlation still need validation;
   the payload does not duplicate these definitions.
 - Evidence must match the final held arguments and destination. Prevent untracked changes after
   publication; timing, session membership or a span locator alone do not establish integrity.
@@ -180,8 +180,8 @@ the activity span. Release qualification remains tracked under `hck.1`.
   Flush/collector acknowledgement is not a visibility guarantee. Completed-session graphs,
   post-apply audit, sampling and truncated capture cannot substitute for complete live input.
 
-Evidence retention, access, redaction and bounds belong to the application/OXP agreement.
-This profile introduces no 1 MiB content limit, 300-second retry window or new OXP endpoint.
+Evidence retention, access, redaction and bounds belong to the application/SCOPE agreement.
+This profile introduces no 1 MiB content limit, 300-second retry window or new SCOPE endpoint.
 
 ### Local implementation and qualification
 
@@ -221,7 +221,7 @@ correlation is not proof of application publication. Not covered by Envoy:
 `broadcast_message` bodies and SLIM-A2A transport (conditional in the PoC plan).
 
 The proxy owns reference delivery and disposition application. Application instrumentation,
-OXP and the selected CE own evidence publication, lookup and decision semantics.
+SCOPE and the selected CE own evidence publication, lookup and decision semantics.
 The final audit record preserves the submitted activity pair in dedicated `trace_id` and `span_id` fields.
 Historical records may omit `span_id`; an audit UUID remains the retry/deduplication key.
 
@@ -236,7 +236,7 @@ two-second default. No CASA policy or durable authorization lineage was demonstr
 
 ### Deadline and error handling
 
-One hold budget covers readiness, connection acquisition, CF/CE/OXP work and response validation.
+One hold budget covers readiness, connection acquisition, CF/CE/SCOPE work and response validation.
 Propagate deadlines/cancellation; retries do not restart the budget. Two seconds is the proxy's
 current development default, not an agreed production SLO.
 
@@ -248,7 +248,7 @@ current development default, not an agreed production SLO.
 | Unsupported activity-reference profile | FAILED_PRECONDITION / deployment validation | Reject; no legacy fallback |
 | Unknown MAS | NOT_FOUND | Reject configuration error |
 | Unauthorized caller/evidence scope | UNAUTHENTICATED / PERMISSION_DENIED | Reject |
-| Required CF, CE or OXP service unavailable | UNAVAILABLE | Configured failure posture; degradation |
+| Required CF, CE or SCOPE service unavailable | UNAVAILABLE | Configured failure posture; degradation |
 | Decision deadline expires | DEADLINE_EXCEEDED | Configured failure posture; degradation |
 | Caller canceled | CANCELLED | Stop; no new forwarding |
 | Response correlation/contract violation | Local validation / INTERNAL | Reject; no fabricated CE denial |
@@ -259,7 +259,7 @@ A service failure must not be presented as a CE MISSING_CONTEXT verdict.
 
 ### Rollout acceptance
 
-Reuse the deployment collector and OXP REST API; pin compatible SDK, collector/API schema,
+Reuse the deployment collector and SCOPE REST API; pin compatible SDK, collector/API schema,
 database configuration and image versions. A `latest` tag is not source equivalence.
 Deploy a CFN version that requires and preserves the published span extension before updating clients.
 On 2026-10-28 Rafael confirmed that pre-decision evidence and exact call/session binding
@@ -306,7 +306,7 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
 | `ioc.observe.message_id` | Enforcement Proxy | Observe SDK message ID that pairs a protocol send with its receive (A2A `messageId`, MCP JSON-RPC `id`) | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
 | `ioc.observe.fork_id` | Enforcement Proxy | Observe SDK fork ID that groups fan-out activity | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
-| `ioc.observe.session_id` | Enforcement Proxy | Observe SDK session the activity belongs to; a pointer a CE can use to locate the OXP session, sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-14); optional, any transport, A2A and MCP `tools/call` only |
+| `ioc.observe.session_id` | Enforcement Proxy | Observe SDK session the activity belongs to; a pointer a CE can use to locate the SCOPE session, sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-14); optional, any transport, A2A and MCP `tools/call` only |
 | `ioc.observe.event_id` | Enforcement Proxy | Observe SDK `event.id` the sender carries for the activity (A2A `metadata.observe["event.id"]`, MCP `params._meta["event.id"]`); the `*.message.sent` event of the send (Observe SDK 1.0.56/1.0.57), which is the parent of the pre-call `tool.started` on the traceparent span; a CE pairs it with the span (`GET /api/v1/realtime/spans/{span_id}/events?event_types=tool.started`, the event whose parent is this ID) because `GET /api/v1/realtime/events/{event_id}` alone returns no input; with Observe SDK 1.0.58 that read returns the content (0042, amendment 2026-10-21). Sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-20); optional, any transport, A2A and MCP only |
 
 **Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or

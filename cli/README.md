@@ -320,7 +320,7 @@ service proxy. Registration, workspace binding and CE association still use the
 helper-facing `platform.management_url`; expose that endpoint to the helper when
 needed. `platform-up` does not start Minikube; that step belongs to `up`.
 
-Management/OXP URLs are helper-facing. Container-facing CE endpoints can differ:
+Management/SCOPE URLs are helper-facing. Container-facing CE endpoints can differ:
 set `ce.cfn_url` and `ce.oxp_url`; the built-in platform uses native service names.
 
 ## Optional Cognition Engine
@@ -332,7 +332,7 @@ set `ce.cfn_url` and `ce.oxp_url`; the built-in platform uses native service nam
 - `custom`: supply native `compose_files` or a Kubernetes `chart`/`manifests`.
   The CE implements CFN's registration, contract and readiness behavior.
 
-The managed recipe expects its CE image to consume the generated CFN/OXP,
+The managed recipe expects its CE image to consume the generated CFN/SCOPE,
 identity and policy environment settings, serve HTTP readiness at `/readyz` on
 port 18000 and gRPC on port 18001. Compose also requires `wget` for the generated
 healthcheck. Use `custom` for a different deployment contract. For managed

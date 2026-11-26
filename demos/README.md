@@ -9,7 +9,7 @@ These are application-specific developer runtimes with their own onboarding,
 application builds and verification. They continue to use `make demo` and the
 native controller recipes; they have not migrated to the generic
 [setup CLI](../cli/README.md). The CLI accepts owner-supplied MAS inputs and has
-no built-in NOA or Example MAS profile. Its optional managed CF/OXP and CE setup
+no built-in NOA or Example MAS profile. Its optional managed CF/SCOPE and CE setup
 is separate from the demo-owned platform lifecycle below.
 
 - [Example MAS developer guide](docker-compose/example-mas/README.md): independent agents, MCP and real Observe SDK.
@@ -24,7 +24,7 @@ OpenShell is available through both `infra=docker` and `infra=mini-kube`:
 `make demo name=noa adapter=openshell infra=mini-kube action=up|attach|verify|mcp-verify|down`.
 The [Docker profile](docker-compose/noa/openshell/README.md) and
 [native Minikube guide](mini-kube/noa/README.md) own their onboarding and prerequisites.
-Both use an authenticated v0.1.6 gateway and the existing CF/OXP services. OpenShell
+Both use an authenticated v0.1.6 gateway and the existing CF/SCOPE services. OpenShell
 keeps the complete six-role owner identity artifact and selects the moderator,
 three specialists and MCP server as five native sandboxes; `noa` remains routing-only
 ingress. Full verification requires an independent model receiver counter and explicit

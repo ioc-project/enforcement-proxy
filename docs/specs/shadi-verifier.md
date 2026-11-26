@@ -118,7 +118,7 @@ Rust configuration accepts a positive budget up to 30 seconds. A delayed
 approval cannot resume a timed-out caller. The Go adapter bounds concurrent work
 and uses its existing CF deadline inside a four-second request budget.
 
-The reusable host neither publishes content nor reads OXP. Current NOA instrumentation publishes
+The reusable host neither publishes content nor reads SCOPE. Current NOA instrumentation publishes
 Observe events before the decision budget and supplies the active activity pair and optional event
 reference. The historical custom completed proposed-span publisher and OXP visibility polling were
 removed on 2026-10-14. The CE owns evidence retrieval; forwarding an activity reference alone does
@@ -192,7 +192,7 @@ preconnect entries from one immutable generation. Local aliases, DIDs and SLIM a
 transport identifiers; none establishes a CFN ID. MCP destinations retain resource kind and the
 supplied server ID in the existing destination string field.
 
-The controller does not query CFN, resolve identities by name/URL, inspect SDK/OXP data for setup,
+The controller does not query CFN, resolve identities by name/URL, inspect SDK/SCOPE data for setup,
 or validate registry membership. Owners reflect CFN-only changes in the deployment input.
 `GetDisposition` remains the per-message enforcement exchange. Unsupported integration stays
 inactive; configuration generation does not expand the A2A or native MCP coverage above.
@@ -242,7 +242,7 @@ Reusable Rust code is in `crates/ioc-shadi-verifier` and `crates/ioc-shadi-host`
 `ioc-shadi-host` binary (`deployments/docker/Dockerfile.ioc-shadi-host`), a host that serves the private send socket
 (`HOST_ROLE=ingress`) or hands authorized messages to an HTTP application (`HOST_ROLE=http-executor`,
 `HOST_EXECUTOR_URL`).
-Demo orchestration and OXP instrumentation stay in `demos/docker-compose/noa`. The optional
+Demo orchestration and SCOPE instrumentation stay in `demos/docker-compose/noa`. The optional
 private Unix-socket frontend accepts only held body, registered destination and
 published activity; it is not mounted into sandboxed workers. It is operator-owned
 IPC, not an untrusted public API.
@@ -321,6 +321,6 @@ duplicate execution prevention is a separate requirement. The live qualification
 offers opt-in sensitive-content substitution through an explicitly configured
 `NOA_SHADI_PROVIDER_RECEIPT_URL`. It uses the deployed application's model,
 an earlier permitted application carrier and an earlier provider-owned ALLOW reference, from application UID 10001.
-It checks model effects, persisted CFN records and the exact CE/OXP event body and
+It checks model effects, persisted CFN records and the exact CE/SCOPE event body and
 identity. Qualification assumes trusted provider code, operator configuration and
-the existing local collector/OXP boundary.
+the existing local collector/SCOPE boundary.

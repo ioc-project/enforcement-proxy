@@ -48,14 +48,14 @@ Secret remains separate from gateway and middleware trust.
 
 ## External services and trust
 
-CF and OXP remain external to this proxy chart. The chart does not provision their identities, policies, credentials
+CF and SCOPE remain external to this proxy chart. The chart does not provision their identities, policies, credentials
 or databases. Adapters deliver audit records directly through CF's published append operation,
 sharing the configured CF client and transport with dispositions. See
 [CFN audit persistence](audit-persistence-settings.md) and
 [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md).
 No audit destination mode, proxy BFF/settings service or local database is installed. Production
 transport/profile qualification remains separate (`vpf.2`).
-The generic CLI may provision CF/OXP through a separate bundled platform chart and manage an
+The generic CLI may provision CF/SCOPE through a separate bundled platform chart and manage an
 optional CE. Those resources and their databases belong to the platform/CE, not this proxy chart.
 
 Platform RBAC is limited to explicit namespaces. Applications do not receive controller credentials

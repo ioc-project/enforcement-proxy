@@ -482,7 +482,7 @@ def up(cluster, env, ids, path, ce_only=False):
         ids = identity.load(path)
     if ids is None:
         print(
-            "CFN/OXP platform ready. Supply complete identities with bootstrap=no action=attach identity=/absolute/identities.yaml"
+            "CFN/SCOPE platform ready. Supply complete identities with bootstrap=no action=attach identity=/absolute/identities.yaml"
         )
         return
     env["ADAPTER_IDENTITY_CONFIG"] = str(path)

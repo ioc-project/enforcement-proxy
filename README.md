@@ -14,8 +14,11 @@ The [Cognition Fabric monorepo](https://github.com/ioc-project/cognition-fabric)
 management plane, CFN runtime, CE/enforcement contracts and shared deployment assets
 under `deploy/`. [SCOPE](https://github.com/ioc-project/scope), formerly OXP, is maintained
 separately. The [dependency guide](docs/dependencies.md#scope-cognition-fabric-integration)
-records its opt-in integration images and the upstream releases still needed before
-changing the deployment defaults.
+records the SCOPE integration images used by the managed deployment defaults,
+image selectors and migration steps. Docker demos require a CF checkout containing
+[CF #139](https://github.com/ioc-project/cognition-fabric/pull/139); the CLI bundles
+its aligned platform recipe. Normalization is the only background worker, and the
+event exporter preserves demo callbacks while the standalone CLI defaults to none.
 
 | Folder | Purpose |
 | --- | --- |

@@ -25,7 +25,7 @@ gateway trust, sandbox policies, Service tunnels and activation are controller-o
 ## Setup
 
 Prerequisites: Docker Desktop with enough RAM for a 10GiB Minikube profile and
-several tens of GiB free for the full CF/OXP images and local build cache,
+several tens of GiB free for the full CF/SCOPE images and local build cache,
 Minikube, kubectl, Helm, crane, registry access, and the dependencies in
 [requirements.txt](requirements.txt). Copy the native owner environment:
 
@@ -101,7 +101,7 @@ Use that profile from the start when exercising all three adapters; an existing
 Docker-runtime profile is rejected rather than converted in place. Set
 `EXAMPLE_K8S_PROFILE=ioc-example-mas-openshell` in the protected owner environment
 for an isolated compatible profile. Image staging handles containerd and Docker
-using immutable digests, including cached CF/OXP images of another architecture.
+using immutable digests, including cached CF/SCOPE images of another architecture.
 The launcher installs the pinned Agent Sandbox v0.1.1 controller and measures CNI
 deny/allow behavior before enabling native admission. These checks run during
 explicit `up`/`attach`; `doctor` and `config` remain read-only.
@@ -124,7 +124,10 @@ Names follow NOA's Compose/Kubernetes convention:
 | Operator | `ioc-scale-demo-example-mas-enforcement-operator` |
 | Event exporter | `ioc-scale-demo-example-mas-event-exporter` |
 
-CFN and management retain their CF names. OXP uses `ioc-scale-oxp-*`.
+CFN and management retain their CF names. The SCOPE API Deployment is
+`ioc-scale-scope-api`; its Service is `ioc-analytics-api`. Existing storage,
+collector and normalization workloads retain their `ioc-scale-oxp-*` names
+for migration compatibility. Initializer Jobs use the `scope-` prefix.
 Kubernetes adds ReplicaSet and Pod suffixes automatically; Service DNS and
 ServiceAccounts use logical role names. Istio/SHADi hosts are native sidecars;
 their generated bindings and verifier resources remain operator-owned, as in NOA.
@@ -155,10 +158,11 @@ linked response observations on both allowed edges. A transport refusal, stale
 registry, missing response, changed Pod or failure-posture denial cannot pass.
 Evidence is ignored under `integration-results/example-mas-minikube-*`.
 Rendering, unit tests and ready Pods are separate from live enforcement and
-Observe/OXP qualification. Optional OXP analysis providers require their real
-credentials in the protected environment; the business example itself needs no
-model or provider. `EXAMPLE_K8S_ANALYSIS_WORKERS=false` can omit those optional
-workers explicitly; they are enabled by default.
+Observe/SCOPE qualification. Normalization and the business example require no
+model or provider. Optional on-demand SCOPE API metrics can use provider credentials
+from the protected environment. `EXAMPLE_K8S_ANALYSIS_WORKERS=false` omits only
+normalization, which is enabled by default; the seven retired analysis workers
+are not part of this stack.
 
 Update the native owner identity artifact and rerun `attach` to publish its new
 protected ConfigMap revision; the operator watches that configuration and native
@@ -171,7 +175,7 @@ make demo name=example-mas infra=mini-kube action=down
 ```
 
 `down` retires application bindings and stops the three workloads while retaining
-CF/OXP services, Secrets, PVCs and data. It does not delete the profile, prune
+CF/SCOPE services, Secrets, PVCs and data. It does not delete the profile, prune
 volumes or alter other demos. All Python lifecycle scripts are grouped under
 [scripts](scripts/), with explicit onboarding in [bootstrap](bootstrap/).
 

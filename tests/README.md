@@ -50,7 +50,7 @@ fixtures in `support/`; keep module-specific fixtures beside their tests.
 Backend Go tests live in `tests/` child packages of their owning components (`make backend-test`). NOA UI
 tests remain with the demo application. Live integration and kernel
 qualification drivers stay in `scripts/integration/` and are run explicitly;
-passing this Python suite does not qualify a live CF/OXP deployment.
+passing this Python suite does not qualify a live CF/SCOPE deployment.
 
 Each backend `tests/` directory is a separate Go package. Use recursive targets such as
 `go test ./internal/operator/...` to include its child suites; a command targeting only

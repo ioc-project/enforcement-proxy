@@ -4,7 +4,7 @@
 
 """Opt-in, isolated Minikube NOA demo. No writes to the Compose stack.
 
-Uses published native NOA processes and demo-ce, with real CFN/OXP.
+Uses published native NOA processes and demo-ce, with real CFN/SCOPE.
 The controller generates native adapters from protected canonical identity input.
 """
 import argparse
@@ -400,7 +400,7 @@ def up(cluster, directory, llm_env=None):
     with cluster.forward("demo-registry", 5000, OPERATOR_NAMESPACE) as url:
         for name in local_images:
             images[name] = native_images.push_local(cluster, command, name, images[name], url)
-        print("Loading CF/OXP infrastructure images into the demo profile", flush=True)
+        print("Loading CF/SCOPE infrastructure images into the demo profile", flush=True)
         for key in sorted(deployment_image_keys() - set(local_images)):
             image = images[key]
             # Use the same immutable, explicit-platform import for every adapter.
@@ -711,7 +711,7 @@ def adopt(cluster, images=None):
     prepare_adapter_transition(cluster, supplied)
     # Register the real CE with the exact canonical policy before association.
     helm_deploy.install(cluster, command, images, supplied["mas_id"], activate=False, ce_active=True)
-    # OXP initializes its PostgreSQL connector lazily. Its real owner-scoped
+    # SCOPE initializes its PostgreSQL connector lazily. Its real owner-scoped
     # findings probe must finish before CF can call the CE's bounded query.
     cluster.wait("ioc-analytics-api")
     cluster.wait("ioc-scale-cf-demo-ce")

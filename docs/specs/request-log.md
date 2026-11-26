@@ -251,6 +251,6 @@ correlation, capture limits and named native readback evidence.
 supplied to mediation, including evidence for local validation failures; storing it does not
 certify that an invalid reference was accepted by CF. Older writers and historical records remain
 readable with an empty span if accepted by the pinned CF contract. A span alone is not globally
-unique; use the trace/span pair to select an OXP activity. Multiple audit records may share that
+unique; use the trace/span pair to select an SCOPE activity. Multiple audit records may share that
 pair, so deduplication continues to use `audit_record_id`. No proxy read filter or local migration
 is part of this field's delivery.

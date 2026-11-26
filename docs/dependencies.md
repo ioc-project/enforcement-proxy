@@ -18,7 +18,7 @@ of [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135). The
 records its merged main commit and verified public module retrieval. Live migrated-stack
 qualification remains pending.
 
-The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
+The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/SCOPE
 provisioning. Its installed image-based flows require native MAS inputs, tools and image
 access, but no external source checkout. CF source workflows use that monorepo's
 root environment and bundled deployment assets, without a separate Deployment checkout.
@@ -178,7 +178,7 @@ flowchart LR
 ```
 
 Arrows point from provider to dependent. CF is the only fabric counterparty; SLIM is a mediated
-transport dependency. Adapters use CFN-owned audit append directly; the proxy has no internal audit service. No direct OXP/store reads.
+transport dependency. Adapters use CFN-owned audit append directly; the proxy has no internal audit service. No direct SCOPE/store reads.
 
 ## Project-level dependencies
 
@@ -241,7 +241,7 @@ active merge dependency.
 
 The original full OXP tracing path was replaced by the deferred CF tracing target (ADR 0009).
 Current optional Envoy boundary publication sends proposed-activity spans through OTLP;
-it does not implement that CF tracing RPC or query OXP. Direct Cognition Store reads were
+it does not implement that CF tracing RPC or query SCOPE. Direct Cognition Store reads were
 removed from proxy responsibilities; CEs/CF own context. The proxy-owned eBPF tracing loader
 is retired (0018); the scoped NOA MCP ingress guard is a separate packet-isolation feature.
 Native Rust data-plane hosting was superseded by Go (0030). Historical ADRs retain those decisions.

@@ -10,7 +10,7 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 2. Submit references and registered metadata to CF. Message bytes are excluded from `GetDisposition`;
    audit capture and optional boundary OTLP publication are separate paths.
    The [activity-span target](enforcement-contract.md#activity-span-reference-target) preserves
-   the application's trace/span pair; application/OXP evidence must be ready before authorization.
+   the application's trace/span pair; application/SCOPE evidence must be ready before authorization.
    The published CF payload carries the trace/span pair and all three configured identities.
 3. Wait within one configurable deadline covering connection wait/dial, the CF round trip and
    its internal CE work. The current development default is 2s; an earlier caller deadline wins.

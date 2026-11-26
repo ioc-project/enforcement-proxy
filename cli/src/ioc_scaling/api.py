@@ -145,7 +145,7 @@ class Setup:
                 return
             except (SetupError, OSError):
                 if time.monotonic() >= deadline:
-                    raise SetupError('timed out waiting for management and OXP readiness', 'platform_not_ready') from None
+                    raise SetupError('timed out waiting for management and SCOPE readiness', 'platform_not_ready') from None
                 time.sleep(1)
 
     def _step(self, step, *, recover_id=None):

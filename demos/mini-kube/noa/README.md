@@ -134,7 +134,7 @@ SHADi verifier can additionally run substitution/replay probes from the applicat
 UID when `NOA_SHADI_PROVIDER_RECEIPT_URL` explicitly names an independent model
 receiver endpoint returning JSON with an integer `count`. These probes use the
 model configured in the deployed application and check independent effects,
-persisted audit and exact CE/OXP input. Standard verification requires no model
+persisted audit and exact CE/SCOPE input. Standard verification requires no model
 fixture or receiver counter.
 
 The Python exporter shim, private Observe APIs and LangChain callback integration
@@ -162,7 +162,7 @@ execution counters and bounded outage evidence within its declared coverage.
 
 Audit goes directly to CFN through `CF_ENFORCEMENT_*`, using the same endpoint and
 authentication as enforcement. `AUDIT_QUEUE_CAPACITY` (256) and `AUDIT_RPC_TIMEOUT`
-(2s) bound best-effort delivery. CF/OXP databases remain external; the demo installs
+(2s) bound best-effort delivery. CF/SCOPE databases remain external; the demo installs
 no proxy PostgreSQL or journal service. Existing data and volumes are retained.
 
 Envoy, SHADi A2A/MCP and OpenShell verifiers independently read selected records

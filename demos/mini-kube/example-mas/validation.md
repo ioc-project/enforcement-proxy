@@ -5,6 +5,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS Minikube validation
 
+**Deployment migration note — 2026-11-26:** dated OXP runs below preserve the
+versions and worker topology exercised at the time. The CF #139/SCOPE defaults
+now use `ioc-analytics-api`, normalization only and the event exporter. Retired
+worker/MCE observations are historical, not current startup requirements. See the
+[current deployment contract](../../../docs/dependencies.md#scope-cognition-fabric-integration);
+these earlier runs do not qualify live behavior after this migration.
+
 Live campaign: 2026-11-13. Source includes main `2354b7d` and the example-guide
 integration fixes. The isolated profile `ioc-example-mas-live-20261113` used
 Kubernetes v1.35.1, containerd 2.2.1, enforced Calico, Agent Sandbox v0.1.1 and

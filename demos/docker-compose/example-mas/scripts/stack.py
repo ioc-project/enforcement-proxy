@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
-"""Owned CF/OXP startup and explicit example MAS onboarding, outside the runtime controller."""
+"""Owned CF/SCOPE startup and explicit example MAS onboarding, outside the runtime controller."""
 import importlib.util
 import json
 from pathlib import Path

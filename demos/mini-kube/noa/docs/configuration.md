@@ -53,8 +53,9 @@ and requires native Strict supplemental-group support; existing incompatible
 profiles are refused without data replacement. The full
 SCOPE normalization stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
 omits only the normalization worker; it preserves CFN, SCOPE API, broker, stores, SDK,
-Observe collector and CE. `MCE_CONFIG_FILE` and worker queue/concurrency settings
-remain native public platform values. Initialization Jobs are bounded and content
+Observe collector and CE. `NORM_MAX_INFLIGHT_MESSAGES` controls normalization
+concurrency. MCE, embedding and the other retired workers are not deployed;
+their former configuration and queue settings are ignored. Initialization Jobs are bounded and content
 addressed; workload init containers wait for their database/schema prerequisites.
 
 The application namespace is `ioc-noa-demo`; the operator/registry namespace is
@@ -151,7 +152,7 @@ Helm upgrades preserve verified controller-owned Service selectors and tunnel
 ports. Completed `down` restores the recorded original Services only after
 native retirement, zero source replicas and absence of source Pods. A local
 recovery journal fences retries to the same source/binding UIDs; gateway state,
-trust, canonical artifacts and CF/OXP data remain retained.
+trust, canonical artifacts and CF/SCOPE data remain retained.
 `HTTP_CA_FILE` points to the platform-injected supervisor CA bundle inside native
 sandboxes. No source volume or key is added to application declarations.
 `NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true` opts into controlled outages during full
@@ -161,7 +162,8 @@ execution counter. Focused `mcp-verify` needs neither setting.
 `NOA_K8S_APPLICATION_LLM_BASE_URL` optionally changes only the application's
 `AI_GATEWAY_BASE_URL` connection declaration. CF/SCOPE services retain the primary
 `AI_GATEWAY_BASE_URL`; this keeps an application-specific upstream receiver
-independent from analysis-worker model calls during qualification.
+independent from optional on-demand SCOPE API metric calls during qualification.
+Normalization requires no LLM provider credentials.
 
 ### Envoy inspected provider TLS
 

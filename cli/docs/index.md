@@ -8,7 +8,7 @@ hide:
 
 # Your agents.<br>Your infrastructure.<br><span>One setup flow.</span>
 
-Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/OXP.
+Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/SCOPE.
 
 [Get started →](guide/installation.md){ .md-button .md-button--primary }
 [Explore the CLI](reference/cli.md){ .md-button }
@@ -84,7 +84,7 @@ Keep your native application files, workload mappings and credentials ready.
 | **Existing MAS or registration** | Complete canonical identities or a registration manifest with exact workload references. |
 | **Envoy, SHADi or OpenShell** | Qualified images and the adapter's runtime, transport and cluster prerequisites. |
 | **Compose or Kubernetes** | Your native Compose files or deployed Kubernetes workloads and proxy values. Minikube is optional. |
-| **External or managed CF/OXP** | Reachable endpoints and credentials, or the bundled managed platform resources. |
+| **External or managed CF/SCOPE** | Reachable endpoints and credentials, or the bundled managed platform resources. |
 | **Optional CE management** | An existing CE, published managed CE image and policy, custom deployment, or owner-managed association. |
 
 !!! info "Check the prerequisites"

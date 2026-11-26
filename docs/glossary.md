@@ -53,7 +53,7 @@ consumers: Security Detections and CASA. Exchanges `Query` / `Notify` with
 ## Area
 
 A portfolio grouping under a BHAG. This project's Area is **Cognition Fabric for Scaling**, shared
-with the [CF](#cf) and [OXP](#oxp) T3s.
+with the [CF](#cf) and [SCOPE](#scope) T3s.
 
 ## Audit record
 
@@ -242,7 +242,7 @@ Unscheduled cooperative in-process mediation target, distinct from an OpenTeleme
 ## IoC
 
 Internet of Cognition. The BHAG this project belongs to. Its core is the [L9](#l9) protocol working
-with [OXP](#oxp).
+with [SCOPE](#scope).
 
 ## L7
 
@@ -321,12 +321,19 @@ core in process and deliver audit records directly to CFN; there is no separate 
 
 A charter section: the plausible graduation paths that may emerge from the work.
 
+## SCOPE
+
+[Observability project](https://github.com/ioc-project/scope), formerly OXP.
+The managed CF integration deploys `ioc-analytics-api`, normalization and an event
+exporter. The proxy can publish optional Envoy boundary telemetry to a configured
+OTLP endpoint; CF and the CE own context retrieval. See the
+[SCOPE integration](dependencies.md#scope-cognition-fabric-integration).
+
 ## OXP
 
-Former name of the [SCOPE](https://github.com/ioc-project/scope) observability project.
-The proxy sends optional Envoy boundary telemetry to a configured OTLP endpoint;
-CF and the CE own context retrieval. Existing deployments retain OXP configuration
-keys and service names. See the [SCOPE integration](dependencies.md#scope-cognition-fabric-integration).
+Former name of [SCOPE](#scope). Historical records retain this name. Selected
+configuration keys, CLI/Helm aliases and persistence identities remain compatible;
+the API service name has changed to `ioc-analytics-api`.
 
 ## Request log
 

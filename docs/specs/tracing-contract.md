@@ -14,7 +14,7 @@ current main and agreeing adoption with CF. The draft is not a demonstrated runt
 Enforcement is a blocking decision request; Tracing is target event emission.
 Direct [CFN audit append](audit-persistence-settings.md) records final evidence separately from
 policy decisions and the deferred tracing contract. There is no proxy-owned append service. Header propagation does not supply
-decision evidence, and the proxy does not read OXP, trajectories or the Cognition Store.
+decision evidence, and the proxy does not read SCOPE, trajectories or the Cognition Store.
 
 ## The exchange
 
@@ -40,11 +40,13 @@ alone does not establish a valid protected activity or queryable evidence. See t
 for composition and the [validation record](../../demos/mini-kube/noa/docs/validation.md)
 for deployment qualification. Source tests do not qualify live continuity.
 
-## Application OXP evidence path
+<a id="application-oxp-evidence-path"></a>
+
+## Application SCOPE evidence path
 
 [ADR 0036](../decisions/0036-cfn-enforcement-contract-v1.md) selects an application activity
 reference for enforcement. Application/Observe instrumentation publishes context and evidence
-to OXP; the proxy preserves the trace/span pair in the published CF request.
+to SCOPE; the proxy preserves the trace/span pair in the published CF request.
 CF/CE own evidence reads. This path does not depend on the deferred CF tracing emitter.
 
 Evidence must be queryable before the decision. Ordinary completed spans, post-apply audit
@@ -58,7 +60,7 @@ External-reference routes forward application-owned references. Optional Envoy
 boundary routes instead publish a completed proposed-activity SDK span through
 OTLP/HTTP to a configured Collector before CF evaluation. This is implemented in
 `backend/internal/activity`; it is not an implementation of `ioc.cf.tracing.v1`
-and does not add a proxy OXP read client. Collector acknowledgement alone does not
+and does not add a proxy SCOPE read client. Collector acknowledgement alone does not
 prove that CF/CE can retrieve semantically sufficient evidence. See the
 [activity contract](enforcement-contract.md#activity-span-reference-target).
 

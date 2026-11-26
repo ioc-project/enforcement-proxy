@@ -73,7 +73,7 @@ Counters and correlation state are process-local and reset on restart. Expiry is
 on the next request or callback, not by a background collector.
 
 Native activity trace/span IDs remain distinct from OpenShell request, sandbox and evaluation IDs.
-Resolve real activity records in OXP; matching a trace ID alone, a generated UUID or an HTTP error
+Resolve real activity records in SCOPE; matching a trace ID alone, a generated UUID or an HTTP error
 does not prove reference availability, CF evaluation or destination non-execution.
 
 ### CFN audit compatibility
@@ -168,7 +168,7 @@ not receive the Docker socket, signer, middleware keys or installation state.
 
 Keep the flavor boundary narrow: OpenShell owns transport authentication, sandbox/policy
 translation and middleware mapping. Authorization, CF configuration/client, capture, direct audit
-delivery and controller reconciliation remain shared. The NOA Docker profile uses the same CF/OXP
+delivery and controller reconciliation remain shared. The NOA Docker profile uses the same CF/SCOPE
 infrastructure as Envoy and SHADi, with CFN as sole audit persistence owner. One protected owner
 file, canonical identity input and controller installation survive adapter switches; only
 adapter/workload resources are retired. Middleware audit variants use the published CFN contract.
@@ -226,10 +226,10 @@ Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
 client identity. No journal writer identity, allowlist or journal credential directory remains.
 Generated binding deadlines must leave time for the configured CF deadline and denial handling.
 
-Offline tests establish syntax and local contracts only. Require named real CF/CE/OXP runs for
+Offline tests establish syntax and local contracts only. Require named real CF/CE/SCOPE runs for
 allow/block, independent agent/tool effects, CF and middleware outages, concurrent correlation,
 exact native activity references and actual image/isolation evidence. Outage tests need explicit
-coordination because CF/OXP services can be shared. Absence of a required observation is an
+coordination because CF/SCOPE services can be shared. Absence of a required observation is an
 incomplete qualification, not success.
 Healthy controlled calls require a response linked to every authorization, with matching
 native context and identities, HTTP 2xx, and a normal terminal event; zero or partial response

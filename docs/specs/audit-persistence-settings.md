@@ -91,7 +91,7 @@ The default queue size and timeout are development defaults, not an availability
 
 The former `AUDIT_PERSISTENCE_MODE`, `AUDIT_JOURNAL_*`, `BFF_*` and proxy DB settings are removed.
 There is no destination selector or `SettingsService`. Production and demo packaging use the same
-direct delivery path; CF/OXP infrastructure can still have its own databases, outside the proxy.
+direct delivery path; CF/SCOPE infrastructure can still have its own databases, outside the proxy.
 
 ## Authentication and protected installation state
 

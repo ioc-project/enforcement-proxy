@@ -44,7 +44,7 @@ The [Helm chart](../../deployments/helm/ioc-enforcement-proxy/README.md) install
 
 The [generic setup CLI](../../cli/README.md) wraps these installation paths with bundled resources
 and published images. It accepts existing canonical identities or explicitly registers a MAS
-through the management API, and can provision CF/OXP and manage an optional CE. Those management
+through the management API, and can provision CF/SCOPE and manage an optional CE. Those management
 operations are separate from the controller's discovery and reconciliation contract below.
 Image-based enrollment requires no source checkout. Owners still supply native application
 Compose files or existing Kubernetes workloads and adapter prerequisites; the CLI ships no
@@ -160,7 +160,7 @@ in that repository were modified by this implementation.
 | CE outputs | `.local/automatic` for owned provisioning; `.local/external` for attachment. Keep `DEMO_CE_INPUT_DIGEST` recreation on changed policy/MAS bytes. |
 | `register-ce` / `attach` | Accept `adapter=openshell identity=/absolute/identities.yaml`; validate all roles/provider before mutations. `register-ce` can precede attachment. |
 | OpenShell helper | `validate` checks canonical/owned input; the former `project` action and generated `openshell/identities.yaml` are removed. |
-| Qualification | Test bootstrap yes/no, invalid input before mutation, all three adapters with unchanged IDs, atomic YAML update, native recreation and old-generation denial against real CF/CE/OXP. Offline tests are separate evidence. |
+| Qualification | Test bootstrap yes/no, invalid input before mutation, all three adapters with unchanged IDs, atomic YAML update, native recreation and old-generation denial against real CF/CE/SCOPE. Offline tests are separate evidence. |
 
 
 ## Ownership and boundary
@@ -177,7 +177,7 @@ There are no CFN registry reads, membership checks, management writes or name/UR
 destinations and CFN ingestion remain governed by [audit persistence](audit-persistence-settings.md).
 
 One `ioc-operator --platform=kubernetes|docker` controller manages its authorized installation
-scope. It does not require another backend service, broker, database or OXP/SDK discovery source.
+scope. It does not require another backend service, broker, database or SCOPE/SDK discovery source.
 Platform permissions, trust material, compatible adapter images and CF access for enforcement
 remain installation inputs. Automatic setup does not infer arbitrary opaque application behavior
 or add protocol coverage beyond the installed, qualified integrations.

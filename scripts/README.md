@@ -86,7 +86,7 @@ physical controller qualification, real CF policy behavior or demo acceptance.
 with current Linux Go/Wasm artifacts, preserve-mode Wasm and the operator's native
 active-ID bridge configuration. It creates unique Docker containers/network and
 random loopback ports, then removes them on success or failure. It does not use a
-Kubernetes cluster or OXP. CF disposition/audit, upstream and OTLP endpoints are isolated
+Kubernetes cluster or SCOPE. CF disposition/audit, upstream and OTLP endpoints are isolated
 protocol fixtures; this is not real CF/CE or production CFN qualification.
 
 Build `backend/tests/fixtures/tracebridgefixture` for the same Linux architecture as
@@ -173,7 +173,7 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
   CF/middleware faults with valid unchanged activation leases, controller restart
   and native retirement. Evidence is written to `integration-results/openshell/`.
   Its CF endpoint implements the published contract in memory; this is not a real
-  CFN/CE/OXP or external-model campaign. Unsupported host isolation, missing images
+  CFN/CE/SCOPE or external-model campaign. Unsupported host isolation, missing images
   or missing evidence fail rather than skip.
 
 OpenShell's owner fixture is under `scripts/integration/openshell/`; private gateway
