@@ -230,7 +230,7 @@ def wait_deployment_ready(timeout=None):
                         # OXP health can pass before its Cognition Store recovers.
                         # Match the CE's read-only dependency, not a business call.
                         oxp = read(["docker", "ps", "--filter", "label=com.docker.compose.project=" + project,
-                                    "--filter", "label=com.docker.compose.service=oxp-api",
+                                    "--filter", "label=com.docker.compose.service=ioc-analytics-api",
                                     "--filter", "label=com.docker.compose.oneoff=False", "--format", "{{.ID}}"]).splitlines()
                         if len(oxp) == 1:
                             check = ("import json,sys,urllib.parse,urllib.request; "
@@ -377,7 +377,7 @@ def main():
         print("PASS: the same route with a neutral text is allowed and executes.", flush=True)
         transport = container_for_service("agentbridge") if ADAPTER == "shadi" else None
         cfn = container_for_service("ioc-scale-cfn-svc")
-        oxp = container_for_service("oxp-api")
+        oxp = container_for_service("ioc-analytics-api")
         dependencies = [cfn, oxp] + ([transport] if ADAPTER == "shadi" else [])
         for container in dependencies:
             control = None

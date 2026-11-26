@@ -14,7 +14,7 @@ GROUPS = {
     'configuration': ('Installation choices',),
     'identities': ('Existing MAS', 'Register a MAS'),
     'infrastructure': ('Docker Compose proxy', 'Kubernetes and Minikube'),
-    'platform-and-ce': ('Optional CF and OXP', 'Optional Cognition Engine'),
+    'platform-and-ce': ('Optional CF and SCOPE', 'Optional Cognition Engine'),
     'lifecycle': ('Inspection and retirement',),
     'python-api': ('Python API and JSON',),
     'development': ('Development and provenance', 'Documentation development'),
@@ -43,6 +43,8 @@ def generate():
                 raise ValueError(f'Missing maintained README section: {title}')
             body = sections[title]
             body = re.sub(r'\]\((examples/[^)]+|src/[^)]+)\)', r'](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/\1)', body)
+            body = re.sub(r'\]\(\.\./(docs/[^)]+)\)',
+                          r'](https://github.com/ioc-project/enforcement-proxy/blob/main/\1)', body)
             chunks.append(('## ' if chunks else '# ') + title + '\n' + body)
         write(f'guide/{slug}.md', '\n'.join(chunks))
     from ioc_scaling.cli import parser

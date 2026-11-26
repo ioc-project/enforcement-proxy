@@ -50,15 +50,15 @@ type ImagePolicy struct{ Reference, Tag, Local, Published string }
 // ImagePolicies returns the supported owner image selectors as independent values.
 func ImagePolicies() []ImagePolicy {
 	return []ImagePolicy{
-		{"SIDECAR_IMAGE", "ENFORCEMENT_SIDECAR_TAG", "ioc-enforcement-sidecar", "ioc-scaling-enforcement-proxy-sidecar"},
-		{"TRACEPARENT_WASM_IMAGE", "ENFORCEMENT_WASM_TAG", "ioc-enforcement-traceparent", "ioc-scaling-enforcement-proxy-wasm"},
-		{"SHADI_VERIFIER_IMAGE", "ENFORCEMENT_SHADI_TAG", "ioc-enforcement-shadi-verifier", "ioc-scaling-enforcement-proxy-shadi-verifier"},
-		{"SHADI_HOST_IMAGE", "ENFORCEMENT_SHADI_HOST_TAG", "ioc-enforcement-shadi-host", "ioc-scaling-enforcement-proxy-shadi-host"},
-		{"SLIM_MCP_HOST_IMAGE", "ENFORCEMENT_SLIM_MCP_HOST_TAG", "ioc-enforcement-slim-mcp-host", "ioc-scaling-enforcement-proxy-slim-mcp-host"},
-		{"OPERATOR_IMAGE", "ENFORCEMENT_OPERATOR_TAG", "ioc-operator", "ioc-scaling-enforcement-proxy-operator"},
-		{"OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_OPERATOR_TAG", "ioc-operator-docker", "ioc-scaling-enforcement-proxy-operator-docker"},
-		{"MCP_GUARD_IMAGE", "ENFORCEMENT_MCP_GUARD_TAG", "ioc-mcp-ingress-guard", "ioc-scaling-enforcement-proxy-mcp-ingress-guard"},
-		{"OPENSHELL_MIDDLEWARE_IMAGE", "ENFORCEMENT_OPENSHELL_TAG", "ioc-enforcement-openshell-middleware", "ioc-scaling-enforcement-proxy-openshell-middleware"},
+		{"SIDECAR_IMAGE", "ENFORCEMENT_SIDECAR_TAG", "ioc-enforcement-sidecar", "ioc-sidecar"},
+		{"TRACEPARENT_WASM_IMAGE", "ENFORCEMENT_WASM_TAG", "ioc-enforcement-traceparent", "ioc-wasm"},
+		{"SHADI_VERIFIER_IMAGE", "ENFORCEMENT_SHADI_TAG", "ioc-enforcement-shadi-verifier", "ioc-shadi-verifier"},
+		{"SHADI_HOST_IMAGE", "ENFORCEMENT_SHADI_HOST_TAG", "ioc-enforcement-shadi-host", "ioc-shadi-host"},
+		{"SLIM_MCP_HOST_IMAGE", "ENFORCEMENT_SLIM_MCP_HOST_TAG", "ioc-enforcement-slim-mcp-host", "ioc-slim-mcp-host"},
+		{"OPERATOR_IMAGE", "ENFORCEMENT_OPERATOR_TAG", "ioc-operator", "ioc-operator"},
+		{"OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_OPERATOR_TAG", "ioc-operator-docker", "ioc-operator-docker"},
+		{"MCP_GUARD_IMAGE", "ENFORCEMENT_MCP_GUARD_TAG", "ioc-mcp-ingress-guard", "ioc-mcp-ingress-guard"},
+		{"OPENSHELL_MIDDLEWARE_IMAGE", "ENFORCEMENT_OPENSHELL_TAG", "ioc-enforcement-openshell-middleware", "ioc-openshell-middleware"},
 	}
 }
 

@@ -3,17 +3,20 @@
 
 # Overlay on the configured CF deployment; no local policy or fixture CF service.
 services:
-  oxp-api:
-    image: ${SCOPE_ANALYTICS_API_IMAGE:-${OXP_API_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api:${OXP_API_IMG_TAG:-latest}}}
-    platform: ${SCOPE_ANALYTICS_API_PLATFORM:-${CLARIS_WORKER_PLATFORM:-linux/amd64}}
+  ioc-analytics-api:
+    image: ${SCOPE_API_IMAGE:-${SCOPE_ANALYTICS_API_IMAGE:-${OXP_API_IMAGE:-${SCOPE_REGISTRY:-ghcr.io/ioc-project/container-images}/scope-cognition-fabric-ioc-analytics-api:${SCOPE_API_IMG_TAG:-latest}}}}
+    platform: ${SCOPE_ANALYTICS_API_PLATFORM:-${SCOPE_WORKER_PLATFORM:-linux/amd64}}
     environment:
       OXP_API_RELOAD: "false"
       SCOPE_API_RELOAD: "false"
+      SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS: "true"
   event-exporter:
-    image: ${SCOPE_EVENT_EXPORTER_IMAGE:-${DEMO_EVENT_EXPORTER_IMAGE:-${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter:latest}}
+    image: ${SCOPE_EVENT_EXPORTER_IMAGE:-${DEMO_EVENT_EXPORTER_IMAGE:-${SCOPE_REGISTRY:-ghcr.io/ioc-project/container-images}/scope-cognition-fabric-event-exporter:${SCOPE_EVENT_EXPORTER_IMG_TAG:-latest}}}
     platform: ${DEMO_EVENT_EXPORTER_PLATFORM:-linux/amd64}
     container_name: ioc-scale-demo-example-mas-event-exporter
     environment:
+      CONFIG_FILE: /config.yaml
+      GRPC_PORT: "4417"
       CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
       CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
       CLICKHOUSE_DATABASE: default
@@ -22,11 +25,11 @@ services:
     depends_on:
       clickhouse-server:
         condition: service_healthy
-    command: [-port, "4417", -config, /rules.yaml]
+    command: [-port, "4417", -config, /config.yaml]
     volumes:
       - type: bind
         source: ${EXAMPLE_EVENT_RULES_FILE:-${DEMO_ROOT}/config/telemetry/event-rules.yaml}
-        target: /rules.yaml
+        target: /config.yaml
         read_only: true
         bind:
           create_host_path: false

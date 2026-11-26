@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-# Shared CF/OXP startup; callers supply their owned Compose context.
+# Shared CF/SCOPE startup; callers supply their owned Compose context.
 
 wait_until() {
   local label="$1" deadline=$((SECONDS + ${DEMO_WAIT_TIMEOUT:-180})); shift
@@ -11,7 +11,7 @@ wait_until() {
     sleep 2
   done
 }
-http_from_oxp() { compose exec -T oxp-api python -c "import urllib.request; urllib.request.urlopen('$1', timeout=4)"; }
+http_from_scope() { compose exec -T ioc-analytics-api python -c "import urllib.request; urllib.request.urlopen('$1', timeout=4)"; }
 reload_cfn() { compose restart ioc-scale-cfn-svc; compose up -d --wait --no-deps ioc-scale-cfn-svc; }
 bind_workspace() {
   local changed
@@ -24,12 +24,12 @@ up_platform() {
     if ! psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '\''cfn_audit'\''" | grep -q 1; then
       psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE cfn_audit"
     fi'
-  compose up -d --no-build --wait ioc-scale-cfn-svc oxp-api otel-collector
-  compose run --rm -T oxp-clickhouse-init
-  wait_until 'OXP API' http_from_oxp 'http://127.0.0.1:8000/api/v1/sessions/?limit=1'
+  compose up -d --no-build --wait ioc-scale-cfn-svc ioc-analytics-api otel-collector
+  compose run --rm -T scope-clickhouse-init
+  wait_until 'SCOPE API' http_from_scope 'http://127.0.0.1:8000/api/v1/sessions/?limit=1'
   compose exec -T clickhouse-server sh -ec 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery' < "$demo_root/config/telemetry/otel-logs-compat.sql"
-  compose up -d --no-build ioc-scale-cf-mgmt-plane-ui norm embedding mce grouping hierarchical-grouping analysis decision-block stateful-eval
-  compose up -d --no-build oxp-rabbitmq-init
+  compose up -d --no-build ioc-scale-cf-mgmt-plane-ui norm
+  compose up -d --no-build scope-rabbitmq-init
   compose up -d --no-build --wait ioc-scale-cf-mgmt-plane-ui
   bind_workspace
 }

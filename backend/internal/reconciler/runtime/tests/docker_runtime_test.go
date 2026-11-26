@@ -670,7 +670,7 @@ func TestOwnerEnvironmentUpdatesReachEveryCommandAndModelFingerprint(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last["SIDECAR_IMAGE"] != "first.registry/team/ioc-scaling-enforcement-proxy-sidecar:one" || last["CF_ENFORCEMENT_ADDRESS"] != "first-cf:443" {
+	if last["SIDECAR_IMAGE"] != "first.registry/team/ioc-sidecar:one" || last["CF_ENFORCEMENT_ADDRESS"] != "first-cf:443" {
 		t.Fatal("owner environment did not replace inherited selectors/runtime values")
 	}
 	if err := os.WriteFile(path, []byte("RUNTIME_IMAGES=pull\nCF_REGISTRY=second.registry/team\nENFORCEMENT_SIDECAR_TAG=two\nSIDECAR_IMAGE=explicit.registry/sidecar@sha256:opaque\nCF_ENFORCEMENT_ADDRESS=next-cf:443\n"), 0600); err != nil {
@@ -690,7 +690,7 @@ func TestOwnerEnvironmentUpdatesReachEveryCommandAndModelFingerprint(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if third == second || last["SIDECAR_IMAGE"] != "second.registry/team/ioc-scaling-enforcement-proxy-sidecar:three" {
+	if third == second || last["SIDECAR_IMAGE"] != "second.registry/team/ioc-sidecar:three" {
 		t.Fatal("removed explicit image retained an old derived/exported reference")
 	}
 }
@@ -772,7 +772,7 @@ ENFORCEMENT_LOCAL_ENV_FILES=("$2")
 ENFORCEMENT_DISABLE_LEGACY_IMAGES=true
 mode="$(enforcement_dotenv RUNTIME_IMAGES "$2")"
 enforcement_resolve_images "${mode:-local}" || exit
-OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)" || exit
+OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-operator-docker)" || exit
 for key in SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do printf '%s=%s\n' "$key" "${!key}"; done`
 		command := exec.Command("bash", "-c", script, "image-policy-parity", helper, path)
 		command.Env = []string{"PATH=" + os.Getenv("PATH")}
@@ -801,9 +801,9 @@ func TestOwnerRegistryRemovalClearsInheritedAndPreviouslyResolvedValues(t *testi
 		registry string
 		image    string
 	}{
-		{"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=owner.registry/proxy/\nCF_REGISTRY=cf.registry/team\n", "owner.registry/proxy/", "owner.registry/proxy/ioc-scaling-enforcement-proxy-sidecar:latest"},
-		{"RUNTIME_IMAGES=pull\nCF_REGISTRY=cf.registry/team\n", "", "cf.registry/team/ioc-scaling-enforcement-proxy-sidecar:latest"},
-		{"RUNTIME_IMAGES=pull\n", "", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar:latest"},
+		{"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=owner.registry/proxy/\nCF_REGISTRY=cf.registry/team\n", "owner.registry/proxy/", "owner.registry/proxy/ioc-sidecar:latest"},
+		{"RUNTIME_IMAGES=pull\nCF_REGISTRY=cf.registry/team\n", "", "cf.registry/team/ioc-sidecar:latest"},
+		{"RUNTIME_IMAGES=pull\n", "", "ghcr.io/ioc-project/ioc-sidecar:latest"},
 	} {
 		if err := os.WriteFile(path, []byte(step.contents), 0600); err != nil {
 			t.Fatal(err)

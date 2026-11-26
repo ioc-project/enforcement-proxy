@@ -103,7 +103,7 @@ demo_images="$(context_key RUNTIME_IMAGES)"
 while IFS= read -r key; do [[ -z "$key" ]] || unset "$key"; done < <(compgen -v | "$python" -c 'import sys; print("\n".join(k.strip() for k in sys.stdin if k.startswith("ENFORCEMENT_") and k.strip().endswith("_TAG")))')
 for key in CF_REGISTRY ENFORCEMENT_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
 enforcement_resolve_images "$demo_images"
-OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)"
+OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-operator-docker)"
 export OPERATOR_DOCKER_IMAGE
 demo_platform="$(owner DEMO_PLATFORM)"; demo_platform="${demo_platform:-linux/arm64}"
 export RUNTIME_ENV="$demo_env_file" DEMO_IDENTITY_DIRECTORY="$identity_directory" RUNTIME_IDENTITY_FILE="$identity_file"
@@ -162,7 +162,7 @@ prepare_helpers() {
 }
 build_runtime_images() {
   local refs=() files=() ref i
-  refs+=("$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)")
+  refs+=("$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-operator-docker)")
   files+=(Dockerfile.ioc-operator)
   if [[ "$adapter" == envoy ]]; then
     refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE")

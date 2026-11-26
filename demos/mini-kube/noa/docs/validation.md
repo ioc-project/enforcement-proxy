@@ -5,6 +5,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA Minikube validation
 
+**Deployment migration note — 2026-11-26:** dated OXP runs below preserve the
+versions and worker topology exercised at the time. The CF #139/SCOPE defaults
+now use `ioc-analytics-api`, normalization only and the event exporter. Retired
+worker/MCE observations are historical, not current startup requirements. See the
+[current deployment contract](../../../../docs/dependencies.md#scope-cognition-fabric-integration);
+these earlier runs do not qualify live behavior after this migration.
+
 [Back to the run guide](../README.md)
 
 Dated sections preserve the architecture, commands and results of each named run.

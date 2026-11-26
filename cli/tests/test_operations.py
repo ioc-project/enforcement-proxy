@@ -166,7 +166,7 @@ class OperationTest(unittest.TestCase):
         self.assertTrue(all(command[:3] == ['kubectl', '--context', 'test-cluster'] for command in calls))
         paths = [command[-1] for command in calls]
         self.assertIn('/api/v1/namespaces/fabric/services/http:ioc-scale-cf-mgmt-svc:9000/proxy/api/internal/diagnostics/health', paths)
-        self.assertIn('/api/v1/namespaces/fabric/services/http:oxp-api:8000/proxy/api/v1/sessions/?limit=1', paths)
+        self.assertIn('/api/v1/namespaces/fabric/services/http:ioc-analytics-api:8000/proxy/api/v1/sessions/?limit=1', paths)
 
 
 if __name__ == '__main__':

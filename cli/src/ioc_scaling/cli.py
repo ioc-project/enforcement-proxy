@@ -29,7 +29,7 @@ def parser():
     init = commands.add_parser('init', parents=[common], help='Write starter installation configuration')
     init.add_argument('--profile', help='Optional declarative file selecting the MAS native deployment inputs')
     init.add_argument('--env-file', help='Import native application environment without modifying it')
-    init.add_argument('--platform-env', help='Import existing CF/OXP environment')
+    init.add_argument('--platform-env', help='Import existing CF/SCOPE environment')
     init.add_argument('--identity-file', help='Use existing complete canonical identities')
     init.add_argument('--registration-file', help='Canonical MAS/member registration input')
     init.add_argument('--compose-file', dest='compose_files', action='append', help='Native MAS Compose file (repeatable)')

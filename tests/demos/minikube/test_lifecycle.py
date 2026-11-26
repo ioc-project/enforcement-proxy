@@ -428,8 +428,8 @@ class MinikubeImagePreparationTest(unittest.TestCase):
 
 
 
-    def test_image_enumeration_excludes_only_disabled_analysis_workers(self):
-        workers = {'oxp-' + name for name in driver.cf_platform.WORKERS}
+    def test_image_enumeration_excludes_disabled_normalization(self):
+        workers = {'scope-' + name for name in driver.cf_platform.WORKERS}
         required = {'cfn', 'oxp', 'collector', 'demo-ce', 'operator'}
         sources = {key: key + ':qualified' for key in
                    workers | required | set(driver.settings.ENFORCEMENT_IMAGES)}

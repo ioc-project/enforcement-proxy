@@ -68,7 +68,7 @@ class NoaKubernetesTest(unittest.TestCase):
         from urllib.parse import parse_qs, urlsplit
         for mas_id in ('', 'canonical-owner/mas?scope=one&two'):
             objects = self.render('--set-string', 'mas.id=' + mas_id)
-            app = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'oxp-api')['spec']['template']['spec']['containers'][0]
+            app = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'ioc-analytics-api')['spec']['template']['spec']['containers'][0]
             self.assertEqual(app['livenessProbe']['httpGet']['path'], '/docs')
             for probe in ('startupProbe', 'readinessProbe'):
                 path = app[probe]['httpGet']['path']
@@ -137,7 +137,7 @@ class NoaKubernetesTest(unittest.TestCase):
         self.assertNotIn('podSpec', values['workloads']['ioc-scale-cf-demo-ce'])
         objects = self.render()
         deployments = {o['spec']['template']['metadata']['labels']['app']: o for o in objects if o['kind'] == 'Deployment'}
-        for name in ('ioc-scale-cf-mgmt-svc', 'ioc-scale-cfn-svc', 'oxp-api'):
+        for name in ('ioc-scale-cf-mgmt-svc', 'ioc-scale-cfn-svc', 'ioc-analytics-api'):
             init = deployments[name]['spec']['template']['spec']['initContainers'][0]
             self.assertEqual(init['command'], ['sh', '/scripts/init-postgres.sh', 'wait'])
         for name, state in (('otel-collector', 'ready'), ('event-exporter', 'schema')):
@@ -280,7 +280,7 @@ class NoaSettingsTest(unittest.TestCase):
         self.assertEqual(refs['plugin'], 'owner/plugin:native')
         refs = settings.images({}, {'DEMO_IMAGES': 'pull', 'CF_REGISTRY': 'registry.example/team',
                                     'ENFORCEMENT_OPERATOR_TAG': 'published'})
-        self.assertEqual(refs['operator'], 'registry.example/team/ioc-scaling-enforcement-proxy-operator:published')
+        self.assertEqual(refs['operator'], 'registry.example/team/ioc-operator:published')
         with tempfile.TemporaryDirectory() as temporary:
             owner = Path(temporary) / 'native.env'
             owner.write_text('DEMO_IMAGES=local\nOPERATOR_IMAGE=owner/operator:explicit\n')
@@ -293,7 +293,7 @@ class NoaSettingsTest(unittest.TestCase):
         with patch.dict(settings.os.environ, {'SHADI_VERIFIER_IMAGE': 'registry.invalid/ambient:latest'}):
             mode, refs = settings.enforcement_selection({'DEMO_IMAGES': 'pull', 'CF_REGISTRY': 'registry.example/team'})
         self.assertEqual(mode, 'pull')
-        self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-verifier:latest')
+        self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-shadi-verifier:latest')
 
     def test_legacy_enforcement_image_aliases_are_ignored_in_shell_and_files(self):
         legacy = {name: 'registry.invalid/legacy:must-not-select' for name in (
@@ -320,10 +320,10 @@ class NoaSettingsTest(unittest.TestCase):
 
     def test_event_exporter_ignores_removed_demo_tag_alias(self):
         base = {'event-exporter': 'registry.example/native-exporter:pinned'}
-        self.assertEqual(settings.images(base, {'DEMO_EVENT_EXPORTER_TAG': 'obsolete'})['event-exporter'], base['event-exporter'])
+        self.assertEqual(settings.images(base, {'DEMO_EVENT_EXPORTER_TAG': 'obsolete'})['event-exporter'], settings.DEFAULTS['event_exporter_image'])
         self.assertEqual(settings.images({}, {'DEMO_EVENT_EXPORTER_TAG': 'obsolete'})['event-exporter'], settings.DEFAULTS['event_exporter_image'])
-        env = {'DEMO_EVENT_EXPORTER_TAG': 'obsolete', 'NOA_EVENT_EXPORTER_TAG': 'native', 'OXP_REGISTRY': 'registry.example/oxp'}
-        self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/oxp/event-exporter:native')
+        env = {'DEMO_EVENT_EXPORTER_TAG': 'obsolete', 'SCOPE_EVENT_EXPORTER_IMG_TAG': 'native', 'SCOPE_REGISTRY': 'registry.example/scope'}
+        self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/scope/scope-cognition-fabric-event-exporter:native')
 
     def test_native_owner_file_controls_published_and_local_image_selection(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -331,8 +331,8 @@ class NoaSettingsTest(unittest.TestCase):
             owner.write_text('DEMO_IMAGES="pull" # native published images\nCF_REGISTRY=registry.example/team\nENFORCEMENT_SHADI_TAG=native-release\nENFORCEMENT_SLIM_MCP_HOST_TAG=mcp-release\n')
             env = settings.environment(owner, {})
             refs = settings.images({}, env)
-            self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-verifier:native-release')
-            self.assertEqual(refs['slim-mcp-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-slim-mcp-host:mcp-release')
+            self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-shadi-verifier:native-release')
+            self.assertEqual(refs['slim-mcp-host'], 'registry.example/team/ioc-slim-mcp-host:mcp-release')
             env = settings.environment(owner, {'DEMO_IMAGES': 'local'})
             self.assertEqual(settings.images({}, env)['shadi-verifier'], 'ioc-noa-mini-kube-shadi-verifier:native-release')
 
@@ -371,8 +371,8 @@ class NoaSettingsTest(unittest.TestCase):
 
     def test_cf_event_exporter_selectors_and_full_image_precedence(self):
         base = yaml.safe_load((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())['images']
-        env = {'OXP_REGISTRY': 'registry.example/oxp', 'NOA_EVENT_EXPORTER_TAG': 'latest'}
-        self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/oxp/event-exporter:latest')
+        env = {'SCOPE_REGISTRY': 'registry.example/scope', 'SCOPE_EVENT_EXPORTER_IMG_TAG': 'latest'}
+        self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/scope/scope-cognition-fabric-event-exporter:latest')
         env['DEMO_EVENT_EXPORTER_IMAGE'] = 'private.example/exporter@sha256:' + 'a' * 64
         self.assertEqual(settings.images(base, env)['event-exporter'], env['DEMO_EVENT_EXPORTER_IMAGE'])
         env['SCOPE_ANALYTICS_API_IMAGE'] = 'registry.example/scope/analytics:v1'
@@ -414,8 +414,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
         return manifest['items']
 
     def test_both_adapters_render_the_complete_native_stack_and_shared_configuration(self):
-        workers = {'norm', 'embedding', 'mce', 'grouping', 'hierarchical-grouping',
-                   'analysis', 'decision-block', 'stateful-eval'}
+        workers = {'norm'}
         specialists = {'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'}
         for adapter, receiver in (('envoy', 'noa-mcp'), ('shadi', 'noa-mcp')):
             with self.subTest(adapter=adapter):
@@ -428,14 +427,14 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
                 self.assertEqual(images['noa'], 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest')
                 self.assertEqual(images['demo-ce'], 'ghcr.io/ioc-project/ioc-scale-cf-demo-ce/demo-ce:latest')
-                self.assertEqual(images['event-exporter'], 'ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest')
+                self.assertEqual(images['event-exporter'], 'ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:latest')
                 for name in workers:
                     pod = deployments[name]['spec']['template']['spec']
                     container = pod['containers'][0]
                     self.assertNotIn('nodeSelector', pod)
                     self.assertEqual(container['envFrom'], [{'secretRef': {'name': 'demo-worker-env', 'optional': True}}])
                     entries = {e['name']: e for e in container['env']}
-                    self.assertEqual(entries['API_BASE_URL']['value'], 'http://oxp-api:8000')
+                    self.assertEqual(entries['API_BASE_URL']['value'], 'http://ioc-analytics-api:8000')
                     self.assertEqual(entries['RABBITMQ_PASSWORD']['valueFrom']['secretKeyRef']['key'], 'rabbitmq-password')
                 receiver_containers = deployments[receiver]['spec']['template']['spec']['containers']
                 mcp = next(c for c in receiver_containers if c['name'] == 'app')
@@ -486,9 +485,9 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
     def test_public_selectors_preserve_published_tags_and_explicit_digest_overrides(self):
         pinned = 'registry.example/custom@sha256:' + 'a' * 64
         for adapter, component, overrides, expected in (
-                ('envoy', 'operator', {'ENFORCEMENT_OPERATOR_TAG': 'operator-test'}, 'registry.example/team/ioc-scaling-enforcement-proxy-operator:operator-test'),
+                ('envoy', 'operator', {'ENFORCEMENT_OPERATOR_TAG': 'operator-test'}, 'registry.example/team/ioc-operator:operator-test'),
                 ('envoy', 'operator', {'OPERATOR_IMAGE': pinned}, pinned),
-                ('shadi', 'slim-mcp-host', {'ENFORCEMENT_SLIM_MCP_HOST_TAG': 'release-test'}, 'registry.example/team/ioc-scaling-enforcement-proxy-slim-mcp-host:release-test'),
+                ('shadi', 'slim-mcp-host', {'ENFORCEMENT_SLIM_MCP_HOST_TAG': 'release-test'}, 'registry.example/team/ioc-slim-mcp-host:release-test'),
                 ('shadi', 'slim-mcp-host', {'SLIM_MCP_HOST_IMAGE': pinned}, pinned)):
             with self.subTest(adapter=adapter, component=component, overrides=overrides):
                 objects = self.render(adapter, 'pull', CF_REGISTRY='registry.example/team', **overrides)
@@ -496,7 +495,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 self.assertEqual(images[component], expected)
                 self.assertNotIn('mediation-core', images)
                 if adapter == 'shadi':
-                    self.assertEqual(images['shadi-host'], 'registry.example/team/ioc-scaling-enforcement-proxy-shadi-host:latest')
+                    self.assertEqual(images['shadi-host'], 'registry.example/team/ioc-shadi-host:latest')
                     self.assertEqual(images['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')
                     destination = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'noa-mcp')
                     self.assertEqual(destination['spec']['template']['spec']['containers'][0]['image'], images['shadi-mas'])
@@ -508,7 +507,7 @@ class PlatformTest(unittest.TestCase):
         broker = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
         pod = broker['spec']['template']['spec']
         container = pod['containers'][0]
-        self.assertEqual(container['lifecycle']['postStart']['exec']['command'], ['sh', '/scripts/init-oxp-rabbitmq.sh'])
+        self.assertEqual(container['lifecycle']['postStart']['exec']['command'], ['sh', '/scripts/init-scope-rabbitmq.sh'])
         env = {e['name']: e for e in container['env']}
         self.assertEqual(env['RABBITMQ_HOST']['value'], '127.0.0.1')
         self.assertEqual(env['RABBITMQ_PASSWORD']['valueFrom']['secretKeyRef']['key'], 'rabbitmq-password')
@@ -535,7 +534,7 @@ class PlatformTest(unittest.TestCase):
                     CALLS=str(root / 'calls'), STATE=str(root / boot),
                     RABBITMQ_HOST='127.0.0.1', RABBITMQ_MANAGEMENT_PORT='15672',
                     RABBITMQ_USER='demo', RABBITMQ_PASSWORD='test-only')
-                result = subprocess.run(['sh', str(DEMO / 'helm/files/init-oxp-rabbitmq.sh')], env=env,
+                result = subprocess.run(['sh', str(DEMO / 'helm/files/init-scope-rabbitmq.sh')], env=env,
                                         capture_output=True, text=True, timeout=10)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertTrue((root / (boot + '.binding')).exists(), 'Bridge missing after ' + boot)
@@ -586,45 +585,26 @@ class PlatformTest(unittest.TestCase):
             self.assertIn('PostgreSQL readiness timed out', failed.stderr)
 
     def test_image_selectors_match_compose_and_explicit_override(self):
-        images = platform.image_sources({'CF_REGISTRY': 'registry.example/cf', 'CF_UI_TAG': 'v2', 'OXP_REGISTRY': 'registry.example/oxp', 'OXP_IMG_TAG': 'v3', 'NOA_K8S_IMAGE_OXP_NORM': 'override/norm@sha256:abc'})
+        images = platform.image_sources({'CF_REGISTRY': 'registry.example/cf', 'CF_UI_TAG': 'v2',
+                                         'SCOPE_REGISTRY': 'registry.example/scope', 'SCOPE_IMG_TAG': 'v3'})
         self.assertEqual(images['mgmt-ui'], 'registry.example/cf/ioc-scale-cf-ui:v2')
-        self.assertEqual(images['oxp-embedding'], 'registry.example/oxp/oxp-worker-embedding:v3')
-        self.assertEqual(images['oxp-norm'], 'override/norm@sha256:abc')
+        self.assertEqual(images['scope-norm'], 'registry.example/scope/scope-norm-worker:v3')
+        self.assertEqual(platform.image_sources({'NOA_K8S_IMAGE_SCOPE_NORM': 'override/norm@sha256:abc'})['scope-norm'],
+                         'override/norm@sha256:abc')
 
-    def test_custom_mce_config_is_relative_to_native_demo_directory(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / 'configs').mkdir()
-            (root / 'configs/mce.yaml').write_text('engine:\n  max_workers: 2\n')
-            with patch.object(platform, 'DEMO', root):
-                objects = self.objects(env={'MCE_CONFIG_FILE': './configs/mce.yaml'})
-            config = next(o['data'] for o in objects if o['kind'] == 'ConfigMap')
-            self.assertEqual(config['mce_config.yaml'], 'engine:\n  max_workers: 2\n')
-            mce = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'mce')
-            original = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'mce')
-            self.assertNotEqual(mce['spec']['template']['metadata']['annotations'], original['spec']['template']['metadata']['annotations'])
-            broker = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
-            original_broker = next(o for o in self.objects() if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
-            self.assertEqual(broker['spec']['template']['metadata']['annotations'], original_broker['spec']['template']['metadata']['annotations'])
-            absolute = self.objects(env={'MCE_CONFIG_FILE': str(root / 'configs/mce.yaml')})
-            self.assertEqual(next(o['data'] for o in absolute if o['kind'] == 'ConfigMap')['mce_config.yaml'], config['mce_config.yaml'])
-            with self.assertRaisesRegex(FileNotFoundError, 'MCE_CONFIG_FILE'):
-                platform.values(env={'MCE_CONFIG_FILE': str(root / 'missing.yaml')})
+    def test_retired_mce_configuration_does_not_enter_rendered_resources(self):
+        objects = self.objects(env={'MCE_CONFIG_FILE': '/does/not/exist.yaml'})
+        self.assertNotIn('mce_config.yaml', json.dumps(objects))
+        self.assertFalse(any(o['kind'] == 'Deployment' and
+                             o['spec']['template']['metadata']['labels']['app'] == 'mce' for o in objects))
 
-    def test_analysis_container_paths_and_queue_overrides_match_compose(self):
-        settings = {'ANOMALY_CONFIG_FILE': '/image-config/anomaly.yaml',
-                    'CONSISTENCY_CONFIG_FILE': '/image-config/consistency.yaml',
-                    'NORMAL_BEHAVIOUR_CONFIG_FILE': '/image-config/normal.yaml',
-                    'ANALYSIS_INPUT_QUEUE': 'custom-analysis', 'MCE_INPUT_QUEUE': 'custom-mce',
-                    'MCE_OUTPUT_QUEUE': 'custom-output', 'GROUPING_INPUT_QUEUE': 'custom-grouping'}
-        deployments = {o['spec']['template']['metadata']['labels']['app']: o for o in self.objects(env=settings) if o['kind'] == 'Deployment'}
-        for name, keys in {'analysis': ('ANOMALY_CONFIG_FILE', 'CONSISTENCY_CONFIG_FILE', 'NORMAL_BEHAVIOUR_CONFIG_FILE', 'ANALYSIS_INPUT_QUEUE'),
-                           'mce': ('MCE_INPUT_QUEUE', 'MCE_OUTPUT_QUEUE'), 'grouping': ('GROUPING_INPUT_QUEUE',)}.items():
-            container = deployments[name]['spec']['template']['spec']['containers'][0]
-            env = {e['name']: e.get('value') for e in container['env']}
-            for key in keys:
-                self.assertEqual(env[key], settings[key])
-            self.assertFalse(any(m['mountPath'].startswith('/image-config') for m in container['volumeMounts']))
+    def test_norm_concurrency_is_configurable_without_retired_worker_options(self):
+        objects = self.objects(env={'NORM_MAX_INFLIGHT_MESSAGES': '7', 'MCE_INPUT_QUEUE': 'retired'})
+        norm = next(o for o in objects if o['kind'] == 'Deployment' and
+                    o['spec']['template']['metadata']['labels']['app'] == 'norm')
+        env = {e['name']: e.get('value') for e in norm['spec']['template']['spec']['containers'][0]['env']}
+        self.assertEqual(env['MAX_INFLIGHT_MESSAGES'], '7')
+        self.assertNotIn('MCE_INPUT_QUEUE', env)
 
     def test_explicit_resource_limited_profile_omits_only_analysis_workers(self):
         default = self.objects()
@@ -635,14 +615,14 @@ class PlatformTest(unittest.TestCase):
         self.assertTrue(any(o['metadata']['name'] == 'rabbitmq' for o in reduced))
         reduced_broker = next(o for o in reduced if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
         self.assertNotIn('lifecycle', reduced_broker['spec']['template']['spec']['containers'][0])
-        binding = next(o for o in reduced if o['kind'] == 'Job' and o['metadata']['name'].startswith('oxp-rabbitmq-init-'))
+        binding = next(o for o in reduced if o['kind'] == 'Job' and o['metadata']['name'].startswith('scope-rabbitmq-init-'))
         self.assertTrue(binding['spec']['suspend'])
         self.assertFalse(any(o['spec'].get('suspend') for o in default if o['kind'] == 'Job'))
         cluster = Mock()
         cluster.kubectl.return_value = json.dumps({"status": {"conditions": [{"type": "Complete", "status": "True"}]}})
         platform.initialize(cluster, self.objects(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'}))
         self.assertEqual(cluster.kubectl.call_count, 2)
-        self.assertTrue(any(arg.startswith('oxp-clickhouse-init-') for call in cluster.kubectl.call_args_list for arg in call.args))
+        self.assertTrue(any(arg.startswith('scope-clickhouse-init-') for call in cluster.kubectl.call_args_list for arg in call.args))
         with self.assertRaises(ValueError):
             platform.values(env={'NOA_K8S_ANALYSIS_WORKERS': 'maybe'})
 
@@ -663,7 +643,7 @@ class PlatformTest(unittest.TestCase):
             self.assertIn(Path(command[1]).name, files)
             self.assertEqual(job['spec']['backoffLimit'], 2)
             self.assertEqual(job['spec']['activeDeadlineSeconds'], 900)
-            self.assertRegex(job['metadata']['name'], r'(oxp-(clickhouse|rabbitmq)|demo-postgres)-init-[a-f0-9]{10}$')
+            self.assertRegex(job['metadata']['name'], r'(scope-(clickhouse|rabbitmq)|demo-postgres)-init-[a-f0-9]{10}$')
         changed = self.objects({'rabbitmq': 'rabbitmq:other'})
         self.assertNotEqual([j['metadata']['name'] for j in jobs], [j['metadata']['name'] for j in changed if j['kind'] == 'Job'])
 

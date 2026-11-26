@@ -59,7 +59,7 @@ prepare_images() {
   enforcement_resolve_images "${mode:-local}"
   local refs=()
   local files=()
-  refs+=("$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-scaling-enforcement-proxy-operator-docker)")
+  refs+=("$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-operator-docker)")
   files+=(Dockerfile.ioc-operator)
   if [[ "$adapters" == openshell ]]; then refs+=("$OPENSHELL_MIDDLEWARE_IMAGE"); files+=(Dockerfile.ioc-openshell-middleware); fi
   if [[ " $adapters " == *" envoy "* ]]; then refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE"); files+=(Dockerfile.enforcement-proxy-runtime-sidecar Dockerfile.traceparent-wasm); fi

@@ -76,19 +76,12 @@ def images(base, env):
         ('mgmt', 'ioc-scale-cf-mgmt-svc', 'CF_MGMT_SVC_TAG', 'latest'),
         ('cfn', 'ioc-scale-cfn-svc', 'CFN_SVC_TAG', 'latest')):
         refs[key] = cf + '/' + repository + ':' + (env.get(tag_key) or default)
-    oxp_registry = env.get('OXP_REGISTRY') or 'ghcr.io/cisco-eti/oxp/container-images'
-    refs['oxp'] = env.get('SCOPE_ANALYTICS_API_IMAGE') or env.get('OXP_API_IMAGE') or (
-        oxp_registry + '/ioc-analytics-api:' + (env.get('OXP_API_IMG_TAG') or 'latest'))
+    scope_registry = (env.get('SCOPE_REGISTRY') or 'ghcr.io/ioc-project/container-images').rstrip('/')
+    refs['oxp'] = env.get('SCOPE_API_IMAGE') or env.get('SCOPE_ANALYTICS_API_IMAGE') or env.get('OXP_API_IMAGE') or (
+        scope_registry + '/scope-cognition-fabric-ioc-analytics-api:' + (env.get('SCOPE_API_IMG_TAG') or 'latest'))
+    refs['event-exporter'] = env.get('SCOPE_EVENT_EXPORTER_IMAGE') or env.get('DEMO_EVENT_EXPORTER_IMAGE') or (
+        scope_registry + '/scope-cognition-fabric-event-exporter:' + (env.get('SCOPE_EVENT_EXPORTER_IMG_TAG') or 'latest'))
     refs['noa'] = env.get('DEMO_MAS_IMAGE') or refs.get('noa', DEFAULTS['mas_image'])
-    event_repository, event_tag = DEFAULTS['event_exporter_image'].rsplit(':', 1)
-    event_registry = env.get('OXP_REGISTRY') or event_repository.rsplit('/', 1)[0]
-    event_image = (
-        event_registry + '/event-exporter:' + (env.get('NOA_EVENT_EXPORTER_TAG') or event_tag)
-        if any(env.get(key) for key in ('OXP_REGISTRY', 'NOA_EVENT_EXPORTER_TAG'))
-        else refs.get('event-exporter', DEFAULTS['event_exporter_image'])
-    )
-    refs['event-exporter'] = (
-        env.get('SCOPE_EVENT_EXPORTER_IMAGE') or env.get('DEMO_EVENT_EXPORTER_IMAGE') or event_image)
     refs['demo-ce'] = cf + '/ioc-scale-cf-demo-ce/demo-ce:' + (env.get('CF_DEMO_CE_TAG') or DEFAULTS['demo_ce_tag'])
     mode, enforcement = enforcement_selection(env)
     if mode == 'local':

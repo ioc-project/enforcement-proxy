@@ -4,10 +4,10 @@
 
 set -eu
 
-sleep "${OXP_INIT_DELAY_SECONDS:-5}"
+sleep "${SCOPE_INIT_DELAY_SECONDS:-5}"
 
 attempt=1
-while [ "$attempt" -le 180 ]; do
+while [ "$attempt" -le 30 ]; do
     if [ "$(clickhouse-client \
         --host "$CLICKHOUSE_HOST" \
         --port "$CLICKHOUSE_NATIVE_PORT" \
@@ -17,7 +17,7 @@ while [ "$attempt" -le 180 ]; do
         break
     fi
 
-    if [ "$attempt" -eq 180 ]; then
+    if [ "$attempt" -eq 30 ]; then
         echo "Timed out waiting for default.otel_traces" >&2
         exit 1
     fi
@@ -26,21 +26,12 @@ while [ "$attempt" -le 180 ]; do
     sleep 2
 done
 
-# Kubernetes starts independent resources concurrently. The broker may still be
-# initializing when ClickHouse is ready; retry the idempotent bridge SQL too.
-attempt=1
-until clickhouse-client \
+clickhouse-client \
     --host "$CLICKHOUSE_HOST" \
     --port "$CLICKHOUSE_NATIVE_PORT" \
     --user "$CLICKHOUSE_USERNAME" \
     --password "$CLICKHOUSE_PASSWORD" \
-    --multiquery < /scripts/init-oxp-clickhouse.sql; do
-    if [ "$attempt" -ge 180 ]; then
-        echo "Timed out initializing the ClickHouse-to-RabbitMQ bridge" >&2
-        exit 1
-    fi
-    attempt=$((attempt + 1))
-    sleep 2
-done
+    --multiquery \
+    < /scripts/init-scope-clickhouse.sql
 
 echo "ClickHouse-to-RabbitMQ bridge initialized"

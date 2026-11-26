@@ -8,18 +8,18 @@ SPDX-License-Identifier: Apache-2.0
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "platform.deployment" (dict "root" . "name" "oxp-api") }}
+  name: {{ include "platform.deployment" (dict "root" . "name" "ioc-analytics-api") }}
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
-    app: oxp-api
+    app: ioc-analytics-api
     app.kubernetes.io/part-of: ioc-platform
     app.kubernetes.io/instance: {{ $.Release.Name | quote }}
     app.kubernetes.io/managed-by: Helm
 spec:
-  replicas: {{ dig "oxp-api" "replicas" 1 .Values.workloads }}
+  replicas: {{ dig "ioc-analytics-api" "replicas" 1 .Values.workloads }}
   selector:
     matchLabels:
-      app: oxp-api
+      app: ioc-analytics-api
   strategy:
     type: RollingUpdate
   template:
@@ -80,6 +80,8 @@ spec:
           value: {{ include "platform.env" (dict "root" . "name" "CLARIS_API_RELOAD" "default" "false") | quote }}
         - name: OXP_API_RELOAD
           value: "false"
+        - name: SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS
+          value: "true"
         - name: SCOPE_API_RELOAD
           value: "false"
         - name: POSTGRES_USER
@@ -174,16 +176,16 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: oxp-api
+  name: ioc-analytics-api
   namespace: {{ .Release.Namespace | quote }}
   labels:
-    app: oxp-api
+    app: ioc-analytics-api
     app.kubernetes.io/part-of: ioc-platform
     app.kubernetes.io/instance: {{ $.Release.Name | quote }}
     app.kubernetes.io/managed-by: Helm
 spec:
   selector:
-    app: oxp-api
+    app: ioc-analytics-api
   ports:
   - name: http
     port: 8000

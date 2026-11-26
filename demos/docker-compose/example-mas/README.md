@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS: integrate your application with the proxy
 
-This developer example runs a complete CFN/OXP stack, the published `demo-ce`, and
+This developer example runs a complete CFN/SCOPE stack, the published `demo-ce`, and
 an independent MAS: coordinator → worker → MCP `normalize_text`. The application
 collapses whitespace, needs no LLM, and uses the genuine `ioa-observe-sdk==1.1.1`,
 as NOA does. The application contains no policy decision or simulated CFN.
@@ -20,9 +20,9 @@ the proxy has no database, UI or local audit fallback.
 Use Docker Compose, a Python environment containing `tests/requirements.txt`, and
 the configured `cognition-fabric` checkout beside the primary proxy checkout,
 as required by NOA. Set `DEMO_CFN_DEPLOYMENT_ROOT=/absolute/path/to/cognition-fabric`
-if it is elsewhere. Its `.env` supplies the CF/OXP credentials; keep
+if it is elsewhere. Its `.env` supplies the CF/SCOPE credentials; keep
 `CACHE_ENABLED=false` for repeated evidence checks. Registry access must permit
-pulling the published CF/OXP/proxy images. Product tags default to `latest`.
+pulling the published CF/SCOPE/proxy images. Product tags default to `latest`.
 
 The platform uses CF's published fixed container names and ports. Run one managed
 CF stack at a time: the launcher refuses containers owned by another project,
@@ -39,7 +39,7 @@ chmod 600 demos/docker-compose/example-mas/.env
 
 The example owns its Compose overlays, CE rules, telemetry configuration and
 onboarding code. Lifecycle and verification scripts live under `scripts/`; the
-explicit onboarding is under `bootstrap/`, and the application is a Python package. It does not read another demo's files. CF/OXP product deployment
+explicit onboarding is under `bootstrap/`, and the application is a Python package. It does not read another demo's files. CF/SCOPE product deployment
 files and the proxy's public runtime remain their respective sources of truth.
 
 ## Complete stack with automatic onboarding
@@ -55,7 +55,7 @@ make demo name=example-mas action=verify
 ```
 
 `bootstrap=yes` is the default, as in NOA. It starts the CF databases, CFN,
-management UI, OXP services/workers, collector and event exporter; explicitly
+management UI, SCOPE API and normalization worker, collector and event exporter; explicitly
 registers two agents and one MCP server in a new MAS; and associates the real
 `demo-ce`. Registration captures the actual stored IDs in
 `.local/automatic/identities.json`. The receipt prevents duplicate creation on
@@ -188,7 +188,7 @@ make demo name=example-mas action=down
 ```
 
 `down` retires the example application/adapters and its owned OpenShell gateway.
-It retains the CF/OXP services, databases and volumes, as NOA does. It never prunes
+It retains the CF/SCOPE services, databases and volumes, as NOA does. It never prunes
 unrelated Docker objects or deletes CFN records.
 
 For your real MAS, replace the toy business functions and application connection
@@ -203,3 +203,10 @@ does not implement a complete A2A AgentCard/server or replace the upstream A2A S
 Its SLIM mode selects the native SHADi IPC path explicitly and refuses HTTP fallback.
 
 See [Docker validation](validation.md) for the dated local evidence and limitations.
+
+### CF/SCOPE deployment migration
+
+The managed stack uses the SCOPE CF integration API, event exporter and normalization
+worker. Follow the [image selectors and migration notes](../../../docs/dependencies.md#scope-cognition-fabric-integration)
+when upgrading an existing installation. Docker demos require CF #139; retain
+existing persistent data and CE callback rules.

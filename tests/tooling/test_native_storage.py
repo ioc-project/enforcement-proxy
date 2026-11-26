@@ -171,7 +171,7 @@ class NativeStorageTests(unittest.TestCase):
         seen = []
         controller._docker = lambda *args: (seen.append(args) or json.dumps({'Id': 'sha256:image', 'Config': {'Labels': {native.PLATFORM_LABEL: 'docker'}}}))
         self.assertEqual(controller._image({'RUNTIME_IMAGES': 'pull', 'CF_REGISTRY': 'registry.example/', 'ENFORCEMENT_OPERATOR_TAG': 'v1'}), 'sha256:image')
-        self.assertEqual(seen[0][-1], 'registry.example/ioc-scaling-enforcement-proxy-operator-docker:v1')
+        self.assertEqual(seen[0][-1], 'registry.example/ioc-operator-docker:v1')
         controller._docker = lambda *args: '{"Id":"wrong","Config":{}}'
         with self.assertRaisesRegex(ValueError, 'qualified'):
             controller._image({})

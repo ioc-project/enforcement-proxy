@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
-All three flavors use the same running CF/OXP services and their external storage,
+All three flavors use the same running CF/SCOPE services and their external storage,
 the same protected `.env`, canonical IDs and controller state. Only the adapter and
 application runtime change. LLM December scope remains Proposed, not Accepted.
 
@@ -24,14 +24,14 @@ and a complete canonical identity artifact. See [ADR0044](../../../docs/decision
 Keep a sibling `cognition-fabric` checkout with its configured `.env`.
 `DEMO_CFN_DEPLOYMENT_ROOT` overrides its path, including from a Git worktree.
 The launcher validates [cf-contract.json](cf-contract.json) against the rendered
-CF services, endpoints and OXP settings before starting anything. Set
+CF services, endpoints and SCOPE settings before starting anything. Set
 `CACHE_ENABLED=false` in the CF env so repeated requests receive fresh evidence.
-CF/OXP credentials and platform image settings remain in that checkout.
+CF/SCOPE credentials and platform image settings remain in that checkout.
 
 Audit records go directly to CFN through the adapters' existing `CF_ENFORCEMENT_*`
 endpoint and authentication. A bounded volatile queue uses `AUDIT_QUEUE_CAPACITY`
 (default 256) and `AUDIT_RPC_TIMEOUT` (default 2s). The proxy owns no audit database,
-journal RPC, settings API or local readback service. CF/OXP storage remains external.
+journal RPC, settings API or local readback service. CF/SCOPE storage remains external.
 
 CFN supports Envoy, SHADi and OpenShell middleware audit records. The proxy pins the
 OpenShell extension from CFN PR #78 and preserves authorizations and linked response
@@ -218,7 +218,7 @@ The collector configuration in [config/telemetry/otel-collector.yaml](config/tel
 sends traces, metrics and logs to ClickHouse, and the logs also to the event exporter.
 The exporter normalizes them into realtime client events and POSTs those that match
 [config/telemetry/event-rules.yaml](config/telemetry/event-rules.yaml) to `http://ioc-scale-cf-demo-ce:18000/events`.
-Delivery is best effort and not durable. Envoy and the UI publish nothing to OXP.
+Delivery is best effort and not durable. Envoy and the UI publish nothing to SCOPE.
 
 With Envoy the stream includes native A2A, LLM, MCP, tool and topology events. With
 SHADi the custom messenger publishes source-side `a2a.message.sent` and pre-call tool events
@@ -227,7 +227,7 @@ event is not required by the SHADi verification driver.
 
 On startup the launcher applies [otel-logs-compat.sql](config/telemetry/otel-logs-compat.sql) after
 the collector and ClickHouse are up. It derives `otel_logs.EventName` from
-`LogAttributes['event.name']`, which the published OXP topology API reads. The migration
+`LogAttributes['event.name']`, which the published SCOPE topology API reads. The migration
 is idempotent and does not alter application events. Use the full Observe session ID,
 including its `noa-trip-planner-mas_` prefix, for topology queries.
 
@@ -243,7 +243,7 @@ The dated results below describe the versions exercised at the time.
   in ClickHouse. [`enforcement.py`](verification/enforcement.py) requests a sensitive
   delegation, checks CF BLOCK and unchanged specialist execution evidence when the moderator
   forwards it, then checks a neutral allowed control and specialist non-execution during
-  CFN/OXP outages. If the LLM refuses to delegate all sensitive wordings, the driver reports
+  CFN/SCOPE outages. If the LLM refuses to delegate all sensitive wordings, the driver reports
   that content case as skipped. [`sdk_events.py`](verification/sdk_events.py) separately
   asserts five event-backed cases: neutral MCP ALLOW, credential-export and personal-data
   MCP BLOCKs, neutral model-request ALLOW and credential-export model-request BLOCK.
@@ -253,7 +253,7 @@ The dated results below describe the versions exercised at the time.
   sender authorization/reply records for four ingress/A2A routes and three MCP routes.
   [`enforcement.py`](verification/enforcement.py) invokes the application's existing observed
   delegation tool directly with sensitive content, asserts a real configured CE BLOCK and
-  no schedule-agent execution, then checks a neutral allowed control. It stops CFN and OXP
+  no schedule-agent execution, then checks a neutral allowed control. It stops CFN and SCOPE
   and briefly suspends the managed verifier process, asserts no specialist execution,
   and restores each dependency without restarting controller-owned workloads.
   [`mcp_shadi.py`](verification/mcp_shadi.py) asserts one allowed document read and two
@@ -593,7 +593,7 @@ authorization and destination execution counters, not a trace-armed verdict.
 
 ## Layout
 
-- `compose/`: native application topology, common CF/OXP integration and one adapter overlay.
+- `compose/`: native application topology, common CF/SCOPE integration and one adapter overlay.
 - `config/`: onboarding metadata, CE rules and native telemetry settings.
 - `runtime/`: derived Envoy/SHADi application images, Observe integration and execution receipts.
 - `bootstrap/`: explicit CFN provisioning and exact-ID recovery receipts.
@@ -609,6 +609,13 @@ card numbers, passports and credential assignments. These are bounded demo rules
 The custom messenger publishes a native SDK `a2a.message.sent` event and, as its child, the
 pre-call `tool.started` that holds the text, before asking the trusted host to send. The host
 forwards only the `a2a.message.sent` event ID, which is the `event.id` the SDK carries for Envoy,
-plus the trace/span references to CF as `ioc.observe.event_id`. The CE reads that event from OXP
+plus the trace/span references to CF as `ioc.observe.event_id`. The CE reads that event from SCOPE
 realtime the same way for both adapters. Local acceptance must identify the CE image being
 tested, especially when using a newer candidate than the published `latest`.
+
+### CF/SCOPE deployment migration
+
+The managed stack uses the SCOPE CF integration API, event exporter and normalization
+worker. Follow the [image selectors and migration notes](../../../docs/dependencies.md#scope-cognition-fabric-integration)
+when upgrading an existing installation. Docker demos require CF #139; retain
+existing persistent data and CE callback rules.

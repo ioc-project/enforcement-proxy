@@ -22,7 +22,7 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 | [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and its distinction from application/boundary OTLP publication |
 
 The [generic setup CLI](../../cli/README.md) enrolls owner-supplied native Compose or Kubernetes
-workloads using bundled resources and published images. It can also provision CF/OXP and manage
+workloads using bundled resources and published images. It can also provision CF/SCOPE and manage
 an optional CE. Image-based setup needs no source checkout; application runtimes and demo
 verification remain with their owners, and the CLI has no built-in demo profiles. CLI/package
 publication and live release qualification remain separate from implementation.

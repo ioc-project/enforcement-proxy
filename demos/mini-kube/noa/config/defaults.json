@@ -1,5 +1,5 @@
 {
   "mas_image": "ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest",
   "demo_ce_tag": "latest",
-  "event_exporter_image": "ghcr.io/cisco-eti/oxp/container-images/event-exporter:latest"
+  "event_exporter_image": "ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:latest"
 }

@@ -73,7 +73,7 @@ and [inspection commands](guide/lifecycle.md).
 
 ## Platform is running but the MAS is not registered
 
-`platform-up` manages CF/OXP only. Use `register` for registration, `ce-up` and
+`platform-up` manages CF/SCOPE only. Use `register` for registration, `ce-up` and
 `associate-ce` for the optional CE, or `up` for the configured setup lifecycle.
 `platform-stop` stops platform workloads while retaining persistent data.
 

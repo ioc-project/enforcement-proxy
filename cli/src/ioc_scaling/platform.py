@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Prepare the standalone Kubernetes CF/OXP recipe without a source checkout."""
+"""Prepare the standalone Kubernetes CF/SCOPE recipe without a source checkout."""
 import base64
 import binascii
 import copy
@@ -57,7 +57,7 @@ def prepare(config):
     values = yaml.safe_load((PLATFORM_CHART / 'values.yaml').read_text())
     images = values['images']
     cf_registry = supplied.get('CF_REGISTRY') or 'ghcr.io/ioc-project'
-    oxp_registry = supplied.get('OXP_REGISTRY') or 'ghcr.io/cisco-eti/oxp/container-images'
+    scope_registry = supplied.get('SCOPE_REGISTRY') or 'ghcr.io/ioc-project/container-images'
     for key, image, tag in (
         ('cf-db', 'ioc-scale-db', 'IOC_SCALE_DB_TAG'),
         ('mgmt', 'ioc-scale-cf-mgmt-svc', 'CF_MGMT_SVC_TAG'),
@@ -65,11 +65,11 @@ def prepare(config):
         ('cfn', 'ioc-scale-cfn-svc', 'CFN_SVC_TAG'),
     ):
         images[key] = cf_registry.rstrip('/') + '/' + image + ':' + (supplied.get(tag) or ('0.2.0' if key == 'cf-db' else 'latest'))
-    images['oxp'] = supplied.get('SCOPE_ANALYTICS_API_IMAGE') or supplied.get('OXP_API_IMAGE') or (
-        oxp_registry.rstrip('/') + '/ioc-analytics-api:' + (supplied.get('OXP_API_IMG_TAG') or 'latest'))
-    for key in images:
-        if key.startswith('oxp-'):
-            images[key] = oxp_registry.rstrip('/') + '/oxp-worker-' + key[4:] + ':' + (supplied.get('OXP_IMG_TAG') or 'latest')
+    images['oxp'] = supplied.get('SCOPE_API_IMAGE') or supplied.get('SCOPE_ANALYTICS_API_IMAGE') or supplied.get('OXP_API_IMAGE') or (
+        scope_registry.rstrip('/') + '/scope-cognition-fabric-ioc-analytics-api:' + (supplied.get('SCOPE_API_IMG_TAG') or 'latest'))
+    images['scope-norm'] = scope_registry.rstrip('/') + '/scope-norm-worker:' + (supplied.get('SCOPE_IMG_TAG') or 'latest')
+    images['event-exporter'] = supplied.get('SCOPE_EVENT_EXPORTER_IMAGE') or (
+        scope_registry.rstrip('/') + '/scope-cognition-fabric-event-exporter:' + (supplied.get('SCOPE_EVENT_EXPORTER_IMG_TAG') or 'latest'))
     for key, variable in {'redis': 'REDIS_TAG', 'neo4j': 'NEO4J_TAG', 'clickhouse': 'CLICKHOUSE_TAG', 'collector': 'OTEL_COLLECTOR_TAG'}.items():
         if supplied.get(variable):
             images[key] = images[key].rsplit(':', 1)[0] + ':' + supplied[variable]
@@ -80,7 +80,6 @@ def prepare(config):
               'CLICKHOUSE_DATABASE', 'NEO4J_server_memory_heap_initial__size',
               'NEO4J_server_memory_heap_max__size', 'NEO4J_server_memory_pagecache_size')
     values['environment'] = {key: supplied[key] for key in public if key in supplied}
-    values['platform']['embeddingModel'] = supplied.get('EMBEDDING_MODEL') or values['platform']['embeddingModel']
     values['platform']['ui']['apiBaseUrl'] = supplied.get('NEXT_PUBLIC_CFN_UI_API_BASE_URL') or 'http://127.0.0.1:9000'
     values['platform']['ui']['authUrl'] = supplied.get('NEXTAUTH_URL') or 'http://127.0.0.1:9001'
     for worker, settings in values['platform']['workerEnvironment'].items():
@@ -88,6 +87,8 @@ def prepare(config):
             source_key = worker.upper().replace('-', '_') + '_MAX_INFLIGHT_MESSAGES' if key == 'MAX_INFLIGHT_MESSAGES' else key
             if source_key in supplied:
                 settings[key] = supplied[source_key]
+    if supplied.get('SCOPE_POSTGRES_DB'):
+        values['environment']['POSTGRES_DB'] = supplied['SCOPE_POSTGRES_DB']
     release = options.get('release', config.data['name'] + '-platform')
     values['credentialsSecret'] = release + '-credentials'
     values['credentialsDigest'] = hashlib.sha256(json.dumps(credentials, sort_keys=True).encode()).hexdigest()

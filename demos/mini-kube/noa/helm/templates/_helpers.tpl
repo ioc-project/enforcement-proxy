@@ -41,7 +41,7 @@ SPDX-License-Identifier: Apache-2.0
 
 {{- define "noa.platformConfigs" -}}
 {{- $config := dict -}}
-{{- range $name := list "mce_config.yaml" "clickhouse-rabbitmq-config.xml" "init-oxp-clickhouse.sql" "init-oxp-clickhouse.sh" "init-oxp-rabbitmq.sh" "init-postgres.sh" "wait-clickhouse.sh" -}}
+{{- range $name := list "clickhouse-rabbitmq-config.xml" "init-scope-clickhouse.sql" "init-scope-clickhouse.sh" "init-scope-rabbitmq.sh" "init-postgres.sh" "wait-clickhouse.sh" -}}
 {{- $_ := set $config $name ($.Files.Get (printf "files/%s" $name)) -}}
 {{- end -}}
 {{- mergeOverwrite $config (.Values.platform.configs | default dict) | toYaml -}}
@@ -61,6 +61,6 @@ SPDX-License-Identifier: Apache-2.0
 {{- $suffixes := dict "noa" "api" "noa-moderator" "moderator" "noa-schedule-agent" "schedule-agent" "noa-itinerary-agent" "itinerary-agent" "noa-concierge-agent" "concierge-agent" "noa-mcp" "mcp" "noa-ui" "ui" "event-exporter" "event-exporter" -}}
 {{- $prefix := .root.Values.deploymentPrefix -}}
 {{- if or (gt (len $prefix) 27) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $prefix)) -}}{{ fail "deploymentPrefix must be a lowercase DNS label of 1 to 27 characters" }}{{- end -}}
-{{- $platform := dict "rabbitmq" "rabbitmq" "oxp-api" "api" "redis" "redis" "neo4j" "neo4j" "clickhouse-server" "clickhouse" "otel-collector" "otel-collector" "norm" "norm" "embedding" "embedding" "mce" "mce" "grouping" "grouping" "hierarchical-grouping" "hierarchical-grouping" "analysis" "analysis" "decision-block" "decision-block" "stateful-eval" "stateful-eval" -}}
-{{- if hasKey $platform .name -}}{{ printf "ioc-scale-oxp-%s" (index $platform .name) }}{{- else if hasKey $suffixes .name -}}{{ printf "%s-%s" $prefix (index $suffixes .name) }}{{- else -}}{{ .name }}{{- end -}}
+{{- $platform := dict "rabbitmq" "rabbitmq" "ioc-analytics-api" "scope-api" "redis" "redis" "neo4j" "neo4j" "clickhouse-server" "clickhouse" "otel-collector" "otel-collector" "norm" "norm" -}}
+{{- if eq .name "ioc-analytics-api" -}}ioc-scale-scope-api{{- else if hasKey $platform .name -}}{{ printf "ioc-scale-oxp-%s" (index $platform .name) }}{{- else if hasKey $suffixes .name -}}{{ printf "%s-%s" $prefix (index $suffixes .name) }}{{- else -}}{{ .name }}{{- end -}}
 {{- end -}}

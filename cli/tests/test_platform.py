@@ -54,6 +54,24 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(steps[2]['operation'], 'ensure-platform-credentials')
         self.assertFalse(any('platform-secret.yaml' in str(argv) for argv in commands))
 
+    def test_scope_release_selectors_and_full_reference_precedence(self):
+        from ioc_scaling.platform import prepare
+        with (self.root / 'platform.env').open('a') as env:
+            env.write('SCOPE_REGISTRY=registry.example/scope\nSCOPE_API_IMG_TAG=api-release\n'
+                      'SCOPE_EVENT_EXPORTER_IMG_TAG=events-release\nSCOPE_IMG_TAG=norm-release\n')
+        values = prepare(self.config)
+        self.assertEqual(values['images']['oxp'], 'registry.example/scope/scope-cognition-fabric-ioc-analytics-api:api-release')
+        self.assertEqual(values['images']['scope-norm'], 'registry.example/scope/scope-norm-worker:norm-release')
+        self.assertEqual(values['images']['event-exporter'], 'registry.example/scope/scope-cognition-fabric-event-exporter:events-release')
+        digest = 'registry.example/qualified@sha256:' + 'a' * 64
+        with (self.root / 'platform.env').open('a') as env:
+            env.write('OXP_API_IMAGE=legacy:ignored\nSCOPE_ANALYTICS_API_IMAGE=alias:ignored\n'
+                      'SCOPE_API_IMAGE=' + digest + '\nSCOPE_EVENT_EXPORTER_IMAGE=' + digest + '\n')
+        values = prepare(self.config)
+        self.assertEqual(values['images']['oxp'], digest)
+        self.assertEqual(values['images']['event-exporter'], digest)
+        self.assertEqual(set(values['platform']['workerEnvironment']), {'norm'})
+
     def _live_secret(self):
         from ioc_scaling.platform import prepare
         prepare(self.config)
@@ -145,10 +163,10 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         services = json.loads(result.stdout)['services']
         self.assertEqual(services['ioc-scale-db']['ports'][0]['published'], '5456')
-        self.assertEqual(services['oxp-api']['image'], 'registry.example/scope/analytics:v1')
-        self.assertEqual(services['oxp-api']['platform'], 'linux/arm64')
-        self.assertEqual(services['oxp-api']['environment']['OXP_API_RELOAD'], 'false')
-        self.assertEqual(services['oxp-api']['environment']['SCOPE_API_RELOAD'], 'false')
+        self.assertEqual(services['ioc-analytics-api']['image'], 'registry.example/scope/analytics:v1')
+        self.assertEqual(services['ioc-analytics-api']['platform'], 'linux/arm64')
+        self.assertEqual(services['ioc-analytics-api']['environment']['OXP_API_RELOAD'], 'false')
+        self.assertEqual(services['ioc-analytics-api']['environment']['SCOPE_API_RELOAD'], 'false')
         self.assertEqual(services['norm']['platform'], 'linux/amd64')
         for name, service in services.items():
             env = service.get('environment', {})
@@ -156,9 +174,9 @@ class PlatformTest(unittest.TestCase):
                 with self.subTest(service=name):
                     self.assertEqual(str(env['POSTGRES_PORT']), '5432')
                     self.assertEqual(env['POSTGRES_HOST'], 'ioc-scale-db')
-        for name in ('norm', 'embedding', 'mce', 'grouping', 'hierarchical-grouping', 'analysis', 'decision-block', 'stateful-eval'):
+        for name in ('norm',):
             with self.subTest(worker=name):
-                self.assertEqual(services[name]['environment']['API_BASE_URL'], 'http://oxp-api:8000')
+                self.assertEqual(services[name]['environment']['API_BASE_URL'], 'http://ioc-analytics-api:8000')
 
     @unittest.skipUnless(shutil.which('helm') or Path('/opt/homebrew/bin/helm').exists(), 'Helm is not installed')
     def test_disabling_workers_leaves_no_suspended_initialization_jobs(self):
@@ -250,10 +268,10 @@ class PlatformTest(unittest.TestCase):
         docs = [d for d in yaml.load_all(result.stdout, Loader=Loader) if d]
         deployments = {d['metadata']['name']: d for d in docs if d['kind'] == 'Deployment'}
         required = {'ioc-scale-db', 'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-mgmt-plane-ui',
-                    'oxp-api', 'neo4j', 'redis', 'clickhouse-server', 'rabbitmq', 'otel-collector',
-                    'norm', 'embedding', 'mce', 'grouping', 'hierarchical-grouping', 'analysis', 'decision-block', 'stateful-eval'}
+                    'ioc-analytics-api', 'neo4j', 'redis', 'clickhouse-server', 'rabbitmq', 'otel-collector',
+                    'norm', 'event-exporter'}
         self.assertEqual(set(deployments), required)
-        self.assertNotRegex(result.stdout.lower(), r'noa|demo|mas_id|proxy|trip-planner|event-exporter')
+        self.assertNotRegex(result.stdout.lower(), r'noa|demo|mas_id|proxy|trip-planner')
         for doc in docs:
             self.assertEqual(doc['metadata']['namespace'], 'fabric')
             self.assertEqual(doc['metadata']['labels']['app.kubernetes.io/instance'], 'travel-platform')
@@ -273,8 +291,14 @@ class PlatformTest(unittest.TestCase):
                     self.assertIn(mount['name'], {v['name'] for v in pod.get('volumes', [])})
         for name in ('ioc-scale-db', 'neo4j', 'clickhouse-server', 'redis', 'rabbitmq'):
             self.assertEqual(deployments[name]['spec']['strategy']['type'], 'Recreate')
-        for name in ('oxp-api', 'norm', 'embedding', 'mce', 'grouping', 'hierarchical-grouping', 'analysis', 'decision-block', 'stateful-eval'):
+        for name in ('ioc-analytics-api', 'norm'):
             self.assertEqual(deployments[name]['spec']['template']['spec']['nodeSelector']['kubernetes.io/arch'], 'amd64')
+        scripts = next(d['data'] for d in docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'platform-scripts')
+        self.assertEqual(yaml.safe_load(scripts['event-rules.yaml']), {'rules': []})
+        self.assertIn('name=claris', scripts['init-scope-rabbitmq.sh'])
+        configs = next(d['data'] for d in docs if d['kind'] == 'ConfigMap' and 'collector.json' in d['data'])
+        self.assertEqual(set(json.loads(configs['collector.json'])['service']['pipelines']['logs']['exporters']),
+                         {'clickhouse', 'otlp/events'})
         self.assertEqual(len([d for d in docs if d['kind'] == 'Job']), 3)
         for name in required - {'norm', 'embedding', 'mce', 'grouping', 'hierarchical-grouping', 'analysis', 'decision-block', 'stateful-eval'}:
             self.assertIn('readinessProbe', deployments[name]['spec']['template']['spec']['containers'][0])

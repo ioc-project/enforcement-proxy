@@ -44,7 +44,7 @@ spec:
   template:
     metadata:
       annotations:
-        ioc.cisco.com/bridge-config-sha256: {{ index (include "platform.platformConfigs" . | fromYaml) "init-oxp-rabbitmq.sh" | sha256sum | quote }}
+        ioc.cisco.com/bridge-config-sha256: {{ index (include "platform.platformConfigs" . | fromYaml) "init-scope-rabbitmq.sh" | sha256sum | quote }}
         checksum/credentials: {{ $.Values.credentialsDigest | quote }}
         sidecar.istio.io/inject: 'false'
       labels:
@@ -84,7 +84,7 @@ spec:
         lifecycle:
           postStart:
             exec:
-              command: [sh, /scripts/init-oxp-rabbitmq.sh]
+              command: [sh, /scripts/init-scope-rabbitmq.sh]
         {{- end }}
         name: app
         ports:
@@ -213,7 +213,7 @@ spec:
 
 ---
 {{- if .Values.platform.analysisWorkers }}
-{{- range $name := list "norm" "embedding" "mce" "grouping" "hierarchical-grouping" "analysis" "decision-block" "stateful-eval" }}
+{{- range $name := list "norm" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -231,7 +231,6 @@ spec:
   template:
     metadata:
       annotations:
-        ioc.cisco.com/mce-config-sha256: {{ index (include "platform.platformConfigs" $ | fromYaml) "mce_config.yaml" | sha256sum | quote }}
         checksum/credentials: {{ $.Values.credentialsDigest | quote }}
         sidecar.istio.io/inject: 'false'
       labels:
@@ -248,7 +247,7 @@ spec:
         - name: MPLCONFIGDIR
           value: /claris/.config/matplotlib
         - name: API_BASE_URL
-          value: http://oxp-api:8000
+          value: http://ioc-analytics-api:8000
         - name: NEO4J_HOST
           value: neo4j:7687
         - name: NEO4J_URI
@@ -301,7 +300,7 @@ spec:
         envFrom:
         - secretRef:
             name: {{ $.Values.credentialsSecret }}
-        image: {{ include "platform.image" (index $.Values.images (printf "oxp-%s" $name)) | quote }}
+        image: {{ include "platform.image" (index $.Values.images (printf "scope-%s" $name)) | quote }}
         imagePullPolicy: IfNotPresent
         name: app
         resources:
@@ -312,22 +311,10 @@ spec:
             cpu: 25m
             memory: 64Mi
         volumeMounts:
-        - mountPath: /claris/mce_config.yaml
-          name: platform-configs
-          readOnly: true
-          subPath: mce_config.yaml
         - mountPath: /app/workflows/.env
           name: worker-env-file
           subPath: .env
-        {{- if eq $name "norm" }}
         args: ["--max-sessions", "-1"]
-        {{- else if eq $name "mce" }}
-        args: ["--config-file", "/claris/mce_config.yaml"]
-        {{- else if eq $name "embedding" }}
-        args: ["--embedder-type", "OpenAIEmbedder", "--embedding-model", {{ $.Values.platform.embeddingModel | quote }}]
-        {{- else if has $name (list "grouping" "hierarchical-grouping" "analysis") }}
-        args: ["--embedding-model", {{ $.Values.platform.embeddingModel | quote }}]
-        {{- end }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       initContainers:

@@ -280,7 +280,7 @@ class CIWorkflowTest(unittest.TestCase):
     def test_mcp_guard_is_native_kernel_tested_and_published_by_trusted_workflow(self):
         root = Path(__file__).parents[2]
         workflow = ci_workflow()
-        image = 'ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
+        image = 'ghcr.io/ioc-project/ioc-mcp-ingress-guard'
         self.assertEqual(workflow['env'].get('MCP_GUARD_IMAGE'), image)
         build = workflow['jobs']['container-images-other']
         guard = next(entry for entry in build['strategy']['matrix']['image'] if entry['name'] == 'mcp-ingress-guard')

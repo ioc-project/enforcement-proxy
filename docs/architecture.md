@@ -33,7 +33,7 @@ no frontend, PostgreSQL, BFF, settings/query APIs or proxy-owned protobuf servic
 records directly to CFN through the same protected connection as enforcement. A bounded volatile
 queue retries transient failures and validates committed receipts. Overflow, permanent rejection
 and restart can lose evidence; audit availability does not gate enforcement or activation.
-The NOA application UI and external CF/OXP databases remain outside this removal.
+The NOA application UI and external CF/SCOPE databases remain outside this removal.
 
 ## Fabric contracts
 
@@ -61,7 +61,7 @@ Trace identity and Envoy `traceparent` propagation exist without full trace expo
    later host reply or supervisor response observations. All three enqueue evidence asynchronously; CFN delivery does not gate
    enforcement and may be lost. See [request log](specs/request-log.md).
 
-The synchronous decision wait is `GetDisposition`: CFN waits for the CE and its OXP context work
+The synchronous decision wait is `GetDisposition`: CFN waits for the CE and its SCOPE context work
 before the proxy can apply the disposition. Report this RPC duration separately from local proxy
 processing and end-to-end application duration. On 2026-10-28 Rafael confirmed that the proxy adds
 no latency and accepted the proxy-local latency concern as resolved. This is owner confirmation,
@@ -123,14 +123,22 @@ preserve mode for operator-managed Istio chains.
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditdelivery`, `internal/auditcodec` | Shared configuration, bounded volatile queue/direct CFN delivery and canonical protobuf mapping |
 | `backend/internal/adapters/shadi`, `cmd/ioc-shadi-verifier` | Private mTLS sender authorization and linked response ingestion, sharing the Go core/direct CFN delivery |
-| `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-scaling-enforcement-proxy-shadi-host` |
+| `crates/ioc-shadi-verifier`, `crates/ioc-shadi-host` | Pinned upstream verifier, direct SLIM hosts and optional sandboxed stdio workers. `ioc-shadi-host` also builds the host binary (`ingress` and `http-executor` roles), image `ioc-shadi-host` |
 | `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
-| `deployments/docker/Dockerfile.ioc-envoy-runtime` | Native Envoy runtime image based on Istio, with supervised startup and node-guard integration; published as `ioc-scaling-enforcement-proxy-envoy-runtime` |
+| `deployments/docker/Dockerfile.ioc-envoy-runtime` | Native Envoy runtime image based on Istio, with supervised startup and node-guard integration; published as `ioc-envoy-runtime` |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
-| `cli/` | Generic `ioc-scaling` CLI/Python API, canonical MAS registration or existing identities, optional CF/OXP/CE deployment, bundled Compose/Helm resources; [setup guide](../cli/README.md) |
+| `cli/` | Generic `ioc-scaling` CLI/Python API, canonical MAS registration or existing identities, optional CF/SCOPE/CE deployment, bundled Compose/Helm resources; [setup guide](../cli/README.md) |
 | SDK/Cilium | Targets, not implemented adapters |
 | `crates/ioc-slim-mcp-host` | Experimental native MCP sender verifier at a pinned public fork revision; reuses the Go authorization/CFN delivery path and linked responses. Separate SLIM 2.0 workspace, no SHADi source changes |
+
+The managed deployment recipes follow CF #139: SCOPE's CF integration API at
+`ioc-analytics-api`, normalization only, and an OTLP event exporter. Demo callbacks
+remain enabled; the standalone CLI starts with no callback rules. Persistent
+storage identities and the RabbitMQ `claris` contract are preserved. The
+[dependency guide](dependencies.md#scope-cognition-fabric-integration) owns version
+selectors, compatibility aliases and migration steps. This configuration update
+does not requalify the historical live runs recorded below.
 
 The [2026-11-13 native NOA campaign](../demos/mini-kube/noa/docs/validation.md) records real CF/OXP bootstrap, existing-ID attachment and identity replacement for Envoy, SHADi and the generic Kubernetes OpenShell backend, with adapter-specific coverage limits.
 
@@ -171,7 +179,7 @@ It accepts existing canonical identities or registers a MAS through the manageme
 Managed CF analytics and a CE are optional. The bundled platform supports selecting
 the [SCOPE Analytics API image](dependencies.md#scope-cognition-fabric-integration).
 `platform-up` starts the complete selected platform
-without MAS registration or proxy enrollment. CF/OXP storage belongs to those services;
+without MAS registration or proxy enrollment. CF/SCOPE storage belongs to those services;
 including their deployment recipes does not add persistence to the proxy data plane.
 
 The CLI owns installation configuration and lifecycle orchestration. The Go controllers
@@ -186,9 +194,9 @@ instrumentation. The [local OXP demos](../demos/docker-compose/noa/README.md) pr
 white-box publication: the restored NOA SHADi fixture used the OTel SDK to export proposed
 ingress activity before interception. That publisher and the CE profile that retrieved it were removed on 2026-10-14: both NOA adapters now send
 references only (including the registered `ioc.observe.session_id` key, ADR 0042). The single Demo CE
-resolves content-rule evidence from realtime events, its Observe inbox and eligible OXP session/span
+resolves content-rule evidence from realtime events, its Observe inbox and eligible SCOPE session/span
 context. Evidence kinds are selected per rule in the JSON configuration. The session ID is
-sender-asserted at the proxy boundary; the proxy does not validate it through OXP reads.
+sender-asserted at the proxy boundary; the proxy does not validate it through SCOPE reads.
 Rafael confirmed pre-decision evidence and exact call/session binding as proven on 2026-10-28
 (`2my.4`, `3aam` closed); this is owner-confirmed qualification, not a new run in this review.
 AgentBridge backend-owned black-box publication and full activity trace export remain unimplemented;
@@ -242,8 +250,8 @@ There is **no external receiver authorization gate**. Sender replies/errors are 
 observations, not receiver gates or proof that every operation executed. The protected
 activity and active send span remain distinct. The custom NOA messenger publishes
 its native SDK pre-call event before authorization and forwards its ID through the
-same registered CF extra as Envoy. Demo-owned OXP publication precedes
-authorization; reusable enforcement does not publish content or query OXP.
+same registered CF extra as Envoy. Demo-owned SCOPE publication precedes
+authorization; reusable enforcement does not publish content or query SCOPE.
 
 NOA retains narrower, explicit demo boundaries. LLM operations remain ungoverned.
 Native MCP relay enforcement is retired; main includes an experimental
@@ -258,7 +266,7 @@ canonical MAS, owner identity artifact and logical CE policy across switches.
 The Envoy caller forwards HTTP ingress without mediation. The ADR0044 controller derives an internal outbound gateway, routes, clusters
 and `mediation.outbound` specification from native A2A/MCP/LLM connections and
 canonical owner identities. There is no Envoy ingress listener or published MAS API port in this profile.
-Native AGNTCY Observe exports to the OXP Collector; the demo CE receives normalized events.
+Native AGNTCY Observe exports to the SCOPE Collector; the demo CE receives normalized events.
 The [Demo CE](https://github.com/ioc-project/cognition-fabric/tree/main/samples/demo-ce), derived from the former Fake CE, implements the current
 CF-owned RPC, health registration, bounded native callbacks and Cognition Store
 read/write. It evaluates the configured MAS and literal source/destination rules, then resolves
@@ -275,7 +283,7 @@ records real CF/OXP Compose Envoy/SHADi verification and Minikube enforcement,
 native MCP and measured broker-restart recovery. Its mediation-core settings and
 local audit lifecycle evidence predates their removal under ADR 0047. It separates persisted OXP
 normalization/embeddings from unqualified semantic analysis and preserves earlier
-failed context-availability checks. Envoy and the UI publish no OXP evidence.
+failed context-availability checks. Envoy and the UI publish no SCOPE evidence.
 
 See [sender contract](specs/shadi-verifier.md) and
 [ADR 0041](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md).
@@ -449,7 +457,7 @@ implement the other tiers. [Contract details](specs/enforcement-contract.md#the-
 ## Alignment to the BHAG architecture
 
 The project belongs to Cognition Fabric for Scaling within IoC. CF owns trajectories, store and
-CE orchestration. OXP is a peer without a direct proxy API dependency. This document is the
+CE orchestration. SCOPE is a peer without a direct proxy API dependency. This document is the
 current architecture reference, supported by the written ADRs and specifications. On 2026-10-28,
 Rafael selected it to replace the unavailable slide deck as the project's current reference.
 Historical slide-deck attributions in ADRs remain historical provenance, not current dependencies.

@@ -14,9 +14,11 @@ The public project name is **IoC Enforcement Proxy**. Use it in titles, introduc
 prose and published documentation. The repository is
 [`ioc-project/enforcement-proxy`](https://github.com/ioc-project/enforcement-proxy).
 The setup package/command remains `ioc-scaling`, with Python module `ioc_scaling`.
-Existing Go module paths, container image names, Helm identifiers and Beads IDs are
-technical interfaces; their historical `ioc-scaling-enforcement-proxy` prefix is not
-the public project title. Versioned source links and ADR history retain their provenance.
+Published proxy images use `ghcr.io/ioc-project/ioc-<component>`; the
+[image catalogue and migration guide](../deployments/images.md) owns their names.
+Existing Go module paths, Helm identifiers and Beads IDs remain technical interfaces;
+their historical prefixes are not the public project title. Versioned source links
+and ADR history retain their provenance.
 
 ## Ownership and sources of truth
 

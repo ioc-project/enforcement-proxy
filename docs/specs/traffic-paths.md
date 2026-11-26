@@ -32,7 +32,7 @@ is recorded in the contract, with production CF/CE and CFN audit transport quali
 
 The [automatic setup flow](adapter-setup.md) generates this explicit route table for supported
 Docker/Compose and Kubernetes applications from deployment-supplied IDs and connection settings. It uses no CFN
-registry lookup or SDK/OXP correlation. Its local generation gate must also pass before CF and
+registry lookup or SDK/SCOPE correlation. Its local generation gate must also pass before CF and
 before forwarding, including when CF failure posture is fail-open. See the
 [sidecar gate contract](enforcement-contract.md#envoy-sidecar-generation-gate).
 
@@ -58,14 +58,14 @@ the application context; the backend descriptor is internal generated state. The
 generates routes, credentials and application/host settings, and reloads authoritative inputs.
 The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec or SHADi registry.
 The [generic setup CLI](../../cli/README.md) wraps native Compose enrollment and Kubernetes Helm
-installation with bundled assets and published images, optional CF/OXP provisioning and optional
+installation with bundled assets and published images, optional CF/SCOPE provisioning and optional
 CE management. It needs no source checkout for image-based setup. Application workloads,
 transport integration and adapter prerequisites remain owner inputs; the CLI ships no demo profiles.
 
 The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
 `ADAPTER=shadi|envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
 its launcher replaces the previous NOA workload path on `up`, retaining
-the shared CF/OXP infrastructure. CFN owns stored audit history. SHADi
+the shared CF/SCOPE infrastructure. CFN owns stored audit history. SHADi
 uses trusted SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
 routes. OpenShell keeps native HTTP clients in supervised sandboxes and uses the shared middleware.
 These are alternative paths, not filters stacked on the same request.

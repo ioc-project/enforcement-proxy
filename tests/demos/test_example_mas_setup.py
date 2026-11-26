@@ -361,7 +361,7 @@ class ExampleMasSetupTest(unittest.TestCase):
                 self.assertFalse(
                     {
                         "ioc-scale-cfn-svc",
-                        "oxp-api",
+                        "ioc-analytics-api",
                         "mediation-core",
                         "postgres",
                         "frontend",

@@ -12,7 +12,7 @@ import subprocess
 import time
 
 IMAGES = [
-    'ioc-scaling-enforcement-proxy-' + name for name in
+    'ioc-' + name for name in
     ('operator', 'operator-docker', 'sidecar', 'wasm', 'openshell-middleware', 'shadi-verifier', 'shadi-host',
      'slim-mcp-host', 'mcp-ingress-guard', 'node-guard', 'envoy-runtime')]
 

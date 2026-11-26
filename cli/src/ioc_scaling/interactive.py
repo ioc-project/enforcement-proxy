@@ -52,7 +52,7 @@ def wizard(options):
     questions = (
         ('adapter', 'Which enforcement adapter?', [('envoy', 'Envoy'), ('shadi', 'SHADi'), ('openshell', 'OpenShell')]),
         ('infra', 'Where will it run?', [('docker-compose', 'Docker Compose'), ('kubernetes', 'Kubernetes (existing cluster or Minikube)')]),
-        ('platform', 'CF / OXP platform', [('external', 'Use an existing platform'), ('managed', 'Deploy the platform')]),
+        ('platform', 'CF / SCOPE platform', [('external', 'Use an existing platform'), ('managed', 'Deploy the platform')]),
         ('mas', 'Multi-agent system', [('existing', 'Use registered canonical identities'), ('register', 'Register a new MAS and its members')]),
         ('ce', 'Cognition Engine', [('none', 'Keep CE management external'), ('existing', 'Associate an existing CE'),
                                    ('managed', 'Deploy a CE image'), ('custom', 'Deploy a custom CE recipe')]),

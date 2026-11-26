@@ -18,7 +18,7 @@ of [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135). The
 records its merged main commit and verified public module retrieval. Live migrated-stack
 qualification remains pending.
 
-The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/OXP
+The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/SCOPE
 provisioning. Its installed image-based flows require native MAS inputs, tools and image
 access, but no external source checkout. CF source workflows use that monorepo's
 root environment and bundled deployment assets, without a separate Deployment checkout.
@@ -41,40 +41,75 @@ qualification remain separate prerequisites.
 
 ### SCOPE Cognition Fabric integration
 
-[SCOPE PR #38](https://github.com/ioc-project/scope/pull/38) moves the CF Analytics API
-and event exporter to an opt-in integration. Its workflow publishes AMD64 and ARM64
-images under `ghcr.io/ioc-project/container-images` on a `cognition-fabric-v*` tag.
-The release version is the part after `v`. After a release, pin that version in
-the demo owner environment for NOA and Example MAS on Docker or Minikube:
+The managed stacks follow [CF #139](https://github.com/ioc-project/cognition-fabric/pull/139)
+at `90383c4add84dc22c44009cbdaf1e43db78efacd` (reviewed 2026-11-26). The API is
+`ioc-analytics-api`, initialization uses `scope-clickhouse-init` and
+`scope-rabbitmq-init`, and `norm` is the only background worker. The previous
+embedding, MCE, grouping, hierarchical grouping, analysis, decision-block and
+stateful-eval deployments are retired. CF Go modules and protobuf contracts are
+unchanged by this deployment update.
+
+The default registry is `ghcr.io/ioc-project/container-images`. The images are
+`scope-cognition-fabric-ioc-analytics-api`, `scope-cognition-fabric-event-exporter`
+and `scope-norm-worker`. Released API/exporter tag `0.1` and norm tag `1.2.0`
+were available on 2026-11-26. Defaults follow upstream `latest`; pin a release or
+digest for reproducible installations:
 
 ```dotenv
-SCOPE_ANALYTICS_API_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:<version>
-SCOPE_EVENT_EXPORTER_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:<version>
+SCOPE_REGISTRY=ghcr.io/ioc-project/container-images
+SCOPE_API_IMG_TAG=0.1
+SCOPE_EVENT_EXPORTER_IMG_TAG=0.1
+SCOPE_IMG_TAG=1.2.0
+# Optional complete image references override registry/tag selection:
+# SCOPE_API_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api@sha256:...
+# SCOPE_EVENT_EXPORTER_IMAGE=ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter@sha256:...
 ```
 
-At the reviewed PR revision `a09cdab8` (2026-11-25), the Analytics API reuses SCOPE's
-shared backend. Its dedicated `cognition-fabric` image target installs the CF extras
-and sets `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true`, enabling the realtime and
-Cognition Store routes. The generic SCOPE API image does not enable those routes
-by default and is not a substitute for this integration image. The HTTP port remains
-8000. Proxy demo and CLI manifests set `SCOPE_API_RELOAD=false` explicitly and retain
-`OXP_API_RELOAD=false` for the legacy images. No Python client import is needed by
-the proxy or setup CLI.
+`SCOPE_API_IMAGE` takes precedence over the compatibility aliases
+`SCOPE_ANALYTICS_API_IMAGE` and `OXP_API_IMAGE`. Explicit per-service Minikube
+image overrides remain authoritative. Helm's existing `images.oxp` key and the
+CLI's public `platform.oxp_url` remain compatibility interfaces; both address the
+SCOPE API. `platform.analysisWorkers` and the demo `*_K8S_ANALYSIS_WORKERS`
+switches now control normalization only. Retired worker tuning is ignored.
 
-The bundled CLI platform takes `SCOPE_ANALYTICS_API_IMAGE` in its platform env file
-for both Docker and Kubernetes. It does not deploy an event exporter. On ARM64,
-set `SCOPE_ANALYTICS_API_PLATFORM=linux/arm64` for Docker and
-`DEMO_EVENT_EXPORTER_PLATFORM=linux/arm64` for the Docker demo exporter. These
-settings do not change the platform used for the workers.
+The CF integration image enables the Cognition Store and realtime endpoints;
+the manifests explicitly set `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true` and
+`SCOPE_API_RELOAD=false`. Generic SCOPE API images are not substitutes. The API
+still listens on 8000, uses PostgreSQL's internal port 5432 and ClickHouse's
+`default` database, and disables caching. CE's upstream environment key remains
+`OXP_API_URL`, with value `http://ioc-analytics-api:8000` on the managed network.
+Docker uses `SCOPE_WORKER_PLATFORM` (default amd64) and `SCOPE_INFRA_PLATFORM`;
+`SCOPE_ANALYTICS_API_PLATFORM` and `DEMO_EVENT_EXPORTER_PLATFORM` can override
+individual demo images. Native charts retain their existing architecture policy.
 
-The existing image overrides and defaults apply when the new settings are absent.
-Service DNS (`oxp-api`, `event-exporter`), CE URL settings, telemetry rules and
-persistent stores keep their existing interfaces. SCOPE's generic service and worker
-images have a separate release workflow. The integration still references a legacy
-normalization worker, so this change does not substitute the existing workers or NOA
-application image. The proxy and its setup CLI use HTTP/OTLP interfaces and do not
-import the renamed Python client. Switching defaults requires released integration
-images and a live run verifying sessions, event delivery and CF/CE behavior.
+All managed stacks include the exporter on OTLP port 4417. Demo rules continue
+to deliver matching events to their CE; the standalone CLI defaults to
+`rules: []`, making callbacks opt-in. For CLI Compose, supply
+an absolute `EVENT_EXPORTER_CONFIG_FILE` path (relative paths resolve inside the
+materialized platform directory); for the standalone Helm chart, override
+`platform.configs.event-rules.yaml`. OTLP logs fan out to ClickHouse and the
+exporter. Neither the proxy nor the CLI imports a SCOPE Python client.
+
+#### Existing deployment migration
+
+Use a CF checkout containing #139 for Docker demos. Before upgrading an existing
+Compose project, stop/remove **only** its retired `oxp-api`, `oxp-clickhouse-init`,
+`oxp-rabbitmq-init` and seven retired worker containers using their exact
+`com.docker.compose.project` and `com.docker.compose.service` labels. Do not use
+blanket orphan removal: demos share this project with other services. Stop the
+old API first so its host port does not conflict with the replacement. The demo
+launcher intentionally does not silently remove workloads from the shared CF stack.
+
+Keep the project/network `ioc-scale-cf-deployment`, existing `oxp_*` volume keys,
+PVC names and original credentials. Kubernetes Helm upgrades remove retired
+release-owned resources; the API uses a new Deployment name because its selector
+changes. Storage workload names remain stable. RabbitMQ exchange `claris` and
+queue `new_session_in` are unchanged. Existing NOA application images keep their
+published names; this migration only changes the SCOPE infrastructure.
+
+Rendering, unit tests and CI establish configuration compatibility, not a live
+CF/CE qualification. Sessions, callback delivery and persistent-data reuse still
+require an opt-in run against the selected upstream releases.
 
 ## Security updates and transport compatibility
 
@@ -143,7 +178,7 @@ flowchart LR
 ```
 
 Arrows point from provider to dependent. CF is the only fabric counterparty; SLIM is a mediated
-transport dependency. Adapters use CFN-owned audit append directly; the proxy has no internal audit service. No direct OXP/store reads.
+transport dependency. Adapters use CFN-owned audit append directly; the proxy has no internal audit service. No direct SCOPE/store reads.
 
 ## Project-level dependencies
 
@@ -206,7 +241,7 @@ active merge dependency.
 
 The original full OXP tracing path was replaced by the deferred CF tracing target (ADR 0009).
 Current optional Envoy boundary publication sends proposed-activity spans through OTLP;
-it does not implement that CF tracing RPC or query OXP. Direct Cognition Store reads were
+it does not implement that CF tracing RPC or query SCOPE. Direct Cognition Store reads were
 removed from proxy responsibilities; CEs/CF own context. The proxy-owned eBPF tracing loader
 is retired (0018); the scoped NOA MCP ingress guard is a separate packet-isolation feature.
 Native Rust data-plane hosting was superseded by Go (0030). Historical ADRs retain those decisions.

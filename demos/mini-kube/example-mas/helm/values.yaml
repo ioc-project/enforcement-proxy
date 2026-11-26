@@ -27,9 +27,7 @@ images:
   cfn:
     repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cfn-svc
     tag: ${CFN_SVC_TAG:-latest}
-  oxp:
-    repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/ioc-analytics-api
-    tag: ${OXP_API_IMG_TAG:-latest}
+  oxp: ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:latest
   redis:
     repository: redis
     tag: ${REDIS_TAG:-7-alpine}
@@ -48,17 +46,8 @@ images:
   demo-ce:
     repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-demo-ce/demo-ce
     tag: ${CF_DEMO_CE_TAG:-latest}
-  event-exporter:
-    repository: ${OXP_REGISTRY:-ghcr.io/cisco-eti/oxp/container-images}/event-exporter
-    tag: ${EVENT_EXPORTER_TAG:-latest}
-  oxp-norm: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-norm:latest
-  oxp-embedding: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-embedding:latest
-  oxp-mce: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-mce:latest
-  oxp-grouping: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-grouping:latest
-  oxp-hierarchical-grouping: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-hierarchical-grouping:latest
-  oxp-analysis: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-analysis:latest
-  oxp-decision-block: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-decision-block:latest
-  oxp-stateful-eval: ghcr.io/cisco-eti/oxp/container-images/oxp-worker-stateful-eval:latest
+  event-exporter: ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:latest
+  scope-norm: ghcr.io/ioc-project/container-images/scope-norm-worker:latest
   rabbitmq: rabbitmq:3-management
   mgmt-ui: ghcr.io/ioc-project/ioc-scale-cf-ui:latest
 workloads:
@@ -93,33 +82,6 @@ platform:
   workerEnvironment:
     norm:
       MAX_INFLIGHT_MESSAGES: '64'
-    embedding:
-      EMBEDDING_OUTPUT_QUEUE: new_session_to_grouping,new_session_embedding_to_decision_block
-      MAX_INFLIGHT_MESSAGES: '16'
-    mce:
-      MCE_INPUT_QUEUE: new_session_to_mce
-      MCE_OUTPUT_QUEUE: new_session_to_grouping
-      MAX_INFLIGHT_MESSAGES: '16'
-    grouping:
-      GROUPING_INPUT_QUEUE: new_session_to_grouping
-      MAX_INFLIGHT_MESSAGES: '16'
-    hierarchical-grouping:
-      MAX_INFLIGHT_MESSAGES: '1'
-    analysis:
-      ANALYSIS_INPUT_QUEUE: new_session_to_analysis
-      ANOMALY_CONFIG_FILE: ''
-      CONSISTENCY_CONFIG_FILE: ''
-      NORMAL_BEHAVIOUR_CONFIG_FILE: ''
-      MAX_INFLIGHT_MESSAGES: '3'
-    decision-block:
-      DB_INPUT_QUEUE: new_session_embedding_to_decision_block
-      DB_NSEVAL_OUTPUT_Q: new_session_to_nseval
-      DB_STATEFUL_OUTPUT_Q: new_session_to_stateful_eval
-      MAX_INFLIGHT_MESSAGES: '8'
-    stateful-eval:
-      STATEFUL_EVAL_INPUT_QUEUE: new_session_to_stateful_eval
-      MAX_INFLIGHT_MESSAGES: '8'
-  embeddingModel: azure/text-embedding-3-small
   ui:
     apiBaseUrl: http://127.0.0.1:9000
     authUrl: http://127.0.0.1:9001

@@ -395,7 +395,7 @@ def native_installation(values, env):
         "ioc-operator-docker:" + (values.get("ENFORCEMENT_OPERATOR_TAG") or "dev")
         if values["RUNTIME_IMAGES"] == "local"
         else registry.rstrip("/")
-        + "/ioc-scaling-enforcement-proxy-operator-docker:"
+        + "/ioc-operator-docker:"
         + (values.get("ENFORCEMENT_OPERATOR_TAG") or "latest")
     )
     image = values.get("OPERATOR_DOCKER_IMAGE") or default_image
@@ -620,7 +620,7 @@ def main():
             if ids is None or bootstrap == "yes" and owned:
                 if ids is None and bootstrap == "no":
                     print(
-                        "CFN/OXP platform ready. Supply all canonical identities with action=attach identity=/absolute/identities.yaml"
+                        "CFN/SCOPE platform ready. Supply all canonical identities with action=attach identity=/absolute/identities.yaml"
                     )
                     return
                 identity = installation_platform.provision()
