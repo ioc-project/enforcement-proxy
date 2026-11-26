@@ -20,7 +20,7 @@ metadata:
   name: {{ include "ep.fullname" . }}-node-guard
   namespace: {{ .Release.Namespace }}
 data:
-  plugin.json: {{ dict "namespaces" $namespaces "dnsIPs" .Values.nodeGuard.dnsIPs "transportImages" $transports "installerImages" $installers | toJson | quote }}
+  plugin.json: {{ dict "owner" (printf "%s/%s" .Release.Namespace .Release.Name) "namespaces" $namespaces "dnsIPs" .Values.nodeGuard.dnsIPs "transportImages" $transports "installerImages" $installers | toJson | quote }}
 {{- range $namespace := $namespaces }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

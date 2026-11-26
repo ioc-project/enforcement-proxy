@@ -51,12 +51,12 @@
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/deployment.yaml": "8a48228f50d683baa940814fb1188bc142f90b6bbaa658095f4e01ddf1a21173",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/identities.yaml": "daf558d64a983b7eb5403c75f2d69e16d2752d033f2fb315072149f0ab907d65",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/mediationbindings-crd.yaml": "330e9e94fdaacbd7edb3b0dd8e99550ee716580c0a29bc1b68a040f12000759c",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml": "d960808cedde25459d16ad97f6d7129cd1a72e330189463ab4945220b87ea872",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml": "af2eac0d1861fa761695f2ee93a97a02f3f0ba1fd3006cfcea3a8681274f8853",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/openshell-rbac.yaml": "1e142f44fa14035875396aca68dc4e2bba1ae36fce4be0b48776da7aec923930",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "39d1ad6f1f99e78ca4c3030d45b618c5d4a286744e6143101e3ab9332ce55611",
     "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "70ce80a678d9720175572679c7cda7adf375c00a2dee563f92805fde7e8565df",
     "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "453725d38f3166de7ab6f14005b61fc8062f08bb3903584802c634ee1280fcb9",
-    "proxy/deployments/node-guard/README.md": "dec529b7641caa5f4ee8a8e9fcdba8d731d26cdb4aa00dc3cc8e898c99729d60",
+    "proxy/deployments/node-guard/README.md": "507e9597a3520b4582369501a4cc79c5f01178a448255e2afa977382e8458514",
     "proxy/scripts/lib/enforcement-images.sh": "09235a396e0421b1f720c0ebd9802edf26870e3b3a1fa94f481f5981adce395b",
     "proxy/scripts/lib/literal_dotenv.py": "2e36416105e4c8d46213817e0ab9370d43ea49d1e75ec81cb9cd9b7f751f2e5c",
     "proxy/scripts/runtime/adapter_controller.py": "bb75ccd50e250622b1b2ad807592db596c1367047ea0c64cc04a98ffa45c512d",
@@ -151,6 +151,7 @@
     "proxy_image_repositories": "Publish and select all 11 owned proxy images as ghcr.io/ioc-project/ioc-<component>; align bundled Helm/runtime resources with CI and release promotion. Preserve explicit image overrides, local build names, external repositories and original import provenance.",
     "public_builds": "Proxy resources use public CF module resolution without a build token; the pinned merged CF #135 revision is publicly retrievable. Proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback.",
     "scope_integration": "Align with ioc-project/cognition-fabric PR #139 at 90383c4add84dc22c44009cbdaf1e43db78efacd: ioc-analytics-api, scope initializers, scope-norm-worker only and the SCOPE CF event exporter. Enable CF endpoints, fan out OTLP logs, keep callbacks opt-in and preserve persistent storage identities. Historical import revisions remain unchanged.",
-    "operator_leader_election": "Scope election and reconciliation by installation; migration marker forces replacement. Require drained migration, explicit legacy binding ownership and a verified legacy image digest when restoring mutable-tag Helm revisions."
+    "operator_leader_election": "Scope election and reconciliation by installation; migration marker forces replacement. Require drained migration, explicit legacy binding ownership and a verified legacy image digest when restoring mutable-tag Helm revisions.",
+    "node_guard_owner": "Bind the node guard to its Helm namespace/release and document singleton ownership, serialized reconciliation and explicit legacy retirement."
   }
 }

@@ -31,7 +31,7 @@ def atomic(path, data, mode=0o600):
         Path(temp).unlink(missing_ok=True)
 
 
-def remove(namespace, host=Path('/etc/cni/net.d')):
+def remove(namespace, host=Path('/etc/cni/net.d'), owner=None):
     """Drop only one demo-owned guard entry after its installer and pods are gone."""
     with (host / 'cni.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -48,6 +48,7 @@ def remove(namespace, host=Path('/etc/cni/net.d')):
             raise ValueError('ambiguous node guard CNI entries')
         path, current, config, guard = matches[0]
         if (path.is_symlink() or guard.get('namespaces') != [namespace]
+                or ('owner' in guard and guard['owner'] != owner)
                 or guard.get('kubeconfig') != '/etc/cni/net.d/ioc-node-guard/kubeconfig'
                 or guard.get('privateKey') != '/etc/cni/net.d/ioc-node-guard/seed'
                 or len(config['plugins']) < 2):
@@ -64,6 +65,13 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
               settings=Path('/config/plugin.json'), credentials=Path('/var/run/secrets/kubernetes.io/serviceaccount'),
               seed_file=Path('/credentials/seed'), binary=Path('/usr/local/bin/ioc-node-guard'),
               readiness=Path('/tmp/ready')):
+    # All conflists share the same binary and credentials. Serialize with removal too.
+    with (host / 'cni.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        reconcile_locked(host, binary_dir, settings, credentials, seed_file, binary, readiness)
+
+
+def reconcile_locked(host, binary_dir, settings, credentials, seed_file, binary, readiness):
     source = json.loads(settings.read_text())
     name = os.environ['CNI_CONFLIST']
     if Path(name).name != name or not name.endswith('.conflist'):
@@ -73,11 +81,21 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
     config = json.loads(current)
     if not isinstance(config.get('plugins'), list) or not config['plugins']:
         raise ValueError('a primary chained CNI is required')
-    entries = [p for p in config['plugins'] if p.get('type') == 'ioc-node-guard']
-    if len(entries) > 1:
-        raise ValueError('ambiguous existing node guard entries')
     if config.get('cniVersion') not in ('0.4.0', '1.0.0', '1.1.0'):
         raise ValueError('unsupported CNI version; selected conflist left unchanged')
+    owner = source.get('owner')
+    if not isinstance(owner, str) or not owner.strip():
+        raise ValueError('node guard owner required')
+    entries = [(path, plugin) for path in sorted(host.glob('*.conflist'))
+               for plugin in json.loads(path.read_bytes()).get('plugins', [])
+               if plugin.get('type') == 'ioc-node-guard']
+    if len(entries) > 1:
+        raise ValueError('ambiguous existing node guard entries')
+    if entries and (entries[0][0] != conflist or entries[0][1].get('owner') != owner):
+        raise ValueError('node guard belongs to another or unknown owner/conflist; '
+                         'retire the existing installation before replacing it')
+    if conflist.is_symlink():
+        raise ValueError('selected CNI conflist must not be a symlink')
     owned = host / 'ioc-node-guard'
     owned.mkdir(mode=0o700, exist_ok=True)
     os.chmod(owned, 0o700)
@@ -116,8 +134,8 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
     readiness.touch()
 
 
-if __name__ == '__main__' and len(sys.argv) == 3 and sys.argv[1] == 'remove':
-    if remove(sys.argv[2]):
+if __name__ == '__main__' and len(sys.argv) in (3, 4) and sys.argv[1] == 'remove':
+    if remove(sys.argv[2], owner=sys.argv[3] if len(sys.argv) == 4 else None):
         print('Removed retired node guard from the Minikube CNI chain', flush=True)
 elif __name__ == '__main__':
     while True:

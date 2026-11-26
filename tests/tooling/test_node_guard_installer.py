@@ -1,11 +1,15 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 import base64
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+import fcntl
 import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -36,6 +40,7 @@ class NodeGuardInstallerTests(unittest.TestCase):
 
         def command(*args):
             self.assertEqual(args[:5], ('minikube', 'ssh', '-p', cluster.context, '--'))
+            self.assertEqual(shlex.split(args[-1])[-3:], ['remove', 'team', 'operator/demo'])
             self.assertEqual(cluster.kubectl.call_args.args[:2], ('get', 'pods'))
             self.assertEqual(cluster.kubectl.call_args_list[3].args[:2], ('delete', '--raw'))
             return ''
@@ -98,7 +103,7 @@ class NodeGuardInstallerTests(unittest.TestCase):
             original = {'cniVersion': '1.0.0', 'name': 'network', 'plugins': [{'type': 'calico'}, {'type': 'istio-cni'}]}
             (host / '10-network.conflist').write_text(json.dumps(original))
             settings, seed, binary, ready = (root / name for name in ('settings.json', 'seed', 'binary', 'ready'))
-            settings.write_text(json.dumps({'namespaces': ['team'], 'dns': [], 'transportImages': ['pinned']}))
+            settings.write_text(json.dumps({'owner': 'operator/demo', 'namespaces': ['team'], 'dns': [], 'transportImages': ['pinned']}))
             seed.write_bytes(base64.b64encode(bytes(32)))
             binary.write_bytes(b'isolated binary fixture')
             (credentials / 'token').write_text('first'); (credentials / 'ca.crt').write_text('ca')
@@ -110,6 +115,7 @@ class NodeGuardInstallerTests(unittest.TestCase):
                 installed = json.loads((host / '10-network.conflist').read_text())
                 self.assertEqual(installed['plugins'][:-1], original['plugins'])
                 self.assertEqual(installed['plugins'][-1]['type'], 'ioc-node-guard')
+                self.assertEqual(installed['plugins'][-1]['owner'], 'operator/demo')
                 first = (host / '10-network.conflist').read_bytes()
                 (credentials / 'token').write_text('renewed')
                 installer.reconcile(**args)
@@ -134,4 +140,123 @@ class NodeGuardInstallerTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'unsupported CNI version'):
                         installer.reconcile(host=host, settings=source, binary_dir=root / 'bin')
                 self.assertEqual(selected.read_bytes(), original)
-                self.assertEqual(list(host.iterdir()), [selected])
+                self.assertEqual(set(host.iterdir()), {selected, host / 'cni.lock'})
+
+    def test_conflicting_owner_or_conflist_cannot_change_installed_files(self):
+        for conflict in ('owner', 'owner_same_scope', 'conflist', 'legacy', 'duplicate'):
+            with self.subTest(conflict=conflict), tempfile.TemporaryDirectory() as directory:
+                host, args, env = self.installation(Path(directory))
+                with patch.dict(os.environ, env):
+                    installer.reconcile(**args)
+                    selected = host / env['CNI_CONFLIST']
+                    if conflict == 'legacy':
+                        config = json.loads(selected.read_text())
+                        del config['plugins'][-1]['owner']
+                        selected.write_text(json.dumps(config))
+                    if conflict in ('conflist', 'duplicate'):
+                        other = host / '20-other.conflist'
+                        other.write_text(selected.read_text() if conflict == 'duplicate' else
+                                         json.dumps({'cniVersion': '1.0.0', 'plugins': [{'type': 'bridge'}]}))
+                    before = self.installed_files(host, args['binary_dir'])
+                    source = json.loads(args['settings'].read_text())
+                    if conflict.startswith('owner'):
+                        source['owner'] = 'operator/other'
+                        if conflict == 'owner':
+                            source['namespaces'] = ['other']
+                    args['settings'].write_text(json.dumps(source))
+                    args['seed_file'].write_bytes(base64.b64encode(bytes([1]) * 32))
+                    (args['credentials'] / 'token').write_text('other token')
+                    args['binary'].write_bytes(b'other binary')
+                    with patch.dict(os.environ, {'CNI_CONFLIST': '20-other.conflist'} if conflict == 'conflist' else {}):
+                        with self.assertRaises(ValueError):
+                            installer.reconcile(**args)
+                    self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+
+    def test_reconcile_waits_for_the_shared_retirement_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host, args, env = self.installation(Path(directory))
+            with patch.dict(os.environ, env), ThreadPoolExecutor(max_workers=1) as pool:
+                with (host / 'cni.lock').open('a') as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    before = self.installed_files(host, args['binary_dir'])
+                    future = pool.submit(installer.reconcile, **args)
+                    with self.assertRaises(TimeoutError):
+                        future.result(timeout=0.1)
+                    self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+                future.result(timeout=5)
+
+    def test_simultaneous_first_installers_have_only_one_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host, first, env = self.installation(Path(directory))
+            second = dict(first, settings=Path(directory) / 'other.json',
+                          seed_file=Path(directory) / 'other-seed', binary=Path(directory) / 'other-binary')
+            second['settings'].write_text(json.dumps({'owner': 'operator/other', 'namespaces': ['other']}))
+            second['seed_file'].write_bytes(base64.b64encode(bytes([1]) * 32))
+            second['binary'].write_bytes(b'other binary')
+            start = threading.Barrier(2)
+
+            def install(args):
+                start.wait(timeout=5)
+                try:
+                    installer.reconcile(**args)
+                    return args
+                except ValueError:
+                    return None
+
+            with patch.dict(os.environ, env), ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(install, [first, second]))
+            winners = [args for args in results if args is not None]
+            self.assertEqual(len(winners), 1)
+            winner = winners[0]
+            guard = json.loads((host / env['CNI_CONFLIST']).read_text())['plugins'][-1]
+            self.assertEqual(guard['owner'], json.loads(winner['settings'].read_text())['owner'])
+            self.assertEqual((host / 'ioc-node-guard/seed').read_bytes(), winner['seed_file'].read_bytes())
+            self.assertEqual((winner['binary_dir'] / 'ioc-node-guard').read_bytes(), winner['binary'].read_bytes())
+
+    def test_owner_can_update_configuration_and_retire_before_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host, args, env = self.installation(Path(directory))
+            with patch.dict(os.environ, env):
+                installer.reconcile(**args)
+                args['settings'].write_text(json.dumps({'owner': 'operator/demo', 'namespaces': ['updated']}))
+                installer.reconcile(**args)
+                before = self.installed_files(host, args['binary_dir'])
+                for owner in (None, 'operator/other'):
+                    with self.assertRaisesRegex(ValueError, 'not owned exclusively'):
+                        installer.remove('updated', host=host, owner=owner)
+                    self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+                self.assertTrue(installer.remove('updated', host=host, owner='operator/demo'))
+                args['settings'].write_text(json.dumps({'owner': 'operator/other', 'namespaces': ['other']}))
+                installer.reconcile(**args)
+            self.assertEqual(json.loads((host / env['CNI_CONFLIST']).read_text())['plugins'][-1]['owner'],
+                             'operator/other')
+
+    def test_missing_owner_does_not_write_guard_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host, args, env = self.installation(Path(directory))
+            args['settings'].write_text('{}')
+            with patch.dict(os.environ, env), self.assertRaisesRegex(ValueError, 'owner required'):
+                installer.reconcile(**args)
+            self.assertFalse((host / 'ioc-node-guard').exists())
+            self.assertEqual(list(args['binary_dir'].iterdir()), [])
+
+    @staticmethod
+    def installed_files(host, binary_dir):
+        return {str(path): (path.read_bytes(), path.stat().st_mode)
+                for root in (host, binary_dir) for path in root.rglob('*') if path.is_file()}
+
+    @staticmethod
+    def installation(root):
+        host, binaries, credentials = (root / name for name in ('host', 'bin', 'credentials'))
+        for path in (host, binaries, credentials):
+            path.mkdir()
+        (host / '10-network.conflist').write_text(json.dumps({'cniVersion': '1.0.0', 'plugins': [{'type': 'bridge'}]}))
+        settings, seed, binary, ready = (root / name for name in ('settings.json', 'seed', 'binary', 'ready'))
+        settings.write_text(json.dumps({'owner': 'operator/demo', 'namespaces': ['team']}))
+        seed.write_bytes(base64.b64encode(bytes(32)))
+        binary.write_bytes(b'isolated binary fixture')
+        (credentials / 'token').write_text('token')
+        (credentials / 'ca.crt').write_text('ca')
+        return host, dict(host=host, binary_dir=binaries, settings=settings, credentials=credentials,
+                          seed_file=seed, binary=binary, readiness=ready), {
+            'CNI_CONFLIST': '10-network.conflist', 'KUBERNETES_SERVICE_HOST': '10.96.0.1', 'GUARD_IMAGE': 'guard-digest'}

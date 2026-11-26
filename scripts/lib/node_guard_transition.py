@@ -54,7 +54,8 @@ def retire(cluster, command, namespace, operator_namespace, release):
             raise RuntimeError("node guard installer did not drain before OpenShell activation")
         time.sleep(1)
 
-    remote = shlex.join(["sudo", "python3", "-c", NODE_SCRIPT.read_text(), "remove", namespace])
+    remote = shlex.join(["sudo", "python3", "-c", NODE_SCRIPT.read_text(), "remove", namespace,
+                         f"{operator_namespace}/{release}"])
     result = command("minikube", "ssh", "-p", cluster.context, "--", remote)
     if result.strip():
         print(result.strip(), flush=True)

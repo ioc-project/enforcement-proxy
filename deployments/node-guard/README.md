@@ -95,6 +95,20 @@ namespace is also selected for workloads. After an installer Pod is replaced, it
 start and refresh the copied API token without depending on the deleted Pod's credential.
 The DaemonSet carries the release labels so installation waits for its readiness too.
 
+Run only one node-guard installation per cluster. Its Helm namespace/release owns the
+shared node paths, and its configuration covers the selected workload namespaces.
+Reconciliation and removal use the same node-local lock. A second owner, another
+conflist, or an existing guard without an owner is rejected before changing guard
+credentials, the binary or CNI configuration. The owning release can still update
+its policy and refresh tokens. This is an administrator ownership check, not a
+boundary against a privileged node administrator.
+
+For an older ownerless installation, first retire protected workloads and stop its
+installer, then remove the reviewed old CNI entry before installing the new release.
+There is no automatic ownership adoption or live ownership transfer. The dedicated
+Minikube retirement command supports ownerless entries and checks the Helm owner for
+new entries; never remove the entry while an installer or protected workload is live.
+
 The installer manages only the chosen conflist and dedicated root-owned paths under
 `/etc/cni/net.d/ioc-node-guard` and `/opt/cni/bin/ioc-node-guard`. It retains the initial
 conflist backup and refreshes its private API token. Its Kubernetes Role is namespace
