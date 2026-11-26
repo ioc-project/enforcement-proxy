@@ -95,8 +95,10 @@ namespace is also selected for workloads. After an installer Pod is replaced, it
 start and refresh the copied API token without depending on the deleted Pod's credential.
 The DaemonSet carries the release labels so installation waits for its readiness too.
 
-Run only one node-guard installation per cluster. Before any host-file write, every
-installer must create or read the fixed `kube-system/ioc-node-guard-owner` Lease with
+Run only one node-guard installation per cluster. First, read-only preflight validates
+the selected CNI chain, existing ownership, signing seed and required local inputs.
+Invalid local configuration cannot reserve cluster ownership. Before any host-file
+write, every installer must create or read the fixed `kube-system/ioc-node-guard-owner` Lease with
 `spec.holderIdentity=<Helm-namespace>/<release>`. API creation arbitrates concurrent
 releases across all nodes. This is a persistent ownership claim, not a timed leader
 lease: it never expires or transfers automatically. Installers have no update/delete
@@ -106,7 +108,9 @@ Reconciliation and removal also share a node-local lock. The root-owned
 `/etc/cni/net.d/ioc-node-guard/owner.json` records the owner and chosen conflist before
 credentials are installed. A primary CNI regenerating its conflist cannot erase this
 ownership: the original release can reinsert the entry; another release cannot replace
-credentials or the binary. Both claims survive Helm uninstall. This is administrator
+credentials or the binary. Preflight runs again under the node lock before writing;
+later runtime/I/O failures still require recovery and do not release a claimed cluster.
+Both claims survive Helm uninstall. This is administrator
 coordination, not protection against a privileged node/cluster administrator.
 
 ### Legacy migration and explicit retirement
@@ -121,6 +125,10 @@ coordination, not protection against a privileged node/cluster administrator.
    only by this explicit retirement operation, never by reconciliation. If both the
    legacy entry and marker are absent but credentials remain, recover their provenance
    manually; the installer does not guess ownership.
+   Retirement saves a verified `retiring` record before removing the entry, including
+   for legacy guards. An interruption can then be retried with the same owner and
+   namespace; the record is removed last, after credentials. Reconciliation refuses
+   an unfinished retirement rather than treating that record as an installation claim.
 3. Only after every node is retired, the cluster administrator may delete the matching
    `kube-system/ioc-node-guard-owner` Lease. Verify its holder and use UID/resourceVersion
    delete preconditions. Never delete the claim to resolve a conflict while old

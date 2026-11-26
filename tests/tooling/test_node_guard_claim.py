@@ -12,7 +12,10 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-import test_node_guard_installer as fixtures
+if __package__:
+    from . import test_node_guard_installer as fixtures
+else:
+    import test_node_guard_installer as fixtures
 
 installer = fixtures.installer
 

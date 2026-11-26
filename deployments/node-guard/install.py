@@ -118,6 +118,10 @@ def remove(namespace, host=Path('/etc/cni/net.d'), owner=None):
         config['plugins'].remove(guard)
         if path.read_bytes() != current:
             raise RuntimeError('CNI conflist changed while removing the retired node guard')
+        # Persist verified retirement before removing its only legacy ownership evidence.
+        owned.mkdir(mode=0o700, exist_ok=True)
+        atomic(marker, json.dumps({'owner': owner, 'conflist': path.name,
+                                  'namespaces': [namespace], 'retiring': True}).encode())
         atomic(path, (json.dumps(config, indent=2) + '\n').encode(),
                stat.S_IMODE(path.stat().st_mode))
         clear_owned_files(owned)
@@ -138,6 +142,7 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
     owner = source.get('owner')
     if not isinstance(owner, str) or not owner.strip():
         raise ValueError('node guard owner required')
+    preflight(host, binary_dir, source, credentials, seed_file, binary)
     # All nodes must agree on the owner before even creating a host lock file.
     claim_cluster(owner, credentials)
     # All conflists share the same binary and credentials. Serialize with removal too.
@@ -146,7 +151,8 @@ def reconcile(host=Path('/host/etc/cni/net.d'), binary_dir=Path('/host/opt/cni/b
         reconcile_locked(host, binary_dir, source, credentials, seed_file, binary, readiness)
 
 
-def reconcile_locked(host, binary_dir, source, credentials, seed_file, binary, readiness):
+def preflight(host, binary_dir, source, credentials, seed_file, binary):
+    """Read-only checks, repeated under the node lock before installing."""
     name = os.environ['CNI_CONFLIST']
     if Path(name).name != name or not name.endswith('.conflist'):
         raise ValueError('CNI_CONFLIST must name exactly one conflist')
@@ -172,6 +178,8 @@ def reconcile_locked(host, binary_dir, source, credentials, seed_file, binary, r
     marker = owned / 'owner.json'
     saved = json.loads(marker.read_bytes()) if marker.exists() else None
     if saved is not None:
+        if saved.get('retiring'):
+            raise ValueError('node guard retirement is incomplete; finish explicit retirement first')
         if saved.get('owner') != owner or saved.get('conflist') != name:
             raise ValueError('persistent node guard ownership conflicts; explicit retirement is required')
     elif entries or any((owned / file).exists() for file in ('seed', 'token', 'ca.crt', 'kubeconfig')):
@@ -179,6 +187,25 @@ def reconcile_locked(host, binary_dir, source, credentials, seed_file, binary, r
     seed = seed_file.read_bytes().strip()
     if len(base64.b64decode(seed, validate=True)) != 32:
         raise ValueError('node key must be a base64 Ed25519 seed')
+    namespaces = source.get('namespaces')
+    if not isinstance(namespaces, list) or not namespaces or any(not isinstance(ns, str) or not ns.strip() for ns in namespaces):
+        raise ValueError('node guard namespaces required')
+    if not binary_dir.is_dir():
+        raise ValueError('node guard binary directory is missing')
+    binary_data = binary.read_bytes()
+    if not binary_data or not os.environ.get('GUARD_IMAGE', '').strip():
+        raise ValueError('node guard binary and image required')
+    for file in ('token', 'ca.crt'):
+        if not (credentials / file).read_bytes().strip():
+            raise ValueError('node guard API credentials are incomplete')
+    return conflist, current, config, seed, binary_data
+
+
+def reconcile_locked(host, binary_dir, source, credentials, seed_file, binary, readiness):
+    conflist, current, config, seed, binary_data = preflight(host, binary_dir, source, credentials, seed_file, binary)
+    name, owner = conflist.name, source['owner']
+    owned = host / 'ioc-node-guard'
+    marker = owned / 'owner.json'
     owned.mkdir(mode=0o700, exist_ok=True)
     os.chmod(owned, 0o700)
     atomic(marker, json.dumps({'owner': owner, 'conflist': name,
@@ -195,7 +222,6 @@ def reconcile_locked(host, binary_dir, source, credentials, seed_file, binary, r
         'contexts': [{'name': 'node-guard', 'context': {'cluster': 'cluster', 'user': 'guard'}}],
     }
     atomic(owned / 'kubeconfig', json.dumps(kubeconfig).encode())
-    binary_data = binary.read_bytes()
     target = binary_dir / 'ioc-node-guard'
     if not target.exists() or target.read_bytes() != binary_data:
         atomic(target, binary_data, 0o755)

@@ -185,7 +185,8 @@ class NodeGuardInstallerTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'unsupported CNI version'):
                         installer.reconcile(host=host, settings=source, binary_dir=root / 'bin')
                 self.assertEqual(selected.read_bytes(), original)
-                self.assertEqual(set(host.iterdir()), {selected, host / 'cni.lock'})
+                self.assertEqual(set(host.iterdir()), {selected})
+                self.claim.assert_not_called()
 
     def test_conflicting_owner_or_conflist_cannot_change_installed_files(self):
         for conflict in ('owner', 'owner_same_scope', 'conflist', 'legacy', 'duplicate'):
@@ -294,6 +295,81 @@ class NodeGuardInstallerTests(unittest.TestCase):
                 with patch.dict(os.environ, env), self.assertRaises(type(error)):
                     installer.reconcile(**args)
                 self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+
+    def test_invalid_installation_does_not_reserve_cluster_ownership(self):
+        for invalid in ('seed', 'missing-seed', 'conflist', 'version', 'namespaces', 'binary', 'token'):
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
+                host, args, env = self.installation(Path(directory))
+                if invalid == 'seed':
+                    args['seed_file'].write_bytes(base64.b64encode(b'too short'))
+                elif invalid == 'missing-seed':
+                    args['seed_file'].unlink()
+                elif invalid == 'conflist':
+                    env['CNI_CONFLIST'] = '../other.conflist'
+                elif invalid == 'version':
+                    (host / env['CNI_CONFLIST']).write_text('{"cniVersion":"0.3.1","plugins":[{"type":"bridge"}]}')
+                elif invalid == 'namespaces':
+                    args['settings'].write_text('{"owner":"operator/demo","namespaces":[]}')
+                elif invalid == 'binary':
+                    args['binary'].write_bytes(b'')
+                else:
+                    (args['credentials'] / 'token').write_bytes(b'')
+                before = self.installed_files(host, args['binary_dir'])
+                with patch.dict(os.environ, env), self.assertRaises((ValueError, OSError)):
+                    installer.reconcile(**args)
+                self.claim.assert_not_called()
+                self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+
+    def test_preflight_is_rechecked_under_the_node_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            host, args, env = self.installation(Path(directory))
+            self.claim.side_effect = lambda *unused: args['seed_file'].write_bytes(base64.b64encode(b'changed'))
+            with patch.dict(os.environ, env), self.assertRaisesRegex(ValueError, 'seed'):
+                installer.reconcile(**args)
+            self.assertFalse((host / 'ioc-node-guard').exists())
+            self.assertEqual(list(args['binary_dir'].iterdir()), [])
+
+    def test_legacy_retirement_recovers_from_interruption(self):
+        for stage in ('before-entry-removal', 'after-entry-removal', 'partial-credentials'):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as directory:
+                host, args, env = self.installation(Path(directory))
+                selected = host / env['CNI_CONFLIST']
+                owned = host / 'ioc-node-guard'
+                with patch.dict(os.environ, env):
+                    installer.reconcile(**args)
+                config = json.loads(selected.read_text())
+                del config['plugins'][-1]['owner']
+                selected.write_text(json.dumps(config))
+                (owned / 'owner.json').unlink()
+                atomic = installer.atomic
+
+                def interrupted_write(path, *args):
+                    if path == selected:
+                        raise OSError('interrupted entry removal')
+                    return atomic(path, *args)
+
+                def interrupted_cleanup(path):
+                    if stage == 'partial-credentials':
+                        (path / 'seed').unlink()
+                        (path / 'token').unlink()
+                    raise OSError('interrupted cleanup')
+
+                target = 'atomic' if stage == 'before-entry-removal' else 'clear_owned_files'
+                fault = interrupted_write if stage == 'before-entry-removal' else interrupted_cleanup
+                with patch.object(installer, target, side_effect=fault), self.assertRaisesRegex(OSError, 'interrupted'):
+                    installer.remove('team', host=host, owner='operator/demo')
+                self.assertTrue(json.loads((owned / 'owner.json').read_text())['retiring'])
+                before = self.installed_files(host, args['binary_dir'])
+                with self.assertRaisesRegex(ValueError, 'not owned exclusively'):
+                    installer.remove('team', host=host, owner='operator/other')
+                with patch.dict(os.environ, env), self.assertRaises(ValueError):
+                    installer.reconcile(**args)
+                self.assertEqual(self.installed_files(host, args['binary_dir']), before)
+                self.assertTrue(installer.remove('team', host=host, owner='operator/demo'))
+                for name in ('seed', 'token', 'ca.crt', 'kubeconfig', 'owner.json'):
+                    self.assertFalse((owned / name).exists())
+                self.assertEqual(json.loads(selected.read_text())['plugins'], [{'type': 'bridge'}])
+                self.assertFalse(installer.remove('team', host=host, owner='operator/demo'))
 
     def test_rewritten_conflist_keeps_persistent_owner_until_retirement(self):
         with tempfile.TemporaryDirectory() as directory:
