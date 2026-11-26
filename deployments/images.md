@@ -63,30 +63,47 @@ authoritative.
 
 CF #135 moves CF image publishing to `ghcr.io/ioc-project`; the bundled platform
 uses that registry with default `latest` tags published by the upstream main workflow. SCOPE (formerly OXP)
-has separate opt-in Analytics API and event-exporter image references; see the
+uses its CF integration API/exporter images and normalization worker by default; see the
 [upstream integration selectors and release prerequisites](../docs/dependencies.md#scope-cognition-fabric-integration).
 Changing `ENFORCEMENT_REGISTRY` does not migrate those external services or workers.
 
 | Component | Tag selector | Complete image override | Local repository | Published repository under `ENFORCEMENT_REGISTRY` |
 |---|---|---|---|---|
-| Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-scaling-enforcement-proxy-sidecar` |
-| Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-scaling-enforcement-proxy-wasm` |
-| Docker native controller | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_DOCKER_IMAGE` | `ioc-operator-docker` | `ioc-scaling-enforcement-proxy-operator-docker` |
-| Helm / Minikube operator | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_IMAGE` | `ioc-operator` | `ioc-scaling-enforcement-proxy-operator` |
-| SHADi verifier | `ENFORCEMENT_SHADI_TAG` | `SHADI_VERIFIER_IMAGE` | `ioc-enforcement-shadi-verifier` | `ioc-scaling-enforcement-proxy-shadi-verifier` |
-| OpenShell middleware | `ENFORCEMENT_OPENSHELL_TAG` | `OPENSHELL_MIDDLEWARE_IMAGE` | `ioc-enforcement-openshell-middleware` | `ioc-scaling-enforcement-proxy-openshell-middleware` |
-| SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-scaling-enforcement-proxy-shadi-host` |
-| Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-scaling-enforcement-proxy-slim-mcp-host` |
-| Kubernetes node guard | `ENFORCEMENT_NODE_GUARD_TAG` | `NODE_GUARD_IMAGE` | `ioc-node-guard` | `ioc-scaling-enforcement-proxy-node-guard` |
-| Envoy runtime (Istio) | `ENFORCEMENT_ENVOY_RUNTIME_TAG` | `ENVOY_RUNTIME_IMAGE` | `ioc-enforcement-envoy-runtime` | `ioc-scaling-enforcement-proxy-envoy-runtime` |
-| MCP ingress guard (NOA Envoy/SHADi; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-scaling-enforcement-proxy-mcp-ingress-guard` |
+| Envoy Go filter | `ENFORCEMENT_SIDECAR_TAG` | `SIDECAR_IMAGE` | `ioc-enforcement-sidecar` | `ioc-sidecar` |
+| Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-wasm` |
+| Docker native controller | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_DOCKER_IMAGE` | `ioc-operator-docker` | `ioc-operator-docker` |
+| Helm / Minikube operator | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_IMAGE` | `ioc-operator` | `ioc-operator` |
+| SHADi verifier | `ENFORCEMENT_SHADI_TAG` | `SHADI_VERIFIER_IMAGE` | `ioc-enforcement-shadi-verifier` | `ioc-shadi-verifier` |
+| OpenShell middleware | `ENFORCEMENT_OPENSHELL_TAG` | `OPENSHELL_MIDDLEWARE_IMAGE` | `ioc-enforcement-openshell-middleware` | `ioc-openshell-middleware` |
+| SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-shadi-host` |
+| Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-slim-mcp-host` |
+| Kubernetes node guard | `ENFORCEMENT_NODE_GUARD_TAG` | `NODE_GUARD_IMAGE` | `ioc-node-guard` | `ioc-node-guard` |
+| Envoy runtime (Istio) | `ENFORCEMENT_ENVOY_RUNTIME_TAG` | `ENVOY_RUNTIME_IMAGE` | `ioc-enforcement-envoy-runtime` | `ioc-envoy-runtime` |
+| MCP ingress guard (NOA Envoy/SHADi; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-mcp-ingress-guard` |
 
-The native Envoy image is named `envoy-runtime` (formerly `protected-proxy`). When upgrading,
+### Published repository migration
+
+All 11 proxy-owned images use `ghcr.io/ioc-project/ioc-<component>`, replacing
+`ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-<component>`. The table above
+is the complete catalogue. CI publication, immutable release promotion, Helm,
+the CLI and demo/runtime pull defaults use these same repositories. Local build
+names remain those in the table; component IDs and environment selectors are unchanged.
+CF, SCOPE, NVIDIA, Istio and other external image repositories are unchanged.
+
+The new packages become available only after the first successful main publication
+of this change. Wait for all 11 images and the digest-pinned Helm chart before
+upgrading pull-based installations. Old package contents are not copied or deleted
+by this change, and historical tags are not automatically available in the new repositories.
+For a pinned upgrade, use a tag/digest actually published under the new name. Update
+explicit image references in owner `.env`, Helm values, qualification bundles and
+registry allow-lists; complete overrides deliberately continue to take precedence.
+Update mirror copies and access permissions when using a private registry.
+
+The native Envoy component is named `envoy-runtime` (formerly `protected-proxy`). When upgrading,
 use `ENVOY_RUNTIME_IMAGE`, `ENFORCEMENT_ENVOY_RUNTIME_TAG`, Helm `images.envoyRuntime`,
 and `make envoy-runtime-image`; update any corresponding overrides in existing environment
-or values files. NOA's scoped override is `NOA_K8S_ENVOY_RUNTIME_IMAGE`. The new GHCR package
-is populated by the first successful main publication after this rename; older published
-references remain under their original repository. The Istio base, startup supervision and
+or values files. NOA's scoped override is `NOA_K8S_ENVOY_RUNTIME_IMAGE`. Its published
+repository is now `ioc-envoy-runtime`. The Istio base, startup supervision and
 node-guard contract are unchanged.
 
 A complete image override takes precedence over registry/tag selectors, including when it contains

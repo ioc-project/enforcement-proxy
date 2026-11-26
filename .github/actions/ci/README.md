@@ -67,7 +67,7 @@ integration fixtures do not establish live CF or production verification.
 
 ## Main and preview publication
 
-All owned images publish under `ghcr.io/ioc-project`; charts publish under
+All 11 owned images publish as `ghcr.io/ioc-project/ioc-<component>`; charts publish under
 `oci://ghcr.io/ioc-project/charts`. Main pushes publish only after every required
 gate succeeds and update the image `latest` aliases alongside SHA/date tags.
 

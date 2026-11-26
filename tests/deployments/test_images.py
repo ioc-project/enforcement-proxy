@@ -19,6 +19,53 @@ ROOT = Path(__file__).resolve().parents[2]
 HELPER = ROOT / "scripts/lib/enforcement-images.sh"
 
 
+class PublishedImageCatalogueTest(unittest.TestCase):
+    def test_consumers_and_release_promotion_match_all_ci_repositories(self):
+        from scripts.deploy.promote_release import IMAGES
+
+        workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+        published = {key: value for key, value in workflow['env'].items()
+                     if key.endswith('_IMAGE')}
+        expected = {'ghcr.io/ioc-project/' + name for name in IMAGES}
+        self.assertEqual(len(expected), 11)
+        self.assertEqual(set(published.values()), expected)
+        self.assertTrue(all(name.startswith('ioc-') and
+                            not name.startswith('ioc-scaling-') for name in IMAGES))
+        for job in workflow['jobs'].values():
+            for entry in job.get('strategy', {}).get('matrix', {}).get('include', []):
+                if 'tag' in entry:
+                    self.assertIn(entry['tag'], expected)
+
+        # Execute both the source and installed CLI resolvers, rather than only
+        # checking their text. Explicit overrides have separate coverage below.
+        for helper in (HELPER, ROOT / 'cli/src/ioc_scaling/assets/proxy/scripts/lib/enforcement-images.sh'):
+            with self.subTest(helper=helper):
+                script = '''set -euo pipefail
+source "$1"
+ENFORCEMENT_ENV_FILES=(/dev/null)
+ENFORCEMENT_LOCAL_ENV_FILES=(/dev/null)
+enforcement_resolve_images pull
+OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-operator-docker)"
+WASM_IMAGE="$TRACEPARENT_WASM_IMAGE"
+shift
+for key in "$@"; do printf '%s=%s\\n' "$key" "${!key}"; done
+'''
+                result = subprocess.run(['bash', '-c', script, 'catalogue', str(helper), *published],
+                                        env={'PATH': os.environ['PATH']}, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(dict(line.split('=', 1) for line in result.stdout.splitlines()),
+                                 {key: value + ':latest' for key, value in published.items()})
+
+        for chart in (ROOT / 'deployments/helm/ioc-enforcement-proxy',
+                      ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+            with self.subTest(chart=chart):
+                values = yaml.safe_load((chart / 'values.yaml').read_text())
+                self.assertEqual(values['images']['envoy']['repository'], 'envoyproxy/envoy')
+                owned = [image for name, image in values['images'].items() if name != 'envoy']
+                for image in [*owned, values['operator']['image']]:
+                    self.assertIn(image['repository'], expected)
+
+
 class OperatorImageValuesTest(unittest.TestCase):
     def test_generated_adapter_images_are_selected_from_protected_runtime(self):
         rendered = '''kind: Deployment
@@ -149,7 +196,7 @@ printf '%s' "${MCP_GUARD_IMAGE:-}"
 '''
         for mode, extra, expected in (
             ('local', {}, 'ioc-mcp-ingress-guard:dev'),
-            ('pull', {'CF_REGISTRY': 'registry.example/team', 'ENFORCEMENT_MCP_GUARD_TAG': 'release'}, 'registry.example/team/ioc-scaling-enforcement-proxy-mcp-ingress-guard:release'),
+            ('pull', {'CF_REGISTRY': 'registry.example/team', 'ENFORCEMENT_MCP_GUARD_TAG': 'release'}, 'registry.example/team/ioc-mcp-ingress-guard:release'),
             ('pull', {'MCP_GUARD_IMAGE': 'registry.example/guard@sha256:' + 'b'*64}, 'registry.example/guard@sha256:' + 'b'*64)):
             with self.subTest(mode=mode, extra=extra):
                 result = subprocess.run(['bash', '-c', script, 'guard', str(HELPER), mode], env={'PATH': os.environ['PATH'], **extra}, capture_output=True, text=True)
@@ -187,7 +234,7 @@ printf '%s\\n' "$OPERATOR_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$SH
     def test_native_mcp_uses_registry_tag_and_complete_digest_override(self):
         result = self.resolve("pull", settings="CF_REGISTRY=registry.example/team\nENFORCEMENT_SLIM_MCP_HOST_TAG=release\n")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[-1], "registry.example/team/ioc-scaling-enforcement-proxy-slim-mcp-host:release")
+        self.assertEqual(result.stdout.splitlines()[-1], "registry.example/team/ioc-slim-mcp-host:release")
         pinned = "registry.example/mcp@sha256:" + "a" * 64
         result = self.resolve("pull", SLIM_MCP_HOST_IMAGE=pinned)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -199,8 +246,8 @@ printf '%s\\n' "$OPERATOR_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$SH
                               ENFORCEMENT_OPERATOR_TAG="shell")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[:2], [
-            "registry.example/team/ioc-scaling-enforcement-proxy-operator:shell",
-            "registry.example/team/ioc-scaling-enforcement-proxy-sidecar:local-sidecar"])
+            "registry.example/team/ioc-operator:shell",
+            "registry.example/team/ioc-sidecar:local-sidecar"])
 
     def test_full_image_override_and_digest_are_preserved(self):
         pinned = "registry.example/operator@sha256:" + "a" * 64
@@ -217,8 +264,8 @@ printf '%s\\n' "$OPERATOR_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$SH
             'ENFORCEMENT_OPERATOR_TAG=\n' + f'UNRELATED=$(touch {marker})\n'))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[:2], [
-            "registry.example/team/ioc-scaling-enforcement-proxy-operator:latest",
-            "registry.example/team/ioc-scaling-enforcement-proxy-sidecar:new"])
+            "registry.example/team/ioc-operator:latest",
+            "registry.example/team/ioc-sidecar:new"])
         self.assertFalse(marker.exists())
 
     def test_invalid_source_is_rejected(self):
@@ -334,7 +381,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
                                                 CF_REGISTRY="registry.example/team")
                     self.assertEqual(result.returncode, 0, result.stderr)
                     refs = [line for line in result.stdout.splitlines() if line.startswith(("ioc-", "registry.example/"))]
-                    operator = "ioc-operator:dev" if mode == "local" else "registry.example/team/ioc-scaling-enforcement-proxy-operator:latest"
+                    operator = "ioc-operator:dev" if mode == "local" else "registry.example/team/ioc-operator:latest"
                     self.assertIn(operator, refs)
                     self.assertEqual(len(refs), 2 if generated_adapters else 1)
                     self.assertFalse(any(c["tool"] in {"docker", "kubectl"} for c in calls))
@@ -543,7 +590,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
         import yaml
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / 'chart'
-            repository = 'ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard'
+            repository = 'ghcr.io/ioc-project/ioc-mcp-ingress-guard'
             digest = 'sha256:' + 'c'*64
             result = self.run_prepare(destination, extra=('--mcp-guard-image', repository, '--mcp-guard-digest', digest))
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -564,11 +611,11 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--destination",
                 str(destination),
                 "--operator-image",
-                "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator",
+                "ghcr.io/ioc-project/ioc-operator",
                 "--sidecar-image",
-                "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar",
+                "ghcr.io/ioc-project/ioc-sidecar",
                 "--wasm-image",
-                "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-wasm",
+                "ghcr.io/ioc-project/ioc-wasm",
                 "--tag",
                 tag,
                 "--chart-version",
@@ -587,9 +634,9 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text(encoding="utf-8")
             chart = (destination / "Chart.yaml").read_text(encoding="utf-8")
-            self.assertIn("repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator", values)
-            self.assertIn("repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar", values)
-            self.assertIn("repository: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-wasm", values)
+            self.assertIn("repository: ghcr.io/ioc-project/ioc-operator", values)
+            self.assertIn("repository: ghcr.io/ioc-project/ioc-sidecar", values)
+            self.assertIn("repository: ghcr.io/ioc-project/ioc-wasm", values)
             self.assertEqual(values.count("tag: 2026-09-22-abcdef0"), 3)
             self.assertIn("version: 0.1.0-20260922.abcdef0", chart)
             self.assertIn('appVersion: "2026-09-22-abcdef0"', chart)
@@ -614,15 +661,15 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             result = self.run_prepare(destination, extra=(
                 "--sidecar-digest", digest,
                 "--wasm-digest", digest,
-                "--shadi-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-verifier",
+                "--shadi-image", "ghcr.io/ioc-project/ioc-shadi-verifier",
                 "--shadi-digest", digest,
-                "--operator-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator",
+                "--operator-image", "ghcr.io/ioc-project/ioc-operator",
                 "--operator-digest", digest,
-                "--mcp-guard-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard",
+                "--mcp-guard-image", "ghcr.io/ioc-project/ioc-mcp-ingress-guard",
                 "--mcp-guard-digest", digest,
-                "--node-guard-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard",
+                "--node-guard-image", "ghcr.io/ioc-project/ioc-node-guard",
                 "--node-guard-digest", digest,
-                "--envoy-runtime-image", "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-envoy-runtime",
+                "--envoy-runtime-image", "ghcr.io/ioc-project/ioc-envoy-runtime",
                 "--envoy-runtime-digest", digest,
                 "--revision", "b" * 40,
             ))
@@ -634,8 +681,8 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             self.assertEqual(len(evidence["images"]), 7)
             runtime = yaml.safe_load(values)["images"]["envoyRuntime"]
             self.assertEqual(runtime["repository"] + ":" + runtime["tag"], evidence["images"]["envoy-runtime"])
-            self.assertEqual(evidence["images"]["envoy-runtime"], "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-envoy-runtime:2026-09-22-abcdef0@" + digest)
-            self.assertEqual(evidence["images"]["operator"], "ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator:2026-09-22-abcdef0@" + digest)
+            self.assertEqual(evidence["images"]["envoy-runtime"], "ghcr.io/ioc-project/ioc-envoy-runtime:2026-09-22-abcdef0@" + digest)
+            self.assertEqual(evidence["images"]["operator"], "ghcr.io/ioc-project/ioc-operator:2026-09-22-abcdef0@" + digest)
             source = Path(__file__).parents[2] / "deployments/helm/ioc-enforcement-proxy"
             render = subprocess.run([
                 "helm", "template", "release", str(destination),

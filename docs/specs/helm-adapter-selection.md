@@ -79,7 +79,11 @@ admissions. No manually approved or static-profile deployment fallback is instal
 Unsupported routes remain inactive with explicit coverage status.
 
 OCI release preparation applies published image digests, including the operator and SHADi verifier,
-and records them in release metadata. Each native AMD64/ARM64 build
+and records them in release metadata. Proxy-owned repositories follow
+`ghcr.io/ioc-project/ioc-<component>` as listed in the
+[image catalogue](../../deployments/images.md#published-repository-migration);
+external component repositories and explicit owner overrides retain their identity.
+Each native AMD64/ARM64 build
 exports an OCI archive with revision labels, SBOM and provenance using the same builder and runtime stage.
 The gated publisher downloads only current-run artifacts, validates the expected image pairs before
 registry writes, copies their manifests and attestations unchanged, and combines them by digest.

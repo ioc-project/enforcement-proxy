@@ -29,17 +29,17 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  OPERATOR_DOCKER_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator-docker
-  OPERATOR_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator
-  SIDECAR_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar
-  WASM_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-wasm
-  SHADI_VERIFIER_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-verifier
-  SHADI_HOST_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-host
-  OPENSHELL_MIDDLEWARE_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-openshell-middleware
-  SLIM_MCP_HOST_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-slim-mcp-host
-  NODE_GUARD_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard
-  ENVOY_RUNTIME_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-envoy-runtime
-  MCP_GUARD_IMAGE: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard
+  OPERATOR_DOCKER_IMAGE: ghcr.io/ioc-project/ioc-operator-docker
+  OPERATOR_IMAGE: ghcr.io/ioc-project/ioc-operator
+  SIDECAR_IMAGE: ghcr.io/ioc-project/ioc-sidecar
+  WASM_IMAGE: ghcr.io/ioc-project/ioc-wasm
+  SHADI_VERIFIER_IMAGE: ghcr.io/ioc-project/ioc-shadi-verifier
+  SHADI_HOST_IMAGE: ghcr.io/ioc-project/ioc-shadi-host
+  OPENSHELL_MIDDLEWARE_IMAGE: ghcr.io/ioc-project/ioc-openshell-middleware
+  SLIM_MCP_HOST_IMAGE: ghcr.io/ioc-project/ioc-slim-mcp-host
+  NODE_GUARD_IMAGE: ghcr.io/ioc-project/ioc-node-guard
+  ENVOY_RUNTIME_IMAGE: ghcr.io/ioc-project/ioc-envoy-runtime
+  MCP_GUARD_IMAGE: ghcr.io/ioc-project/ioc-mcp-ingress-guard
   HELM_CHART_REGISTRY: oci://ghcr.io/ioc-project/charts
 
 jobs:
@@ -177,42 +177,42 @@ jobs:
             file: deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar
             target: ''
             go: true
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-sidecar
+            tag: ghcr.io/ioc-project/ioc-sidecar
           - &image-wasm
             name: wasm
             context: .
             file: deployments/docker/Dockerfile.traceparent-wasm
             target: ''
             go: false
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-wasm
+            tag: ghcr.io/ioc-project/ioc-wasm
           - &image-shadi-verifier
             name: shadi-verifier
             context: .
             file: deployments/docker/Dockerfile.ioc-shadi-verifier
             target: runtime
             go: true
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-shadi-verifier
+            tag: ghcr.io/ioc-project/ioc-shadi-verifier
           - &image-operator
             name: operator
             context: .
             file: deployments/docker/Dockerfile.ioc-operator
             target: ''
             go: true
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-operator
+            tag: ghcr.io/ioc-project/ioc-operator
           - &image-openshell-middleware
             name: openshell-middleware
             context: .
             file: deployments/docker/Dockerfile.ioc-openshell-middleware
             target: runtime
             go: true
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-openshell-middleware
+            tag: ghcr.io/ioc-project/ioc-openshell-middleware
           - &image-slim-mcp-host
             name: slim-mcp-host
             context: .
             file: deployments/docker/Dockerfile.ioc-slim-mcp-host
             target: ''
             go: false
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-slim-mcp-host
+            tag: ghcr.io/ioc-project/ioc-slim-mcp-host
     steps: &native-image-steps
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ci/native-image
@@ -237,21 +237,21 @@ jobs:
             file: deployments/docker/Dockerfile.ioc-node-guard
             target: runtime
             go: true
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-node-guard
+            tag: ghcr.io/ioc-project/ioc-node-guard
           - &image-envoy-runtime
             name: envoy-runtime
             context: .
             file: deployments/docker/Dockerfile.ioc-envoy-runtime
             target: runtime
             go: true
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-envoy-runtime
+            tag: ghcr.io/ioc-project/ioc-envoy-runtime
           - &image-mcp-ingress-guard
             name: mcp-ingress-guard
             context: .
             file: deployments/docker/Dockerfile.mcp-ingress-guard
             target: ''
             go: false
-            tag: ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-mcp-ingress-guard
+            tag: ghcr.io/ioc-project/ioc-mcp-ingress-guard
     steps: *native-image-steps
 
   container-images-arm64:

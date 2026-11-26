@@ -53,15 +53,15 @@
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/openshell-rbac.yaml": "1e142f44fa14035875396aca68dc4e2bba1ae36fce4be0b48776da7aec923930",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "39d1ad6f1f99e78ca4c3030d45b618c5d4a286744e6143101e3ab9332ce55611",
     "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "70ce80a678d9720175572679c7cda7adf375c00a2dee563f92805fde7e8565df",
-    "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "69e7355ee38f3c995ebefd26fd7f7a7b39c95f2397aa34b46558de79ec34e672",
+    "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "453725d38f3166de7ab6f14005b61fc8062f08bb3903584802c634ee1280fcb9",
     "proxy/deployments/node-guard/README.md": "dec529b7641caa5f4ee8a8e9fcdba8d731d26cdb4aa00dc3cc8e898c99729d60",
-    "proxy/scripts/lib/enforcement-images.sh": "cc5d40378e851efccfeb370ace278a2993a0f15f01359186fa8737c9ff6588de",
+    "proxy/scripts/lib/enforcement-images.sh": "09235a396e0421b1f720c0ebd9802edf26870e3b3a1fa94f481f5981adce395b",
     "proxy/scripts/lib/literal_dotenv.py": "2e36416105e4c8d46213817e0ab9370d43ea49d1e75ec81cb9cd9b7f751f2e5c",
     "proxy/scripts/runtime/adapter_controller.py": "bb75ccd50e250622b1b2ad807592db596c1367047ea0c64cc04a98ffa45c512d",
     "proxy/scripts/runtime/install_openshell_cli.py": "b0d67ceb9eaa30efd0fbebc49e15aeb47af974148c29e44c707cc8095d206b08",
-    "proxy/scripts/runtime/native_storage.py": "fc45bc6c62b86b8282286ba1a049e9439d095ffb4ed12bae4d49511a9f3f61b5",
+    "proxy/scripts/runtime/native_storage.py": "a90c7a007b9c107f77ab6d5b09f2823102251381470068a9997e87f075bb76a3",
     "proxy/scripts/runtime/openshell_tunnels.py": "de1d36d7c7108ea537303e841c0a01502a6b62b14aa1e7f3aedde0cdc957fd18",
-    "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "cc81ba3da000a9d01f639af53158f30c5a4eb525e2f795e9300c0bbd66fbacca"
+    "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "496174bdf8e43ad02369c3378607e7a8df95abe944f7c0f5ce46f2a354251066"
   },
   "monorepo_adaptations": {
     "files": [
@@ -145,6 +145,7 @@
     "platform_license_headers": "Apply the repository license header to the bundled Compose recipe and its shell scripts.",
     "proxy_documentation": "Use the public project name; distinguish Docker/native Kubernetes support, adapter-specific audit reachability and local versus release qualification. Replace links outside the bundled chart with GitHub permalinks at the pinned proxy revision; preserve runtime resources.",
     "proxy_environment": "Use a generic illustrative gateway name; native runtime behavior preserved. Envoy ingress capability parsing/sample and egress-policy cleanup RBAC follow the monorepo containment implementation; changed imported files are listed above.",
+    "proxy_image_repositories": "Publish and select all 11 owned proxy images as ghcr.io/ioc-project/ioc-<component>; align bundled Helm/runtime resources with CI and release promotion. Preserve explicit image overrides, local build names, external repositories and original import provenance.",
     "public_builds": "Proxy resources use public CF module resolution without a build token; the pinned merged CF #135 revision is publicly retrievable. Proxy images default to ioc-project with an independent ENFORCEMENT_REGISTRY selector and legacy CF_REGISTRY fallback.",
     "scope_integration": "Align with ioc-project/cognition-fabric PR #139 at 90383c4add84dc22c44009cbdaf1e43db78efacd: ioc-analytics-api, scope initializers, scope-norm-worker only and the SCOPE CF event exporter. Enable CF endpoints, fan out OTLP logs, keep callbacks opt-in and preserve persistent storage identities. Historical import revisions remain unchanged."
   }

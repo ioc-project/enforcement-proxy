@@ -395,7 +395,7 @@ def native_installation(values, env):
         "ioc-operator-docker:" + (values.get("ENFORCEMENT_OPERATOR_TAG") or "dev")
         if values["RUNTIME_IMAGES"] == "local"
         else registry.rstrip("/")
-        + "/ioc-scaling-enforcement-proxy-operator-docker:"
+        + "/ioc-operator-docker:"
         + (values.get("ENFORCEMENT_OPERATOR_TAG") or "latest")
     )
     image = values.get("OPERATOR_DOCKER_IMAGE") or default_image

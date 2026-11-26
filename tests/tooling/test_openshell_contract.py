@@ -57,7 +57,7 @@ printf '%s' "$OPENSHELL_MIDDLEWARE_IMAGE"
                            if key not in ('OPENSHELL_MIDDLEWARE_IMAGE', 'ENFORCEMENT_OPENSHELL_TAG', 'CF_REGISTRY')}
             for mode, expected in (
                     ('local', 'ioc-enforcement-openshell-middleware:dev'),
-                    ('pull', 'ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-openshell-middleware:latest')):
+                    ('pull', 'ghcr.io/ioc-project/ioc-openshell-middleware:latest')):
                 result = subprocess.run(['bash', '-c', script, 'images', mode, str(env_file)],
                                         cwd=ROOT, env=environment, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)

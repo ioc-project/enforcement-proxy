@@ -98,7 +98,9 @@ make docs-beads-check
 See [tests](tests/README.md) and [CI availability](scripts/README.md#ci-availability)
 for prerequisites, organization fork policy and opt-in live checks. The workflow
 requires build and controlled integration gates for all PRs, including forks. Main publishes images and Helm after these
-gates pass; controlled fixtures do not establish live CF or production qualification.
+gates pass. The 11 owned images use `ghcr.io/ioc-project/ioc-<component>`; see the
+[image catalogue and migration instructions](deployments/images.md#published-repository-migration).
+Controlled fixtures do not establish live CF or production qualification.
 
 ## Documentation
 

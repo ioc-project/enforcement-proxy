@@ -273,7 +273,7 @@ class NativeController:
         reference = owner.get('OPERATOR_DOCKER_IMAGE')
         if not reference:
             tag = owner.get('ENFORCEMENT_OPERATOR_TAG') or ('latest' if owner.get('RUNTIME_IMAGES') == 'pull' else 'dev')
-            reference = (owner.get('ENFORCEMENT_REGISTRY') or owner.get('CF_REGISTRY') or 'ghcr.io/ioc-project').rstrip('/')+'/ioc-scaling-enforcement-proxy-operator-docker:'+tag if owner.get('RUNTIME_IMAGES') == 'pull' else 'ioc-operator-docker:'+tag
+            reference = (owner.get('ENFORCEMENT_REGISTRY') or owner.get('CF_REGISTRY') or 'ghcr.io/ioc-project').rstrip('/')+'/ioc-operator-docker:'+tag if owner.get('RUNTIME_IMAGES') == 'pull' else 'ioc-operator-docker:'+tag
         image = json.loads(self._docker('image', 'inspect', '--format', '{{json .}}', reference))
         if image.get('Config', {}).get('Labels', {}).get(PLATFORM_LABEL) != 'docker':
             raise ValueError('the qualified docker-runtime operator image is required')
