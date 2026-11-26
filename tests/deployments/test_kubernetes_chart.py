@@ -11,6 +11,18 @@ ROOT = Path(__file__).resolve().parents[2]
 CHART = ROOT / 'deployments/helm/ioc-enforcement-proxy'
 
 class KubernetesChartTests(unittest.TestCase):
+    def test_operator_upgrade_does_not_overlap_legacy_and_scoped_elections(self):
+        charts = (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy')
+        for chart in charts:
+            with self.subTest(chart=chart):
+                result = subprocess.run(['helm', 'template', 'test', str(chart),
+                                         '-f', str(chart / 'tests/operator-values.yaml')],
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                deployment = next(obj for obj in yaml.safe_load_all(result.stdout)
+                                  if obj and obj['kind'] == 'Deployment')
+                self.assertEqual(deployment['spec']['strategy'], {'type': 'Recreate'})
+
     def test_operator_installation_has_no_local_audit_services(self):
         docs = self.render()
         deployments = {obj['metadata']['name'] for obj in docs if obj['kind'] == 'Deployment'}

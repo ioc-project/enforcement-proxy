@@ -12,6 +12,8 @@ metadata:
     {{- include "operator.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  # Legacy versions use a different election lease. Never overlap during upgrade.
+  strategy: {type: Recreate}
   selector:
     matchLabels:
       app.kubernetes.io/name: ioc-operator

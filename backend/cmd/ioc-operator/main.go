@@ -4,6 +4,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -105,7 +106,7 @@ func run() error {
 	}
 	configMaps[cfg.Namespace] = cache.Config{}
 	restConfig := ctrl.GetConfigOrDie()
-	manager, err := ctrl.NewManager(restConfig, ctrl.Options{Scheme: scheme, Cache: cache.Options{DefaultNamespaces: scopes, ByObject: map[client.Object]cache.ByObject{&corev1.ConfigMap{}: {Namespaces: configMaps}}}, Metrics: metricsserver.Options{BindAddress: ":8080"}, HealthProbeBindAddress: ":8081", LeaderElection: true, LeaderElectionNamespace: cfg.Namespace, LeaderElectionID: "ioc-operator.ioc.cisco.com"})
+	manager, err := ctrl.NewManager(restConfig, ctrl.Options{Scheme: scheme, Cache: cache.Options{DefaultNamespaces: scopes, ByObject: map[client.Object]cache.ByObject{&corev1.ConfigMap{}: {Namespaces: configMaps}}}, Metrics: metricsserver.Options{BindAddress: ":8080"}, HealthProbeBindAddress: ":8081", LeaderElection: true, LeaderElectionNamespace: cfg.Namespace, LeaderElectionID: leaderElectionID(cfg.Installation)})
 	if err != nil {
 		return err
 	}
@@ -125,6 +126,12 @@ func run() error {
 	}
 	return manager.Start(ctrl.SetupSignalHandler())
 }
+
+func leaderElectionID(installation string) string {
+	digest := sha256.Sum256([]byte(installation))
+	return fmt.Sprintf("ioc-operator-%x.ioc.cisco.com", digest[:16])
+}
+
 func defaultEnv(key, fallback string) string {
 	if value := os.Getenv(key); value != "" {
 		return value

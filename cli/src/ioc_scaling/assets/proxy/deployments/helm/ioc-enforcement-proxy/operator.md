@@ -7,6 +7,19 @@ Envoy additionally needs qualified `operator.release.bundleConfigMap` and existi
 `operator.istio.telemetryProvider`; native SHADi does not. External transport trust
 remains an installation requirement.
 
+Kubernetes leader election is scoped to `INSTALLATION_ID` inside the operator
+namespace. Replicas of one installation must use the same ID; independent
+installations must use different IDs and retain distinct resource names and
+non-overlapping ownership. The lease name hashes the ID to a bounded Kubernetes-safe
+name. This does not make the node guard multi-owner or change workload ownership.
+
+The chart uses `Recreate` for operator upgrades so a controller using the former
+fixed lease cannot overlap one using the installation-scoped lease. Custom
+deployments must stop **all** old replicas of the installation before starting
+the new version (also on rollback). Do not change the installation ID to perform
+an upgrade. Reconciliation pauses during replacement; existing fail-closed
+activation leases may expire until the new controller requalifies workloads.
+
 Native SHADi also requires `operator.runtime.SHADI_HOST_IMAGE`,
 `SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE`. Supply qualified immutable
 `repository@sha256:<digest>` references for the trusted A2A host, native MCP host
