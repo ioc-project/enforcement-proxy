@@ -56,7 +56,7 @@ class Setup:
                 text(data['ce'].get(field), 'ce.' + field)
             document(config.resolve(data['ce']['policy_file']))
         if action in ('up', 'platform-up') and data['platform']['mode'] == 'managed':
-            if data['infra'] == 'docker-compose' and not config.resolve(data['platform']['env_file']).is_file():
+            if not config.resolve(text(data['platform'].get('env_file'), 'platform.env_file')).is_file():
                 raise SetupError('platform.env_file is missing')
 
     def plan(self, action='up'):
