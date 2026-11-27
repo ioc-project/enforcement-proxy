@@ -2,7 +2,7 @@
   "files": {
     "platform/.env.example": "738c2b0e251cf95f904416ab21c947b67ae9874a2fee2bee686bc4b180013faf",
     "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
-    "platform/docker-compose.yml": "4cacae4f253009d7caf5e08436029093cef96e1e4fb4f10fe566c1e318ee0f4b",
+    "platform/docker-compose.yml": "59f711b67dc8088191ef809779f81b002cd4f5dc13e803aa997286e9af364f6c",
     "platform/event-exporter-config.yaml": "06f4cbd0b9da1e30a0a3cc515af7926442de0d021628d75bf817baebe112ba66",
     "platform/helm/Chart.yaml": "81d40f3813de0e817520f446cd84ea6871a3021249da6b457108ad722b92c03c",
     "platform/helm/LICENSE.txt": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
@@ -142,7 +142,7 @@
     "helm_licenses": "Include the unmodified repository Apache-2.0 license in both bundled Helm charts and their packaged archives.",
     "cf_registry": "Bundled CF images default to ghcr.io/ioc-project following CF #135, retaining package names, version selectors and explicit owner overrides. Historical imported source provenance is retained; default latest tags require upstream main publication.",
     "envoy_runtime_image": "Rename the native Envoy runtime image, Dockerfile references, image selector environment variables and Helm image key to envoy-runtime / ENVOY_RUNTIME_IMAGE / envoyRuntime; preserve the imported source revisions and runtime behavior.",
-    "platform_compose": "CF/OXP services only; exclude sample MAS, proxy and CE; fixed container names removed; container connections use internal database port and OXP service DNS.",
+    "platform_compose": "CF/OXP services only; exclude sample MAS, proxy and CE; fixed container names removed; container connections use internal database port and OXP service DNS. Publish diagnostic/API/OTLP ports on loopback only; Redis and the internal event exporter have no host ports.",
     "platform_environment": "Remove unrelated application/demo/proxy settings; credentials remain installation-owned.",
     "platform_kubernetes": "Standalone CF/OXP-only Helm resources, generic names/ownership, Secret references and retained PVCs; no application deployment.",
     "platform_license_headers": "Apply the repository license header to the bundled Compose recipe and its shell scripts.",
