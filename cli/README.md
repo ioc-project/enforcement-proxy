@@ -403,6 +403,24 @@ protected interception can remain until native workload replacement. Changed
 installation/dependency scopes are rejected during retirement. Keep private state
 intact so ownership checks can protect unrelated resources.
 
+### Docker engine ownership
+
+Compose installation receipts record the actual daemon ID returned by
+`docker info --format '{{.ID}}'`. Every mutating lifecycle command checks it before
+running any deployment or management steps. Changing `DOCKER_CONTEXT`,
+`DOCKER_HOST` or the current context to another daemon is rejected, even when
+project and service names match. Context aliases for the same daemon are allowed.
+An unavailable daemon or missing ID also fails closed. `plan`, lifecycle dry runs
+and `doctor` remain offline and do not verify the live daemon identity.
+
+Legacy receipts without `docker_engine_id` fail closed and are never automatically
+upgraded from the currently selected daemon. Keep the original receipt and state;
+do not delete or edit them to bypass the check. Recover the original engine and
+verify ownership using backups and native deployment evidence. For a legacy
+installation, an owner must retire the exact verified resources with native
+tooling, retain the old state as a backup, then initialize a new installation with
+separate state before redeploying. There is no automatic legacy adoption command.
+
 ## Python API and JSON
 
 ```python
