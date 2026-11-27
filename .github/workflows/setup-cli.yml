@@ -3,11 +3,7 @@
 
 name: IoC Scaling CLI
 on:
-  pull_request:
-    paths: ['cli/**', '.github/workflows/setup-cli.yml', 'Makefile', '.pre-commit-config.yaml']
-  push:
-    branches: [main]
-    paths: ['cli/**', '.github/workflows/setup-cli.yml', 'Makefile', '.pre-commit-config.yaml']
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
