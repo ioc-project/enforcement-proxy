@@ -35,6 +35,7 @@ const (
 	KeyAdapter                 = "ioc.adapter"
 	AdapterSHADIVerifier       = "shadi_verifier"
 	AdapterOpenShellMiddleware = "openshell_middleware"
+	AdapterMasLab              = "maslab"
 	// Observe SDK correlation IDs: provenance for pairing send/receive activity
 	// and grouping fan-out, never content (ADR 0042).
 	KeyObserveMessageID = "ioc.observe.message_id"
@@ -118,7 +119,9 @@ func ValidateExtra(extra map[string]string) (map[string]string, error) {
 	for key, value := range extra {
 		switch key {
 		case KeyAdapter:
-			if (value != AdapterSHADIVerifier || transport != TransportSLIM) && (value != AdapterOpenShellMiddleware || transport != TransportHTTP) {
+			if (value != AdapterSHADIVerifier || transport != TransportSLIM) &&
+				(value != AdapterOpenShellMiddleware || transport != TransportHTTP) &&
+				(value != AdapterMasLab || transport != TransportHTTP) {
 				return invalid(key)
 			}
 		case KeyItemKind:

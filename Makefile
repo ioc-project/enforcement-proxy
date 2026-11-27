@@ -74,7 +74,7 @@ shadi-test: shadi-tools
 	docker run --rm -v "$(CURDIR):/workspace" $(SHADI_CACHE_MOUNTS) ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
 
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint ./cmd/ioc-maslab-adapter
 
 backend-test:
 	cd $(BACKEND) && go test ./...

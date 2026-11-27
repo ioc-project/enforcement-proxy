@@ -191,13 +191,15 @@ qualification. Named demo campaigns must separately verify the run's records thr
 
 ## Sender authorization and reply variants
 
-`AuditRecord.observation` is an additive oneof with SHADi `authorization` (field 24) and
-`response_observation` (field 25), and OpenShell `middleware_authorization` (field 27) and
+`AuditRecord.observation` is an additive oneof with `authorization` (field 24), used by
+SHADi and MasLab, SHADi `response_observation` (field 25), and OpenShell
+`middleware_authorization` (field 27) and
 `middleware_response_observation` (field 28). Absence preserves the existing final-mediation
 semantics above, including Envoy's upstream-invocation validation.
 
 Optional boundary publication diagnostics use `boundary_evidence` (field 26), outside
-the observation oneof. Fields 24 and 25 remain reserved for the SHADi variants above.
+the observation oneof. Authorization and response-observation semantics depend on the adapter,
+as described below.
 The Kubernetes NOA white-box profile does not enable boundary publication:
 its proposed activity is application-owned. CF owns compatibility and validation for the pinned
 wire schema; do not reinterpret an unknown variant as a supported observation.
@@ -205,12 +207,20 @@ wire schema; do not reinterpret an unknown variant as a supported observation.
 An authorization record describes a completed sender authorization, **not agent
 execution**. It preserves CF's returned disposition and any failure classification,
 with applied outcome and upstream invocation unspecified. Its submitted form is
-metadata-only: the sender verifier does not supply plaintext. The typed context
-contains SHADi's evaluation ID, the separate A2A message ID, the active send
-trace/span pair and authorization latency. The record's top-level trace/span pair
+metadata-only: these adapters do not supply plaintext. The typed context contains
+the evaluation ID, a message identifier, the active send trace/span pair and
+authorization latency. The record's top-level trace/span pair
 continues to reference the protected, published activity sent to CF.
 
-A response observation records the sender's terminal response or error. It links
+For SHADi, `message_id` identifies the separate native A2A message. For MasLab,
+`message_id` equals `evaluation_id` and identifies the authorization evaluation;
+it does not assert a native A2A or MCP message identity. Consumers must interpret
+these identifiers using the adapter profile rather than assuming every authorization
+refers to a native A2A message. MasLab uses only the authorization variant and does
+not emit `response_observation`; actual execution and delivery belong to the caller's
+telemetry. See the [MasLab contract](maslab-integration.md#running-and-shutdown).
+
+A SHADi response observation records the sender's terminal response or error. It links
 to `authorization_record_id` and repeats the evaluation/message and activity/send
 identities. It includes start/completion timestamps, latency, a dedicated optional
 `response_form`, and a bounded error classification. It never declares a second

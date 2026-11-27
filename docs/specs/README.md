@@ -17,6 +17,7 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 | [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, Envoy/SHADi/OpenShell on Docker and Kubernetes, reconciliation and runtime qualification boundaries |
 | [Helm adapter selection](helm-adapter-selection.md) | Identity controller, generated adapters, image preparation and deployment boundaries |
 | [SHADi sender verifier](shadi-verifier.md)      | Sender-only adapter postponed from the December release (ADR 0045), mTLS identity binding, activity/send correlation and linked replies |
+| [MasLab authorization adapter](maslab-integration.md) | Experimental cooperative HTTP/mTLS authorization endpoint; Python integration and deployment remain separate |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
 | [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
 | [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and its distinction from application/boundary OTLP publication |
