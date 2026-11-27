@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
-	cfaudit "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/audit"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/maslab"
 	support "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/maslab/tests/internal/testsupport"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	cfaudit "github.com/ioc-project/cognition-fabric/cfn/pkg/audit"
 	"google.golang.org/grpc"
 )
 

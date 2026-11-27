@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/maslab"
 	support "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/maslab/tests/internal/testsupport"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/tests/support/auditpipeline"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
 func TestToolNamesRemainDistinctInCFNAudit(t *testing.T) {

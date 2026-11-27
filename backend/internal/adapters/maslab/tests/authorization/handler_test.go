@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/admission"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/maslab"
 	support "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/maslab/tests/internal/testsupport"
@@ -23,6 +22,7 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/tests/support/auditpipeline"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
 func TestReferenceOnlyDecisionAndCFNAudit(t *testing.T) {

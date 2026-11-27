@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/cisco-eti/ioc-scale-cfn-svc/pkg/api/enforcement/v1"
 	support "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/maslab/tests/internal/testsupport"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/transporttls"
+	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
 func TestPrivateHTTPSRequiresTrustedBoundClient(t *testing.T) {
