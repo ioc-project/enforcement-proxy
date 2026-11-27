@@ -90,10 +90,26 @@ the CLI and demo/runtime pull defaults use these same repositories. Local build
 names remain those in the table; component IDs and environment selectors are unchanged.
 CF, SCOPE, NVIDIA, Istio and other external image repositories are unchanged.
 
-The new packages become available only after the first successful main publication
-of this change. Wait for all 11 images and the digest-pinned Helm chart before
-upgrading pull-based installations. Old package contents are not copied or deleted
-by this change, and historical tags are not automatically available in the new repositories.
+[PR #404](https://github.com/ioc-project/enforcement-proxy/pull/404) merged on
+2026-11-26 at `c98680b4c957dcd126b9516ccb5cdaa024261483`. Its successful
+[main publication](https://github.com/ioc-project/enforcement-proxy/actions/runs/45813925065)
+published all 11 images for AMD64 and ARM64 with tag `2026-11-26-c98680b`, the
+full `sha-c98680b4c957dcd126b9516ccb5cdaa024261483` tag and `latest`.
+Registry verification confirmed those tags referenced the same per-image manifest
+at publication; `latest` can advance with later releases.
+The digest-pinned Helm chart was published at
+`oci://ghcr.io/ioc-project/charts/ioc-enforcement-proxy`, version
+`0.1.0-20261126.c98680b`, with digest
+`sha256:f636953c0ad67f8d1a31fc7f5893787cc43a45085d80de9e1198601dee7a8012`.
+The chart's release manifest and applicable image digests matched the published images.
+
+After that verification, all 11 old `ioc-scaling-enforcement-proxy-*` packages
+were deleted and their absence verified. Historical tags were not copied to the
+new repositories; old remote references are no longer available. As verified on
+2026-11-27, the new proxy image packages and Helm chart remain private and require
+authorized registry access. Publication does not imply public access or a live
+CF/SCOPE deployment qualification; existing installations were not modified.
+
 For a pinned upgrade, use a tag/digest actually published under the new name. Update
 explicit image references in owner `.env`, Helm values, qualification bundles and
 registry allow-lists; complete overrides deliberately continue to take precedence.

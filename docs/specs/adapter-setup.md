@@ -63,7 +63,10 @@ demos retain their CE callbacks. The API explicitly enables CF endpoints and dis
 The [dependency guide](../dependencies.md#scope-cognition-fabric-integration) owns
 image selectors, compatibility aliases, migration instructions and upstream versions.
 Existing persistence identities and RabbitMQ exchange `claris` are preserved.
-Docker demos require a CF checkout containing #139. Configuration and build checks
+Docker demos require a CF checkout containing #139, merged into upstream `main`
+on 2026-11-26. The proxy adoption and image/chart publication are recorded in the
+[image migration guide](../../deployments/images.md#published-repository-migration).
+Configuration and build checks
 do not establish live CF/CE qualification.
 
 ### Controller lifecycle
