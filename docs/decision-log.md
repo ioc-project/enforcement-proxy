@@ -59,6 +59,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0048 — Envoy protected workloads deny network bypass](decisions/0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
 | [0048 — Proposed cooperative MasLab authorization adapter](decisions/0048-proposed-maslab-authorization-adapter.md) | Proposed |
 | [0049 — Native node guard and proxy instance startup fencing](decisions/0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
+| [0049 — Proposed stdio transport for MasLab MCP tools](decisions/0049-proposed-maslab-stdio-tool-transport.md) | Proposed |
 
 ## Pending Work
 

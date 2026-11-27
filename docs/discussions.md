@@ -20,5 +20,6 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|
 | [0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage](decisions/0046-proposed-december-llm-http-coverage.md) | Proposed |
 | [0048 — Proposed cooperative MasLab authorization adapter](decisions/0048-proposed-maslab-authorization-adapter.md) | Proposed |
+| [0049 — Proposed stdio transport for MasLab MCP tools](decisions/0049-proposed-maslab-stdio-tool-transport.md) | Proposed |
 
 Beads topics may include implementation/validation beyond an ADR decision; inspect acceptance criteria before closure.

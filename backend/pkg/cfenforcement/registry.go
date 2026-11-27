@@ -63,8 +63,9 @@ func ValidCorrelationID(value string) bool {
 // flavor: a discriminator sent only when it is "slim" does not discriminate,
 // because a CE cannot then tell HTTP from a SLIM adapter that forgot to set it.
 const (
-	TransportHTTP = "http"
-	TransportSLIM = "slim"
+	TransportHTTP  = "http"
+	TransportStdio = "stdio"
+	TransportSLIM  = "slim"
 )
 
 // Registered values for KeyItemKind.
@@ -113,7 +114,10 @@ func ValidateExtra(extra map[string]string) (map[string]string, error) {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidExtra, key)
 	}
 	transport := extra[KeyTransport]
-	if transport != TransportHTTP && transport != TransportSLIM {
+	if transport != TransportHTTP && transport != TransportSLIM && transport != TransportStdio {
+		return invalid(KeyTransport)
+	}
+	if transport == TransportStdio && (extra[KeyAdapter] != AdapterMasLab || extra[KeyItemKind] != ItemKindToolCall) {
 		return invalid(KeyTransport)
 	}
 	for key, value := range extra {
@@ -121,7 +125,7 @@ func ValidateExtra(extra map[string]string) (map[string]string, error) {
 		case KeyAdapter:
 			if (value != AdapterSHADIVerifier || transport != TransportSLIM) &&
 				(value != AdapterOpenShellMiddleware || transport != TransportHTTP) &&
-				(value != AdapterMasLab || transport != TransportHTTP) {
+				(value != AdapterMasLab || (transport != TransportHTTP && transport != TransportStdio)) {
 				return invalid(key)
 			}
 		case KeyItemKind:

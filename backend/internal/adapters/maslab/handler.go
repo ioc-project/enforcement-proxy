@@ -140,7 +140,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deny.EvaluationID = in.EvaluationID
-	if in.Transport != cf.TransportHTTP ||
+	if (in.Transport != cf.TransportHTTP && in.Transport != cf.TransportStdio) || !validOperationTransport(in.Kind, in.Transport) ||
 		!validID(in.EvaluationID) ||
 		!validReference(in.TraceID, in.SpanID) ||
 		!validReference(in.SendTraceID, in.SendSpanID) ||

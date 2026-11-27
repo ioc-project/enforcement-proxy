@@ -19,7 +19,7 @@ Set `MASLAB_ADAPTER_CONFIG` to a protected JSON file:
 }
 ```
 
-A verified client certificate with exactly one configured SPIFFE URI selects the source. MAS and canonical source/destination IDs come from configuration. Caller-supplied identity headers and unknown JSON fields cannot override them. Each route selects an exact source, destination, kind, protected transport and optional tool name. Delegation, MCP tools and response release support `http` only. Requests and routes must declare the transport; omitted values are rejected. Supported kinds are `delegation`, `tool` and `release`. Only tool routes have a required `tool` field. A producer authorizing a reply needs its own release route to the intended recipient. Destinations that never call the adapter do not need a client-certificate mapping.
+A verified client certificate with exactly one configured SPIFFE URI selects the source. MAS and canonical source/destination IDs come from configuration. Caller-supplied identity headers and unknown JSON fields cannot override them. Each route selects an exact source, destination, kind, protected transport and optional tool name. Delegation and response release support `http`. MCP tools support `http` and the proposed `stdio` profile below. Requests and routes must declare the transport; omitted values are rejected. Supported kinds are `delegation`, `tool` and `release`. Only tool routes have a required `tool` field. A producer authorizing a reply needs its own release route to the intended recipient. Destinations that never call the adapter do not need a client-certificate mapping.
 
 The installer owns ID correctness and certificate custody. The adapter performs no CFN registry discovery. Configuration is immutable for a listener lifetime. Existing adapters retain their controller-managed setup and activation requirements.
 
@@ -56,7 +56,7 @@ An evaluated request returns HTTP 200 with a correlated decision:
 
 The other valid decision is `deny`, including when CFN returns BLOCK. Authentication, validation and route failures return non-success status codes without submitting to CFN. Missing/unsupported decisions, deadline expiry and cancellation never allow continuation. Errors do not expose private service diagnostics. The caller must check the response's evaluation ID, its own deadline and cancellation state before releasing the unchanged candidate. No operation retry is implemented.
 
-Only references reach CFN. The adapter registers `ioc.adapter=maslab` and derives `ioc.transport` from the exact admitted route. This is the protected operation’s carrier, independently of the HTTP/mTLS authorization connection. Stdio is not accepted; its separate contract proposal does not change this HTTP-only adapter. `kind` selects the A2A/MCP item classification. The cooperative caller supplies the configured operation transport and canonical destination mapping. It remains responsible for trusted routes, candidate integrity and delivery. The proxy does not verify evidence visibility or candidate integrity itself.
+Only references reach CFN. The adapter registers `ioc.adapter=maslab` and derives `ioc.transport` from the exact admitted route. This is the protected operation’s carrier, independently of the HTTP/mTLS authorization connection. The proposed stdio profile below is restricted to MasLab tool calls; other profiles retain their existing restrictions. `kind` selects the A2A/MCP item classification. The cooperative caller supplies the configured operation transport and canonical destination mapping. It remains responsible for trusted routes, candidate integrity and delivery. The proxy does not verify evidence visibility or candidate integrity itself.
 
 ## Running and shutdown
 
@@ -71,3 +71,18 @@ Tool authorization routes retain the exact admitted name as `<source>-><destinat
 ## Validation boundary
 
 The native Go suites are under `backend/internal/adapters/maslab/tests/`; run `go test ./internal/adapters/maslab/...` from `backend`. They exercise the actual CF client and audit queue with published-contract fixtures, independent destination effects, private TLS identity checks, cancellation, admission and shutdown. Their CFN endpoints are test receivers, not a live CF deployment or semantic policy evaluation. No MasLab installation, Python SDK, Compose stack or model call is required.
+
+
+## Proposed stdio tool profile
+
+[Proposed ADR 0049](../decisions/0049-proposed-maslab-stdio-tool-transport.md) adds `stdio` for exact MasLab MCP tool routes only. It requires maintainer and CF/CE agreement before merge or adoption. The HTTP adapter remains independently reviewable.
+
+For a configured MCP tool running over stdio, a protected route can declare:
+
+```json
+{"source": "worker", "destination": "records", "kind": "tool", "transport": "stdio", "tool": "records_write"}
+```
+
+The matching authorization request also declares `kind: tool`, `transport: stdio` and the exact tool name, alongside the existing activity references and deadline. The source identity must have an admitted client certificate. Stdio describes the protected MCP operation, while the authorization connection still uses HTTPS/mTLS. The adapter neither starts the tool process nor receives its business payload.
+
+Registry and adapter tests cover the admitted combination and rejection of missing/mismatched carriers, delegation/release over stdio and other adapter profiles before CF submission. Contract fixtures do not establish deployed CF/CE compatibility.
