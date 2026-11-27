@@ -364,6 +364,10 @@ func qualifiedEnvoyNetworkOptions(options map[string]string) bool {
 		if key == "com.docker.network.bridge.gateway_mode_ipv4" {
 			continue
 		}
+		// Docker may materialize its disabled IPv6 default in driver options.
+		if key == "com.docker.network.enable_ipv6" && value == "false" {
+			continue
+		}
 		if key != "com.docker.network.enable_ipv4" || value != "true" {
 			return false
 		}

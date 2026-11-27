@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T13:35:21Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-27T14:31:47Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -73,6 +73,7 @@ This is local exported work state, not live remote state or runtime verification
 | `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | rafaelsi | — |
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | rafaelsi | — |
+| `uoan` | Qualify Sample response gates and accept disabled IPv6 metadata | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `vw0c` | Resolve current Dependabot vulnerability alerts across main manifests | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `x3h` | DISAGREEMENT: should the proxy ever decide, or only apply? | closed | P1 | jdiaconu | 2026-09-04 |

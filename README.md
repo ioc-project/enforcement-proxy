@@ -16,7 +16,8 @@ under `deploy/`. [SCOPE](https://github.com/ioc-project/scope), formerly OXP, is
 separately. The [dependency guide](docs/dependencies.md#scope-cognition-fabric-integration)
 records the SCOPE integration images used by the managed deployment defaults,
 image selectors and migration steps. Docker demos require a CF checkout containing
-[CF #139](https://github.com/ioc-project/cognition-fabric/pull/139); the CLI bundles
+[CF #139](https://github.com/ioc-project/cognition-fabric/pull/139), merged into
+upstream `main` on 2026-11-26; the CLI bundles
 its aligned platform recipe. Normalization is the only background worker, and the
 event exporter preserves demo callbacks while the standalone CLI defaults to none.
 

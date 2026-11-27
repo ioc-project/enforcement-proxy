@@ -32,17 +32,26 @@ samples select it through `CF_REGISTRY`. Existing installations retain explicit
 registry/tag overrides, including values from an external CF environment file.
 
 The [merged-main publication](https://github.com/ioc-project/cognition-fabric/actions/runs/45412071226)
-succeeded on 2026-11-24. All five images have `latest` and `2026-11-24-a5d8370`;
-Management and UI also have `main`. The database uses `ioc-scale-db:0.2.0`.
+succeeded on 2026-11-24. That release published all five images with `latest` and
+`2026-11-24-a5d8370`; Management and UI also received `main`. The database uses
+`ioc-scale-db:0.2.0`. Mutable tags can advance with later upstream publications.
 Use the dated tag through `CFN_SVC_TAG`, `CF_MGMT_SVC_TAG`, `CF_UI_TAG` and
-`CF_DEMO_CE_TAG` when pinning this release. The packages still require authenticated
-access despite the public source repository. Package access and live migrated-stack
-qualification remain separate prerequisites.
+`CF_DEMO_CE_TAG` when pinning this release. As verified on 2026-11-27, all five CF
+image packages and the database package are public; an anonymous CFN image pull
+also succeeded. These CF packages no longer require registry authentication.
+This does not change access to the proxy's own packages; see the
+[proxy image catalogue](../deployments/images.md#published-repository-migration).
+Live migrated-stack qualification remains a separate prerequisite.
 
 ### SCOPE Cognition Fabric integration
 
-The managed stacks follow [CF #139](https://github.com/ioc-project/cognition-fabric/pull/139)
-at `90383c4add84dc22c44009cbdaf1e43db78efacd` (reviewed 2026-11-26). The API is
+The managed stacks follow [CF #139](https://github.com/ioc-project/cognition-fabric/pull/139),
+merged on 2026-11-26 at `6b67a1bc904d9b80b5322d3d516098b458dc67ad`.
+Its merged tree matches the reviewed revision
+`90383c4add84dc22c44009cbdaf1e43db78efacd`. The proxy adopted this topology in
+[PR #404](https://github.com/ioc-project/enforcement-proxy/pull/404), also merged
+on 2026-11-26; its [images and Helm chart were published](../deployments/images.md#published-repository-migration).
+The API is
 `ioc-analytics-api`, initialization uses `scope-clickhouse-init` and
 `scope-rabbitmq-init`, and `norm` is the only background worker. The previous
 embedding, MCE, grouping, hierarchical grouping, analysis, decision-block and
@@ -52,7 +61,8 @@ unchanged by this deployment update.
 The default registry is `ghcr.io/ioc-project/container-images`. The images are
 `scope-cognition-fabric-ioc-analytics-api`, `scope-cognition-fabric-event-exporter`
 and `scope-norm-worker`. Released API/exporter tag `0.1` and norm tag `1.2.0`
-were available on 2026-11-26. Defaults follow upstream `latest`; pin a release or
+were available on 2026-11-26. All three packages were verified public on 2026-11-27,
+with an anonymous API image pull also successful. Defaults follow upstream `latest`; pin a release or
 digest for reproducible installations:
 
 ```dotenv
@@ -92,7 +102,8 @@ exporter. Neither the proxy nor the CLI imports a SCOPE Python client.
 
 #### Existing deployment migration
 
-Use a CF checkout containing #139 for Docker demos. Before upgrading an existing
+Use a CF checkout containing merged PR #139 for Docker demos; upstream `main`
+includes it. Before upgrading an existing
 Compose project, stop/remove **only** its retired `oxp-api`, `oxp-clickhouse-init`,
 `oxp-rabbitmq-init` and seven retired worker containers using their exact
 `com.docker.compose.project` and `com.docker.compose.service` labels. Do not use
