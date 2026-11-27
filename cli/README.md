@@ -345,6 +345,8 @@ ioc-scaling associate-ce
 
 `ce-up` starts `managed` or `custom` deployments; it does not register a MAS or
 associate the CE. Managed mode needs the canonical identity file already present.
+Compose CE retirement stops only `ce.service` (default `<name>-ce`), the same
+service selected by `ce-up`; other services in shared Compose files are not stopped.
 
 Association checks the exact MAS/workspace, selected online registration and CE
 health. Without `ce_id`, select an exact `address` and `type` (default `CASA`)
