@@ -30,6 +30,7 @@ var (
 	ValidateQualifiedRedirectIdentities  = qualification.ValidateQualifiedRedirectIdentities
 	ValidateQualifiedRedirectAnnotations = qualification.ValidateQualifiedRedirectAnnotations
 	ValidFilterChains                    = qualification.ValidFilterChains
+	ValidFilterChainsForRuntime          = qualification.ValidFilterChainsForRuntime
 	ValidEgressContainment               = qualification.ValidEgressContainment
 	ValidProviderTLS                     = qualification.ValidProviderTLS
 	RuntimeReadiness                     = qualification.RuntimeReadiness

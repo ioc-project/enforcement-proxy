@@ -48,15 +48,55 @@ build the trusted SHADi transport host.
 current kubectl context. `KUBECONFIG` is inherited by the Kubernetes CLI processes;
 export an independent absolute path in the shell before invoking `make demo`.
 Putting `KUBECONFIG` in the parsed native `.env` does not export it to those
-processes. New profiles use Calico, eight CPUs and ten GiB. OpenShell selects containerd
-and requires native Strict supplemental-group support; existing incompatible
-profiles are refused without data replacement. The full
-SCOPE normalization stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
+processes. New profiles use containerd, Kubernetes 1.35.1, Calico, eight CPUs and ten GiB
+inside the Docker-backed Minikube node. Envoy and SHADi require the runtime's
+`K8S_POD_UID` CNI argument for the node guard; cri-dockerd omits it. The launcher
+checks saved profile configuration even when stopped and refuses existing Docker
+runtime profiles before starting or modifying them. Select a separate
+`NOA_K8S_PROFILE=ioc-noa-<session>`; existing profiles and their data are preserved.
+Direct native admission also verifies the running node uses containerd.
+OpenShell additionally requires native Strict supplemental-group support.
+
+Before installing the Envoy/SHADi node guard, the isolated Calico
+`calico-config` ConfigMap's `cni_network_config` and the exact selected node
+conflist (normally `/etc/cni/net.d/10-calico.conflist`) must declare
+`cniVersion: "1.0.0"`. Back up the original chain, verify every installed plugin
+supports that version, and preserve plugin order. Minikube's default Calico
+`0.3.1` configuration is rejected by the guard installer before it writes any
+credentials, binaries or chain changes. The guard supports `0.4.0`, `1.0.0` and
+`1.1.0`; this native profile uses `1.0.0`. The launcher does not rewrite the CNI
+chain or weaken Pod UID validation.
+
+The demo-owned Istiod revision sets `env.ENABLE_100_CONTINUE_HEADERS: "false"`
+in its Helm values. [Istio 1.30.2 declares this flag with a true default](https://github.com/istio/istio/blob/1.30.2/pilot/pkg/features/experimental.go#L163-L164).
+Disabling it during generation prevents upstream `100 Continue` forwarding;
+an EnvoyFilter protobuf `MERGE` with a false scalar cannot clear an existing true
+value. Native qualification still checks every governed active HTTP connection
+manager for `proxy_100_continue=false` and rejects incompatible active config.
+Rerunning the demo's Istio installation updates its owned revision; qualification
+must observe the resulting proxy configuration before granting native readiness.
+
+The full SCOPE normalization stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
 omits only the normalization worker; it preserves CFN, SCOPE API, broker, stores, SDK,
 Observe collector and CE. `NORM_MAX_INFLIGHT_MESSAGES` controls normalization
 concurrency. MCE, embedding and the other retired workers are not deployed;
 their former configuration and queue settings are ignored. Initialization Jobs are bounded and content
 addressed; workload init containers wait for their database/schema prerequisites.
+
+The Envoy demo profile enables `A2A_RESPONSE_ENABLED` and
+`BOUNDARY_ACTIVITY_ENABLED` by default. It holds bounded A2A JSON responses for
+an independent CF disposition after specialist execution. Publication uses
+`http://otel-collector.ioc-noa-demo.svc.cluster.local:4318/v1/traces`, with the
+explicit local plaintext exception `BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL=true`.
+`OTEL_SERVICE_NAME=noa-trip-planner-mas` matches the existing CE event-service
+selector. If changing that logical service, set `CE_EVENT_SERVICE` consistently.
+The hold/export/reserve/concurrency settings are `BOUNDARY_HOLD_TIMEOUT=5s`,
+`BOUNDARY_EXPORT_TIMEOUT=1s`, `BOUNDARY_DECISION_RESERVE=1s` and
+`BOUNDARY_MAX_CONCURRENT=32`. These values and the Envoy enable flags accept
+explicit environment overrides. SHADi and OpenShell keep both response and
+boundary publication disabled. The canonical Helm policy grants specialist-to-
+moderator return delivery and checks sensitive response content; CE and CFN
+contracts, code and image selectors are unchanged.
 
 The application namespace is `ioc-noa-demo`; the operator/registry namespace is
 `ioc-noa-operator`. Helm owns application resources, accounts, persistent stores

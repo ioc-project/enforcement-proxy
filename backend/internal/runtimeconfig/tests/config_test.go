@@ -103,6 +103,28 @@ func TestCaptureCannotExceedPublishedCFNBound(t *testing.T) {
 	}
 }
 
+func TestA2AResponseGateRequiresExplicitPublisherConfiguration(t *testing.T) {
+	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100", "AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]"}
+	get := func(k string) string { return env[k] }
+	cfg, err := runtimeconfig.FromEnv(get)
+	if err != nil || cfg.A2AResponseEnabled {
+		t.Fatalf("response gate must be opt-in: %v", err)
+	}
+	for _, value := range []string{"true", "invalid"} {
+		env["A2A_RESPONSE_ENABLED"] = value
+		if _, err := runtimeconfig.FromEnv(get); err == nil {
+			t.Fatalf("accepted response gate without valid publisher: %s", value)
+		}
+	}
+	env["A2A_RESPONSE_ENABLED"] = "true"
+	env["BOUNDARY_ACTIVITY_ENABLED"] = "true"
+	env["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"] = "https://collector/v1/traces"
+	cfg, err = runtimeconfig.FromEnv(get)
+	if err != nil || !cfg.A2AResponseEnabled || cfg.Boundary == nil {
+		t.Fatalf("valid response gate rejected: %v", err)
+	}
+}
+
 func TestConnectionSettingsDoNotConsumeCaptureOrBoundaryConfiguration(t *testing.T) {
 	env := map[string]string{
 		"CF_ENFORCEMENT_ADDRESS":    "cf.example:443",

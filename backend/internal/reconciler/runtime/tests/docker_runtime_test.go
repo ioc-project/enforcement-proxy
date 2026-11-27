@@ -947,3 +947,25 @@ func TestDockerRuntimeRejectsComposeWithoutNativePathReferenceCapability(t *test
 		t.Fatalf("missing native reference capability did not provide actionable failure: %v", err)
 	}
 }
+
+func TestDockerRuntimeRejectsInformationalResponseForwarding(t *testing.T) {
+	for _, key := range []string{"proxy_100_continue", "proxy100Continue"} {
+		for _, value := range []any{true, "false", nil, false} {
+			t.Run(fmt.Sprintf("%s/%v", key, value), func(t *testing.T) {
+				runtime, plan, _ := runtimeFixture(t)
+				var bootstrap map[string]any
+				if err := json.Unmarshal(plan.EnvoyConfig, &bootstrap); err != nil {
+					t.Fatal(err)
+				}
+				listener := bootstrap["static_resources"].(map[string]any)["listeners"].([]any)[0].(map[string]any)
+				hcm := listener["filter_chains"].([]any)[0].(map[string]any)["filters"].([]any)[0].(map[string]any)["typed_config"].(map[string]any)
+				hcm[key] = value
+				plan.EnvoyConfig, _ = json.Marshal(bootstrap)
+				_, err := runtime.Verify(context.Background(), plan)
+				if (err == nil) != (value == false) {
+					t.Fatalf("qualification error=%v, proxy flag=%v", err, value)
+				}
+			})
+		}
+	}
+}

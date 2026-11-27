@@ -182,6 +182,19 @@ integration-envoy:
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter envoy
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_mcp_e2e.py --adapter envoy
 
+# Opt-in real Envoy response barrier, plus a deliberately unsafe 103 negative control.
+# Use images already qualified/built from this checkout; CFN/CE are not touched.
+RESPONSE_TEST_PYTHON ?= python3
+RESPONSE_TEST_NETWORK ?=
+RESPONSE_TEST_SUBNET ?=
+RESPONSE_TEST_ARGS = --plugin-image "$(SIDECAR_IMAGE)" --envoy-image "$(ENVOY_RUNTIME_IMAGE)" --fixture-binary integration-results/response-barrier/fixture $(if $(RESPONSE_TEST_NETWORK),--network "$(RESPONSE_TEST_NETWORK)",$(if $(RESPONSE_TEST_SUBNET),--subnet "$(RESPONSE_TEST_SUBNET)"))
+.PHONY: integration-response
+integration-response:
+	mkdir -p integration-results/response-barrier
+	arch="$$(docker image inspect --format '{{.Architecture}}' "$(ENVOY_RUNTIME_IMAGE)")"; cd backend && CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -o ../integration-results/response-barrier/fixture ./tests/fixtures/responsebarrier
+	$(RESPONSE_TEST_PYTHON) scripts/integration/noa_response_barrier.py $(RESPONSE_TEST_ARGS)
+	$(RESPONSE_TEST_PYTHON) scripts/integration/noa_response_barrier.py $(RESPONSE_TEST_ARGS) --proxy-100-continue --expect-leak
+
 integration-shadi:
 	python3 scripts/integration/shadi_verifier_e2e.py$(if $(filter 1,$(INTEGRATION_IMAGES_PREBUILT)), --skip-build)
 	$(MAKE) integration-controller-image

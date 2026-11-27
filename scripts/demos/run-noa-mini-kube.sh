@@ -13,13 +13,14 @@ PYTHON_BIN="${PYTHON:-python3}"
 
 usage() {
   printf '%s\n' \
-    'Usage: bash scripts/demos/run-noa-mini-kube.sh [run|up|build|cluster-up|verify|mcp-verify|smoke|status|logs|template|port-forward|doctor]' \
+    'Usage: bash scripts/demos/run-noa-mini-kube.sh [run|up|build|cluster-up|verify|mcp-verify|response-verify|smoke|status|logs|template|port-forward|doctor]' \
     '' \
     'run           Build, start Minikube, deploy, verify and open local port-forwards.' \
     'up            Build, start Minikube and deploy without running the full verification.' \
     'build         Build the current-checkout Linux proxy/operator artifacts.' \
     'cluster-up    Start the isolated Minikube profile without changing your active context.' \
     'verify/smoke  Verify the deployed NOA enforcement flow.' \
+    'response-verify  Verify Envoy request/response gates; temporarily change and restore CE policy.' \
     'status/logs   Inspect only the demo workloads and operator.' \
     'template      Render public demo infrastructure manifests without applying them.' \
     'port-forward  Open chat locally; Ctrl-C stops only these port-forwards.' \
@@ -38,7 +39,7 @@ fi
 ACTION="${1:-run}"
 case "${ACTION}" in
   -h|--help|help) usage; exit 0 ;;
-  run|up|build|cluster-up|verify|mcp-verify|smoke|status|logs|template|port-forward|doctor|images|register-ce|attach|down|cf-stop|cf-start|reset|execution-containers|test) ;;
+  run|up|build|cluster-up|verify|mcp-verify|response-verify|smoke|status|logs|template|port-forward|doctor|images|register-ce|attach|down|cf-stop|cf-start|reset|execution-containers|test) ;;
   *) usage >&2; exit 2 ;;
 esac
 

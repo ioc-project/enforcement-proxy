@@ -126,7 +126,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	}()
 	return &parsedConfig{
 		localBinding: plugin.LocalWorkloadBinding,
-		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
+		filterConfig: envoy.Config{ResponseEnabled: runtime.A2AResponseEnabled, ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
 		resources:    &host.Resources{Activation: activationCloser, Client: client, AuditDelivery: delivery, Publisher: producer, BeforeClose: deliveryMetrics.Disable},
 	}, nil
 }
@@ -199,18 +199,18 @@ func (f *streamFilter) DecodeTrailers(envoyapi.RequestTrailerMap) envoyapi.Statu
 	return envoyStatus(f.inner.DecodeTrailers())
 }
 
-func (f *streamFilter) EncodeHeaders(_ envoyapi.ResponseHeaderMap, endStream bool) envoyapi.StatusType {
+func (f *streamFilter) EncodeHeaders(headers envoyapi.ResponseHeaderMap, endStream bool) envoyapi.StatusType {
 	if endStream {
 		f.completeUpstreamResponse()
 	}
-	return envoyStatus(f.inner.EncodeHeaders(endStream))
+	return envoyStatus(f.inner.EncodeHeaders(responseHeaders{headers}, endStream))
 }
 
-func (f *streamFilter) EncodeData(_ envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
+func (f *streamFilter) EncodeData(buffer envoyapi.BufferInstance, endStream bool) envoyapi.StatusType {
 	if endStream {
 		f.completeUpstreamResponse()
 	}
-	return envoyStatus(f.inner.EncodeData(endStream))
+	return envoyStatus(f.inner.EncodeData([]byte(buffer.String()), endStream))
 }
 
 func (f *streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.StatusType {
@@ -250,6 +250,12 @@ func (h requestHeaders) Set(key, value string) { h.RequestHeaderMap.Set(key, val
 
 func (h requestHeaders) Del(key string) { h.RequestHeaderMap.Del(key) }
 
+type responseHeaders struct{ envoyapi.ResponseHeaderMap }
+
+func (h responseHeaders) Get(key string) string { v, _ := h.ResponseHeaderMap.Get(key); return v }
+func (h responseHeaders) Set(key, value string) { h.ResponseHeaderMap.Set(key, value) }
+func (h responseHeaders) Del(key string)        { h.ResponseHeaderMap.Del(key) }
+
 type envoyCallbacks struct {
 	localBinding bool
 	callbacks    envoyapi.FilterCallbackHandler
@@ -259,6 +265,17 @@ func (c envoyCallbacks) Continue() {
 	decoder := c.callbacks.DecoderFilterCallbacks()
 	defer decoder.RecoverPanic()
 	decoder.Continue(envoyapi.Continue)
+}
+
+func (c envoyCallbacks) ContinueResponse() {
+	encoder := c.callbacks.EncoderFilterCallbacks()
+	defer encoder.RecoverPanic()
+	encoder.Continue(envoyapi.Continue)
+}
+func (c envoyCallbacks) SendResponseReply(status int, body string) {
+	encoder := c.callbacks.EncoderFilterCallbacks()
+	defer encoder.RecoverPanic()
+	encoder.SendLocalReply(status, body, map[string][]string{"content-type": {"application/json"}}, 0, pluginName+"_response")
 }
 
 func (c envoyCallbacks) PeerInfo() envoy.PeerInfo {

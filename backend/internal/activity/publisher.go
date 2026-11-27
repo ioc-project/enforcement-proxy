@@ -36,8 +36,10 @@ var (
 
 type Reference struct{ TraceID, SpanID string }
 
-// Snapshot is private to the held request. It contains no credential headers.
+// Snapshot is private to the held item. It contains no credential headers.
 type Snapshot struct {
+	ResponseDelivery                                                          bool
+	SessionID                                                                 string
 	Body                                                                      []byte
 	MASID, Source, Destination, Method, Path, Authority, Cluster, ContentType string
 }
@@ -51,6 +53,8 @@ type Config struct {
 	Headers               map[string]string
 }
 type Producer struct {
+	config    Config
+	logClient *http.Client
 	provider  *sdk.TracerProvider
 	exporter  sdk.SpanExporter
 	completed *completedProcessor
@@ -86,7 +90,7 @@ func New(cfg Config) (*Producer, error) {
 	limits.AttributeValueLengthLimit = -1 // body is bounded by admission, never truncated by ambient SDK settings
 	provider := sdk.NewTracerProvider(sdk.WithSampler(sdk.AlwaysSample()), sdk.WithRawSpanLimits(limits), sdk.WithResource(resource.NewSchemaless(attribute.String("service.name", cfg.ServiceName))), sdk.WithSpanProcessor(completed))
 	lifetime, cancel := context.WithCancel(context.Background())
-	return &Producer{provider: provider, exporter: exporter, completed: completed, slots: make(chan struct{}, cfg.MaxConcurrent), lifetime: lifetime, cancel: cancel}, nil
+	return &Producer{config: cfg, logClient: client, provider: provider, exporter: exporter, completed: completed, slots: make(chan struct{}, cfg.MaxConcurrent), lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (p *Producer) Publish(ctx context.Context, s Snapshot, parent string) (Reference, error) {
@@ -145,9 +149,9 @@ func (p *Producer) Publish(ctx context.Context, s Snapshot, parent string) (Refe
 	body := string(s.Body)
 	digest := sha256.Sum256(s.Body)
 	// demo.* is the compatibility envelope already understood by the current
-	// CF-selected OXP CE. ioc.* identifies the boundary schema/producer explicitly;
+	// CF-selected SCOPE CE. ioc.* identifies the boundary schema/producer explicitly;
 	// it is not an assertion of authenticated publisher provenance.
-	span.SetAttributes(attribute.String("application_id", s.MASID), attribute.String("session.id", ref.TraceID), attribute.String("agent_id", s.Source), attribute.String("demo.trace_id", ref.TraceID), attribute.String("demo.mas_id", s.MASID), attribute.String("demo.source_agent_id", s.Source), attribute.String("demo.destination_agent_id", s.Destination), attribute.String("demo.activity.phase", "proposed"), attribute.String("demo.activity.text", body), attribute.String("demo.activity.message", body), attribute.String("demo.activity.sha256", hex.EncodeToString(digest[:])), attribute.String("ioc.activity.schema", "ioc.proposed_activity.v1"), attribute.String("ioc.activity.producer", "envoy_boundary"), attribute.String("ioc.http.method", s.Method), attribute.String("ioc.http.path", s.Path), attribute.String("ioc.http.authority", s.Authority), attribute.String("ioc.http.content_type", s.ContentType), attribute.String("ioc.upstream_cluster", s.Cluster))
+	span.SetAttributes(attribute.String("application_id", s.MASID), attribute.String("session.id", sessionID(s, ref)), attribute.String("agent_id", s.Source), attribute.String("demo.trace_id", ref.TraceID), attribute.String("demo.mas_id", s.MASID), attribute.String("demo.source_agent_id", s.Source), attribute.String("demo.destination_agent_id", s.Destination), attribute.String("demo.activity.phase", "proposed"), attribute.String("demo.activity.text", body), attribute.String("demo.activity.message", body), attribute.String("demo.activity.sha256", hex.EncodeToString(digest[:])), attribute.String("ioc.activity.schema", "ioc.proposed_activity.v1"), attribute.String("ioc.activity.producer", "envoy_boundary"), attribute.String("ioc.http.method", s.Method), attribute.String("ioc.http.path", s.Path), attribute.String("ioc.http.authority", s.Authority), attribute.String("ioc.http.content_type", s.ContentType), attribute.String("ioc.upstream_cluster", s.Cluster))
 	span.End()
 	var completed sdk.ReadOnlySpan
 	select {
@@ -158,6 +162,11 @@ func (p *Producer) Publish(ctx context.Context, s Snapshot, parent string) (Refe
 	}
 	if err := p.exporter.ExportSpans(ctx, []sdk.ReadOnlySpan{completed}); err != nil {
 		return ref, err
+	}
+	if s.ResponseDelivery {
+		if err := p.publishDeliveryLog(ctx, s, ref); err != nil {
+			return ref, err
+		}
 	}
 	return ref, nil
 }

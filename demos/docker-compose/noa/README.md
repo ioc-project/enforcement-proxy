@@ -5,6 +5,114 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA A2A MAS
 
+## Envoy A2A JSON response gate
+
+The experimental profile in [ADR 0050](../../../docs/decisions/0050-envoy-a2a-json-response-delivery.md)
+authorizes requests before specialist execution and responses before delivery to the
+requesting agent. CFN and Demo CE code, contracts and images are unchanged. The NOA
+[policy JSON](config/config.json) adds specialist-to-moderator permissions and content
+rules using the existing `a2a_message_input` selector. The CE sees the response as input
+to `ioc.a2a.deliver_response`, published through Collector → SCOPE → existing CE inbox.
+The proxy still calls only CFN's `GetDisposition` for decisions.
+
+Enable the following in the protected demo `.env` (included in `.env.example`), then
+build/install the changed sidecar plugin through the normal deployment controller:
+
+```dotenv
+A2A_RESPONSE_ENABLED=true
+BOUNDARY_ACTIVITY_ENABLED=true
+BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL=true
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://otel-collector:4318/v1/traces
+OTEL_SERVICE_NAME=noa-trip-planner-mas
+```
+
+The SCOPE event exporter must be running and scoped to this logical MAS service name.
+The response has a fresh span under the original request trace and retains its session;
+the two audit records distinguish actual specialist execution from response delivery.
+Response authorization always fails closed. Only complete uncompressed JSON objects
+are supported; SSE, compression, trailers, malformed/duplicate-key JSON and oversize
+bodies are rejected. Receive expiry is enforced on the next encode callback. A stalled
+peer is terminated by the finite native route/stream timeout (currently 240s for
+controller-generated Compose routes), while content remains held.
+
+`make demo demo=noa adapter=envoy action=verify` includes
+[`responses.py`](verification/responses.py) when this setting is enabled. Its four cases
+use the real NOA A2A client, specialist execution counters and independent CFN audit
+readback: both allowed, request blocked without execution, response blocked after
+execution, and allowed again after policy restoration. The third case temporarily
+adds a pair-scoped JSON content rule, restarts the same CE container/image and restores
+the original JSON in `finally`. Do not run other policy-changing/outage tests concurrently.
+For the deployment preceding the SCOPE service rename, set `SCOPE_API_SERVICE=oxp-api`
+when running the outage verifier; the current default is `ioc-analytics-api`.
+
+The separate transport driver runs disposable containers on the existing Compose network:
+
+```sh
+python3 scripts/integration/noa_response_transport.py \
+  --plugin-image ioc-enforcement-sidecar:response-dev \
+  --envoy-image '<qualified-local-Envoy-image-ID>'
+```
+
+This uses a controlled upstream and test-only activation lease with the real
+SCOPE/CFN/CE pipeline. It checks exact fragmented-body forwarding,
+content BLOCK, invalid/duplicate/empty JSON, size, SSE, compression, trailers and slow/
+stalled bodies. Its native route timeout is 2s. It does not prove native agent execution
+or controller containment; those have separate NOA evidence.
+
+The decision-boundary regression uses actual Envoy with a controlled CF/Collector
+fixture. It waits until the response `GetDisposition` is pending, asserts **zero raw
+socket bytes**, then releases ALLOW/BLOCK (or lets the RPC time out). This separates
+response withholding from request latency. It also covers upstream HTTP 103 and
+four concurrent calls:
+
+```sh
+mkdir -p integration-results/response-barrier
+(cd backend && CGO_ENABLED=0 GOOS=linux go build \
+  -o ../integration-results/response-barrier/fixture ./tests/fixtures/responsebarrier)
+python3 scripts/integration/noa_response_barrier.py \
+  --fixture-binary integration-results/response-barrier/fixture \
+  --plugin-image ioc-enforcement-sidecar:response-dev \
+  --envoy-image '<qualified-local-Envoy-image-ID>' \
+  --network ioc-scale-cf-deployment_default
+```
+
+The fixture architecture must match the selected Envoy image. Omit `--network` for
+an isolated network (`--subnet` selects an explicit available address range).
+The test-only negative control `--proxy-100-continue` must fail by observing an
+informational response before the decision. Managed profiles explicitly suppress
+informational forwarding and refuse qualification if a governed HCM enables it;
+the Go filter cannot intercept `encode1xxHeaders`. This fixture is not real CFN/CE
+or controller-containment qualification.
+
+Local qualification on 2026-11-27: ten SCOPE/GetDisposition reuse cases, the full native
+three-specialist flow, four native request/response cases with CFN readback and eleven
+transport cases passed. Evidence directories under `integration-results/noa/`:
+`noa-scope-response-1c2104d7-ce09-4319-b988-1eefafc142f5`,
+`noa-clean-0deb370d-965d-4292-a1dd-fb11bbb0feba`,
+`noa-response-gates-f2e10916-a654-45f4-a329-595f8c02e9a3`, and
+`noa-response-transport-66590871be`. Initial transport runs exposed synchronous reply
+reentrancy and the Go ABI's between-frame timer restriction; the final transport run
+uses asynchronous replies from active callbacks and native stalled-stream termination.
+The outage regression `noa-enforcement-fab09641-2581-48ea-9ecc-d463c1b85a99` also passed CFN/SCOPE fail-closed and recovery; its LLM-dependent sensitive delegation was explicitly skipped because the moderator declined to forward it. The deterministic native request case above passed. These are local Compose results, not production or Kubernetes qualification.
+
+The same-day review fixes were requalified with the final Compose operator:
+`noa-response-gates-2d137c3e-fa05-4c20-9c99-a50146efe925` passed all four real
+request/response cases with the original policy restored. The complete flow
+`noa-clean-3692b2d5-a300-4381-833a-e1d56a0d527d` reached all three specialists,
+MCP and the LLM, with 279 Observe spans. Transport run
+`noa-response-transport-8eb4b85636` passed all eleven cases. The durable barrier
+passed nine cases with zero bytes while the response decision was pending; its
+unsafe HTTP 103 control detected the actual leak. Use `make integration-response`
+to repeat that independent barrier check. The separate
+[Minikube campaign](../../mini-kube/noa/docs/validation.md) qualified both physical
+request/response hops. Consolidated local evidence is in
+`integration-results/noa-response-fixes-20261127/`.
+
+CFN remained `sha256:e462738107171798eb86fad63b10b4b15d78fa7a7730b940406b8172f349e423`;
+Demo CE remained `sha256:6fe9929742fe380d7f6e1c9fb94c59965e9e8c010ad7f90398d033cbaf15b9ba`.
+Both use the existing 2026-11-24 `a5d8370` release. Proxy source remains authoritative
+for this feature; updating the common Compose stack is unnecessary for this validation.
+
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
 All three flavors use the same running CF/SCOPE services and their external storage,

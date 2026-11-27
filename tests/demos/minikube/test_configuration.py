@@ -31,6 +31,27 @@ spec.loader.exec_module(platform)
 
 
 class NoaKubernetesTest(unittest.TestCase):
+    def test_response_publication_stays_off_for_other_adapters(self):
+        for adapter in ('shadi', 'openshell'):
+            runtime = settings.runtime({'A2A_RESPONSE_ENABLED': 'true', 'BOUNDARY_ACTIVITY_ENABLED': 'true'}, adapter)
+            self.assertEqual(runtime.get('A2A_RESPONSE_ENABLED'), 'false')
+            self.assertEqual(runtime.get('BOUNDARY_ACTIVITY_ENABLED'), 'false')
+
+    def test_response_profile_allows_explicit_envoy_settings(self):
+        runtime = settings.runtime({'A2A_RESPONSE_ENABLED': 'false', 'BOUNDARY_ACTIVITY_ENABLED': 'false',
+                                    'BOUNDARY_HOLD_TIMEOUT': '8s', 'BOUNDARY_EXPORT_TIMEOUT': '2s',
+                                    'BOUNDARY_DECISION_RESERVE': '3s', 'BOUNDARY_MAX_CONCURRENT': '4',
+                                    'OTEL_SERVICE_NAME': 'custom-mas',
+                                    'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT': 'https://collector.example/v1/traces'})
+        self.assertEqual(runtime.get('A2A_RESPONSE_ENABLED'), 'false')
+        self.assertEqual(runtime.get('BOUNDARY_ACTIVITY_ENABLED'), 'false')
+        self.assertEqual(runtime.get('BOUNDARY_HOLD_TIMEOUT'), '8s')
+        self.assertEqual(runtime.get('BOUNDARY_EXPORT_TIMEOUT'), '2s')
+        self.assertEqual(runtime.get('BOUNDARY_DECISION_RESERVE'), '3s')
+        self.assertEqual(runtime.get('BOUNDARY_MAX_CONCURRENT'), '4')
+        self.assertEqual(runtime.get('OTEL_SERVICE_NAME'), 'custom-mas')
+        self.assertEqual(runtime.get('OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'), 'https://collector.example/v1/traces')
+
     def test_demo_has_no_local_audit_service(self):
         objects = self.render()
         self.assertFalse(any(o['kind'] == 'Deployment' and
@@ -222,17 +243,62 @@ class NoaKubernetesTest(unittest.TestCase):
             self.assertEqual(images['noa'], expected)
             self.assertTrue(all(isinstance(v,str) for v in images.values()))
 
+    def containerd_cluster(self):
+        return Mock(context='ioc-istio-qualification', kubectl=Mock(return_value=json.dumps({
+            'items': [{'status': {'nodeInfo': {'containerRuntimeVersion': 'containerd://2.2.1'}}}]})))
+
+    def test_docker_profiles_are_refused_before_start_or_mutation(self):
+        demo = self.driver()
+        for adapter in ('envoy', 'shadi', 'openshell'):
+            for host in ('Running', 'Stopped'):
+                with self.subTest(adapter=adapter, host=host):
+                    calls = []
+                    def command(*args, **kwargs):
+                        calls.append(args)
+                        if args[:3] == ('minikube', 'profile', 'list'):
+                            return json.dumps({'valid': [{'Name': 'ioc-istio-qualification',
+                                'Config': {'KubernetesConfig': {'ContainerRuntime': 'docker'}}}], 'invalid': []})
+                        if args[:2] == ('minikube', 'status'):
+                            return json.dumps({'Host': host})
+                        return '{"memory":10737418240,"cpus":8000000000}'
+                    with patch.object(demo, 'ADAPTER', adapter), patch.object(demo, 'command', command), \
+                         patch.object(demo.helm_deploy, 'install_istio'):
+                        with self.assertRaisesRegex(ValueError, 'containerd.*separate.*NOA_K8S_PROFILE'):
+                            demo.cluster_up(self.containerd_cluster())
+                    self.assertFalse(any(c[:2] in (('minikube', 'start'), ('docker', 'update')) for c in calls))
+
+    def test_new_envoy_and_shadi_profiles_explicitly_start_containerd(self):
+        demo = self.driver()
+        for adapter in ('envoy', 'shadi'):
+            with self.subTest(adapter=adapter):
+                calls = []
+                def command(*args, **kwargs):
+                    calls.append(args)
+                    if args[:3] == ('minikube', 'profile', 'list'):
+                        return '{"valid":[],"invalid":[]}'
+                    if args[:2] == ('minikube', 'status'):
+                        return '{}'
+                    return '{"memory":10737418240,"cpus":8000000000}'
+                with patch.object(demo, 'ADAPTER', adapter), patch.object(demo, 'command', command), \
+                     patch.object(demo.helm_deploy, 'install_istio'):
+                    demo.cluster_up(self.containerd_cluster())
+                start = next(c for c in calls if c[:2] == ('minikube', 'start'))
+                self.assertIn('--container-runtime=containerd', start)
+                self.assertIn('--kubernetes-version=v1.35.1', start)
+
     def test_existing_minikube_profile_gets_required_resources_without_recreation(self):
         from types import SimpleNamespace
         demo = self.driver()
         calls = []
         def command(*args, **kwargs):
             calls.append(args)
+            if args[:3] == ('minikube', 'profile', 'list'):
+                return '{"valid":[],"invalid":[]}'
             if args[:2] == ('docker', 'inspect'):
                 return '{"memory":6442450944,"cpus":4000000000}'
             return ''
         with patch.object(demo, 'command', command), patch.object(demo.helm_deploy, 'install_istio'):
-            demo.cluster_up(SimpleNamespace(context='ioc-istio-qualification'))
+            demo.cluster_up(self.containerd_cluster())
         self.assertTrue(any(c[:2] == ('docker', 'update') and '--memory' in c and '--cpus' in c for c in calls))
         update = next(c for c in calls if c[:2] == ('docker', 'update'))
         self.assertEqual(update[update.index('--memory') + 1], '10g')
@@ -251,13 +317,15 @@ class NoaKubernetesTest(unittest.TestCase):
                 calls = []
                 def command(*args, **kwargs):
                     calls.append(args)
+                    if args[:3] == ('minikube', 'profile', 'list'):
+                        return '{"valid":[],"invalid":[]}'
                     if args[:2] == ('minikube', 'status'):
                         return status
                     if args[:2] == ('docker', 'inspect'):
                         return '{"memory":8589934592,"cpus":6000000000}'
                     return ''
                 with patch.object(demo, 'command', command), patch.object(demo.helm_deploy, 'install_istio'):
-                    demo.cluster_up(SimpleNamespace(context='ioc-istio-qualification'))
+                    demo.cluster_up(self.containerd_cluster())
                 self.assertEqual(sum(c[:2] == ('minikube', 'start') for c in calls), int(should_start))
 
 

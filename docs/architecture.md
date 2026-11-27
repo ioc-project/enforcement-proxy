@@ -69,6 +69,28 @@ not a new isolated measurement; existing NOA authorization timings include the d
 Audit delivery is asynchronous and does not gate the decision. The current 2s CF timeout is a
 configurable development default, not an agreed p95/p99 objective.
 
+The opt-in [A2A JSON response gate](decisions/0050-envoy-a2a-json-response-delivery.md)
+adds a second Envoy disposition loop before response delivery. It buffers headers and
+the complete body, publishes fresh delivery evidence through SCOPE, reverses the
+configured agent pair and calls the same reference-only `GetDisposition`. Request
+execution and response delivery retain separate linked audit records. CFN and Demo CE
+code/contracts/images stay unchanged; NOA policy JSON supplies reverse-pair rules.
+See the [NOA qualification](../demos/docker-compose/noa/README.md)
+for the measured Compose scope and unsupported response profiles. The native Go
+encoder does not intercept informational headers: generated HCMs suppress them with
+`proxy_100_continue=false`, and native qualification refuses incompatible configuration
+before activating a response-enabled runtime. Request-only native profiles retain
+their previous behavior; the check uses the actual admitted proxy runtime setting. Because an Istio false MERGE cannot clear its generated true default,
+the demo-owned NOA Istiod revision sets `ENABLE_100_CONTINUE_HEADERS=false` at the
+source. Other mesh owners enabling response authorization must configure equivalent suppression; the operator does
+not mutate shared Istiod settings. The [controlled response barrier regression](decisions/0050-envoy-a2a-json-response-delivery.md#informational-header-correction--2026-11-27),
+run through `make integration-response`, passed nine safe cases and detected the
+intentional HTTP 103 leak with the current real Envoy binary on 2026-11-27. It uses
+controlled CF/Collector/upstream services. Separate [native Minikube qualification](../demos/mini-kube/noa/docs/validation.md)
+passed the four response cases at both physical hops, the complete NOA campaign
+and CFN/SCOPE outage/recovery. Six final Pods exposed 140 governed HCMs with
+informational forwarding disabled. These are bounded local JSON profiles.
+
 ### Cognitive detection belongs to CF/CE
 
 Semantic misalignment, drift, deadlock and degraded coordination are CF/CE policy concerns.

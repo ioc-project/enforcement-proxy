@@ -165,7 +165,7 @@ func TestConfiguredCFErrorFailsOpenWhenExplicitlyConfigured(t *testing.T) {
 	if got := <-cb.Result; got != 0 {
 		t.Fatalf("reply=%d", got)
 	}
-	f.EncodeHeaders(true)
+	f.EncodeHeaders(nil, true)
 	f.CompleteUpstreamResponse()
 	audit.Mu.Lock()
 	defer audit.Mu.Unlock()

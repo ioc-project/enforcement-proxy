@@ -94,6 +94,18 @@ and an allow or unspecified disposition. An `allowed` record requires attempted/
 `blocked` requires a CF block and no invocation; `unsupported` cannot claim an upstream invocation.
 An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
 Authorization and response-observation variants have the separate semantics below.
+
+The opt-in Envoy A2A JSON gate adds a second **final mediation** record for proposed
+response delivery ([ADR 0050](../decisions/0050-envoy-a2a-json-response-delivery.md)).
+Its fresh span belongs to the original trace; source/destination are reversed.
+`boundary_evidence.phase=response_delivery` and `upstream_semantics=response_delivery`
+make the invocation meaning explicit: BLOCK is `not_called`, and an encoder ALLOW is
+`attempted`, without claiming the receiving agent consumed the content. The original
+request record separately retains the actual specialist's invocation/completion.
+`request_audit_record_id`, `request_span_id` and `request_upstream_invocation` in boundary
+evidence link that execution to the held delivery. A blocked delivery must not overwrite
+the original completed execution or encode the invalid combination BLOCK + completed.
+No new CFN record variant or field is required.
 For [SHADi post-CF gate rejection](shadi-verifier.md#authorization-api), the authorization
 record retains the returned ALLOW and `activation_expired_or_replaced`, with application
 outcome and upstream invocation unspecified even though the verifier denies the send.

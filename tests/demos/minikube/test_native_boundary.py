@@ -4,7 +4,7 @@
 """Native owner templates must satisfy the operator's physical qualification."""
 import json
 import importlib.util
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from pathlib import Path
 import sys
 import unittest
@@ -27,10 +27,23 @@ class NativeBoundaryTest(unittest.TestCase):
             self.assertEqual(security.get('runAsGroup'), 10001, name)
             self.assertNotIn(1337, (security['runAsUser'],security['runAsGroup']))
 
+    def test_native_admission_refuses_docker_runtime_before_cni_checks(self):
+        spec = importlib.util.spec_from_file_location('native_noa_runtime_driver', ROOT / 'demos/mini-kube/noa/runtime/run.py')
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        cluster = Mock(kubectl=Mock(return_value=json.dumps({'items': [
+            {'status': {'nodeInfo': {'containerRuntimeVersion': 'docker://29.2.1'}}}]})))
+        with self.assertRaisesRegex(ValueError, 'containerd.*separate.*NOA_K8S_PROFILE'):
+            driver.require_network_policy(cluster)
+        self.assertEqual(cluster.kubectl.call_count, 1)
+
     def test_native_admission_rejects_missing_or_unready_network_policy_substrate(self):
         spec=importlib.util.spec_from_file_location('native_noa_policy_driver',ROOT/'demos/mini-kube/noa/runtime/run.py')
         driver=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(driver)
+        runtime_patch = patch.object(driver.native_images, 'node_runtime', return_value='containerd')
+        runtime_patch.start()
+        self.addCleanup(runtime_patch.stop)
         cluster=Mock()
         for live in ('', json.dumps({'metadata':{'generation':2},'status':{'desiredNumberScheduled':1,'numberReady':0,'observedGeneration':2}}),json.dumps({'metadata':{'generation':2},'status':{'desiredNumberScheduled':1,'numberReady':1,'observedGeneration':1}})):
             cluster.kubectl.return_value=live

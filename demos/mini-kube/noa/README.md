@@ -170,6 +170,11 @@ from CFN after restoring outage dependencies. Evidence includes `cfn_audit` with
 exact IDs; missing, duplicate or changed records fail verification. Historical
 validation remains dated evidence for its prior architecture.
 
+The protected native profile requires containerd and a Calico CNI chain at
+version `1.0.0`. Existing Docker-runtime profiles are preserved and refused;
+select a separate `NOA_K8S_PROFILE`. Prepare the versioned Calico chain before
+node-guard installation as described in [configuration](docs/configuration.md).
+
 ## Names shared with Compose
 
 Physical Deployment/Pod names follow the Compose `container_name` pattern.

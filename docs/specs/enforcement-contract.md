@@ -3,7 +3,82 @@
 Wire authority: CF-owned
 [`api/enforcement/proto/enforcement/v1/enforcement.proto`](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/proto/enforcement/v1/enforcement.proto)
 in [`ioc-project/cognition-fabric`](https://github.com/ioc-project/cognition-fabric).
-Use CF-generated types. The activity span is published; response enrichment below remains a proposal.
+Use CF-generated types. The activity span is published; CF disposition-response enrichment below remains a proposal.
+
+## Envoy A2A JSON response delivery
+
+`A2A_RESPONSE_ENABLED=true` enables a second authorization for responses of admitted
+configured A2A streams; it requires `BOUNDARY_ACTIVITY_ENABLED=true` and a configured
+OTLP publisher. It defaults to false. [ADR 0050](../decisions/0050-envoy-a2a-json-response-delivery.md)
+defines the scoped decision without changing the CF contract.
+
+The encoder holds headers and the complete JSON object within `MAX_MEDIATED_BODY_BYTES`.
+Its independent `BOUNDARY_HOLD_TIMEOUT` begins at response headers, covers body reception,
+publication and CF evaluation, and shares the bounded publisher concurrency capacity.
+Only an unmodified ALLOW permits delivery, with activation and peer binding checked again
+before release. Response handling always fails closed. BLOCK returns a safe JSON-RPC
+error with HTTP 403; unsupported media, encoding or trailers return 415, oversized bodies
+413, invalid JSON 502, and acquisition timeout 504. No original response headers/body
+are released on rejection. SSE/streaming, compression and trailers are unsupported.
+
+Upstream informational headers must also remain private. The native Go bridge does
+not invoke the Go response gate for `encode1xxHeaders`, so every governed HTTP
+connection manager must have `proxy_100_continue=false` (or its equivalent omitted
+false default in an active admin dump). Generated standalone and Istio configurations
+set false explicitly. For a response-enabled runtime, native qualification rejects
+true or malformed HCM values under either protobuf JSON spelling before granting
+or renewing activation. Request-only native deployments are exempt from this added
+suppression requirement. The operator reads the setting from the actual admitted
+`istio-proxy` container's immutable literal environment; mutable references, unresolved
+`envFrom`, duplicates and invalid booleans fail closed. The nodeguard supervisor checks
+the inherited setting it passes to its Envoy child after validating the mounted
+profile and Pod generation. Neither uses an unrelated controller process setting. An Istio MERGE
+of scalar false may leave an inherited true unchanged; such a dump fails qualification
+rather than relying on the patch to clear it. The demo-owned NOA Istiod revision
+therefore sets `ENABLE_100_CONTINUE_HEADERS=false` to suppress forwarding at the
+source. This overrides the true default in
+[Istio 1.30.2](https://github.com/istio/istio/blob/1.30.2/pilot/pkg/features/experimental.go).
+For response-enabled profiles on an existing control plane outside the demo, its
+owner must configure the same safe source behavior; the operator does not mutate shared Istiod settings and refuses
+activation while any governed HCM still forwards informational responses.
+
+Standalone qualification checks every generated HCM and binds that bootstrap through
+existing immutable artifact verification, protected read-only mounts and exact Envoy
+startup arguments. The `protected-http-v2-informational-response-fence` policy revision
+changes both input and generation identities so existing Compose installations replace
+their old bootstrap through normal reconciliation. Configuration writers remain trusted;
+these checks do not promise instantaneous revocation after an arbitrary configuration
+change between observations.
+
+The Go ABI permits encoder replies only during an active encode callback/decision.
+During body reception, an expired budget is enforced at the next frame or terminal
+callback; it does not immediately send a timer-driven reply. Native Envoy route/stream
+timeouts must remain finite to terminate a peer that stops sending. The controller's
+current Compose routes have a 240s total upstream timeout; the transport qualification
+uses 2s. The concurrency slot remains held until rejection or stream destruction.
+
+The proposed delivery uses the original trace/session and a fresh span, with source and
+destination reversed. The publisher exports the held bytes as `tool.input` on a
+`tool.started` OTLP log (`tool.name=ioc.a2a.deliver_response`) through the Collector and
+SCOPE event exporter. Set the logical MAS service name expected by the existing CE's
+service scope. The log endpoint is derived from the configured `/v1/traces` endpoint as
+`/v1/logs`. The existing CE `a2a_message_input` selector and JSON rules evaluate it.
+Request event/message IDs are not reused. No new CF action class, phase field or RPC is
+introduced. Proxy provenance attributes do not assert an authenticated remote emitter.
+
+The response authorization audit uses `boundary_evidence.phase=response_delivery`,
+`upstream_semantics=response_delivery`, `request_audit_record_id`, `request_span_id` and
+`request_upstream_invocation`. Its top-level invocation describes attempted/blocked
+delivery; the original request record preserves actual specialist execution. Neither an
+ALLOW nor an encoder continuation proves that the receiving agent consumed the response.
+
+`make integration-response` runs the real Envoy raw-socket regression with a controlled
+response-decision barrier and an unsafe HTTP 103 negative control. The
+[dated ADR correction](../decisions/0050-envoy-a2a-json-response-delivery.md#informational-header-correction--2026-11-27)
+records its nine safe cases, reproduction and evidence limits. Separate [native
+Minikube qualification](../../demos/mini-kube/noa/docs/validation.md)
+passed both request and response gates at the moderator-outbound and
+specialist-inbound hops, with unchanged CFN/CE images and restored policy.
 
 ## Repository transfer and Go module adoption
 
