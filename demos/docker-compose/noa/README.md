@@ -196,6 +196,26 @@ existing adapter connection recover; it does not restart an adapter manually.
 
 ## Verification and evidence
 
+### Docker address-pool exhaustion
+
+If startup reports `all predefined address pools have been fully subnetted`, it
+cannot create the isolated workload networks. This is a Docker host capacity
+failure, not an authorization result. Inspect existing resources before retrying:
+
+```sh
+docker network ls
+docker ps -a
+docker network inspect <candidate-network>
+```
+
+Retire old demos through their owning launcher first. Remove only networks you
+have confirmed are no longer needed, or explicitly authorize `docker network
+prune` for the whole host. Even an unused network may be expected by a stopped
+stack. Do not delete database volumes to solve address-pool exhaustion. Retry
+`up`, then `verify`; startup alone does not establish enforcement.
+
+### Acceptance
+
 Run `action=verify` after startup; native telemetry, real CF/CE decisions and
 independent execution counters remain part of acceptance. Audit assertions read
 the canonical identity artifact and compare MAS, source and destination IDs.
