@@ -21,6 +21,22 @@ The collector buffers at most 64 ClickHouse export requests with one consumer
 and retries transient failures for up to 60 seconds. This queue is in memory;
 it does not provide durable trace storage across collector restarts.
 
+### Local registry limitation
+
+The demo's temporary `demo-registry` Deployment currently has a hard-coded 128 MiB
+memory limit, host port 5000 and no persistent image storage. A cold CF/SCOPE image
+import can exceed that limit. Inspect the registry Pod's last termination reason
+and events if import or port-forwarding fails; an `OOMKilled` registry is not a CF
+decision failure. Increasing Docker's total memory does not change this Pod limit.
+
+The 2026-11-30 local campaign needed a temporary 512 MiB limit and a `Recreate`
+rollout strategy to avoid two registry Pods contending for host port 5000.
+Those were test-environment workarounds, not shipped chart defaults. Registry Pod
+replacement loses imported images, and a later Helm apply can restore the chart's
+128 MiB limit. Re-import the selected immutable artifacts and requalify them after
+replacement; do not treat a previous successful image load as durable. The chart
+needs a separate runtime fix before this cold-start path is dependable.
+
 `DEMO_ADAPTER=envoy|shadi|openshell`, `DEMO_IMAGES=local|pull` and `DEMO_BUILD=true|false`
 select the adapter and image lifecycle. `NOA_K8S_IMAGE_<COMPONENT>` overrides a
 component's full image reference, including `SHADI_HOST`, `SLIM_MCP_HOST`,
