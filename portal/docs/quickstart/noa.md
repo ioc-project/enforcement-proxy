@@ -28,6 +28,9 @@ stopped, governed calls fail closed.
     - An OpenAI-compatible model gateway: `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY`.
     - Pull access to the NOA application image named by `DEMO_MAS_IMAGE` in the demo `.env`.
     - Free local ports `18090` (NOA UI), `18095` (NOA API), `9000` and `9001` (CF management and UI).
+    - For OpenShell: a compatible Linux Docker kernel with Landlock support. Docker
+      Desktop alone is not proof of compatibility; do not weaken sandbox admission
+      when the native qualification fails.
 
 === "Minikube"
 
@@ -126,10 +129,26 @@ workloads; `verify` runs the acceptance drivers.
     make demo name=noa adapter=openshell infra=docker action=status
     ```
 
-    For Kubernetes, use `infra=mini-kube` with `up`, `attach`, `verify`, `mcp-verify` or
-    `down`. Full OpenShell verification there also needs an independent model receiver
-    (`NOA_OPENSHELL_LLM_RECEIPT_URL`) and explicit `NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true`;
-    `mcp-verify` needs neither.
+    Startup and `status` are not E2E verification. **On both Docker and Kubernetes**,
+    full OpenShell verification needs an independent model receiver counter
+    (`NOA_OPENSHELL_LLM_RECEIPT_URL`) and explicit outage-test consent:
+
+    ```sh
+    NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true \
+      NOA_OPENSHELL_LLM_RECEIPT_URL=http://127.0.0.1:19445/ \
+      make demo name=noa adapter=openshell infra=docker action=verify
+    ```
+
+    This assumes you first configured the model path through the
+    [receiver fixture](https://github.com/ioc-project/enforcement-proxy/blob/main/tests/integration/fixtures/llm_receipt.py)
+    forwarding to your real HTTPS provider. The counter must observe the actual
+    configured destination, not an unrelated service. Restore the normal model URL
+    afterward. See the [full verification guide](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/docker-compose/noa/openshell/README.md#verification).
+    The suite temporarily interrupts shared CF and the owned middleware; coordinate
+    it with other users of that stack.
+
+    For Kubernetes use `infra=mini-kube`; `mcp-verify` runs the focused MCP checks
+    without a model receiver or outage opt-in, but does not qualify the full profile.
 
 Useful options: `images=pull` uses published enforcement images instead of building them,
 `build=false` reuses images you already built, and `make demo-help` lists every action.
@@ -167,6 +186,13 @@ three specialists, real MCP and model execution and native telemetry; a sensitiv
 delegation blocked with no specialist execution; a neutral allowed control; specialist
 non-execution during CFN/SCOPE outages; and five MCP and model allow/block cases.
 Evidence is written to `integration-results/noa/<run>/evidence.json`.
+
+Inspect reported skips as well as the exit code. The upstream model can refuse a
+sensitive prompt before delegating it; that does **not** demonstrate a proxy block.
+The Docker Envoy driver reports that delegation case as skipped if every candidate
+is refused. Use the independent execution/audit assertions and model/MCP cases,
+and record the exact model used for qualification (the demo default is `azure/gpt-4o`).
+Native Kubernetes evidence is stored separately under `integration-results/noa-mini-kube-*`.
 
 ## 6. Switch flavors or bring your own MAS
 
