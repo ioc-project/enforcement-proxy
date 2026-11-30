@@ -671,14 +671,30 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--node-guard-digest", digest,
                 "--envoy-runtime-image", "ghcr.io/ioc-project/ioc-envoy-runtime",
                 "--envoy-runtime-digest", digest,
+                "--shadi-host-image", "ghcr.io/ioc-project/ioc-shadi-host",
+                "--shadi-host-digest", digest,
+                "--slim-mcp-host-image", "ghcr.io/ioc-project/ioc-slim-mcp-host",
+                "--slim-mcp-host-digest", digest,
+                "--openshell-middleware-image", "ghcr.io/ioc-project/ioc-openshell-middleware",
+                "--openshell-middleware-digest", digest,
+                "--operator-docker-image", "ghcr.io/ioc-project/ioc-operator-docker",
+                "--operator-docker-digest", digest,
                 "--revision", "b" * 40,
             ))
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text()
-            self.assertEqual(values.count("@" + digest), 7)
+            self.assertEqual(values.count("@" + digest), 13)
             evidence = json.loads((destination / "release.json").read_text())
             self.assertEqual(evidence["revision"], "b" * 40)
-            self.assertEqual(len(evidence["images"]), 7)
+            self.assertEqual(len(evidence["images"]), 11)
+            runtime_images = yaml.safe_load(values)['operator']['runtime']
+            for key, image in (('OPENSHELL_CLIENT_IMAGE', 'operator'),
+                               ('OPENSHELL_MIDDLEWARE_IMAGE', 'openshell-middleware'),
+                               ('SHADI_VERIFIER_IMAGE', 'shadi'),
+                               ('SHADI_HOST_IMAGE', 'shadi-host'),
+                               ('SHADI_MCP_HOST_IMAGE', 'slim-mcp-host'),
+                               ('IOC_NODE_GUARD_IMAGE', 'node-guard')):
+                self.assertEqual(runtime_images[key], evidence['images'][image])
             runtime = yaml.safe_load(values)["images"]["envoyRuntime"]
             self.assertEqual(runtime["repository"] + ":" + runtime["tag"], evidence["images"]["envoy-runtime"])
             self.assertEqual(evidence["images"]["envoy-runtime"], "ghcr.io/ioc-project/ioc-envoy-runtime:2026-09-22-abcdef0@" + digest)
@@ -707,6 +723,15 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             result = self.run_prepare(destination, extra=("--operator-digest", "sha256:invalid"))
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(destination.exists())
+
+    def test_new_runtime_images_require_digests_before_staging(self):
+        for name in ('shadi-host', 'slim-mcp-host', 'openshell-middleware', 'operator-docker'):
+            with self.subTest(image=name), tempfile.TemporaryDirectory() as directory:
+                destination = Path(directory) / 'chart'
+                result = self.run_prepare(destination, extra=(f'--{name}-image', 'registry.example/' + name))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('immutable digest', result.stderr)
+                self.assertFalse(destination.exists())
 
 
 if __name__ == "__main__":

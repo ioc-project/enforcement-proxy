@@ -179,6 +179,14 @@ runs:
         --shadi-digest "${{ steps.shadi.outputs.digest }}" \
         --operator-image "${OPERATOR_IMAGE}" \
         --operator-digest "${{ steps.operator.outputs.digest }}" \
+        --operator-docker-image "${OPERATOR_DOCKER_IMAGE}" \
+        --operator-docker-digest "${{ steps.operator-docker.outputs.digest }}" \
+        --shadi-host-image "${SHADI_HOST_IMAGE}" \
+        --shadi-host-digest "${{ steps.shadi_host.outputs.digest }}" \
+        --slim-mcp-host-image "${SLIM_MCP_HOST_IMAGE}" \
+        --slim-mcp-host-digest "${{ steps.slim_mcp_host.outputs.digest }}" \
+        --openshell-middleware-image "${OPENSHELL_MIDDLEWARE_IMAGE}" \
+        --openshell-middleware-digest "${{ steps.openshell.outputs.digest }}" \
         --mcp-guard-image "${MCP_GUARD_IMAGE}" \
         --mcp-guard-digest "${{ steps.mcp_guard.outputs.digest }}" \
         --node-guard-image "${NODE_GUARD_IMAGE}" \
