@@ -142,6 +142,28 @@ runs:
         --tag '${{ steps.metadata.outputs.image_tag }}' \
         --update-latest '${{ inputs.update-latest }}'
     shell: bash
+  - name: Record exact publication digests
+    run: |
+      python3 scripts/deploy/release_manifest.py \
+        --output "$RUNNER_TEMP/release-images.json" \
+        --image "${OPERATOR_IMAGE}@${{ steps.operator.outputs.digest }}" \
+        --image "${OPERATOR_DOCKER_IMAGE}@${{ steps.operator-docker.outputs.digest }}" \
+        --image "${SIDECAR_IMAGE}@${{ steps.sidecar.outputs.digest }}" \
+        --image "${WASM_IMAGE}@${{ steps.wasm.outputs.digest }}" \
+        --image "${SHADI_VERIFIER_IMAGE}@${{ steps.shadi.outputs.digest }}" \
+        --image "${OPENSHELL_MIDDLEWARE_IMAGE}@${{ steps.openshell.outputs.digest }}" \
+        --image "${SHADI_HOST_IMAGE}@${{ steps.shadi_host.outputs.digest }}" \
+        --image "${SLIM_MCP_HOST_IMAGE}@${{ steps.slim_mcp_host.outputs.digest }}" \
+        --image "${MCP_GUARD_IMAGE}@${{ steps.mcp_guard.outputs.digest }}" \
+        --image "${NODE_GUARD_IMAGE}@${{ steps.node_guard.outputs.digest }}" \
+        --image "${ENVOY_RUNTIME_IMAGE}@${{ steps.envoy_runtime.outputs.digest }}"
+    shell: bash
+  - name: Retain exact publication digests
+    uses: actions/upload-artifact@v4
+    with:
+      name: release-images-${{ github.run_id }}-${{ github.run_attempt }}
+      path: ${{ runner.temp }}/release-images.json
+      if-no-files-found: error
   - name: Package and publish Helm chart
     run: |
       chart_dir="$RUNNER_TEMP/ioc-enforcement-proxy"
