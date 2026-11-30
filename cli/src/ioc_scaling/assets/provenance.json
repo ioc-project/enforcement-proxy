@@ -5,6 +5,7 @@
     "platform/docker-compose.yml": "4cacae4f253009d7caf5e08436029093cef96e1e4fb4f10fe566c1e318ee0f4b",
     "platform/event-exporter-config.yaml": "06f4cbd0b9da1e30a0a3cc515af7926442de0d021628d75bf817baebe112ba66",
     "platform/helm/Chart.yaml": "81d40f3813de0e817520f446cd84ea6871a3021249da6b457108ad722b92c03c",
+    "platform/helm/LICENSE.txt": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
     "platform/helm/files/clickhouse-rabbitmq-config.xml": "e45bb5fe0f052da4a200589bca269d78e96fb431287a50e359de786ed5d6d66a",
     "platform/helm/files/collector.json": "833fb348a69c52e33ea681fe88c3f2f2d0bcec1e6457fd40ab85df250698ec72",
     "platform/helm/files/event-rules.yaml": "5e47bcb15bf7093e5053ca04d19edbc2cf4a6abe47daa4cb9db5333e860e99da",
@@ -40,6 +41,7 @@
     "proxy/deployments/compose/enforcement-proxy-runtime/identities.yaml.sample": "9bb9db90d035d4b229aa82a69d0fc7cfa34f93faac662b163eb8ae4909c174d1",
     "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "66b39ad494e72e557488a2382b2036bfaa4f506130f43695460c043b05870f59",
     "proxy/deployments/helm/ioc-enforcement-proxy/Chart.yaml": "f4720facb2ffd10d6eb3ef1f3686c869c81e3aefd11f9d20514979a55215588a",
+    "proxy/deployments/helm/ioc-enforcement-proxy/LICENSE.txt": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
     "proxy/deployments/helm/ioc-enforcement-proxy/README.md": "6baae4ea5f058e60d9e92cfa6b39db69de72842eae5b843b22782b7f8f965515",
     "proxy/deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml": "ea404a330b2e07e0786c47ebf6e27ad0b18a6dbc287c0d43a78b838fd68d5965",
     "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "2b7edae105b186a8109f2ed5341fa0e9c85e58685c19b48f50753ca1612baf46",
@@ -137,6 +139,7 @@
     }
   },
   "transformations": {
+    "helm_licenses": "Include the unmodified repository Apache-2.0 license in both bundled Helm charts and their packaged archives.",
     "cf_registry": "Bundled CF images default to ghcr.io/ioc-project following CF #135, retaining package names, version selectors and explicit owner overrides. Historical imported source provenance is retained; default latest tags require upstream main publication.",
     "envoy_runtime_image": "Rename the native Envoy runtime image, Dockerfile references, image selector environment variables and Helm image key to envoy-runtime / ENVOY_RUNTIME_IMAGE / envoyRuntime; preserve the imported source revisions and runtime behavior.",
     "platform_compose": "CF/OXP services only; exclude sample MAS, proxy and CE; fixed container names removed; container connections use internal database port and OXP service DNS.",
