@@ -136,10 +136,23 @@ Useful options: `images=pull` uses published enforcement images instead of build
 
 ## 5. Try it
 
+Docker publishes these ports during startup. **Minikube `up` does not open local
+ports or run acceptance tests.** After `up`, keep this command running in a separate
+terminal with the same `PYTHON`, `NOA_K8S_PROFILE` and `KUBECONFIG` settings:
+
+```sh
+make demo name=noa adapter=envoy infra=mini-kube action=port-forward
+```
+
+Use `adapter=openshell` when that is the selected flavor. Ctrl-C stops only the
+port-forwards, not the workloads. The native `run` action combines startup,
+verification and port-forwarding; explicit `up`, `verify` and `port-forward` keep
+those stages separate.
+
 | Open | URL |
 |---|---|
 | NOA trip planner UI | <http://localhost:18090> |
-| CFN management UI (Docker) | <http://localhost:9001> |
+| CFN management UI | <http://localhost:9001> |
 
 1. Ask NOA to plan a trip. The moderator delegates to the specialists, calls the MCP tool
    and the model; each governed call is allowed by CF.

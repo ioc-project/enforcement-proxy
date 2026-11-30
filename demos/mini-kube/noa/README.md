@@ -222,9 +222,18 @@ of live enforcement, CE interpretation or network isolation.
 `action=config` renders public native manifests; it does not apply them.
 `status`, `logs`, `execution-containers`, `cf-stop`, `cf-start`, `reset`, `down`,
 `test`, `register-ce` and `attach` are also available. `down` stops NOA execution
-and retains platform/data; `reset` explains CFN audit ownership without deleting data. Open local
-UIs with `bash scripts/demos/run-noa-mini-kube.sh port-forward`: planner 18090,
-management API 9000 and management UI 9001.
+and retains platform/data; `reset` explains CFN audit ownership without deleting data.
+`up` neither verifies the demo nor opens local UI ports. In another terminal with
+the same profile, kubeconfig and Python environment, run:
+
+```sh
+make demo name=noa adapter=envoy infra=mini-kube action=port-forward
+```
+
+Select the currently running adapter. This serves planner 18090, management API
+9000 and management UI 9001 until Ctrl-C; it does not stop workloads. The equivalent
+launcher command is `bash scripts/demos/run-noa-mini-kube.sh port-forward`.
+Its `run` action combines startup, verification and these port-forwards.
 
 [Validation](docs/validation.md) separates current native CFN audit campaigns from
 historical measurements. Rafael confirmed validation; the two Envoy CF-timeout
