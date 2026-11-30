@@ -32,6 +32,7 @@ event exporter preserves demo callbacks while the standalone CLI defaults to non
 | [tests/](tests/README.md) | Python tooling and deployment tests |
 | [scripts/](scripts/README.md) | Development, CI, integration and documentation tooling |
 | [docs/](docs/README.md) | Architecture, specifications, decisions and project guidance |
+| [portal/](portal/README.md) | Public documentation portal published to GitHub Pages |
 | [sdk/](sdk/README.md) | Reserved SDK work; no implemented interceptor SDK |
 
 ## Setup CLI
@@ -105,7 +106,9 @@ Controlled fixtures do not establish live CF or production qualification.
 
 ## Documentation
 
-Start with [documentation ownership](docs/README.md), [architecture](docs/architecture.md)
+The [documentation portal](https://ioc-project.github.io/enforcement-proxy/) ([source](portal/README.md))
+summarizes the IoC integration, the Sidecar and OpenShell flavors and the NOA quick start.
+For detail, start with [documentation ownership](docs/README.md), [architecture](docs/architecture.md)
 and the [specification index](docs/specs/README.md). The
 [ADR index](docs/decisions/README.md) preserves decision history.
 [Status](docs/status.md), [actions](docs/actions.md) and [roadmap](docs/roadmap.md)

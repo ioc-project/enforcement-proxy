@@ -1,0 +1,112 @@
+---
+hide:
+  - toc
+---
+
+<!--
+Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+SPDX-License-Identifier: Apache-2.0
+-->
+
+<div class="ioc-hero" markdown>
+<div class="ioc-eyebrow">INTERNET OF COGNITION / ENFORCEMENT</div>
+
+# Cognition Fabric decisions,<br><span>applied in path.</span>
+
+IoC Enforcement Proxy holds an agent interaction before it takes effect, asks the
+Cognition Fabric (CF) for a disposition, applies **allow** or **block**, and sends the
+audit evidence to CFN. CF owns policy, context and Cognition Engine orchestration; the
+proxy only applies what CF decides.
+
+[Run the NOA demo →](quickstart/noa.md){ .md-button .md-button--primary }
+[See how it plugs into IoC](integration.md){ .md-button }
+
+<div class="ioc-pills"><span>ioc.cf.enforcement.v1</span><span>allow / block</span><span>fail-closed by default</span><span>Sidecar · OpenShell</span><span>Apache-2.0</span></div>
+</div>
+
+## Where it sits in IoC
+
+```mermaid
+flowchart LR
+    A[Agent] --> T[Mediation adapter<br/>Envoy sidecar or OpenShell middleware]
+    T --> M[Shared Go mediation core]
+    M -->|GetDisposition, references only| C[CFN]
+    C --> E[Cognition Engines]
+    E --> C
+    C -->|allow / block| M
+    M -->|apply| T
+    T -->|only if allowed| U[Intended peer, tool or model]
+    M -.->|AppendAuditRecord, best effort| C
+```
+
+The proxy is the in-path component that the Enforcing tier of the Cognition Fabric
+requires: Analytics engines read, Active engines interact, and only an in-path component
+can stop a live message or tool call. One Go mediation core is shared by every flavor;
+only the adapter that puts it in the traffic path changes.
+
+## Two flavors for the December release
+
+<div class="grid cards" markdown>
+
+- **Sidecar — Envoy on Kubernetes** <span class="ioc-status ioc-status--release">release scope</span>
+
+    A Go HTTP filter inside Envoy, generated per workload by the installation controller
+    from canonical identities. Covers configured, visible HTTP: A2A, MCP and model calls.
+
+    [Sidecar technical spec →](flavors/sidecar.md)
+
+- **OpenShell — sandbox supervisor middleware** <span class="ioc-status ioc-status--experimental">experimental</span>
+
+    A Go `openshell.middleware.v1` service that NVIDIA OpenShell calls before forwarding
+    selected HTTP/1.x egress from a sandbox. Also hosts AgentBridge A2A/MCP agents.
+
+    [OpenShell technical spec →](flavors/openshell.md)
+
+</div>
+
+Both flavors use the same CF client, decision logic, failure posture, capture policy and
+direct CFN audit delivery. [Compare them side by side](flavors/index.md).
+
+## What the proxy guarantees, and what it does not
+
+| It does | It does not |
+|---|---|
+| Hold a configured item and call CF before upstream execution | Decide locally, select a CE or read SCOPE, trajectories or the Cognition Store |
+| Forward only on an explicit CF `allow` | Modify or inject content (deferred) |
+| Deny on CF block, timeout, error or an unsupported action (fail-closed default) | Intercept opaque TLS, HTTP/2, gRPC/SLIM or unmatched routes |
+| Bind MAS, source and destination from deployment identities, not caller headers | Resolve identities from the CFN registry at runtime |
+| Deliver audit records directly to CFN through a bounded queue | Keep a database, UI or local audit history; evidence can be lost on overflow or restart |
+
+## Project status
+
+!!! info "December 15, 2026 delivery"
+    [ADR 0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
+    sets the release scope to the Sidecar (Envoy/Kubernetes) and OpenShell flavors,
+    including AgentBridge A2A/MCP over HTTP/1.x on OpenShell. The SHADi sender
+    authorization adapter is implemented on `main` and follows in a later release.
+    Dated demo campaigns record scoped local evidence against real CF/SCOPE services;
+    they are not production qualification or proof of arbitrary-MAS compatibility.
+
+## Next steps
+
+<div class="grid cards" markdown>
+
+- **Understand the contract**
+
+    Request fields, registered metadata, deadlines, failure posture and audit semantics.
+
+    [IoC integration →](integration.md)
+
+- **Try it end to end**
+
+    Bring up NOA, a published A2A trip-planner MAS, with real CF decisions and a demo CE.
+
+    [NOA quick start →](quickstart/noa.md)
+
+- **Enroll your own MAS**
+
+    The `ioc-scaling` CLI configures owner-supplied Compose or Kubernetes workloads.
+
+    [Setup CLI guide →](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
+
+</div>

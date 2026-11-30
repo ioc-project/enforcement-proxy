@@ -14,16 +14,15 @@ that enforcement mechanism at configured MAS communication boundaries.
 
 ## Why Now
 
-The portfolio needs a repeatable demonstration that CF/CE decisions can affect a live interaction.
+IoC needs a repeatable demonstration that CF/CE decisions can affect a live interaction.
 A published CF contract and working HTTP/audit foundation make adapter integration startable.
 Pre-decision evidence and call/session binding are owner-confirmed complete; versioned
 production CE qualification remains open before claiming production semantic coverage.
 
 ## Alignment
 
-IoC Enforcement Proxy supplies the enforcement component of Cognition Fabric, within the
-Cognition Fabric for Scaling portfolio area of the IoC BHAG. The proxy
-applies decisions; CF supplies context and orchestrates CEs. OXP is a peer without a direct proxy
+IoC Enforcement Proxy supplies the enforcement component of the Internet of Cognition (IoC)
+Cognition Fabric. The proxy applies decisions; CF supplies context and orchestrates CEs. OXP is a peer without a direct proxy
 contract. [Dependencies](dependencies.md) owns cross-project relationships.
 
 ## Scope, Assumptions & Boundaries
@@ -100,14 +99,14 @@ validation is claimed, and NOA, a modified white-box sample, does not show third
 |---|---|---|
 | Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | MAS-Lab is the validation venue (ADR 0040); NOA replaces the historical SRE scenario (`58t.1` closed). The lab run and MCP/Envoy HTTP item sets remain owed by M8; reported per flavor/protocol (Envoy HTTP; OpenShell A2A/MCP over HTTP/1.x); excludes SHADi/SLIM, groups/hosted mode, HTTP/2, opaque HTTPS and unmatched routes |
 | Disposition fidelity | 100% of supported returned allow/block dispositions applied correctly; zero upstream calls for denied items | Independently instrument upstream; audit alone is insufficient |
-| Decision timing | Report CF `GetDisposition` wait separately from local processing and end-to-end duration | Rafael accepted the proxy-local latency concern as resolved on 2026-10-28 (`bpj`, `2my.6` closed); no new isolated measurement is claimed. Area KPI targets remain `j5d`; a timeout is not a percentile SLO |
+| Decision timing | Report CF `GetDisposition` wait separately from local processing and end-to-end duration | Rafael accepted the proxy-local latency concern as resolved on 2026-10-28 (`bpj`, `2my.6` closed); no new isolated measurement is claimed. KPI targets remain `j5d`; a timeout is not a percentile SLO |
 | Evidence completeness in acceptance runs | Expected final records queryable, no duplicates, zero observed drops for the controlled run | Release validation, not a crash-durability guarantee |
 | Time to first enforcement | Under 30 minutes from clean checkout via SDK | Existing target, unscheduled; no current SDK quickstart |
 | Enforcing-tier consumers | At least one production CE, target CASA or Detective Investigations, exercising block | December target; deterministic fixture does not satisfy it |
 
 Baselines must be measured on the named environment and revision; the old universal “0, no
 implementation” baseline is obsolete. ADR 0040 fixes the venue (MAS-Lab), the partner tie and each
-KPI's measurement inside the scenario. Numeric targets and Area sign-off remain open (`-j5d`).
+KPI's measurement inside the scenario. Numeric targets and sign-off remain open (`-j5d`).
 
 ### Retired targets
 

@@ -2,7 +2,6 @@
 
 <!-- kind: stable · source of truth: org roster; project responsibilities mirrored here -->
 
-T3: Enforcement Proxy. Area: Cognition Fabric for Scaling. BHAG: Internet of Cognition.
 Project responsibility is distinct from functional reporting. Live issue assignees come from Beads.
 
 ## Roster
@@ -18,7 +17,7 @@ Project responsibility is distinct from functional reporting. Live issue assigne
 Jean owns project architecture, ADR adoption, the Cilium flavor and L9-facing semantics/relationship. Rafael owns contract specifications jointly with
 Jean; CF owns its published API, so proposed cross-team changes require CF agreement. Corentin owns
 AgentBridge implementation and its transport/deployment design. Rafael owns Kubernetes/operator implementation and qualification. Jean retains
-the MLS/security decision (`02j.4`), overall demo scope and M8; Corentin owns `02j.9` and `58t.2`. Area leads confirm KPI and delivery changes.
+the MLS/security decision (`02j.4`), overall demo scope and M8; Corentin owns `02j.9` and `58t.2`. The maintainers confirm KPI and delivery changes.
 An accepted ADR does not close implementation or external-validation tasks by itself.
 
 **Current ownership — 2026-10-28 reconciliation of the 2026-09-17 assignment:** Corentin owns AgentBridge sender-host delivery under ADR 0041 and the later group/hosted
@@ -35,7 +34,7 @@ relationship. SHADi sender-host work and its later modes stay his and resume for
 The proxy-owned supervisor is replaced by OpenShell. Jean keeps shared-core/security review and
 Rafael API/audit review; Rafael's Sidecar (Kubernetes/Envoy) responsibilities are unchanged.
 
-**Delivery attribution — 2026-10-28:** At Rafael's request, GitHub assignments include both open work and closed delivery issues backed by his merged PRs and Codex sessions. This corrects the earlier implementation assignments for the shared Go/Envoy core, Kubernetes/operator, CF integration, CI and NOA walkthrough. Examples include PRs #297/#300 (core), #305/#267 (CI), #320/#347 (Kubernetes), #322/#334/#345 (Explorer/audit), #326/#340/#341 (CF/demo integration) and #359 (workflow logs). SLIM/SHADi remains Corentin's responsibility, as Rafael explicitly confirmed. Jean retains architecture, external relationships, Area KPI agreement and MAS-Lab coordination. An assignee identifies delivery responsibility; it does not change issue status, establish production qualification or rewrite authorship.
+**Delivery attribution — 2026-10-28:** At Rafael's request, GitHub assignments include both open work and closed delivery issues backed by his merged PRs and Codex sessions. This corrects the earlier implementation assignments for the shared Go/Envoy core, Kubernetes/operator, CF integration, CI and NOA walkthrough. Examples include PRs #297/#300 (core), #305/#267 (CI), #320/#347 (Kubernetes), #322/#334/#345 (Explorer/audit), #326/#340/#341 (CF/demo integration) and #359 (workflow logs). SLIM/SHADi remains Corentin's responsibility, as Rafael explicitly confirmed. Jean retains architecture, external relationships, KPI agreement and MAS-Lab coordination. An assignee identifies delivery responsibility; it does not change issue status, establish production qualification or rewrite authorship.
 
 Jean defines L9 semantic requirements; Corentin implements their AgentBridge transport mapping,
 and Rafael owns the corresponding API/audit fields. Review changes across these boundaries jointly.
@@ -67,15 +66,15 @@ No named advisors are recorded in this repository.
 | NVIDIA OpenShell | Corentin; Jean as architecture sponsor | ADR 0045 dependency for the December OpenShell and AgentBridge deliverables; no engagement recorded |
 | Design partner / demo venue | Jean | ADR 0040: MAS-Lab venue and NOA owners as internal design partner, both reported 2026-10-08; named counterparts not yet recorded |
 
-## Peer T3s in the Area
+## Related IoC projects
 
-| Peer | Boundary |
+| Project | Boundary |
 |---|---|
 | CF | Fabric contracts, CE orchestration and context |
 | L9 | Message and interaction semantics; Jean is counterpart |
 | CASA / Detective Investigations | Target enforcement consumers through CF |
 | Security Detections | Analytics relationship |
-| OXP | Area peer, no direct proxy contract |
+| OXP | IoC peer, no direct proxy contract |
 | MAS-Lab | KPI validation venue (ADR 0040); Mycelium has no December role |
 
 See [dependencies](dependencies.md) for project edges, and generated [actions](actions.md) for

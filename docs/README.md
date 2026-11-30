@@ -46,7 +46,6 @@ Proposed ADRs do not supersede accepted decisions. CF owns its published schema.
 Keep ADR IDs and historical rationale. Correct factual errors with dated notes; write a new ADR
 for a changed decision and link the exact scope of amendment/supersession. Current specs should
 read as current contracts, with links to history rather than accumulated strike-through paragraphs.
-The fixed charter/roadmap/team `##` headings remain a TOME contract.
 
 ## Generation and checks
 
@@ -117,12 +116,10 @@ when the authorized Git commit reaches main.
 
 ## Publication
 
-[.tome/wiki.md](../.tome/wiki.md) owns ingestion rules and points to these sources.
-The [TOME project](https://grid.outshift.io/projects/enforcement-proxy/tome) is connected
-to this repository. Native auto-ingest was verified enabled on 2026-11-18 with a daily
-00:00 UTC schedule. It replaces the proposed repository-owned ingest webhook; it does
-not provide a per-merge trigger. Manage the schedule in
-[TOME settings](https://grid.outshift.io/projects/enforcement-proxy/tome/settings?tab=auto-ingest).
+The [documentation portal](../portal/README.md) is the public entry point. It summarizes
+the IoC integration, the two December flavors and the NOA quick start, and links back to these
+sources rather than restating them. Build it locally with `make portal`; the
+`docs-portal` workflow publishes it to GitHub Pages from `main`.
 
 The Confluence publisher reads the same Markdown; offline rendering is available before an
 authorized publish. Generated-view checks must pass in publication CI. Editing local sources does
