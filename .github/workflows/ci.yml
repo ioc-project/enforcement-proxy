@@ -435,5 +435,7 @@ jobs:
               raise SystemExit(f'Publication requires all gates to pass: {rejected}')
           PYTHON
       - uses: ./.github/actions/ci/publish
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
           update-latest: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
