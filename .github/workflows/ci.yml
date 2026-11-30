@@ -49,7 +49,7 @@ jobs:
     name: CLI package
     runs-on: ubuntu-latest
     needs: cli-package
-    if: ${{ always() }}
+    if: always()
     steps:
       - name: Require every package matrix job to succeed
         env:
