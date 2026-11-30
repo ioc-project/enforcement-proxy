@@ -112,7 +112,7 @@ class NativePublicationTest(unittest.TestCase):
                         Path(args[args.index('--digestfile') + 1]).write_text('sha256:' + 'b' * 64)
                     else:
                         Path(args[args.index('--metadata-file') + 1]).write_text(json.dumps({'containerimage.descriptor': {'digest': 'sha256:' + 'c' * 64}}))
-                with patch.object(self.module.subprocess, 'run', side_effect=run):
+                with patch.object(self.module.subprocess, 'run', side_effect=run), patch.object(self.module, 'current_main', return_value=True):
                     self.module.publish(root, 'operator', 'registry/operator', '2026-11-24-aaaaaaa', SHA,
                                         update_latest=update_latest)
                 self.assertEqual('registry/operator:latest' in calls[-1], update_latest)
@@ -131,7 +131,7 @@ class NativePublicationTest(unittest.TestCase):
                     Path(args[args.index('--digestfile')+1]).write_text('sha256:'+'b'*64)
                 else:
                     Path(args[args.index('--metadata-file')+1]).write_text(json.dumps({'containerimage.descriptor': {'digest': 'sha256:'+'c'*64}}))
-            with patch.object(self.module.subprocess, 'run', side_effect=run):
+            with patch.object(self.module.subprocess, 'run', side_effect=run), patch.object(self.module, 'current_main', return_value=True):
                 digest = self.module.publish(root, 'operator', 'registry/operator', 'release', SHA, update_latest=True)
             self.assertEqual(digest, 'sha256:'+'c'*64)
             self.assertEqual(len(calls), 3)

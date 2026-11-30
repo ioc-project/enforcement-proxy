@@ -71,7 +71,22 @@ def checked_digest(value):
     return value
 
 
+def current_main(sha):
+    if (os.environ.get('GITHUB_EVENT_NAME'), os.environ.get('GITHUB_REF')) != ('push', 'refs/heads/main'):
+        raise ValueError('latest requires a main push')
+    if os.environ.get('GITHUB_SHA') != sha:
+        raise ValueError('latest requires the workflow revision')
+    head = subprocess.check_output([
+        'gh', 'api', f'repos/{os.environ["GITHUB_REPOSITORY"]}/git/ref/heads/main',
+        '--jq', '.object.sha'], text=True).strip()
+    if not re.fullmatch(r'[0-9a-f]{40}', head):
+        raise ValueError('Could not verify the current remote main head')
+    return head == sha
+
+
 def publish(directory, name, image, tag, sha, *, update_latest=False):
+    if tag == 'latest':
+        raise ValueError('Use --update-latest to update the latest alias')
     # Check both architectures before the first registry write.
     for arch in ARCHES:
         validate_archive(directory / f'{name}-{arch}.tar', arch, sha)
@@ -90,7 +105,9 @@ def publish(directory, name, image, tag, sha, *, update_latest=False):
             sources.append(image + '@' + checked_digest(digestfile.read_text()))
         metadata = root / 'metadata.json'
         tags = ['--tag', f'{image}:{tag}', '--tag', f'{image}:sha-{sha}']
-        if update_latest:
+        # Query after the slow transfers, immediately before the alias write.
+        # A stale rerun still publishes its SHA/date tags, never latest.
+        if update_latest and current_main(sha):
             tags += ['--tag', f'{image}:latest']
         subprocess.run(['docker', 'buildx', 'imagetools', 'create', *tags,
                         '--metadata-file', str(metadata), *sources], check=True)
