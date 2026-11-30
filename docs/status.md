@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T12:05:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-30T08:29:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-48 active, 13 blocked, 12 deferred and 395 closed records.
+49 active, 13 blocked, 12 deferred and 409 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -37,13 +37,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `bwuz` | Standardize published proxy image names on ioc-<component> | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `c078` | Align managed CF stacks with SCOPE deployment contract in CF #139 | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `kwak` | Scope Kubernetes leader election to installation identity | closed | P1 | copasseron | — |
-| `6fe2` | Rename protected-proxy image to envoy-runtime | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `z1vz` | Stabilize native OpenShell readiness qualification under CI load | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `c6ph` | Fix and qualify Envoy NOA Compose and Minikube for PR396 | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `z5or` | Fix Envoy PR 396 offline review regressions | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `sm8v` | OSS readiness fixes and native qualification | closed | P1 | copasseron | — |
+| `sm8v.1` | Restrict managed Compose internal port exposure | closed | P1 | copasseron | — |
+| `sm8v.2` | Scope CE stop to the configured service | closed | P1 | copasseron | — |
+| `sm8v.3` | Bind CLI receipts to actual Docker engine identity | closed | P1 | copasseron | — |
+| `sm8v.4` | Promote the exact qualified run image digests | closed | P1 | copasseron | — |
+| `sm8v.10` | Complete the qualified adapter release image bundle | closed | P2 | copasseron | — |
+| `sm8v.11` | Prevent stale main reruns from moving latest image tags | closed | P2 | copasseron | — |
+| `sm8v.12` | Require CLI packaging checks on merge queue trees | closed | P2 | copasseron | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

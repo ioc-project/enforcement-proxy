@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T12:05:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-30T08:29:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -71,6 +71,10 @@ This is local exported work state, not live remote state or runtime verification
 | `qe6h` | Select host identity CLI in SHADi protocol fixture | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | rafaelsi | — |
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
+| `sm8v.1` | Restrict managed Compose internal port exposure | closed | P1 | copasseron | — |
+| `sm8v.2` | Scope CE stop to the configured service | closed | P1 | copasseron | — |
+| `sm8v.3` | Bind CLI receipts to actual Docker engine identity | closed | P1 | copasseron | — |
+| `sm8v.4` | Promote the exact qualified run image digests | closed | P1 | copasseron | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | rafaelsi | — |
 | `vw0c` | Resolve current Dependabot vulnerability alerts across main manifests | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -102,6 +106,15 @@ This is local exported work state, not live remote state or runtime verification
 | `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `s9lx` | Align NOA UI planner and conversation card heights | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `sm8v.10` | Complete the qualified adapter release image bundle | closed | P2 | copasseron | — |
+| `sm8v.11` | Prevent stale main reruns from moving latest image tags | closed | P2 | copasseron | — |
+| `sm8v.12` | Require CLI packaging checks on merge queue trees | closed | P2 | copasseron | — |
+| `sm8v.13` | Include the Apache license in Helm archives | closed | P2 | copasseron | — |
+| `sm8v.5` | Validate OpenShell ownership on the actual mutation base | closed | P2 | copasseron | — |
+| `sm8v.6` | Fence retirement deletes with UID and resource version | closed | P2 | copasseron | — |
+| `sm8v.7` | Reject OpenShell Service port drift before routing | closed | P2 | copasseron | — |
+| `sm8v.8` | Require managed Kubernetes platform environment before changes | closed | P2 | copasseron | — |
+| `sm8v.9` | Require custom Kubernetes retirement targets before install | closed | P2 | copasseron | — |
 | `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
 | `v77` | Fix Envoy journal healthcheck panic | closed | P2 | — | — |
 | `x8v` | Supervisor explicit-denial decision superseded by OpenShell | closed | P2 | — | — |

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T12:05:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-30T08:29:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -109,6 +109,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |
 | `lqyw` | Implement ADR 0044 automatic adapter reconciliation | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmp` | Enforcement proxy core | closed | P1 | rafaelsi | 2026-11-13 |
+| `sm8v` | OSS readiness fixes and native qualification | closed | P1 | copasseron | — |
 | `3sm` | Explorer UI for local proxy debugging | closed | P2 | rafaelsi | 2026-12-15 |
 | `j3c` | Interceptor SDK implementation work (recovered parent) | closed | P2 | — | — |
 
