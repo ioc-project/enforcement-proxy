@@ -38,6 +38,66 @@ stay in the qualification directory and never enter application images or the
 controller. Native admission separately qualifies each actual workload. Published
 amd64 application/worker images need emulation on ARM.
 
+## Prepare the native node guard (Envoy/SHADi)
+
+Before the first `up`, provision the administrator-owned inputs in the
+[node guard installation guide](../../../deployments/node-guard/README.md#installation-inputs).
+The example `.env` only contains commented placeholders; `doctor` does not validate
+these inputs or prove physical containment. OpenShell does not use this guard.
+
+1. Select the isolated profile and kubeconfig, then start the cluster without
+   enrolling workloads:
+
+   ```sh
+   mkdir -p .local
+   export NOA_K8S_PROFILE=ioc-noa-demo
+   export KUBECONFIG="$PWD/.local/noa.kubeconfig"
+   DEMO_ADAPTER=envoy bash scripts/demos/run-noa-mini-kube.sh cluster-up
+   kubectl --context "$NOA_K8S_PROFILE" create namespace ioc-noa-operator
+   ```
+
+   Reuse the namespace if it already exists. To switch later to OpenShell, start
+   with its compatible containerd/Strict profile as described below; do not
+   replace an existing incompatible cluster or its data.
+2. Generate an Ed25519 signing key with your secret-management tooling. Create
+   a Secret in `ioc-noa-operator` whose `seed` value is the **base64 text of the
+   32 private seed bytes**, not a PEM key. For an existing protected seed file:
+
+   ```sh
+   kubectl --context "$NOA_K8S_PROFILE" -n ioc-noa-operator create secret generic noa-node-guard \
+     --from-file=seed=/absolute/private/node-guard-seed-base64
+   ```
+
+   Keep the private seed out of Git and command output. Only its corresponding
+   base64 32-byte **public** key belongs in the demo configuration.
+3. Inspect the selected node's actual CNI conflist and cluster DNS addresses:
+
+   ```sh
+   minikube -p "$NOA_K8S_PROFILE" ssh -- ls /etc/cni/net.d
+   kubectl --context "$NOA_K8S_PROFILE" -n kube-system get service kube-dns -o wide
+   kubectl --context "$NOA_K8S_PROFILE" -n kube-system get endpointslices \
+     -l kubernetes.io/service-name=kube-dns -o wide
+   ```
+
+   Set these values in `demos/mini-kube/noa/config/.env`:
+
+   ```dotenv
+   NOA_K8S_NODE_GUARD_PUBLIC_KEY=<base64 public key>
+   NOA_K8S_NODE_GUARD_SIGNING_SECRET=noa-node-guard
+   NOA_K8S_NODE_GUARD_CONFLIST=<actual conflist filename, e.g. 10-calico.conflist>
+   NOA_K8S_NODE_GUARD_DNS_IPS=["<DNS Service IP>","<DNS endpoint IP>"]
+   ```
+
+   Include every approved DNS Service and endpoint IP: filtering occurs after
+   DNAT. DNS endpoint changes can require configuration updates and workload
+   rollout. Node-local DNS is unsupported by this profile.
+4. Run `up`, then `verify`. Local image mode builds the guard and derivative
+   Envoy runtime; pull mode needs matching immutable published artifacts. The
+   qualification bundle binds those artifacts and the public signing authority.
+   Missing inputs must fail startup; do not disable containment to bypass them.
+
+## Identity and platform lifecycle
+
 Default `bootstrap=yes` explicitly provisions canonical agent records, a separate
 MCP server and provider record, and binds the real CE policy to the returned IDs.
 It writes `identities.json`, `ce-config.json`, `mas-id` and a durable provisioning
