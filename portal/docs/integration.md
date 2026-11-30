@@ -45,9 +45,12 @@ sequenceDiagram
     alt allow
         M-->>A: Forward unchanged
         A->>D: Original request
-    else block, timeout, error or unsupported action
+    else CF unavailable/timeout with explicit Envoy fail_open
+        M-->>A: Forward degraded (after local validation)
+        A->>D: Original request
+    else block, fail-closed failure or unsupported action
         M-->>A: Deny
-        A-->>S: Platform denial (Envoy local 403 / OpenShell deny)
+        A-->>S: Adapter-specific denial/error response
     end
     M--)C: AppendAuditRecord (async, bounded volatile queue)
 ```
@@ -115,12 +118,18 @@ The workspace is always `default`.
 
 | Setting | Default | Behavior |
 |---|---|---|
-| `ENFORCEMENT_FAILURE_POSTURE` | `fail_closed` | `fail_open` must be explicit; metadata validation still precedes it and cannot be bypassed |
+| `ENFORCEMENT_FAILURE_POSTURE` | `fail_closed` | Envoy accepts explicit `fail_open` for availability failures; OpenShell requires `fail_closed` and rejects `fail_open` at startup |
 | `CF_ENFORCEMENT_TIMEOUT` | `2s` | One budget for connection wait, dial and `GetDisposition`; respects earlier caller deadlines |
 | `MAX_MEDIATED_BODY_BYTES` | required | Over-limit items are rejected rather than forwarded unmediated |
 
 The 2s timeout is a configurable development default, not an agreed latency objective.
 Report the `GetDisposition` wait separately from local processing and end-to-end duration.
+
+Envoy's `fail_open` is not a CF allow: it forwards the original request in a recorded
+degraded state when a decision is unavailable. It never overrides CF block, invalid
+identity/metadata, cancellation or an unsupported disposition. OpenShell permits
+continuation only after explicit CF allow. See the
+[outcome matrix](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-rules.md#dispositions).
 
 ## Audit evidence
 

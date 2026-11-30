@@ -64,15 +64,16 @@ only the adapter that puts it in the traffic path changes.
 
 </div>
 
-Both flavors use the same CF client, decision logic, failure posture, capture policy and
-direct CFN audit delivery. [Compare them side by side](flavors/index.md).
+Both flavors use the same CF client, decision logic, capture policy and direct CFN audit
+delivery. Both default to fail-closed; only Envoy supports an explicit fail-open
+availability posture. [Compare them side by side](flavors/index.md).
 
 ## What the proxy guarantees, and what it does not
 
 | It does | It does not |
 |---|---|
 | Hold a configured item and call CF before upstream execution | Decide locally, select a CE or read SCOPE, trajectories or the Cognition Store |
-| Forward only on an explicit CF `allow` | Modify or inject content (deferred) |
+| Forward only on explicit CF `allow` in the default fail-closed configuration; Envoy can explicitly opt into degraded fail-open forwarding | Modify or inject content (deferred) |
 | Deny on CF block, timeout, error or an unsupported action (fail-closed default) | Intercept opaque TLS, HTTP/2, gRPC/SLIM or unmatched routes |
 | Bind MAS, source and destination from deployment identities, not caller headers | Resolve identities from the CFN registry at runtime |
 | Deliver audit records directly to CFN through a bounded queue | Keep a database, UI or local audit history; evidence can be lost on overflow or restart |
