@@ -16,9 +16,9 @@ and the [architecture](https://github.com/ioc-project/enforcement-proxy/blob/mai
 | Component | Owns | Relationship to the proxy |
 |---|---|---|
 | **Cognition Fabric (CF)** | Policy, context, Cognition Engine selection and orchestration | Publishes the `ioc.cf.enforcement.v1` contract the proxy consumes |
-| **CFN** | The CF node service: `GetDisposition`, `AppendAuditRecord`, audit storage and readback | The proxy's only network dependency on the decision path |
+| **CFN** | The CF node service: `GetDisposition`, `AppendAuditRecord`, audit storage and readback | The decision RPC peer; optional Envoy boundary publication also depends on an OTLP Collector before this call |
 | **Cognition Engines (CE)** | Decisions over the submitted activity and the context they retrieve | Never called by the proxy; CF selects, orders and aggregates them |
-| **SCOPE** (formerly OXP) | Observability, trajectories and session context | No direct proxy API; CEs read it, applications publish to it |
+| **SCOPE** (formerly OXP) | Observability, trajectories and session context | CEs read it; applications or configured Envoy boundary publishers supply evidence through telemetry ingestion. The proxy has no SCOPE read client |
 | **Enforcement Proxy** | Holding the item, calling CF, applying the disposition, sending evidence | This project |
 
 The fabric exposes three tiers. **Analytics** reads, **Active** interacts without
@@ -33,11 +33,16 @@ sequenceDiagram
     participant S as Source agent
     participant A as Adapter (Envoy filter / OpenShell middleware)
     participant M as Go mediation core
+    participant O as OTLP Collector (optional Envoy boundary profile)
     participant C as CFN
     participant E as Cognition Engine(s)
     participant D as Destination
     S->>A: A2A message, MCP tools/call or model request
     A->>M: Hold item, resolve configured identities
+    opt Envoy boundary publication
+        M->>O: Publish proposed activity within export budget
+        O-->>M: Accepted (required before CF evaluation)
+    end
     M->>C: GetDisposition(mas, source, destination, trace, span, extra)
     C->>E: Evaluate (CF-selected)
     E-->>C: Verdict
@@ -62,6 +67,21 @@ sequenceDiagram
 4. The adapter forwards unchanged on `allow`, denies on `block`, and applies the static
    failure posture when CF fails. Unsupported actions fail explicitly.
 5. The final record is queued asynchronously for CFN. Audit delivery never gates enforcement.
+
+### Decision evidence versus audit
+
+External-reference routes rely on application-owned evidence published before the
+decision. Optional Envoy **boundary** routes instead publish a completed proposed-activity
+span through OTLP/HTTP before `GetDisposition`. That Collector is an additional
+synchronous dependency, with bounded export and total hold budgets. Under the default
+fail-closed posture, publication failure denies the call without consulting CF. Explicit
+Envoy fail-open can degrade on export unavailability, but not invalid evidence.
+
+Collector acceptance is not proof that the CE can already query sufficient evidence in
+SCOPE; that must be qualified end to end. Neither path sends message bytes in
+`GetDisposition.extra`, queries SCOPE from the proxy, or uses asynchronous
+`AppendAuditRecord` as pre-decision ingestion. See the
+[evidence contract](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/tracing-contract.md#application-scope-evidence-path).
 
 ## The enforcement contract
 
