@@ -182,22 +182,32 @@ func (r *Runtime) RouteServices(ctx context.Context, b *unstructured.Unstructure
 		if current.UID != original.UID || current.DeletionTimestamp != nil {
 			return errors.New("Service owner changed")
 		}
-		before := current.DeepCopy()
-		if current.Annotations == nil {
-			current.Annotations = map[string]string{}
-		}
-		if prior := current.Annotations[topology.ServiceLedgerAnnotation]; prior != "" && prior != ledgerName {
+		prior := current.Annotations[topology.ServiceLedgerAnnotation]
+		if prior != "" && prior != ledgerName {
 			return errors.New("foreign Service routing ledger")
 		}
-		current.Annotations[topology.ServiceLedgerAnnotation] = ledgerName
-		current.Spec.Selector = topology.ClientSelector(b.GetName())
+		routed := original.Spec.DeepCopy()
+		routed.Selector = topology.ClientSelector(b.GetName())
 		for i, port := range original.Spec.Ports {
 			tunnel, ok := plan.Tunnels[name+":"+strconv.Itoa(int(port.Port))]
 			if !ok {
 				return errors.New("Service port has no generated native tunnel")
 			}
-			current.Spec.Ports[i].TargetPort = intstr.FromInt(tunnel.LocalPort)
+			routed.Ports[i].TargetPort = intstr.FromInt(tunnel.LocalPort)
 		}
+		// Accept the planned original or an already applied/drained route, never
+		// map a stale port index onto a concurrently edited Service.
+		retired := original.Spec.DeepCopy()
+		retired.Selector = topology.RetiredSelector(b.GetName())
+		if !reflect.DeepEqual(current.Spec, original.Spec) && !(prior == ledgerName && (reflect.DeepEqual(current.Spec, *routed) || reflect.DeepEqual(current.Spec, *retired))) {
+			return errors.New("Service routing shape changed")
+		}
+		before := current.DeepCopy()
+		if current.Annotations == nil {
+			current.Annotations = map[string]string{}
+		}
+		current.Annotations[topology.ServiceLedgerAnnotation] = ledgerName
+		current.Spec = *routed
 		if reflect.DeepEqual(before.Spec, current.Spec) && reflect.DeepEqual(before.Annotations, current.Annotations) {
 			continue
 		}
