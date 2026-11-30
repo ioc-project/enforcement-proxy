@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T12:05:20Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-30T08:29:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -26,6 +26,7 @@ This is local exported work state, not live remote state or runtime verification
 | `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
 | `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
+| `sm8v.14` | Track post-review release hardening separately | open | P2 | copasseron | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
 
 ## In Progress
@@ -43,8 +44,8 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | Unmet prerequisite IDs |
 |---|---|---|
 | 2my.1 | Resolve remaining CF enforcement and audit-persistence agreements | hck.2 |
-| 58t.7 | M8 — December prototype: Sidecar, OpenShell and AgentBridge on OpenShell | hck.1, 58t.9, vpf.1, 58t.8 |
-| vpf.1 | Qualify both release deployment profiles with real CF and production CE | vpf.2, 58t.3 |
+| 58t.7 | M8 — December prototype: Sidecar, OpenShell and AgentBridge on OpenShell | 58t.8, 58t.9, hck.1, vpf.1 |
+| vpf.1 | Qualify both release deployment profiles with real CF and production CE | 58t.3, vpf.2 |
 | vpf.2 | Align production packaging with CFN-only audit and no local UI/database | hck.2 |
 | 02j.8 | Review and qualify hosted mediation inside AGNTCY AgentBridge | 8gt |
 | 6an0 | Configure and qualify GitHub Projects enrollment for the current organization | Explicit blocked status; inspect issue |
