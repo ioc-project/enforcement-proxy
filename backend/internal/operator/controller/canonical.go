@@ -5,6 +5,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"sort"
 	"strings"
@@ -298,7 +299,12 @@ func (r *Reconciler) finishCanonicalRetirement(ctx context.Context, binding *uns
 			return err
 		}
 		for i := range objects.Items {
-			if err := r.Delete(ctx, &objects.Items[i]); err != nil && !apierrors.IsNotFound(err) {
+			object := &objects.Items[i]
+			uid, version := object.GetUID(), object.GetResourceVersion()
+			if uid == "" || version == "" {
+				return fmt.Errorf("retirement resource %s %s/%s lacks UID or resource version", gvk.Kind, object.GetNamespace(), object.GetName())
+			}
+			if err := r.Delete(ctx, object, client.Preconditions{UID: &uid, ResourceVersion: &version}); err != nil && !apierrors.IsNotFound(err) {
 				return err
 			}
 		}
