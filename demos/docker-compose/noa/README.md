@@ -71,6 +71,10 @@ receiver gate, MLS or non-bypassability claim.
 ## Run
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
+export PYTHON="$PWD/.venv/bin/python"
+"$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt
 cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
 chmod 600 demos/docker-compose/noa/.env
 # Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
@@ -81,6 +85,9 @@ make demo name=noa adapter=envoy action=verify
 make demo name=noa adapter=envoy action=status
 make demo name=noa adapter=envoy action=down
 ```
+
+Run from the repository root and re-activate the environment in new terminals;
+system Python installations may reject global `pip install` as externally managed.
 
 Use `adapter=shadi` or `adapter=openshell` for the other adapters. `images=pull` acquires published
 enforcement components; application wrappers and the UI still build locally.

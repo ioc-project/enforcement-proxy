@@ -22,8 +22,21 @@ helpers while pull mode still acquires the selected enforcement images. Install
 Python dependencies in the environment selected by `PYTHON`:
 
 ```sh
-python3 -m pip install -r demos/mini-kube/noa/requirements.txt
+python3 -m venv .venv
+. .venv/bin/activate
+export PYTHON="$PWD/.venv/bin/python"
+"$PYTHON" -m pip install -r demos/mini-kube/noa/requirements.txt
+# Go 1.26.11: prepare the cache before the offline Linux build/ABI qualification.
+(cd backend && go mod download)
 ```
+
+Run these commands from the repository root. Re-activate the environment in new
+terminals; do not install demo dependencies into an externally managed system Python.
+If `NOA_K8S_GO_MODULE_CACHE` overrides the default cache, also
+`export GOMODCACHE="$NOA_K8S_GO_MODULE_CACHE"` before `go mod download` and the
+demo commands so local builds and ABI qualification use the same cache.
+The container mounts this cache read-only with networking disabled. An empty cache
+cannot be repaired during the build and can fail with a read-only-filesystem error.
 
 Set `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_API_KEY` and `NOA_LLM_MODEL` in
 `demos/mini-kube/noa/config/.env` or the shell. See

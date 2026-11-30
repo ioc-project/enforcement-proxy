@@ -45,7 +45,14 @@ stopped, governed calls fail closed.
 git clone https://github.com/ioc-project/cognition-fabric.git
 git clone https://github.com/ioc-project/enforcement-proxy.git
 cd enforcement-proxy
+python3 -m venv .venv
+. .venv/bin/activate
+export PYTHON="$PWD/.venv/bin/python"
 ```
+
+Run the following commands from this repository root, in that activated environment.
+Re-activate it in a new terminal. This keeps demo dependencies out of the system Python
+(including externally managed Homebrew installations).
 
 ## 3. Configure
 
@@ -56,7 +63,7 @@ cd enforcement-proxy
     # In ../cognition-fabric/.env: set AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY,
     # and add CACHE_ENABLED=false so repeated requests receive fresh evidence.
 
-    python3 -m pip install -r demos/docker-compose/noa/requirements.txt
+    "$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt
     cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
     chmod 600 demos/docker-compose/noa/.env
     ```
@@ -69,13 +76,22 @@ cd enforcement-proxy
 === "Minikube"
 
     ```sh
-    python3 -m pip install -r demos/mini-kube/noa/requirements.txt
+    "$PYTHON" -m pip install -r demos/mini-kube/noa/requirements.txt
+    # With Go 1.26.11 available, populate the cache used by the offline build:
+    (cd backend && go mod download)
     cp demos/mini-kube/noa/config/.env.sample demos/mini-kube/noa/config/.env
+    chmod 600 demos/mini-kube/noa/config/.env
     # Set AI_GATEWAY_BASE_URL, AI_GATEWAY_API_KEY and NOA_LLM_MODEL in that file.
     ```
 
     Use an isolated profile with `NOA_K8S_PROFILE=ioc-noa-<name>` and its own `KUBECONFIG`
     if you already run Minikube; startup preserves your active kubectl context.
+
+    Native builds run without network access and mount the Go module cache read-only.
+    Envoy ABI qualification also needs that populated cache when `images=pull` is used.
+    If `NOA_K8S_GO_MODULE_CACHE` is set, also
+    `export GOMODCACHE="$NOA_K8S_GO_MODULE_CACHE"` before `go mod download` and the
+    demo commands, so local builds and ABI qualification use the same populated cache.
 
     **Envoy requires node-guard preparation before `up`.** Follow the
     [native preparation steps](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/README.md#prepare-the-native-node-guard-envoyshadi)
