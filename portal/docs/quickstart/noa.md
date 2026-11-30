@@ -171,10 +171,18 @@ Evidence is written to `integration-results/noa/<run>/evidence.json`.
 ## 6. Switch flavors or bring your own MAS
 
 ```sh
-# Same MAS, same IDs, different enforcement point
-make demo name=noa adapter=openshell build=false
-make demo name=noa adapter=envoy build=false
+# Same MAS, same IDs, different enforcement point. Build the new flavor first.
+make demo name=noa adapter=openshell infra=docker
+make demo name=noa adapter=openshell infra=docker action=verify
+# Reuse Envoy images only if already built/acquired for this checkout.
+make demo name=noa adapter=envoy infra=docker build=false
 ```
+
+`build=false` is a reuse option, not first-time setup: building Envoy does not build
+the OpenShell application/middleware image set. Rebuild after relevant source changes.
+For Kubernetes, keep `infra=mini-kube` on every command and use a profile compatible
+with both adapters; omitting `infra` selects Docker, not your active Kubernetes demo.
+The OpenShell verification prerequisites described above still apply after switching.
 
 To enroll an MAS you already registered in CFN, start without provisioning and attach its
 complete canonical identity artifact
