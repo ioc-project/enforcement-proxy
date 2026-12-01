@@ -304,6 +304,11 @@ matching credentials are reused, and other settings use a concurrency-checked
 update. Reuse the original `platform.env` and installation state when restarting
 against retained platform data. `platform.timeout` sets platform readiness and
 bundled Kubernetes Helm/job waits in seconds (positive integer, default `900`).
+Managed platform startup requires the selected `platform.env_file` to exist on
+both Docker and Kubernetes. A missing file makes `doctor` unready and rejects
+`up`/`platform-up` before mutation, including Secret preparation or replacement.
+Restore the original file with its provider credentials; do not substitute an
+empty file for lost configuration. Kubernetes retirement does not require the file.
 
 You can select custom `platform.compose_files`, or a Kubernetes `chart` with
 `values_files`, or `manifests`. Kubernetes `namespace` and `release` scope the
