@@ -77,7 +77,7 @@ matching verifier and trusted-host gates under its [sender contract](shadi-verif
 
 CF activity references are published; Rafael confirmed
 pre-decision evidence and exact call/session binding complete (`2my.4`, `3aam`), followed by
-configurable timeout and NOA measurements (`2my.6`) on 2026-10-28. Area KPI targets remain
+configurable timeout and NOA measurements (`2my.6`) on 2026-10-28. KPI targets remain
 separately tracked in `j5d`.
 The first-release evidence-loss posture is the bounded best-effort profile accepted in
 [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md);

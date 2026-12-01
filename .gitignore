@@ -53,3 +53,5 @@ deployments/local/minikube/.certs/
 /cli/setup.yaml
 /cli/docs/guide/
 /cli/docs/reference/
+/portal/site/
+/portal/.cache/

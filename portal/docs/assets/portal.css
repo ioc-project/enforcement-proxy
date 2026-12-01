@@ -1,0 +1,14 @@
+/* Copyright (c) 2026 Cisco Systems, Inc. and its affiliates */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Portal additions on top of the shared CLI palette in ioc.css. */
+.md-typeset .mermaid { margin: 1.4em 0; text-align: center; }
+.md-typeset .ioc-status { display: inline-block; font-size: .6rem; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; border-radius: 2rem; padding: .1rem .6rem; margin-right: .35rem;
+  border: 1px solid rgba(255,255,255,.14); color: #b6c5d9; }
+.md-typeset .ioc-status--release { border-color: #2b82f6; color: #8fc1ff; }
+.md-typeset .ioc-status--experimental { border-color: #d9a441; color: #f0c674; }
+.md-typeset .ioc-status--later { border-color: rgba(255,255,255,.2); color: #7b8da7; }
+.md-typeset .grid.cards>ul>li>p:first-child strong { color: #f1f6ff; }
+.md-typeset table:not([class]) td:first-child { white-space: nowrap; }
+@media (max-width: 600px) { .md-typeset table:not([class]) td:first-child { white-space: normal; } }

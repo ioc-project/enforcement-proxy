@@ -10,7 +10,7 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
-| `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
 | `pon` | [Discussion] Cognition Engine guardrail prioritization | open | P3 | jdiaconu | — |
 

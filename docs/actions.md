@@ -23,7 +23,7 @@ This is local exported work state, not live remote state or runtime verification
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `goak.16` | NOA: MCP pre-call event depends on a private hook of the mcp library | open | P2 | — | — |
 | `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
-| `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
 | `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `sm8v.14` | Track post-review release hardening separately | open | P2 | copasseron | — |
