@@ -48,6 +48,14 @@ def environment():
     return result
 
 
+def docker_engine_id(config):
+    value = execute(['docker', 'info', '--format', '{{.ID}}'], environment=environment(),
+                    timeout=15, cwd=config.root).strip()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9:-]{0,255}', value):
+        raise SetupError('Docker did not return an authoritative engine identity')
+    return value
+
+
 def runtime_environment(config):
     source = config.resolve(config.data['proxy']['env_file'])
     values = literal_env(source)
