@@ -49,7 +49,7 @@ services:
       POSTGRES_USER: ${IOC_SCALE_DB_USER}
       POSTGRES_PASSWORD: ${IOC_SCALE_DB_PASSWORD}
     ports:
-    - ${IOC_SCALE_DB_PORT:-5456}:5432
+    - 127.0.0.1:${IOC_SCALE_DB_PORT:-5456}:5432
     volumes:
     - ioc_scale_db_data:/var/lib/postgresql/data
     - ./scripts/init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh:ro
@@ -84,7 +84,7 @@ services:
     image: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-mgmt-svc:${CF_MGMT_SVC_TAG:-latest}
     platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
     ports:
-    - 9000:9000
+    - 127.0.0.1:9000:9000
     environment:
     - SERVICE_NAME=ioc-scale-cf-mgmt-svc
     - APPLICATION_VERSION=dev
@@ -123,7 +123,7 @@ services:
     image: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-ui:${CF_UI_TAG:-latest}
     platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
     ports:
-    - 9001:9001
+    - 127.0.0.1:9001:9001
     environment:
     - NODE_ENV=production
     - PORT=9001
@@ -140,8 +140,8 @@ services:
     platform: ${DOCKER_DEFAULT_PLATFORM:-linux/arm64}
     restart: unless-stopped
     ports:
-    - 9002:9002
-    - 9003:9003
+    - 127.0.0.1:9002:9002
+    - 127.0.0.1:9003:9003
     environment:
     - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MGMT_URL=${MGMT_URL:-http://ioc-scale-cf-mgmt-svc:9000}
@@ -177,8 +177,8 @@ services:
     image: rabbitmq:3-management
     platform: ${SCOPE_INFRA_PLATFORM:-linux/arm64}
     ports:
-    - 5672:5672
-    - 15672:15672
+    - 127.0.0.1:5672:5672
+    - 127.0.0.1:15672:15672
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
@@ -218,7 +218,7 @@ services:
       POSTGRES_DB: ${SCOPE_POSTGRES_DB:-cognition_store}
       SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS: 'true'
     ports:
-    - 8081:8000
+    - 127.0.0.1:8081:8000
     restart: unless-stopped
     healthcheck:
       test:
@@ -243,8 +243,6 @@ services:
   redis:
     image: redis:7-alpine
     platform: ${SCOPE_INFRA_PLATFORM:-linux/arm64}
-    ports:
-    - 6379:6379
     restart: unless-stopped
     healthcheck:
       test:
@@ -264,8 +262,8 @@ services:
     - oxp_neo4j_config:/config
     - oxp_neo4j_plugins:/plugins
     ports:
-    - 7474:7474
-    - 7687:7687
+    - 127.0.0.1:7474:7474
+    - 127.0.0.1:7687:7687
     restart: unless-stopped
     environment:
     - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:-testpassword}
@@ -281,8 +279,8 @@ services:
     image: clickhouse/clickhouse-server:24.8
     platform: ${SCOPE_INFRA_PLATFORM:-linux/arm64}
     ports:
-    - 8123:8123
-    - 9009:9000
+    - 127.0.0.1:8123:8123
+    - 127.0.0.1:9009:9000
     environment:
       CLICKHOUSE_USER: ${CLICKHOUSE_USERNAME:-admin}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
@@ -313,8 +311,8 @@ services:
     image: otel/opentelemetry-collector-contrib:0.121.0
     platform: ${SCOPE_INFRA_PLATFORM:-linux/arm64}
     ports:
-    - 4317:4317
-    - 4318:4318
+    - 127.0.0.1:4317:4317
+    - 127.0.0.1:4318:4318
     volumes:
     - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
     command:
@@ -404,8 +402,6 @@ services:
     restart: unless-stopped
   event-exporter:
     image: ${SCOPE_EVENT_EXPORTER_IMAGE:-${SCOPE_REGISTRY:-ghcr.io/ioc-project/container-images}/scope-cognition-fabric-event-exporter:${SCOPE_EVENT_EXPORTER_IMG_TAG:-latest}}
-    ports:
-    - 4417:4417
     volumes:
     - type: bind
       source: ${EVENT_EXPORTER_CONFIG_FILE:-./event-exporter-config.yaml}
