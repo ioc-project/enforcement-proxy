@@ -274,6 +274,11 @@ Management authentication uses the variable named by `platform.token_env`
 
 With `platform.mode: managed`, the package supplies CF/SCOPE Compose resources and
 a Kubernetes platform chart, including their databases and initialization assets.
+Bundled Compose publishes APIs, OTLP and diagnostic ports on `127.0.0.1` only;
+Redis and the internal event exporter are not published. Container peers use
+service DNS on the platform network. Remote clients require an explicitly secured
+deployment, not the default local recipe; customize `platform.compose_files` for
+that deployment rather than exposing unauthenticated internal services.
 Fill `platform.env_file` for the bundled Compose or Kubernetes platform; the
 Kubernetes recipe derives its credentials Secret and runtime settings from this
 file. Working files are materialized privately under the installation state
@@ -350,6 +355,8 @@ ioc-scaling associate-ce
 
 `ce-up` starts `managed` or `custom` deployments; it does not register a MAS or
 associate the CE. Managed mode needs the canonical identity file already present.
+Compose CE retirement stops only `ce.service` (default `<name>-ce`), the same
+service selected by `ce-up`; other services in shared Compose files are not stopped.
 
 Association checks the exact MAS/workspace, selected online registration and CE
 health. Without `ce_id`, select an exact `address` and `type` (default `CASA`)
@@ -407,6 +414,24 @@ keeps the controller/shared runtime and publishes empty desired membership;
 protected interception can remain until native workload replacement. Changed
 installation/dependency scopes are rejected during retirement. Keep private state
 intact so ownership checks can protect unrelated resources.
+
+### Docker engine ownership
+
+Compose installation receipts record the actual daemon ID returned by
+`docker info --format '{{.ID}}'`. Every mutating lifecycle command checks it before
+running any deployment or management steps. Changing `DOCKER_CONTEXT`,
+`DOCKER_HOST` or the current context to another daemon is rejected, even when
+project and service names match. Context aliases for the same daemon are allowed.
+An unavailable daemon or missing ID also fails closed. `plan`, lifecycle dry runs
+and `doctor` remain offline and do not verify the live daemon identity.
+
+Legacy receipts without `docker_engine_id` fail closed and are never automatically
+upgraded from the currently selected daemon. Keep the original receipt and state;
+do not delete or edit them to bypass the check. Recover the original engine and
+verify ownership using backups and native deployment evidence. For a legacy
+installation, an owner must retire the exact verified resources with native
+tooling, retain the old state as a backup, then initialize a new installation with
+separate state before redeploying. There is no automatic legacy adoption command.
 
 ## Python API and JSON
 

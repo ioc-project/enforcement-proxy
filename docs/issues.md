@@ -57,6 +57,7 @@ This is local exported work state, not live remote state or runtime verification
 | `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iu1h` | Fix remaining PR365 retirement ownership and watch gaps | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
+| `jck5` | Reject conflicting node-guard installers before host mutation | closed | P1 | copasseron | — |
 | `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |

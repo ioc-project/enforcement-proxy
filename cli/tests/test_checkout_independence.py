@@ -137,8 +137,9 @@ class CheckoutIndependenceTest(unittest.TestCase):
                 self.assertFalse(any(command.get('unexpected') for command in commands), commands)
                 self.assertEqual({command['tool'] for command in commands}, {'docker'})
                 self.assertFalse(any(command['args'][0] == 'build' for command in commands))
+                self.assertEqual(commands[0]['args'], ['info', '--format', '{{.ID}}'])
                 self.assertTrue(all(command['DEV_BUILD'] == 'false' and command['DEV_INFRA'] == 'docker'
-                                    for command in commands))
+                                    for command in commands[1:]))
                 up = commands[-1]
                 self.assertTrue(up.get('intentional_stop'), commands)
                 self.assertEqual(up['args'][0], 'compose')

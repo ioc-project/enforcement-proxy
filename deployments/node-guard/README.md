@@ -95,10 +95,63 @@ namespace is also selected for workloads. After an installer Pod is replaced, it
 start and refresh the copied API token without depending on the deleted Pod's credential.
 The DaemonSet carries the release labels so installation waits for its readiness too.
 
+Run only one node-guard installation per cluster. First, read-only preflight validates
+the selected CNI chain, existing ownership, signing seed and required local inputs.
+Invalid local configuration cannot reserve cluster ownership. Before any host-file
+write, every installer must create or read the fixed `kube-system/ioc-node-guard-owner` Lease with
+`spec.holderIdentity=<Helm-namespace>/<release>`. API creation arbitrates concurrent
+releases across all nodes. This is a persistent ownership claim, not a timed leader
+lease: it never expires or transfers automatically. Installers have no update/delete
+permission. Unavailable API, malformed state or a different owner prevents writes.
+
+Reconciliation and removal also share a node-local lock. The root-owned
+`/etc/cni/net.d/ioc-node-guard/owner.json` records the owner and chosen conflist before
+credentials are installed. A primary CNI regenerating its conflist cannot erase this
+ownership: the original release can reinsert the entry; another release cannot replace
+credentials or the binary. Preflight runs again under the node lock before writing;
+later runtime/I/O failures still require recovery and do not release a claimed cluster.
+Both claims survive Helm uninstall. This is administrator
+coordination, not protection against a privileged node/cluster administrator.
+
+### Legacy migration and explicit retirement
+
+1. Suspend deployment automation; retire and stop all protected workloads on **all**
+   nodes. Stop/delete the old guard DaemonSet and wait for all its Pods to terminate.
+   Do not merely start a rolling upgrade. Check custom/unlabelled installers too.
+2. On every node, remove the reviewed old CNI entry and guard credentials after the
+   drain. Preserve other CNI plugins. The `remove <workload-namespace> <owner>` command
+   supports a single-namespace installation and validates the saved owner before
+   clearing credentials and `owner.json`. Legacy entries without an owner are accepted
+   only by this explicit retirement operation, never by reconciliation. If both the
+   legacy entry and marker are absent but credentials remain, recover their provenance
+   manually; the installer does not guess ownership.
+   Retirement saves a verified `retiring` record before removing the entry, including
+   for legacy guards. An interruption can then be retried with the same owner and
+   namespace; the record is removed last, after credentials. Reconciliation refuses
+   an unfinished retirement rather than treating that record as an installation claim.
+3. Only after every node is retired, the cluster administrator may delete the matching
+   `kube-system/ioc-node-guard-owner` Lease. Verify its holder and use UID/resourceVersion
+   delete preconditions. Never delete the claim to resolve a conflict while old
+   installers or guarded workloads are live. The single-node Minikube transition helper
+   performs these checks and releases the claim after successful node cleanup.
+4. Install a qualified image implementing `OWNERSHIP_PROTOCOL=cluster-v1`, then qualify
+   containment before reenrolling workloads. No automatic adoption/handover is supported.
+
+Both charts use a content-addressed, immutable `ng-v1` ConfigMap instead of updating the
+legacy mounted ConfigMap. The Pod template changes even with a fixed image digest; its
+startup command refuses an old installer before reading the new configuration. The
+charts also check labelled legacy DaemonSets **and** Pods and reject migration until
+they are gone. Helm needs cluster-wide read permission for those preflight checks;
+offline `helm template` cannot perform them (use `--dry-run=server` for online checks).
+Helm rollback does not render these checks: crossing back to a legacy version requires
+the same full drain and retirement, with only one legacy release in the cluster.
+
 The installer manages only the chosen conflist and dedicated root-owned paths under
 `/etc/cni/net.d/ioc-node-guard` and `/opt/cni/bin/ioc-node-guard`. It retains the initial
-conflist backup and refreshes its private API token. Its Kubernetes Role is namespace
-scoped and permits only get/patch Pod. The runtime nodes need host `nsenter`, iptables
+conflist backup and refreshes its private API token. Pod permissions remain namespace
+scoped (`get`/`patch`). A separate `kube-system` Role grants exact-name claim `get` and
+Lease `create` (Kubernetes RBAC cannot name-restrict top-level creation), never update
+or delete. The runtime nodes need host `nsenter`, iptables
 and ip6tables with the required owner/conntrack/hop-limit matches. CNI versions 0.4.0,
 1.0.0 and 1.1.0 are supported. The installer rejects unsupported conflists before writing credentials, binaries or the chain. CNI `STATUS` and `GC` succeed without removing live kernel fences; fences belong to the sandbox namespace lifetime. The generated trusted helper requires a namespace security
 policy permitting that specific root/NET_ADMIN component; application privileges remain
