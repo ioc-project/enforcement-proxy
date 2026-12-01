@@ -313,7 +313,7 @@ empty file for lost configuration. Kubernetes retirement does not require the fi
 You can select custom `platform.compose_files`, or a Kubernetes `chart` with
 `values_files`, or `manifests`. Kubernetes `namespace` and `release` scope the
 platform; custom deployments must also declare the `workloads` to stop, such as
-`[deployment/ioc-scale-cfn-svc, deployment/ioc-analytics-api]`.
+`[deployment/ioc-scale-cfn-svc, deployment/ioc-analytics-api]`, before installation.
 
 ```sh
 ioc-scaling platform-up --dry-run
@@ -347,6 +347,17 @@ identity and policy environment settings, serve HTTP readiness at `/readyz` on
 port 18000 and gRPC on port 18001. Compose also requires `wget` for the generated
 healthcheck. Use `custom` for a different deployment contract. For managed
 Kubernetes CE deployment, its namespace must already exist.
+
+Custom Kubernetes charts and manifests require `ce.workloads` (or
+`platform.workloads` for a custom platform) before `up`, `ce-up` or `platform-up`.
+Supply a nonempty list of exact `resource/name` references, such as
+`[deployment/policy-engine, statefulset/policy-cache]`, in the component namespace.
+Each resource must support `kubectl scale`; group-qualified resource types are
+allowed. Bare kinds, selectors, wildcards and CLI flags are rejected. List all
+intended retirement targets: the CLI does not infer them from a chart or manifest.
+The targets become part of the installation receipt and cannot be added or changed
+later to repair an incomplete retirement plan. Bundled recipes derive their own
+targets and do not require this setting.
 
 ```sh
 ioc-scaling ce-up
