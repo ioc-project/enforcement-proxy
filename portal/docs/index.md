@@ -28,15 +28,20 @@ proxy only applies what CF decides.
 
 ```mermaid
 flowchart LR
-    A[Agent] --> T[Mediation adapter<br/>Envoy sidecar or OpenShell middleware]
-    T --> M[Shared Go mediation core]
+    subgraph Proxy[IoC Enforcement Proxy]
+        T[Mediation adapter<br/>Envoy sidecar or OpenShell middleware]
+        M[Shared Go mediation core]
+        T --> M
+        M -->|apply| T
+    end
+    A[Agent] --> T
     M -->|GetDisposition, references only| C[CFN]
     C --> E[Cognition Engines]
     E --> C
     C -->|allow / block| M
-    M -->|apply| T
     T -->|only if allowed| U[Intended peer, tool or model]
     M -.->|AppendAuditRecord, best effort| C
+    style Proxy fill:transparent,stroke:#40d0f4,stroke-width:2px
 ```
 
 The proxy is the in-path component that the Enforcing tier of the Cognition Fabric
@@ -46,16 +51,20 @@ only the adapter that puts it in the traffic path changes.
 
 ## Two flavors for the December release
 
-<div class="grid cards" markdown>
+<div class="grid cards ioc-flavors" markdown>
 
-- **Sidecar — Envoy on Kubernetes** <span class="ioc-status ioc-status--release">release scope</span>
+- **Sidecar** <span class="ioc-status ioc-status--release">release scope</span>
+
+    <span class="ioc-flavor-subtitle">Envoy on Kubernetes</span>
 
     A Go HTTP filter inside Envoy, generated per workload by the installation controller
     from canonical identities. Covers configured, visible HTTP: A2A, MCP and model calls.
 
     [Sidecar technical spec →](flavors/sidecar.md)
 
-- **OpenShell — sandbox supervisor middleware** <span class="ioc-status ioc-status--experimental">experimental</span>
+- **OpenShell** <span class="ioc-status ioc-status--experimental">experimental</span>
+
+    <span class="ioc-flavor-subtitle">Sandbox supervisor middleware</span>
 
     A Go `openshell.middleware.v1` service that NVIDIA OpenShell calls before forwarding
     selected HTTP/1.x egress from a sandbox. Also hosts AgentBridge A2A/MCP agents.
@@ -70,6 +79,8 @@ availability posture. [Compare them side by side](flavors/index.md).
 
 ## What the proxy guarantees, and what it does not
 
+<div class="ioc-guarantees" markdown>
+
 | It does | It does not |
 |---|---|
 | Hold a configured item and call CF before upstream execution | Decide locally, select a CE or read SCOPE, trajectories or the Cognition Store |
@@ -77,6 +88,8 @@ availability posture. [Compare them side by side](flavors/index.md).
 | Deny on CF block, timeout, error or an unsupported action (fail-closed default) | Intercept opaque TLS, HTTP/2, gRPC/SLIM or unmatched routes |
 | Bind MAS, source and destination from deployment identities, not caller headers | Resolve identities from the CFN registry at runtime |
 | Deliver audit records directly to CFN through a bounded queue | Keep a database, UI or local audit history; evidence can be lost on overflow or restart |
+
+</div>
 
 ## Project status
 

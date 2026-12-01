@@ -10,5 +10,17 @@
 .md-typeset .ioc-status--experimental { border-color: #d9a441; color: #f0c674; }
 .md-typeset .ioc-status--later { border-color: rgba(255,255,255,.2); color: #7b8da7; }
 .md-typeset .grid.cards>ul>li>p:first-child strong { color: #f1f6ff; }
+.md-typeset .grid.cards.ioc-flavors>ul>li { display: flex; flex-direction: column; gap: .7rem; min-width: 0; border-radius: .4rem; }
+.md-typeset .grid.cards.ioc-flavors>ul>li>p { margin: 0; }
+.md-typeset .ioc-flavors>ul>li>p:first-child { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.md-typeset .ioc-flavors>ul>li>p:first-child strong { font-size: .9rem; }
+.md-typeset .ioc-flavors .ioc-status { flex: none; width: 11em; margin: 0; text-align: center; letter-spacing: 0; white-space: nowrap; }
+.md-typeset .ioc-flavor-subtitle { color: var(--md-default-fg-color--light); }
+.md-typeset .grid.cards.ioc-flavors>ul>li>p:last-child { margin-top: auto; padding-top: .35rem; }
+.md-typeset .ioc-flavors code { overflow-wrap: anywhere; }
 .md-typeset table:not([class]) td:first-child { white-space: nowrap; }
+.md-typeset .ioc-guarantees .md-typeset__table { width: 100%; }
+.md-typeset .ioc-guarantees table:not([class]) { display: table; width: 100%; table-layout: fixed; }
+.md-typeset .ioc-guarantees table:not([class]) th,
+.md-typeset .ioc-guarantees table:not([class]) td { width: 50%; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .md-typeset table:not([class]) td:first-child { white-space: normal; } }
