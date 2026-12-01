@@ -36,6 +36,16 @@ configuration, signers and activation state remain installation-owned. See the [
 
 ## Component names
 
+The optional node guard has one cluster owner: a persistent claim in
+`kube-system/ioc-node-guard-owner` and per-node ownership files. Other releases
+cannot install conflicting guard configurations. Its immutable versioned ConfigMap
+requires a `cluster-v1` compatible installer image. Before migrating from or rolling
+back to a legacy installer, drain all protected workloads and installer Pods on all
+nodes and explicitly retire their entries/credentials. Helm upgrade checks labelled
+legacy DaemonSets/Pods using cluster-wide reads; offline rendering and rollback do
+not run that check. Never release the cluster claim until every node is retired.
+See the [node guard migration contract](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/node-guard/README.md#legacy-migration-and-explicit-retirement).
+
 Default controller name is `ioc-enforcement-proxy-operator`; `fullnameOverride` selects its prefix.
 Long prefixes are shortened for valid RBAC names. Keep a stable installation identity and namespace
 on upgrades. Existing audit volumes from earlier releases require owner-managed retirement;
