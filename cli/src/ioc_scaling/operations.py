@@ -48,6 +48,14 @@ def environment():
     return result
 
 
+def docker_engine_id(config):
+    value = execute(['docker', 'info', '--format', '{{.ID}}'], environment=environment(),
+                    timeout=15, cwd=config.root).strip()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9:-]{0,255}', value):
+        raise SetupError('Docker did not return an authoritative engine identity')
+    return value
+
+
 def runtime_environment(config):
     source = config.resolve(config.data['proxy']['env_file'])
     values = literal_env(source)
@@ -181,6 +189,16 @@ def compose(config, component):
     return result
 
 
+def retirement_targets(options, component):
+    workloads = options.get('workloads')
+    label = r'[a-z0-9](?:[-a-z0-9]*[a-z0-9])?'
+    reference = rf'{label}(?:\.{label})*/{label}(?:\.{label})*'
+    if (not isinstance(workloads, list) or not workloads or
+            any(not isinstance(target, str) or not re.fullmatch(reference, target) for target in workloads)):
+        raise SetupError(component + '.workloads must be a nonempty list of exact resource/name retirement targets')
+    return workloads
+
+
 def dependency_steps(config, component, *, stop=False):
     options = config.data[component]
     if (component == 'platform' and options['mode'] != 'managed') or (component == 'ce' and options['mode'] not in ('managed', 'custom')):
@@ -192,6 +210,8 @@ def dependency_steps(config, component, *, stop=False):
         argv = compose(config, component)
         if stop:
             argv += ['stop']
+            if component == 'ce':
+                argv += [options.get('service', config.data['name'] + '-ce')]
         else:
             # One-shot init services cannot satisfy --wait's running/healthy requirement.
             argv += ['up', '-d', '--no-build']
@@ -209,11 +229,9 @@ def dependency_steps(config, component, *, stop=False):
             else:
                 steps.append({'argv': kubectl(config, 'scale', 'deployment/' + config.data['name'] + '-ce', '--replicas=0', namespace=namespace), 'component': 'ce'})
         elif options.get('chart'):
+            workloads = retirement_targets(options, component)
             if stop:
                 # A native chart defines data retention; scale only its explicitly selected workloads.
-                workloads = options.get('workloads', [])
-                if not workloads:
-                    raise SetupError(component + '.workloads must explicitly select workloads to stop')
                 steps.append({'argv': kubectl(config, 'scale', *workloads, '--replicas=0', namespace=namespace), 'component': component})
             else:
                 argv = helm(config, 'upgrade', component=component) + [str(config.resolve(options['chart'])), '--install', '--wait', '--create-namespace']
@@ -221,10 +239,8 @@ def dependency_steps(config, component, *, stop=False):
                     argv += ['-f', str(config.resolve(path))]
                 steps.append({'argv': argv, 'component': component})
         elif options.get('manifests'):
+            workloads = retirement_targets(options, component)
             if stop:
-                workloads = options.get('workloads', [])
-                if not workloads:
-                    raise SetupError(component + '.workloads must explicitly select workloads to stop')
                 argv = kubectl(config, 'scale', *workloads, '--replicas=0', namespace=namespace)
             else:
                 argv = kubectl(config, 'apply', namespace=namespace)

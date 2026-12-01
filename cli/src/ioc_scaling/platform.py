@@ -25,7 +25,10 @@ def prepare(config):
     # Import lazily: operations imports resource helpers and never runs preparation in previews.
     from .operations import literal_env
     options = config.data['platform']
-    supplied = literal_env(config.resolve(options['env_file']))
+    env_file = config.resolve(text(options.get('env_file'), 'platform.env_file'))
+    if not env_file.is_file():
+        raise SetupError('platform.env_file is missing')
+    supplied = literal_env(env_file)
     previous_path = config.state / 'platform-secret.yaml'
     previous = yaml.safe_load(previous_path.read_text()).get('stringData', {}) if previous_path.exists() else {}
 
