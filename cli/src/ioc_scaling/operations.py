@@ -200,6 +200,8 @@ def dependency_steps(config, component, *, stop=False):
         argv = compose(config, component)
         if stop:
             argv += ['stop']
+            if component == 'ce':
+                argv += [options.get('service', config.data['name'] + '-ce')]
         else:
             # One-shot init services cannot satisfy --wait's running/healthy requirement.
             argv += ['up', '-d', '--no-build']

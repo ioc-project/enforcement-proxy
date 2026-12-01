@@ -274,6 +274,11 @@ Management authentication uses the variable named by `platform.token_env`
 
 With `platform.mode: managed`, the package supplies CF/SCOPE Compose resources and
 a Kubernetes platform chart, including their databases and initialization assets.
+Bundled Compose publishes APIs, OTLP and diagnostic ports on `127.0.0.1` only;
+Redis and the internal event exporter are not published. Container peers use
+service DNS on the platform network. Remote clients require an explicitly secured
+deployment, not the default local recipe; customize `platform.compose_files` for
+that deployment rather than exposing unauthenticated internal services.
 Fill `platform.env_file` for the bundled Compose or Kubernetes platform; the
 Kubernetes recipe derives its credentials Secret and runtime settings from this
 file. Working files are materialized privately under the installation state
@@ -345,6 +350,8 @@ ioc-scaling associate-ce
 
 `ce-up` starts `managed` or `custom` deployments; it does not register a MAS or
 associate the CE. Managed mode needs the canonical identity file already present.
+Compose CE retirement stops only `ce.service` (default `<name>-ce`), the same
+service selected by `ce-up`; other services in shared Compose files are not stopped.
 
 Association checks the exact MAS/workspace, selected online registration and CE
 health. Without `ce_id`, select an exact `address` and `type` (default `CASA`)

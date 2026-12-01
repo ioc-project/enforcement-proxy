@@ -5,7 +5,10 @@
 import json
 from pathlib import Path
 import subprocess
+import shutil
+import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 import yaml
 
@@ -17,7 +20,7 @@ CHARTS = (
 
 
 class NodeGuardChartTests(unittest.TestCase):
-    def render(self, chart):
+    def render(self, chart, release='test', namespace='ioc-enforcement', **overrides):
         guard = {
             'enabled': True,
             'image': 'registry.example/guard@sha256:' + 'a' * 64,
@@ -26,14 +29,27 @@ class NodeGuardChartTests(unittest.TestCase):
             'transportImages': ['registry.example/proxy@sha256:' + 'b' * 64],
             'installerImages': ['registry.example/installer@sha256:' + 'c' * 64],
         }
+        guard.update(overrides)
         result = subprocess.run([
-            'helm', 'template', 'test', str(chart), '--namespace', 'ioc-enforcement',
+            'helm', 'template', release, str(chart), '--namespace', namespace,
             '-f', str(chart / 'tests/operator-values.yaml'),
             '--set-json', 'operator.workloadNamespaces=["ioc-enforcement"]',
             '--set-json', 'nodeGuard=' + json.dumps(guard),
         ], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return [obj for obj in yaml.safe_load_all(result.stdout) if obj]
+
+    def test_owner_is_bound_to_release_and_namespace_in_both_charts(self):
+        for chart in CHARTS:
+            owners = set()
+            for release, namespace in (('test', 'ioc-enforcement'), ('other', 'ioc-enforcement'), ('test', 'other')):
+                docs = self.render(chart, release=release, namespace=namespace)
+                config = next(obj for obj in docs
+                              if obj['kind'] == 'ConfigMap' and 'plugin.json' in obj.get('data', {}))
+                owner = json.loads(config['data']['plugin.json'])['owner']
+                self.assertEqual(owner, f'{namespace}/{release}')
+                owners.add(owner)
+            self.assertEqual(len(owners), 3)
 
     def test_installer_can_bootstrap_inside_a_guarded_namespace(self):
         for chart in CHARTS:
@@ -60,3 +76,65 @@ class NodeGuardChartTests(unittest.TestCase):
                             and obj['metadata'].get('labels', {}).get('app.kubernetes.io/instance') == 'test'}
                 self.assertIn('test-ioc-enforcement-proxy-node-guard', selected)
                 self.assertIn('ioc-enforcement-proxy-operator', selected)
+
+    def test_config_is_immutable_versioned_and_changes_pod_at_fixed_image(self):
+        for chart in CHARTS:
+            with self.subTest(chart=chart):
+                docs = self.render(chart)
+                changed = self.render(chart, dnsIPs=['10.96.0.10'])
+                config = next(o for o in docs if o['kind'] == 'ConfigMap' and 'plugin.json' in o.get('data', {}))
+                old_name = 'test-ioc-enforcement-proxy-node-guard'
+                self.assertNotEqual(config['metadata']['name'], old_name)
+                self.assertTrue(config['immutable'])
+                pod = next(o['spec']['template'] for o in docs if o['kind'] == 'DaemonSet')
+                new_pod = next(o['spec']['template'] for o in changed if o['kind'] == 'DaemonSet')
+                self.assertNotEqual(pod, new_pod)
+                self.assertEqual(pod['spec']['containers'][0]['image'], new_pod['spec']['containers'][0]['image'])
+                self.assertEqual(pod['metadata']['annotations']['ioc.cisco.com/node-guard-ownership'], 'cluster-v1')
+                self.assertEqual(next(v for v in pod['spec']['volumes'] if v['name'] == 'settings')['configMap']['name'],
+                                 config['metadata']['name'])
+                command = pod['spec']['containers'][0]['command']
+                main = Mock()
+                with patch('runpy.run_path', return_value={'main': main}), self.assertRaisesRegex(SystemExit, 'incompatible'):
+                    exec(command[2], {})
+                main.assert_not_called()
+                with patch('runpy.run_path', return_value={'main': main, 'OWNERSHIP_PROTOCOL': 'cluster-v1'}):
+                    exec(command[2], {})
+                main.assert_called_once()
+
+    def test_cluster_claim_rbac_is_create_and_exact_get_only(self):
+        for chart in CHARTS:
+            docs = self.render(chart)
+            role = next(o for o in docs if o['kind'] == 'Role' and o['metadata']['namespace'] == 'kube-system')
+            self.assertEqual(role['rules'], [
+                {'apiGroups': ['coordination.k8s.io'], 'resources': ['leases'],
+                 'resourceNames': ['ioc-node-guard-owner'], 'verbs': ['get']},
+                {'apiGroups': ['coordination.k8s.io'], 'resources': ['leases'], 'verbs': ['create']},
+            ])
+            self.assertFalse(any(o['kind'] == 'Lease' for o in docs))
+            other = self.render(chart, namespace='other')
+            other_role = next(o for o in other if o['kind'] == 'Role' and o['metadata']['namespace'] == 'kube-system')
+            self.assertNotEqual(role['metadata']['name'], other_role['metadata']['name'])
+
+    def test_migration_requires_both_legacy_daemonsets_and_pods_to_drain(self):
+        for chart in CHARTS:
+            # Exercise the exact lookup-result validator without a live cluster.
+            with tempfile.TemporaryDirectory() as directory:
+                target = Path(directory) / 'chart'
+                shutil.copytree(chart, target)
+                (target / 'templates/migration-test.yaml').write_text(
+                    '{{ include "nodeGuard.requireDrainedLegacy" .Values.migrationObjects }}')
+                for kind in ('DaemonSet', 'Pod'):
+                    for current in (False, True):
+                        obj = {'kind': kind, 'metadata': {'labels': {'app.kubernetes.io/component': 'ioc-node-guard'}}}
+                        if current:
+                            obj['metadata']['annotations'] = {'ioc.cisco.com/node-guard-ownership': 'cluster-v1'}
+                        result = subprocess.run(['helm', 'template', 'test', str(target),
+                                                 '-f', str(target / 'tests/operator-values.yaml'),
+                                                 '--set-json', 'migrationObjects=' + json.dumps([obj])],
+                                                text=True, capture_output=True)
+                        if current:
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                        else:
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn('Drain and retire all legacy', result.stderr)
