@@ -4,7 +4,7 @@
 // Keep these names aligned with the unconditional jobs in ci.yml. Matrix
 // aggregators require success from every native build and integration suite.
 const required = [
-  'Workflow and script checks', 'Go lint', 'Go test', 'Proto checks',
+  'Workflow and script checks', 'CLI package', 'Go lint', 'Go test', 'Proto checks',
   'Rust/Wasm test', 'SHADi Rust workspace', 'Container build',
   'Demo applications', 'Envoy ABI (linux/amd64)', 'Envoy ABI (linux/arm64)',
   'Helm deployment checks', 'Shared integration fixtures',

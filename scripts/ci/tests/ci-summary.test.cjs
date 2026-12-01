@@ -32,7 +32,7 @@ test('pending checks are awaited and successful, neutral and skipped are accepte
 // These gates cover the native build and integration matrices through their
 // aggregators, plus each independent validation job.
 const requiredNames = [
-  'Workflow and script checks', 'Go lint', 'Go test', 'Proto checks',
+  'Workflow and script checks', 'CLI package', 'Go lint', 'Go test', 'Proto checks',
   'Rust/Wasm test', 'SHADi Rust workspace', 'Container build',
   'Demo applications', 'Envoy ABI (linux/amd64)', 'Envoy ABI (linux/arm64)',
   'Helm deployment checks', 'Shared integration fixtures',
