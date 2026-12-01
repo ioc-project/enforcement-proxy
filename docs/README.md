@@ -62,8 +62,9 @@ baseline. It refuses a changed main, manual edits to the snapshot, or missing ma
 Review the resulting diff before an authorized commit/push.
 
 `generate_docs.py --check` compares deterministic output without writing. The consistency checker
-validates export IDs, generated views, local Markdown links/anchors, matching agent instructions
-and required headings. It cannot prove architectural truth or live runtime behavior.
+validates export IDs, generated views and local Markdown links/anchors. It does not
+require a mirrored agent-instruction file or prescribed section headings, and cannot
+prove architectural truth or live runtime behavior.
 The generated timestamp is derived from the exported records, not the machine clock.
 
 ## Beads synchronization

@@ -76,6 +76,15 @@ The [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/depl
 installs the installation controller; it deploys no database, audit service or UI. CFN,
 SCOPE and Istio are external.
 
+**Prepare the node guard first.** The
+[native containment guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/node-guard/README.md#installation-inputs)
+defines the administrator-owned signing Secret, public key, immutable guard and
+derivative proxy artifacts, exact CNI conflist and approved DNS Service/endpoint IPs.
+Enable and configure the chart's `nodeGuard` values and qualify that platform before
+enrolling protected workloads. Istio and NetworkPolicy alone do not satisfy this
+profile's startup fencing contract. The following is the **operator/identity portion**
+of the values, not a complete installation file:
+
 ```yaml
 operator:
   enabled: true

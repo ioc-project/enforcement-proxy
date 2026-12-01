@@ -71,6 +71,10 @@ receiver gate, MLS or non-bypassability claim.
 ## Run
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
+export PYTHON="$PWD/.venv/bin/python"
+"$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt
 cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
 chmod 600 demos/docker-compose/noa/.env
 # Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
@@ -81,6 +85,9 @@ make demo name=noa adapter=envoy action=verify
 make demo name=noa adapter=envoy action=status
 make demo name=noa adapter=envoy action=down
 ```
+
+Run from the repository root and re-activate the environment in new terminals;
+system Python installations may reject global `pip install` as externally managed.
 
 Use `adapter=shadi` or `adapter=openshell` for the other adapters. `images=pull` acquires published
 enforcement components; application wrappers and the UI still build locally.
@@ -188,6 +195,26 @@ existing adapter connection recover; it does not restart an adapter manually.
 `reset` explains CFN audit ownership without deleting records or other data.
 
 ## Verification and evidence
+
+### Docker address-pool exhaustion
+
+If startup reports `all predefined address pools have been fully subnetted`, it
+cannot create the isolated workload networks. This is a Docker host capacity
+failure, not an authorization result. Inspect existing resources before retrying:
+
+```sh
+docker network ls
+docker ps -a
+docker network inspect <candidate-network>
+```
+
+Retire old demos through their owning launcher first. Remove only networks you
+have confirmed are no longer needed, or explicitly authorize `docker network
+prune` for the whole host. Even an unused network may be expected by a stopped
+stack. Do not delete database volumes to solve address-pool exhaustion. Retry
+`up`, then `verify`; startup alone does not establish enforcement.
+
+### Acceptance
 
 Run `action=verify` after startup; native telemetry, real CF/CE decisions and
 independent execution counters remain part of acceptance. Audit assertions read
