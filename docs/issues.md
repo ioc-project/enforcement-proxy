@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-30T16:46:30Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-11-30T20:23:06Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -91,6 +91,7 @@ This is local exported work state, not live remote state or runtime verification
 | `7jmt` | Refresh SHADi MAS base image and bound observation error diagnostics | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `7yzq` | Native MCP SHADi blocked calls lose linked response observations | closed | P2 | — | — |
 | `7zig` | Fix Rust formatting failure in SHADi session carrier test | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `8lj0` | Keep native demo registries available across imports and Pod replacement | closed | P2 | copasseron | — |
 | `betn` | Make NOA CFN audit pagination stable during concurrent append | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | closed | P2 | — | — |
 | `e9qj` | Correct recovered SHADi audit status and obsolete Minikube backend documentation | closed | P2 | Rafael Silva (rafaelsi) | — |

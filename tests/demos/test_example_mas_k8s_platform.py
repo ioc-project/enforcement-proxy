@@ -83,7 +83,7 @@ class PlatformRenderTest(unittest.TestCase):
     def test_config_mounts_persistent_claims_and_secret_references_resolve(self):
         configs = {item['metadata']['name']: item['data'] for item in self.objects if item['kind'] == 'ConfigMap'}
         claims = {item['metadata']['name']: item for item in self.objects if item['kind'] == 'PersistentVolumeClaim'}
-        self.assertEqual(set(claims), {'ioc-scale-db-data', 'clickhouse-server-data', 'neo4j-data'})
+        self.assertEqual(set(claims), {'ioc-scale-db-data', 'clickhouse-server-data', 'neo4j-data', 'demo-registry'})
         for claim in claims.values():
             self.assertEqual(claim['metadata']['annotations']['helm.sh/resource-policy'], 'keep')
         secret_keys = set()
