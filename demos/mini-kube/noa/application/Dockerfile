@@ -6,7 +6,7 @@
 # execution receipts. Native adapters use the controller's POSIX fence.
 ARG MAS_IMAGE
 FROM ${MAS_IMAGE} AS runtime
-COPY --chown=user:user noa_demo /demo-runtime/noa_demo
+COPY --chown=noa:noa noa_demo /demo-runtime/noa_demo
 ENV PYTHONPATH=/demo-runtime PYTHONDONTWRITEBYTECODE=1
 RUN test -x /bin/sh && test -x /bin/sleep
 HEALTHCHECK --interval=3s --timeout=3s --start-period=15s --retries=60 \
@@ -22,14 +22,14 @@ FROM runtime AS openshell
 CMD ["/app/bin/python", "-m", "noa_demo.openshell"]
 
 FROM openshell AS test-openshell
-COPY --chown=user:user tests /demo-runtime/tests
+COPY --chown=noa:noa tests /demo-runtime/tests
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v
 
 FROM envoy AS test-envoy
-COPY --chown=user:user tests /demo-runtime/tests
+COPY --chown=noa:noa tests /demo-runtime/tests
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v \
     && /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_ingress.py -v
 
 FROM shadi AS test-shadi
-COPY --chown=user:user tests /demo-runtime/tests
+COPY --chown=noa:noa tests /demo-runtime/tests
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -v

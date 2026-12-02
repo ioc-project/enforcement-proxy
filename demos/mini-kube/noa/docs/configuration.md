@@ -12,6 +12,15 @@ Minikube owns its application, UI, provisioning, verification and Helm assets.
 Native defaults live in
 `config/defaults.json` and `helm/values.yaml`.
 
+The NOA base defaults to `ghcr.io/ioc-project/noa-trip-planner-a2a:latest` from the
+[Cognition Fabric sample](https://github.com/ioc-project/cognition-fabric/tree/main/samples/noa-trip-planner-a2a),
+requiring the publication introduced by [CF PR #189](https://github.com/ioc-project/cognition-fabric/pull/189).
+Use `DEMO_MAS_IMAGE` or the higher-precedence `NOA_K8S_IMAGE_NOA` to select a tag or
+digest. Update existing environment overrides when migrating from the OXP image.
+Derived application images require the base image's `noa` user/group. The native
+image loader pulls a missing base image but reuses a cached one; changing the
+default does not force a refresh of an already cached `latest` tag.
+
 The full native stack reserves 8 CPUs and 10 GiB for its Docker-backed Minikube
 node. Docker Desktop needs additional memory outside that node. The launcher
 raises smaller existing profile limits without recreating the node or its data;

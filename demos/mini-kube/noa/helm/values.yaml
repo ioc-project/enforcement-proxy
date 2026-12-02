@@ -65,7 +65,7 @@ images:
     repository: ioc-noa-mini-kube-operator
     tag: dev
   noa:
-    repository: ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a
+    repository: ghcr.io/ioc-project/noa-trip-planner-a2a
     tag: ${DEMO_MAS_TAG:-latest}
   demo-ce:
     repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-demo-ce/demo-ce
