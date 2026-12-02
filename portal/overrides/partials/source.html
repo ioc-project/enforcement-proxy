@@ -1,12 +1,23 @@
-<!--
- Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
- SPDX-License-Identifier: Apache-2.0
--->
-
-{# Private repositories cannot use the theme's anonymous GitHub statistics API. #}
-<a href="{{ config.repo_url }}" title="GitHub repository" class="md-source">
+{#-
+  Override of Material's partials/source.html (mkdocs-material 9.8.2): shows the repository
+  license under the repository name. Material only fills this widget with live GitHub facts
+  (stars, forks, ...), so the license, which is a static fact of this repo, is added here.
+  Kept static: no GitHub API request is needed to render the license.
+  Derived from mkdocs-material (https://github.com/squidfunk/mkdocs-material), MIT License,
+  Copyright (c) 2016-2025 Martin Donath. Full notice in ../LICENSE.
+  SPDX-License-Identifier: MIT
+-#}
+<a href="{{ config.repo_url }}" title="{{ lang.t('source') }}" class="md-source">
   <div class="md-source__icon md-icon" aria-hidden="true">
-    {% include ".icons/fontawesome/brands/github.svg" %}
+    {% set icon = config.theme.icon.repo or "fontawesome/brands/git-alt" %}
+    {% include ".icons/" ~ icon ~ ".svg" %}
   </div>
-  <div class="md-source__repository">{{ config.repo_name }}</div>
+  <div class="md-source__repository">
+    {{ config.repo_name }}
+    {% if config.extra.repo_license %}
+    <ul class="md-source__facts md-source__facts--license">
+      <li class="md-source__fact">{{ config.extra.repo_license }}</li>
+    </ul>
+    {% endif %}
+  </div>
 </a>

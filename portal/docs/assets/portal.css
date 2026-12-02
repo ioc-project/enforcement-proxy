@@ -1,15 +1,15 @@
 /* Copyright (c) 2026 Cisco Systems, Inc. and its affiliates */
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* Portal additions on top of the shared CLI palette in ioc.css. */
+/* Enforcement-specific additions to the shared IoC template in ioc.css. */
 .md-typeset .mermaid { margin: 1.4em 0; text-align: center; }
-.md-typeset .ioc-status { display: inline-block; font-size: .6rem; font-weight: 700; letter-spacing: .08em;
+.md-typeset .ioc-status { display: inline-block; font-size: .6rem; font-weight: 700; letter-spacing: 0;
   text-transform: uppercase; border-radius: 2rem; padding: .1rem .6rem; margin-right: .35rem;
-  border: 1px solid rgba(255,255,255,.14); color: #b6c5d9; }
-.md-typeset .ioc-status--release { border-color: #2b82f6; color: #8fc1ff; }
-.md-typeset .ioc-status--experimental { border-color: #d9a441; color: #f0c674; }
-.md-typeset .ioc-status--later { border-color: rgba(255,255,255,.2); color: #7b8da7; }
-.md-typeset .grid.cards>ul>li>p:first-child strong { color: #f1f6ff; }
+  border: 1px solid var(--ioc-hair); color: var(--ioc-fg-dim); }
+.md-typeset .ioc-status--release { border-color: var(--ioc-cyan); color: var(--ioc-cyan-lt); }
+.md-typeset .ioc-status--experimental { border-color: var(--ioc-yellow); color: var(--ioc-yellow); }
+.md-typeset .ioc-status--later { border-color: var(--ioc-hair); color: var(--ioc-fg-dim); }
+.md-typeset .grid.cards>ul>li>p:first-child strong { color: var(--ioc-fg); }
 .md-typeset .grid.cards.ioc-flavors>ul>li { display: flex; flex-direction: column; gap: .7rem; min-width: 0; border-radius: .4rem; }
 .md-typeset .grid.cards.ioc-flavors>ul>li>p { margin: 0; }
 .md-typeset .ioc-flavors>ul>li>p:first-child { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
