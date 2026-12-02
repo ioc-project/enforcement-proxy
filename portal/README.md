@@ -20,10 +20,11 @@ pull request.
 ```sh
 make portal-install   # creates portal/.venv with the pinned Zensical release
 make portal           # strict build into portal/site
-make portal-serve     # live preview on http://127.0.0.1:8000
+make portal-serve     # live preview on http://127.0.0.1:8000/enforcement-proxy/
 ```
 
 `portal/site/` is build output and is ignored by Git.
+If port 8000 is occupied, use `make portal-serve PORTAL_ADDR=127.0.0.1:8001`.
 
 ## Layout
 
@@ -35,7 +36,33 @@ make portal-serve     # live preview on http://127.0.0.1:8000
 | `docs/flavors/` | Flavor comparison and the Sidecar and OpenShell technical specifications |
 | `docs/quickstart/noa.md` | NOA demo quick start for Docker Compose and Minikube |
 | `docs/reference.md` | Links to specifications, ADRs and install guides |
-| `docs/assets/`, `overrides/` | Theme, shared with the CLI documentation styling |
+| `docs/assets/`, `overrides/` | Shared IoC/Outshift template and enforcement-specific styles |
+
+## Shared documentation template
+
+The public portal uses the IoC/Outshift template from
+[Cognition Fabric](https://ioc-project.github.io/cognition-fabric/) on the existing
+Zensical toolchain. Its `classic` variant preserves Material's layout; there is no
+generator migration or new build dependency.
+The reference is [CF commit 1a1fcf7](https://github.com/ioc-project/cognition-fabric/tree/1a1fcf76b60cf3481e53702c5546774a760b2548):
+
+- `overrides/partials/{header,nav,source}.html` and the Outshift logo come from CF,
+  with Zensical's search integration and accessible labels retained.
+  Material's MIT notice is retained in [overrides/LICENSE](overrides/LICENSE).
+- `docs/assets/ioc.css` adapts its common palette, typography, navigation, tables and
+  controls. CF-only interactive diagrams and page styles are not copied.
+- `docs/assets/portal.css` retains the proxy's aligned flavor cards and equal-width
+  guarantees table. Existing pages, anchors and Mermaid diagrams remain in place.
+
+There is no build dependency on another checkout. When upgrading the template, compare
+the pinned CF overrides with Zensical's current templates and verify navigation, search,
+diagrams and narrow-screen layouts. The logo remains a Cisco/Outshift brand asset.
+Analytics, consent settings and dynamic GitHub statistics are deliberately not copied;
+the repository/license link is static. The configured Inter and Roboto Mono web fonts
+follow CF's typography; the generator handles their assets and the Mermaid runtime.
+
+The separate CLI documentation under `cli/` continues to use Zensical; this change
+does not affect the CLI package or runtime.
 
 ## Publication
 

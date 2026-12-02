@@ -1,27 +1,22 @@
----
-hide:
-  - toc
----
-
 <!--
 Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 SPDX-License-Identifier: Apache-2.0
 -->
 
-<div class="ioc-hero" markdown>
-<div class="ioc-eyebrow">INTERNET OF COGNITION / ENFORCEMENT</div>
+<a id="cognition-fabric-decisionsapplied-in-path"></a>
 
-# Cognition Fabric decisions,<br><span>applied in path.</span>
+# IoC Enforcement Proxy
 
 IoC Enforcement Proxy holds an agent interaction before it takes effect, asks the
 Cognition Fabric (CF) for a disposition, applies **allow** or **block**, and sends the
 audit evidence to CFN. CF owns policy, context and Cognition Engine orchestration; the
 proxy only applies what CF decides.
 
+<div class="button-row" markdown>
+
 [Run the NOA demo →](quickstart/noa.md){ .md-button .md-button--primary }
 [See how it plugs into IoC](integration.md){ .md-button }
 
-<div class="ioc-pills"><span>ioc.cf.enforcement.v1</span><span>allow / block</span><span>fail-closed by default</span><span>Sidecar · OpenShell</span><span>Apache-2.0</span></div>
 </div>
 
 ## Where it sits in IoC
