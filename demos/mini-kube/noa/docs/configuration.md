@@ -21,6 +21,12 @@ Derived application images require the base image's `noa` user/group. The native
 image loader pulls a missing base image but reuses a cached one; changing the
 default does not force a refresh of an already cached `latest` tag.
 
+The native SHADi wrapper binds the shared `noa_trip_planner.http_clients` model
+factory to the generated Unix provider socket. Both moderator and specialist
+clients retain upstream model configuration and Observe tracing; the wrapper
+restores the original settings and closes its HTTP clients when the application
+lifespan exits, including on startup failure.
+
 The full native stack reserves 8 CPUs and 10 GiB for its Docker-backed Minikube
 node. Docker Desktop needs additional memory outside that node. The launcher
 raises smaller existing profile limits without recreating the node or its data;
