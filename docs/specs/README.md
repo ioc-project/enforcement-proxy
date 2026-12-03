@@ -19,7 +19,7 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 | [SHADi sender verifier](shadi-verifier.md)      | Sender-only adapter postponed from the December release (ADR 0045), mTLS identity binding, activity/send correlation and linked replies |
 | [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
 | [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
-| [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and its distinction from application/boundary OTLP publication |
+| [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and application-owned SCOPE evidence |
 
 The [generic setup CLI](../../cli/README.md) enrolls owner-supplied native Compose or Kubernetes
 workloads using bundled resources and published images. It can also provision CF/SCOPE and manage

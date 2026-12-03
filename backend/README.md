@@ -20,7 +20,7 @@ BFF, settings/query API or proxy-owned protobuf service. CFN owns audit persiste
 - `internal/auditcodec`: CF-owned protobuf conversion and domain validation.
 - `internal/transporttls`: private transport TLS helpers retained for SHADi.
 - `internal/runtimeconfig`: enforcement and direct CFN delivery configuration.
-- `internal/activity`: proposed-activity spans and bounded OTLP export.
+- `internal/activity`: activity types and publisher interface used by the SHADi provider.
 - `internal/operator`, `internal/reconciler`, `cmd/ioc-operator`: scoped workload adoption and protected installation lifecycle.
 
 Envoy, SHADi and OpenShell share the Go core and audit delivery. Trusted Rust hosts own SLIM
@@ -40,7 +40,7 @@ CF protobufs come from the pinned upstream Go module.
 | `internal/reconciler` | Stateful installation supervisor with `declaration`, `environment`, `plan`, `material` and `docker/openshell` packages. The Envoy bootstrap belongs to `plan/templates`; see [reconciliation ownership](internal/reconciler/README.md). |
 | `internal/{activity,auditcodec,auditdelivery,logging,protocolcontext,runtimeconfig,runtimegate,transporttls}` | Focused shared runtime services. Each package owns one concern; adapter-specific setup stays with its controller. |
 | `tests/support/auditpipeline` | Audit-pipeline helpers shared by tests. |
-| `tests/fixtures/{adaptersetup,boundaryfixture,composedfixture,tracebridgefixture}` | Independent executable qualification fixtures. Keep fixture-specific helpers/tests together. |
+| `tests/fixtures/{adaptersetup,authorizationfixture,composedfixture,tracebridgefixture}` | Independent executable qualification fixtures. Keep fixture-specific helpers/tests together. |
 | `pkg/cfenforcement` | Stable public CF enforcement/audit client package. |
 | `tests/integration/{operator,cfenforcement}` | Opt-in suites against actual Kubernetes workloads and CF services. |
 | `bpf/mcp_ingress` | One kernel feature with its C loader, shell lifecycle and boundary documentation. |

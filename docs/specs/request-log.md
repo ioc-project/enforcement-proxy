@@ -196,11 +196,9 @@ qualification. Named demo campaigns must separately verify the run's records thr
 `middleware_response_observation` (field 28). Absence preserves the existing final-mediation
 semantics above, including Envoy's upstream-invocation validation.
 
-Optional boundary publication diagnostics use `boundary_evidence` (field 26), outside
-the observation oneof. Fields 24 and 25 remain reserved for the SHADi variants above.
-The Kubernetes NOA white-box profile does not enable boundary publication:
-its proposed activity is application-owned. CF owns compatibility and validation for the pinned
-wire schema; do not reinterpret an unknown variant as a supported observation.
+`boundary_evidence` (field 26) is outside the observation oneof and carries existing evidence
+from supported adapters. CF owns compatibility and validation for the pinned
+wire schema. Consumers should handle unknown variants as unsupported.
 
 An authorization record describes a completed sender authorization, **not agent
 execution**. It preserves CF's returned disposition and any failure classification,

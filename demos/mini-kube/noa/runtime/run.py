@@ -361,7 +361,7 @@ def build_qualification_fixture(directory):
             '--mount', f'type=bind,src={directory.resolve()},dst=/out',
             '--workdir', '/src', '--env', 'GOTOOLCHAIN=local', '--env', 'GOCACHE=/out/go-cache',
             '--env', 'GOPROXY=off', '--env', 'GOSUMDB=off', 'golang:1.26.11-bookworm', 'sh', '-ec',
-            'CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./tests/fixtures/boundaryfixture')
+            'CGO_ENABLED=0 go build -trimpath -o /out/authorizationfixture ./tests/fixtures/authorizationfixture')
 
 
 def prepare_qualification(directory):
@@ -514,8 +514,8 @@ def qualify_release(cluster, images=None):
         cluster, command, IMAGE_SOURCES['envoy-runtime'], images['envoy-runtime'], OPERATOR_NAMESPACE)
     directory = Path(ENV.get('NOA_K8S_LINUX_DIR') or ROOT / 'integration-results/noa-mini-kube-build') / 'qualification'
     prepare_qualification(directory)
-    print(command(sys.executable, ROOT / 'scripts/integration/boundary_envoy_e2e.py',
-                  '--plugin', directory / 'ioc_sidecar_core.so', '--fixture-binary', directory / 'boundaryfixture',
+    print(command(sys.executable, ROOT / 'scripts/integration/envoy_authorization_e2e.py',
+                  '--plugin', directory / 'ioc_sidecar_core.so', '--fixture-binary', directory / 'authorizationfixture',
                   '--envoy-image', proxy_image, '--envoy-platform', proxy_platform), flush=True)
     for name in ('plugin', 'wasm'):
         if not re.fullmatch(r'[^\s]+@sha256:[a-f0-9]{64}', images.get(name, '')):
@@ -745,8 +745,7 @@ def activate(cluster, images, mas_id):
         "image": {"repository": "localhost:5000/operator", "tag": operator_tag, "pullPolicy": "IfNotPresent"},
         "workloadNamespaces": [NAMESPACE], "release": {"bundleConfigMap": "demo-release"},
         "istio": {"telemetryProvider": "noa-otel"}, "development": {"allowInsecure": True},
-        "runtime": {"BOUNDARY_ACTIVITY_ENABLED": "false",
-            **settings.runtime(ENV, ADAPTER)},
+        "runtime": settings.runtime(ENV, ADAPTER),
         "identities": {"noa-identities": declaration}}
     if ADAPTER == "envoy":
         operator_values["runtime"]["MCP_GUARD_IMAGE"] = images["mcp-guard"]

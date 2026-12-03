@@ -251,9 +251,7 @@ active merge dependency.
 ## Retired dependencies
 
 The original full OXP tracing path was replaced by the deferred CF tracing target (ADR 0009).
-Current optional Envoy boundary publication sends proposed-activity spans through OTLP;
-it does not implement that CF tracing RPC or query SCOPE. Direct Cognition Store reads were
-removed from proxy responsibilities; CEs/CF own context. The proxy-owned eBPF tracing loader
+Envoy uses external activity references. CF and CEs own Cognition Store reads. The proxy-owned eBPF tracing loader
 is retired (0018); the scoped NOA MCP ingress guard is a separate packet-isolation feature.
 Native Rust data-plane hosting was superseded by Go (0030). Historical ADRs retain those decisions.
 

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	pluginconfig "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/config"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/cmd/ioc-sidecar-core/internal/host"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditdelivery"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
@@ -86,29 +85,6 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 			return nil, fmt.Errorf("local workload routes require protected outbound binding")
 		}
 	}
-	var producer *activity.Producer
-	var boundary *mediation.Boundary
-	for _, route := range routes.Routes {
-		if route.ActivityProfile == "boundary" && runtime.Boundary == nil {
-			return nil, fmt.Errorf("boundary route requires BOUNDARY_ACTIVITY_ENABLED and Collector configuration")
-		}
-	}
-	if runtime.Boundary != nil {
-		cfg := runtime.Boundary
-		producer, err = activity.New(cfg.Publisher)
-		if err != nil {
-			return nil, err
-		}
-		defer func() {
-			if err != nil {
-				_ = producer.Close()
-			}
-		}()
-		boundary, err = mediation.NewBoundary(producer, cfg.HoldBudget, cfg.ExportBudget, cfg.DecisionReserve, cfg.MaxConcurrent)
-		if err != nil {
-			return nil, err
-		}
-	}
 	client, err := cf.Dial(context.Background(), runtime.CF)
 	if err != nil {
 		slog.Warn("CF unavailable during sidecar startup; mediation will apply the configured failure posture until it recovers", "error", err)
@@ -126,8 +102,8 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	}()
 	return &parsedConfig{
 		localBinding: plugin.LocalWorkloadBinding,
-		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
-		resources:    &host.Resources{Activation: activationCloser, Client: client, AuditDelivery: delivery, Publisher: producer, BeforeClose: deliveryMetrics.Disable},
+		filterConfig: envoy.Config{ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), ActivationGate: activation},
+		resources:    &host.Resources{Activation: activationCloser, Client: client, AuditDelivery: delivery, BeforeClose: deliveryMetrics.Disable},
 	}, nil
 }
 

@@ -334,7 +334,7 @@ func (c RouteTable) validate() error {
 		if route.ItemKind != cf.ItemKindL9Message && route.ItemKind != cf.ItemKindToolCall {
 			return fmt.Errorf("sidecar config: item_kind must be l9_message or tool_call for %q", route.Path)
 		}
-		if route.ActivityProfile != "" && route.ActivityProfile != "external" && route.ActivityProfile != "boundary" {
+		if route.ActivityProfile != "" && route.ActivityProfile != "external" {
 			return fmt.Errorf("sidecar config: unknown activity_profile for %q", route.Path)
 		}
 		methods := map[string]bool{}

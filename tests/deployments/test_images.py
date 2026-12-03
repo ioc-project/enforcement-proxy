@@ -706,7 +706,6 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--set", "operator.workloadNamespaces={application}",
                 "--set", "operator.release.bundleConfigMap=qualified-release",
                 "--set", "operator.istio.telemetryProvider=otel",
-                "--set-string", "operator.runtime.BOUNDARY_ACTIVITY_ENABLED=false",
                 "--set", "operator.runtime.CF_ENFORCEMENT_ADDRESS=cf.example.org:443",
             ], text=True, capture_output=True)
             self.assertEqual(render.returncode, 0, render.stderr)

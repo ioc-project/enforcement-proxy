@@ -32,8 +32,6 @@ construct a replacement `traceparent`. Empty, duplicate or malformed original HT
 carriers are not repaired by this fallback. Provider and sampling settings are unchanged.
 Standalone legacy bootstraps retain their existing missing-carrier generation.
 
-Boundary publication can use the bridged IDs as a correlation-only parent without
-an invented transport carrier. Its explicit evidence-sampling policy remains independent.
 Native Observe activity references are still application-owned; transport correlation
 alone does not establish a valid protected activity or queryable evidence. See the
 [operator configuration](../../deployments/helm/ioc-enforcement-proxy/operator.md#istio-transport-correlation)
@@ -55,14 +53,6 @@ A generated ID or telemetry flush is not proof of visibility or completeness.
 Keep protocol activity context separate from transport/proxy spans; evidence scope, provenance,
 privacy and readiness are specified in the
 [enforcement contract](enforcement-contract.md#activity-span-reference-target).
-
-External-reference routes forward application-owned references. Optional Envoy
-boundary routes instead publish a completed proposed-activity SDK span through
-OTLP/HTTP to a configured Collector before CF evaluation. This is implemented in
-`backend/internal/activity`; it is not an implementation of `ioc.cf.tracing.v1`
-and does not add a proxy SCOPE read client. Collector acknowledgement alone does not
-prove that CF/CE can retrieve semantically sufficient evidence. See the
-[activity contract](enforcement-contract.md#activity-span-reference-target).
 
 The historical AgentBridge demo used a custom completed proposed span and OXP REST reads;
 that publisher was removed on 2026-10-14. Current demo evidence comes from application/Observe

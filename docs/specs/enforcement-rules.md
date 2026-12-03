@@ -7,8 +7,8 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 ## The loop
 
 1. Select a configured, visible interaction and hold it before upstream execution.
-2. Submit references and registered metadata to CF. Message bytes are excluded from `GetDisposition`;
-   audit capture and optional boundary OTLP publication are separate paths.
+2. Submit references and registered metadata to CF. Message bytes are excluded from `GetDisposition`.
+   Audit capture records the observed interaction for asynchronous CFN delivery.
    The [activity-span target](enforcement-contract.md#activity-span-reference-target) preserves
    the application's trace/span pair; application/SCOPE evidence must be ready before authorization.
    The published CF payload carries the trace/span pair and all three configured identities.
@@ -18,9 +18,8 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 5. Enqueue evidence asynchronously. Envoy finalizes a transport outcome; SHADi and OpenShell record
    authorization separately from later sender or middleware response observations.
 
-External-reference routes use application-owned evidence. Optional Envoy boundary routes publish
-a completed proposed-activity span before CF evaluation; Collector acknowledgement alone does
-not establish CF/CE readiness. Post-apply audit must not be confused with pre-decision input. SLIM message framing avoids HTTP
+External-reference routes use application-owned evidence before CF evaluation. The proxy records
+the applied outcome after evaluation. SLIM message framing avoids HTTP
 stream reassembly but still has memory, crypto, serialization, scheduling and transport costs.
 
 ## Dispositions

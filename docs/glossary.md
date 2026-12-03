@@ -93,9 +93,8 @@ Cognition Fabric: the proxy’s fabric counterparty, owning context and CE orche
 
 ## CF ingestion
 
-Fabric-side acceptance/indexing of content or events. The proxy does not implement the
-deferred CF tracing RPC. It does append audit records directly to CFN; optional Envoy
-boundary routes publish proposed-activity spans through OTLP before CF evaluation.
+Fabric-side acceptance and indexing of content or events. The proxy appends audit records
+directly to CFN. The CF tracing RPC remains deferred.
 Pre-decision availability and exact call/session binding were confirmed proven by Rafael
 on 2026-10-28 (`2my.4`, `3aam` closed); production release qualification remains separate.
 
@@ -310,8 +309,8 @@ A charter section: the plausible graduation paths that may emerge from the work.
 
 [Observability project](https://github.com/ioc-project/scope), formerly OXP.
 The managed CF integration deploys `ioc-analytics-api`, normalization and an event
-exporter. The proxy can publish optional Envoy boundary telemetry to a configured
-OTLP endpoint; CF and the CE own context retrieval. See the
+exporter. Application instrumentation supplies Envoy decision evidence through OTLP.
+CF and the CE own context retrieval. See the
 [SCOPE integration](dependencies.md#scope-cognition-fabric-integration).
 
 ## OXP

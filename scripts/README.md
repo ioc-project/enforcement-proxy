@@ -107,7 +107,7 @@ runtime is the digest-pinned Istio proxy; `--envoy-image` is an explicit overrid
 Evidence includes artifact hashes, bootstrap/config dump, exact submitted bodies,
 filter logs, CF requests, audit records, counted upstream headers/bodies and decoded
 OTLP spans. Cases cover sampled/unsampled roots, fixed carriers and tracestate,
-malformed/duplicate/empty carriers, spoofed internal headers and boundary child links.
+malformed/duplicate/empty carriers and spoofed internal headers.
 Provider-default exporter batching is retained; only the fixture listeners' sampling
 percentages differ to exercise both decisions.
 

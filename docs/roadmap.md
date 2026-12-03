@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-03T09:59:05Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T11:14:42Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -95,7 +95,7 @@ BFF and settings APIs. The [audit specification](specs/audit-persistence-setting
 separates those local results from remaining release-profile audit qualification (`hck.2`),
 production CFN/CE compatibility (`hck.1`) and packaging/transport qualification (`vpf.2`).
 SHADi production identity/MLS and supported upstream MCP integration follow its later release.
-Scoped operator adoption, NOA Minikube parity and optional Envoy boundary publication are
+Scoped operator adoption and NOA Minikube parity are
 implemented; production outbound identity qualification remains separate. Automatic injection
 does not gate December. Full CF tracing remains deferred, not a December prerequisite.
 Inspect [actions](actions.md) for actual issue prerequisites.
