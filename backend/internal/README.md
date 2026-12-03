@@ -19,7 +19,7 @@ hosts own SHADi/SLIM transport outside the Go backend.
 | `adapters/envoy/{activitycontext,routing}` | Activity carriers/span context and route/peer configuration |
 | `adapters/openshell/{authentication,configuration}` | JWT authentication and protected middleware configuration |
 | `adapters/shadi/{configuration,diagnostics}` | Verifier configuration and delivery/health diagnostics |
-| `activity` | Optional Envoy proposed-activity publication through OTLP before CF evaluation |
+| `activity` | Activity snapshot, reference and publisher interface used by the SHADi provider |
 | `operator` | Stable Kubernetes operator API facade |
 | `operator/controller` | Scoped identity adoption, adapter setup, physical qualification and lifecycle |
 | `operator/probe` | Native Pod probes and successful observations scoped to one reconciliation |

@@ -20,7 +20,7 @@ BFF, settings/query API or proxy-owned protobuf service. CFN owns audit persiste
 - `internal/auditcodec`: CF-owned protobuf conversion and domain validation.
 - `internal/transporttls`: private transport TLS helpers retained for SHADi.
 - `internal/runtimeconfig`: enforcement and direct CFN delivery configuration.
-- `internal/activity`: proposed-activity spans and bounded OTLP export.
+- `internal/activity`: activity types and publisher interface used by the SHADi provider.
 - `internal/operator`, `internal/reconciler`, `cmd/ioc-operator`: scoped workload adoption and protected installation lifecycle.
 
 Envoy, SHADi and OpenShell share the Go core and audit delivery. Trusted Rust hosts own SLIM
