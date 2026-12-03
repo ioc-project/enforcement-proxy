@@ -7,8 +7,8 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 ## The loop
 
 1. Select a configured, visible interaction and hold it before upstream execution.
-2. Submit references and registered metadata to CF. Message bytes are excluded from `GetDisposition`;
-   audit capture and optional boundary OTLP publication are separate paths.
+2. Submit references and registered metadata to CF. Message bytes are excluded from `GetDisposition`.
+   Audit capture records the observed interaction for asynchronous CFN delivery.
    The [activity-span target](enforcement-contract.md#activity-span-reference-target) preserves
    the application's trace/span pair; application/SCOPE evidence must be ready before authorization.
    The published CF payload carries the trace/span pair and all three configured identities.
