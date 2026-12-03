@@ -118,7 +118,7 @@ when the authorized Git commit reaches main.
 ## Publication
 
 The [documentation portal](../portal/README.md) is the public entry point. It summarizes
-the IoC integration, the two December flavors and the NOA quick start, and links back to these
+the IoC integration, the two December flavors, experimental SHADi/AgentBridge and the NOA quick start, and links back to these
 sources rather than restating them. Build it locally with `make portal`; the
 `docs-portal` workflow publishes it to GitHub Pages from `main`.
 

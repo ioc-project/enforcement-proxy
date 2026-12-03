@@ -7,8 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 
 The public documentation site for IoC Enforcement Proxy, published to GitHub Pages at
 <https://ioc-project.github.io/enforcement-proxy/>. It is a short, reader-facing summary:
-how the proxy integrates with IoC, technical specifications for the Sidecar (Envoy/Kubernetes)
-and OpenShell flavors, and a quick start for the NOA demo.
+how the proxy integrates with IoC, technical summaries for the Sidecar (Envoy/Kubernetes),
+OpenShell and experimental SHADi/AgentBridge flavors, and a quick start for the NOA demo.
+SHADi's page distinguishes upstream A2A support from the native MCP fork dependency;
+documenting it does not change the December release scope.
 
 The portal does not replace the repository documentation. Specifications, ADRs and component
 READMEs remain the sources of truth, and portal pages link to them instead of restating detail.
@@ -33,7 +35,7 @@ If port 8000 is occupied, use `make portal-serve PORTAL_ADDR=127.0.0.1:8001`.
 | `zensical.toml` | Site configuration and navigation |
 | `docs/index.md` | Overview and entry points |
 | `docs/integration.md` | CF/CFN contract, identity, failure posture, audit and trace context |
-| `docs/flavors/` | Flavor comparison and the Sidecar and OpenShell technical specifications |
+| `docs/flavors/` | Flavor comparison and Sidecar, OpenShell and experimental SHADi/AgentBridge technical summaries |
 | `docs/quickstart/noa.md` | NOA demo quick start for Docker Compose and Minikube |
 | `docs/reference.md` | Links to specifications, ADRs and install guides |
 | `docs/assets/`, `overrides/` | Shared IoC/Outshift template and enforcement-specific styles |
@@ -46,13 +48,20 @@ Zensical toolchain. Its `classic` variant preserves Material's layout; there is 
 generator migration or new build dependency.
 The reference is [CF commit 1a1fcf7](https://github.com/ioc-project/cognition-fabric/tree/1a1fcf76b60cf3481e53702c5546774a760b2548):
 
-- `overrides/partials/{header,nav,source}.html` and the Outshift logo come from CF,
+- `overrides/partials/{header,source}.html` and the Outshift logo come from CF,
   with Zensical's search integration and accessible labels retained.
   Material's MIT notice is retained in [overrides/LICENSE](overrides/LICENSE).
 - `docs/assets/ioc.css` adapts its common palette, typography, navigation, tables and
   controls. CF-only interactive diagrams and page styles are not copied.
 - `docs/assets/portal.css` retains the proxy's aligned flavor cards and equal-width
   guarantees table. Existing pages, anchors and Mermaid diagrams remain in place.
+
+Navigation uses Zensical's native expandable left tree, with the current page's
+headings and subheadings integrated beneath its title (`toc.integrate`). There are
+no horizontal section tabs or separate right-hand table of contents. Sections start
+expanded on desktop and remain collapsible; mobile uses the native navigation drawer.
+Keep `navigation.indexes` disabled: it is incompatible with the integrated table of
+contents. The flavor comparison remains an explicit page in the tree.
 
 There is no build dependency on another checkout. When upgrading the template, compare
 the pinned CF overrides with Zensical's current templates and verify navigation, search,

@@ -2,6 +2,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* Enforcement-specific additions to the shared IoC template in ioc.css. */
+.md-nav--primary .md-nav__link--active { font-weight: 600; }
+.md-nav--primary .md-nav--secondary { border-left: 2px solid var(--ioc-brd-30); margin-left: .6rem; padding-left: .3rem; }
+.md-nav--primary .md-nav--secondary .md-nav__link { font-size: .65rem; line-height: 1.5; }
 .md-typeset .mermaid { margin: 1.4em 0; text-align: center; }
 .md-typeset .ioc-status { display: inline-block; font-size: .6rem; font-weight: 700; letter-spacing: 0;
   text-transform: uppercase; border-radius: 2rem; padding: .1rem .6rem; margin-right: .35rem;
