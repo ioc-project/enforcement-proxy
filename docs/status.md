@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-03T09:59:05Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T11:14:42Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-50 active, 13 blocked, 12 deferred and 411 closed records.
+48 active, 13 blocked, 12 deferred and 413 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -31,19 +31,18 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `goak` | NOA Envoy mediation: current coverage and remaining qualification | open | P1 | Rafael Silva (rafaelsi) | — |
 | `hck.1` | Qualify the supported CFN and production CE release combination | open | P1 | jdiaconu | — |
 | `hck.2` | Qualify OpenShell CFN audit for the release profile | open | P1 | rafaelsi | — |
-| `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | open | P1 | Rafael Silva (rafaelsi) | — |
 
 ## Recently Resolved
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `s36` | Proposed Envoy boundary evidence publication — scope and readiness review | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `vqa1` | Assess and remove unused Envoy boundary publication | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `8lj0` | Keep native demo registries available across imports and Pod replacement | closed | P2 | copasseron | — |
 | `sm8v` | OSS readiness fixes and native qualification | closed | P1 | copasseron | — |
 | `sm8v.1` | Restrict managed Compose internal port exposure | closed | P1 | copasseron | — |
 | `sm8v.2` | Scope CE stop to the configured service | closed | P1 | copasseron | — |
 | `sm8v.3` | Bind CLI receipts to actual Docker engine identity | closed | P1 | copasseron | — |
 | `sm8v.4` | Promote the exact qualified run image digests | closed | P1 | copasseron | — |
-| `sm8v.10` | Complete the qualified adapter release image bundle | closed | P2 | copasseron | — |
-| `sm8v.11` | Prevent stale main reruns from moving latest image tags | closed | P2 | copasseron | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).
