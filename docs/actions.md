@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-30T20:23:06Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T09:59:05Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -28,6 +28,7 @@ This is local exported work state, not live remote state or runtime verification
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `sm8v.14` | Track post-review release hardening separately | open | P2 | copasseron | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
+| `vqa1` | Assess and remove unused Envoy boundary publication | open | P2 | — | — |
 
 ## In Progress
 

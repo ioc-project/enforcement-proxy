@@ -16,9 +16,9 @@ and the [architecture](https://github.com/ioc-project/enforcement-proxy/blob/mai
 | Component | Owns | Relationship to the proxy |
 |---|---|---|
 | **Cognition Fabric (CF)** | Policy, context, Cognition Engine selection and orchestration | Publishes the `ioc.cf.enforcement.v1` contract the proxy consumes |
-| **CFN** | The CF node service: `GetDisposition`, `AppendAuditRecord`, audit storage and readback | The decision RPC peer; optional Envoy boundary publication also depends on an OTLP Collector before this call |
+| **CFN** | The CF node service: `GetDisposition`, `AppendAuditRecord`, audit storage and readback | The synchronous decision RPC peer and asynchronous audit destination |
 | **Cognition Engines (CE)** | Decisions over the submitted activity and the context they retrieve | Never called by the proxy; CF selects, orders and aggregates them |
-| **SCOPE** (formerly OXP) | Observability, trajectories and session context | CEs read it; applications or configured Envoy boundary publishers supply evidence through telemetry ingestion. The proxy has no SCOPE read client |
+| **SCOPE** (formerly OXP) | Observability, trajectories and session context | Supplies decision context through CF; applications publish evidence through telemetry ingestion. The proxy has no SCOPE read client |
 | **Enforcement Proxy** | Holding the item, calling CF, applying the disposition, sending evidence | This project |
 
 The fabric exposes three tiers. **Analytics** reads, **Active** interacts without
@@ -69,17 +69,13 @@ receiver authorization gate, and neither verifier intercepts arbitrary model HTT
 
 ### Decision evidence versus audit
 
-External-reference routes rely on application-owned evidence published before the
-decision. Optional Envoy **boundary** routes instead publish a completed proposed-activity
-span through OTLP/HTTP before `GetDisposition`. That Collector is an additional
-synchronous dependency, with bounded export and total hold budgets. Under the default
-fail-closed posture, publication failure denies the call without consulting CF. Explicit
-Envoy fail-open can degrade on export unavailability, but not invalid evidence.
+External-reference routes rely on application-owned evidence published to
+[SCOPE](https://ioc-project.github.io/scope/) before the decision. The referenced evidence
+must be queryable by CF/CE in time for evaluation; trace/span IDs alone do not establish
+readiness or completeness. Qualify that evidence path end to end.
 
-Collector acceptance is not proof that the CE can already query sufficient evidence in
-SCOPE; that must be qualified end to end. Neither path sends message bytes in
-`GetDisposition.extra`, queries SCOPE from the proxy, or uses asynchronous
-`AppendAuditRecord` as pre-decision ingestion. See the
+The decision request carries references, not message bytes. The proxy does not query
+SCOPE or use asynchronous `AppendAuditRecord` as pre-decision ingestion. See the
 [evidence contract](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/tracing-contract.md#application-scope-evidence-path).
 
 ## The enforcement contract
