@@ -141,7 +141,7 @@ preflight() {
 source "$demo_root/bootstrap/platform.sh"
 prepare_helpers() {
   local mas="$(setting DEMO_MAS_IMAGE)"
-  mas="${mas:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
+  mas="${mas:-ghcr.io/ioc-project/noa-trip-planner-a2a:latest}"
   if [[ "$adapter" != openshell ]]; then
     if [[ "$demo_images" == pull ]]; then
       docker pull "$MCP_GUARD_IMAGE"
@@ -314,7 +314,7 @@ case "$action" in
     "$python" "$demo_root/verification/mcp_shadi.py"
     qualify_audits "$audit_since";;
   test)
-    mas="$(setting DEMO_MAS_IMAGE)"; mas="${mas:-ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest}"
+    mas="$(setting DEMO_MAS_IMAGE)"; mas="${mas:-ghcr.io/ioc-project/noa-trip-planner-a2a:latest}"
     docker build --pull --platform "$demo_platform" --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$demo_root/runtime"
     docker build --target test -t ioc-noa-demo-ui:test "$demo_root/ui";;
 esac

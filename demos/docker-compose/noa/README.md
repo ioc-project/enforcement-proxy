@@ -91,6 +91,14 @@ system Python installations may reject global `pip install` as externally manage
 
 Use `adapter=shadi` or `adapter=openshell` for the other adapters. `images=pull` acquires published
 enforcement components; application wrappers and the UI still build locally.
+The application base defaults to `ghcr.io/ioc-project/noa-trip-planner-a2a:latest`,
+built from the [Cognition Fabric NOA sample](https://github.com/ioc-project/cognition-fabric/tree/main/samples/noa-trip-planner-a2a).
+This default requires the image publication introduced by
+[CF PR #189](https://github.com/ioc-project/cognition-fabric/pull/189).
+Set `DEMO_MAS_IMAGE` to select another tag or digest from that repository.
+Application wrapper builds use `--pull` and require the base image's `noa` user/group;
+existing demo `.env` files must also update their `DEMO_MAS_IMAGE` value.
+
 `build=false` reuses acquired images. `action=build` builds images without creating
 a MAS. `doctor` and `config` validate inputs without printing interpolated secrets;
 they do not qualify live enforcement.

@@ -6,7 +6,7 @@
 # execution receipts. Both native adapters use the controller's POSIX fence.
 ARG MAS_IMAGE
 FROM ${MAS_IMAGE} AS runtime
-COPY --chown=user:user . /demo-runtime
+COPY --chown=noa:noa . /demo-runtime
 ENV PYTHONPATH=/demo-runtime PYTHONDONTWRITEBYTECODE=1
 RUN test -x /bin/sh && test -x /bin/sleep
 HEALTHCHECK --interval=3s --timeout=3s --start-period=15s --retries=60 \
