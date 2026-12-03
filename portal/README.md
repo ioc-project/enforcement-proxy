@@ -48,13 +48,20 @@ Zensical toolchain. Its `classic` variant preserves Material's layout; there is 
 generator migration or new build dependency.
 The reference is [CF commit 1a1fcf7](https://github.com/ioc-project/cognition-fabric/tree/1a1fcf76b60cf3481e53702c5546774a760b2548):
 
-- `overrides/partials/{header,nav,source}.html` and the Outshift logo come from CF,
+- `overrides/partials/{header,source}.html` and the Outshift logo come from CF,
   with Zensical's search integration and accessible labels retained.
   Material's MIT notice is retained in [overrides/LICENSE](overrides/LICENSE).
 - `docs/assets/ioc.css` adapts its common palette, typography, navigation, tables and
   controls. CF-only interactive diagrams and page styles are not copied.
 - `docs/assets/portal.css` retains the proxy's aligned flavor cards and equal-width
   guarantees table. Existing pages, anchors and Mermaid diagrams remain in place.
+
+Navigation uses Zensical's native expandable left tree, with the current page's
+headings and subheadings integrated beneath its title (`toc.integrate`). There are
+no horizontal section tabs or separate right-hand table of contents. Sections start
+expanded on desktop and remain collapsible; mobile uses the native navigation drawer.
+Keep `navigation.indexes` disabled: it is incompatible with the integrated table of
+contents. The flavor comparison remains an explicit page in the tree.
 
 There is no build dependency on another checkout. When upgrading the template, compare
 the pinned CF overrides with Zensical's current templates and verify navigation, search,

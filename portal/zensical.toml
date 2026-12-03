@@ -32,15 +32,14 @@ font.text = "Inter"
 font.code = "Roboto Mono"
 icon.repo = "fontawesome/brands/github"
 features = [
-  "navigation.tabs",
-  "navigation.tabs.sticky",
+  "navigation.expand",
   "navigation.footer",
   "navigation.top",
-  "navigation.indexes",
   "content.code.copy",
   "content.tabs.link",
   "search.highlight",
   "toc.follow",
+  "toc.integrate",
 ]
 [[project.theme.palette]]
 scheme = "slate"

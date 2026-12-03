@@ -39,17 +39,11 @@
   --md-footer-bg-color--dark: var(--ioc-bg);
 }
 
-.md-header,
-.md-tabs { background: var(--ioc-bg); }
+.md-header { background: var(--ioc-bg); }
 .md-header { border-bottom: 1px solid var(--ioc-brd-30); }
-.md-tabs { border-bottom: 1px solid var(--ioc-hair); }
 .md-header__title { font-weight: 400; letter-spacing: 0; }
 .md-header__button.md-logo { padding: 0 .4rem 0 .2rem; }
 .md-header__button.md-logo img { height: 2rem; width: auto; }
-.md-tabs__link { opacity: .65; }
-.md-tabs__link:hover,
-.md-tabs__link:focus-visible { opacity: .9; }
-.md-tabs__item--active .md-tabs__link { opacity: 1; color: var(--ioc-fg); font-weight: 500; }
 
 .md-header .ioc-home-link { color: inherit; opacity: .65; text-decoration: none; }
 .md-header .ioc-home-link:hover,
