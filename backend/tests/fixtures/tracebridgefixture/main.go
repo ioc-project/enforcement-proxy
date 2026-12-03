@@ -13,7 +13,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -45,12 +44,11 @@ type upstreamEvidence struct {
 type fixture struct {
 	cf.UnimplementedEnforcementServer
 	collector.UnimplementedTraceServiceServer
-	mu         sync.Mutex
-	spans      []spanEvidence
-	activities map[string]string
-	records    []*cf.AuditRecord
-	calls      []*cf.GetDispositionRequest
-	upstream   []upstreamEvidence
+	mu       sync.Mutex
+	spans    []spanEvidence
+	records  []*cf.AuditRecord
+	calls    []*cf.GetDispositionRequest
+	upstream []upstreamEvidence
 }
 
 func (f *fixture) GetDisposition(_ context.Context, in *cf.GetDispositionRequest) (*cf.GetDispositionResponse, error) {
@@ -63,11 +61,6 @@ func (f *fixture) GetDisposition(_ context.Context, in *cf.GetDispositionRequest
 	if te != nil || se != nil || !tid.IsValid() || !sid.IsValid() || p.GetMasId() != "test-mas" || p.GetSourceAgentId() != "source" || len(in.GetExtra()) != 2 {
 		return nil, status.Error(codes.InvalidArgument, "invalid reference-only fixture request")
 	}
-	if strings.HasPrefix(p.GetDestinationAgentId(), "boundary") {
-		if _, ok := f.activities[p.GetTraceId()+"/"+p.GetSpanId()]; !ok {
-			return nil, status.Error(codes.InvalidArgument, "boundary reference not published before CF")
-		}
-	}
 	return &cf.GetDispositionResponse{Action: cf.GetDispositionResponse_ACTION_ALLOW}, nil
 }
 
@@ -78,7 +71,7 @@ func (f *fixture) AppendAuditRecord(_ context.Context, in *cf.AppendAuditRecordR
 	return &cf.AppendAuditRecordResponse{AuditRecordId: in.GetRecord().GetAuditRecordId()}, nil
 }
 
-func (f *fixture) collect(request *collector.ExportTraceServiceRequest, boundaryOnly bool) error {
+func (f *fixture) collect(request *collector.ExportTraceServiceRequest) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, resource := range request.ResourceSpans {
@@ -91,15 +84,8 @@ func (f *fixture) collect(request *collector.ExportTraceServiceRequest, boundary
 				if span.EndTimeUnixNano == 0 {
 					return status.Error(codes.InvalidArgument, "unfinished span")
 				}
-				boundary := attrs["ioc.activity.schema"] == "ioc.proposed_activity.v1"
-				if boundaryOnly && (!boundary || attrs["demo.mas_id"] != "test-mas") {
-					return status.Error(codes.InvalidArgument, "invalid boundary evidence")
-				}
 				evidence := spanEvidence{TraceID: hex.EncodeToString(span.TraceId), SpanID: hex.EncodeToString(span.SpanId), ParentSpanID: hex.EncodeToString(span.ParentSpanId), Name: span.Name, Flags: span.Flags, Attributes: attrs}
 				f.spans = append(f.spans, evidence)
-				if boundary {
-					f.activities[evidence.TraceID+"/"+evidence.SpanID] = attrs["demo.activity.message"]
-				}
 			}
 		}
 	}
@@ -107,28 +93,10 @@ func (f *fixture) collect(request *collector.ExportTraceServiceRequest, boundary
 }
 
 func (f *fixture) Export(_ context.Context, in *collector.ExportTraceServiceRequest) (*collector.ExportTraceServiceResponse, error) {
-	if err := f.collect(in, false); err != nil {
+	if err := f.collect(in); err != nil {
 		return nil, err
 	}
 	return &collector.ExportTraceServiceResponse{}, nil
-}
-
-func (f *fixture) collectHTTP(w http.ResponseWriter, r *http.Request) {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 2*1024*1024))
-	if err != nil {
-		http.Error(w, "read", 400)
-		return
-	}
-	in := &collector.ExportTraceServiceRequest{}
-	if proto.Unmarshal(raw, in) != nil {
-		http.Error(w, "protobuf", 400)
-		return
-	}
-	if err := f.collect(in, true); err != nil {
-		http.Error(w, err.Error(), 400)
-		return
-	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
 }
 
 func rawMessages[T proto.Message](values []T) []json.RawMessage {
@@ -141,7 +109,7 @@ func rawMessages[T proto.Message](values []T) []json.RawMessage {
 }
 
 func main() {
-	f := &fixture{activities: map[string]string{}, spans: []spanEvidence{}, upstream: []upstreamEvidence{}}
+	f := &fixture{spans: []spanEvidence{}, upstream: []upstreamEvidence{}}
 	listener, err := net.Listen("tcp", ":50051")
 	if err != nil {
 		log.Fatal(err)
@@ -151,12 +119,11 @@ func main() {
 	collector.RegisterTraceServiceServer(server, f)
 	go func() { log.Fatal(server.Serve(listener)) }()
 	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/traces", f.collectHTTP)
 	mux.HandleFunc("/evidence", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"spans": f.spans, "activities": f.activities, "cfRequests": rawMessages(f.calls), "records": rawMessages(f.records), "upstream": f.upstream})
+		_ = json.NewEncoder(w).Encode(map[string]any{"spans": f.spans, "cfRequests": rawMessages(f.calls), "records": rawMessages(f.records), "upstream": f.upstream})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(io.LimitReader(r.Body, 1048576))

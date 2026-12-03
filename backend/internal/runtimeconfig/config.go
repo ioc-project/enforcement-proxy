@@ -23,14 +23,9 @@ type Config struct {
 	MaxMediatedBodyBytes int
 	Capture              mediation.CapturePolicy
 	FailurePosture       mediation.FailurePosture
-	Boundary             *Boundary
 }
 
 func FromEnv(getenv func(string) string) (Config, error) {
-	boundary, err := boundaryConfig(getenv)
-	if err != nil {
-		return Config{}, err
-	}
 	connection, err := ConnectionFromEnv(getenv)
 	if err != nil {
 		return Config{}, fmt.Errorf("sidecar config: %w", err)
@@ -54,7 +49,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
+	return Config{CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

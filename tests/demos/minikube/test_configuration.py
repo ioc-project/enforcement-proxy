@@ -178,7 +178,7 @@ class NoaKubernetesTest(unittest.TestCase):
         self.assertEqual(values['llm-key'], '$(do-not-execute)')
         self.assertEqual(values['llm-model'], 'test-model')
 
-    def test_image_overrides_and_boundary_disabled_reach_render(self):
+    def test_image_overrides_reach_render(self):
         objects = self.render('--set-string', 'images.noa=example/noa@sha256:'+'a'*64, '--set', 'credentialsSecret=custom')
         noa = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'noa')
         container = noa['spec']['template']['spec']['containers'][0]

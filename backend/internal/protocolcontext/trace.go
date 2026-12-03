@@ -20,12 +20,3 @@ func ValidTraceparent(value string) (string, bool) {
 	}
 	return parts[1], true
 }
-
-// A2ACarriers returns independent paths for duplicate-carrier admission checks.
-func A2ACarriers() [][]string {
-	paths := make([][]string, len(a2aShapes))
-	for i, shape := range a2aShapes {
-		paths[i] = append([]string(nil), shape.carrier...)
-	}
-	return paths
-}

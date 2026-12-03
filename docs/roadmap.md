@@ -95,7 +95,7 @@ BFF and settings APIs. The [audit specification](specs/audit-persistence-setting
 separates those local results from remaining release-profile audit qualification (`hck.2`),
 production CFN/CE compatibility (`hck.1`) and packaging/transport qualification (`vpf.2`).
 SHADi production identity/MLS and supported upstream MCP integration follow its later release.
-Scoped operator adoption, NOA Minikube parity and optional Envoy boundary publication are
+Scoped operator adoption and NOA Minikube parity are
 implemented; production outbound identity qualification remains separate. Automatic injection
 does not gate December. Full CF tracing remains deferred, not a December prerequisite.
 Inspect [actions](actions.md) for actual issue prerequisites.

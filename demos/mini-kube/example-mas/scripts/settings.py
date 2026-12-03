@@ -88,7 +88,6 @@ def runtime(env, adapter="envoy"):
     return {key: str(env.get(key) or value) for key, value in defaults.items()} | {
         "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc.ioc-example-mas-demo.svc.cluster.local:9003",
         "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
-        "BOUNDARY_ACTIVITY_ENABLED": "false",
     }
 
 

@@ -40,7 +40,7 @@ CF protobufs come from the pinned upstream Go module.
 | `internal/reconciler` | Stateful installation supervisor with `declaration`, `environment`, `plan`, `material` and `docker/openshell` packages. The Envoy bootstrap belongs to `plan/templates`; see [reconciliation ownership](internal/reconciler/README.md). |
 | `internal/{activity,auditcodec,auditdelivery,logging,protocolcontext,runtimeconfig,runtimegate,transporttls}` | Focused shared runtime services. Each package owns one concern; adapter-specific setup stays with its controller. |
 | `tests/support/auditpipeline` | Audit-pipeline helpers shared by tests. |
-| `tests/fixtures/{adaptersetup,boundaryfixture,composedfixture,tracebridgefixture}` | Independent executable qualification fixtures. Keep fixture-specific helpers/tests together. |
+| `tests/fixtures/{adaptersetup,authorizationfixture,composedfixture,tracebridgefixture}` | Independent executable qualification fixtures. Keep fixture-specific helpers/tests together. |
 | `pkg/cfenforcement` | Stable public CF enforcement/audit client package. |
 | `tests/integration/{operator,cfenforcement}` | Opt-in suites against actual Kubernetes workloads and CF services. |
 | `bpf/mcp_ingress` | One kernel feature with its C loader, shell lifecycle and boundary documentation. |

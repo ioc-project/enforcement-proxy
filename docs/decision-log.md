@@ -46,7 +46,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0035 — Delivery sequencing around proven adapters](decisions/0035-proposed-delivery-sequencing.md) | Accepted |
 | [0036 — CFN enforcement contract evolution](decisions/0036-cfn-enforcement-contract-v1.md) | Accepted |
 | [0037 — Istio is the first automatic Kubernetes injection substrate](decisions/0037-istio-is-the-first-automatic-kubernetes-injection-substrate.md) | Accepted |
-| [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](decisions/0038-black-box-activity-publication-at-the-mediation-boundary.md) | Accepted |
+| [0038 — Black-box activity publication at the Envoy/Kubernetes boundary](decisions/0038-black-box-activity-publication-at-the-mediation-boundary.md) | Superseded |
 | [0039 — The AgentBridge terminates MLS at the enforcement domain](decisions/0039-the-agentbridge-terminates-mls-at-the-enforcement-domain.md) | Accepted |
 | [0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case](decisions/0040-mas-lab-is-the-validation-venue.md) | Accepted |
 | [0041 - SHADi sender verifier replaces the SLIM relay](decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) | Accepted |
@@ -58,6 +58,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0047 — CFN-only audit without proxy persistence](decisions/0047-cfn-only-audit-without-proxy-persistence.md) | Accepted |
 | [0048 — Envoy protected workloads deny network bypass](decisions/0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
 | [0049 — Native node guard and proxy instance startup fencing](decisions/0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
+| [0050 — Retire Envoy boundary activity publication](decisions/0050-retire-envoy-boundary-activity-publication.md) | Accepted |
 
 ## Pending Work
 

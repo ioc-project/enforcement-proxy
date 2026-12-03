@@ -91,7 +91,7 @@ def build_qualification_fixture(directory):
         "golang:1.26.11-bookworm",
         "sh",
         "-ec",
-        "CGO_ENABLED=0 go build -trimpath -o /out/boundaryfixture ./tests/fixtures/boundaryfixture",
+        "CGO_ENABLED=0 go build -trimpath -o /out/authorizationfixture ./tests/fixtures/authorizationfixture",
     )
 
 
@@ -191,11 +191,11 @@ def qualify_release(cluster, images):
     print(
         command(
             sys.executable,
-            ROOT / "scripts/integration/boundary_envoy_e2e.py",
+            ROOT / "scripts/integration/envoy_authorization_e2e.py",
             "--plugin",
             directory / "ioc_sidecar_core.so",
             "--fixture-binary",
-            directory / "boundaryfixture",
+            directory / "authorizationfixture",
             "--envoy-image",
             proxy_image,
         ),

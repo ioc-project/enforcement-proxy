@@ -21,14 +21,14 @@ def driver():
 
 
 class NativeStartupTest(unittest.TestCase):
-    def test_pull_up_does_not_build_or_execute_boundary_fixture(self):
+    def test_pull_up_does_not_build_or_execute_authorization_fixture(self):
         current=driver();cluster=Mock(context='ioc-noa-test')
         cluster.forward.return_value=contextlib.nullcontext('http://127.0.0.1:5000')
         cluster.kubectl.return_value=''
         with tempfile.TemporaryDirectory() as directory,patch.object(current,'ADAPTER','envoy'),patch.object(current,'IMAGE_MODE','pull'),patch.object(current,'ENV',{}),patch.object(current,'LOCAL_IMAGES',()),patch.object(current,'IMAGE_SOURCES',{}),patch.object(current,'deployment_image_keys',return_value=set()),patch.object(current,'resolve_identity'),patch.object(current,'require_fresh_installation'),patch.object(current,'require_network_policy'),patch.object(current,'registry'),patch.object(current,'credentials',return_value={'llm-base':'https://provider/v1','llm-key':'key','llm-model':'model'}),patch.object(current.helm_deploy,'install'),patch.object(current,'configure'),patch.object(current,'build_binaries') as build,patch.object(current,'prepare_qualification') as qualification,patch.object(current,'command',return_value='') as command:
             current.up(cluster,Path(directory))
         build.assert_not_called();qualification.assert_not_called()
-        self.assertFalse(any('boundary' in str(call.args) or 'go' in call.args for call in command.call_args_list))
+        self.assertFalse(any('authorizationfixture' in str(call.args) or 'go' in call.args for call in command.call_args_list))
 
     def test_envoy_imports_cached_foreign_cf_image_as_an_immutable_artifact(self):
         current = driver(); cluster = Mock(context='ioc-noa-test')
@@ -87,7 +87,7 @@ class NativeStartupTest(unittest.TestCase):
         args=command.call_args.args
         self.assertEqual(args[:4],('docker','run','--rm','--network'))
         self.assertIn('golang:1.26.11-bookworm',args)
-        self.assertIn('/out/boundaryfixture',args[-1])
+        self.assertIn('/out/authorizationfixture',args[-1])
         self.assertFalse(any(call.args[:2]==('go','env') for call in command.call_args_list))
 
     def test_application_binary_build_contains_no_test_fixture(self):
@@ -100,7 +100,7 @@ class NativeStartupTest(unittest.TestCase):
                     current.build_binaries(Path(directory))
                 commands=[call.args[-1] for call in run.call_args_list if call.args[:2]==('docker','run')]
                 self.assertEqual(len(commands),1)
-                self.assertNotIn('boundaryfixture',commands[0])
+                self.assertNotIn('authorizationfixture',commands[0])
                 self.assertIn('ioc-sidecar-core' if adapter=='envoy' else 'ioc-shadi-verifier',commands[0])
                 for target in commands[0].replace(';',' ').split():
                     if target.startswith('./cmd/'):

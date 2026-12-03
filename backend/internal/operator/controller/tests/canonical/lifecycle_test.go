@@ -321,7 +321,7 @@ func TestFirstInjectionContainsRuntimeWithoutWaitingForIstiodCache(t *testing.T)
 	if err := json.Unmarshal([]byte(got.Spec.Template.Annotations["proxy.istio.io/config"]), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Metadata["CF_ENFORCEMENT_ADDRESS"] != "cf:50051" || cfg.Metadata["BOUNDARY_ACTIVITY_ENABLED"] != "true" || cfg.Metadata["FOREIGN"] != "keep" || cfg.Concurrency != 2 {
+	if cfg.Metadata["CF_ENFORCEMENT_ADDRESS"] != "cf:50051" || cfg.Metadata["AUDIT_QUEUE_CAPACITY"] != "256" || cfg.Metadata["FOREIGN"] != "keep" || cfg.Concurrency != 2 {
 		t.Fatalf("injection runtime missing or foreign config lost: %+v", cfg)
 	}
 	if !fixture.Contains(cfg.Stats.InclusionRegexps, `.*ioc\.audit_cfn.*`) {

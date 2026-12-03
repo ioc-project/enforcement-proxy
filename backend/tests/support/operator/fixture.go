@@ -27,7 +27,7 @@ func Release() common.Release {
 }
 
 func RuntimeValues() map[string]string {
-	return map[string]string{"IOC_NODE_GUARD_IMAGE": Release().NodeGuardImage, "IOC_NODE_GUARD_PUBLIC_KEY": Release().NodeGuardPublicKey, "CF_ENFORCEMENT_ADDRESS": "cf:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s", "MAX_MEDIATED_BODY_BYTES": "65536", "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]", "BOUNDARY_ACTIVITY_ENABLED": "true", "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://collector:4318/v1/traces"}
+	return map[string]string{"IOC_NODE_GUARD_IMAGE": Release().NodeGuardImage, "IOC_NODE_GUARD_PUBLIC_KEY": Release().NodeGuardPublicKey, "CF_ENFORCEMENT_ADDRESS": "cf:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true", "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s", "MAX_MEDIATED_BODY_BYTES": "65536", "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]"}
 }
 
 func Fixture(t *testing.T) (client.Client, common.Config, *appsv1.Deployment) {

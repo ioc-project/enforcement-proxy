@@ -21,7 +21,7 @@ links the separate contracts.
 ## Envoy HTTP mediation
 
 This diagram covers the external-reference profile on explicitly configured inbound/outbound
-routes. The optional boundary-publication profile adds the stage described below. The filter holds the request
+routes. The filter holds the request
 before the router can invoke its upstream. Headers and protocol metadata supply activity context;
 MAS and agent identities come from the configured route and peer binding.
 For the generated Docker configuration, the filter also checks the optional
@@ -100,7 +100,7 @@ HTTP transport context and protected activity context can differ. Compare the in
 Optional Observe message, fork, session and event IDs travel as registered `extra` metadata.
 Header logs describe selected context; they do not dump authorization, cookies, query strings or bodies.
 
-### Istio transport context and optional boundary publication
+### Istio transport context
 
 Operator-managed Istio chains run preserve-mode Wasm, the native active-span header bridge,
 Go and the router. The bridge overwrites the internal trace/span headers; Go consumes and
@@ -108,49 +108,6 @@ removes them even on unmatched routes. Existing HTTP carriers remain unchanged. 
 is absent, the bridge supplies correlation IDs and the router later injects the full carrier;
 Go does not invent sampling flags. Invalid original carriers are not repaired by this fallback.
 Native A2A/MCP activity references retain their application-owned rules.
-
-For `activity_profile: boundary`, the filter reserves bounded snapshot capacity, freezes the
-complete supported JSON request and publishes a proposed-activity span before asking CF.
-The CF request uses that new activity reference, not its transport parent. Message bytes still
-stay outside `GetDisposition`.
-
-```mermaid
-sequenceDiagram
-    participant filter as Envoy Go filter
-    participant boundary as Boundary coordinator
-    participant collector as OTLP Collector
-    participant core as Go mediation core
-    participant cfn as CFN
-
-    filter->>filter: Hold and freeze complete supported JSON input
-    filter->>boundary: Snapshot, configured identity and transport parent
-    boundary->>collector: Publish completed proposed-activity SDK span
-    alt Export accepted
-        collector-->>boundary: Export acknowledgement
-        boundary->>core: Mediate with published activity trace/span
-        core->>cfn: GetDisposition with references and registered extra
-        cfn-->>core: Disposition or CF failure
-        core-->>boundary: Decision or configured failure posture
-    else Export failed
-        collector-->>boundary: Unavailable, deadline or invalid evidence
-        boundary->>boundary: Record degraded outcome; no CF call
-    end
-    boundary-->>filter: Result and boundary evidence metadata
-    filter->>filter: Recheck peer, snapshot headers and deadline before release
-```
-
-Collector acknowledgement alone does not establish CF/CE queryability or semantic completeness.
-Export unavailability/deadline may use explicitly configured fail-open; invalid evidence does not.
-Final peer/deadline checks still apply. Incomplete/oversized input, unsupported media/trailers,
-capacity exhaustion and acquisition timeout reject before a CF call. These boundary admission
-errors have their own HTTP statuses (`400`, `413`, `415`, `503`, `408`), so the external-profile
-403 validation row below is not a universal boundary status.
-
-Audit `boundary_evidence` records the producer/profile, export result/duration and transport parent.
-For this profile compare `cfn.request` and the final audit activity IDs with the publication result;
-`context.resolved` describes the preceding transport context. This path is Envoy-only and does not
-implement the deferred CF tracing RPC. See the [activity contract](enforcement-contract.md#activity-span-reference-target)
-and [transport correlation](tracing-contract.md#envoy-transport-correlation).
 
 ### Decision application and failure paths
 

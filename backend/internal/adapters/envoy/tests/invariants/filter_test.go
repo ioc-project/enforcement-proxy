@@ -4,26 +4,14 @@
 package invariants_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"io"
-	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
 
-	collector "go.opentelemetry.io/proto/otlp/collector/trace/v1"
-	"google.golang.org/protobuf/proto"
-
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	envoy "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -242,44 +230,7 @@ func mcpRoutes() envoy.RouteTable {
 
 const sdkEventID = "9fa4c012f9366f27bd0d69bb362fd0e540f789c395bf12cba33549e707a0e3fe"
 
-type publication struct {
-	calls   chan activity.Snapshot
-	release chan struct{}
-}
-
-func (p publication) Publish(ctx context.Context, s activity.Snapshot, parent string) (activity.Reference, error) {
-	p.calls <- s
-	if p.release != nil {
-		select {
-		case <-p.release:
-		case <-ctx.Done():
-			return activity.Reference{}, ctx.Err()
-		}
-	}
-	return activity.Reference{TraceID: "0123456789abcdef0123456789abcdef", SpanID: "3333333333333333"}, nil
-}
-
-func boundaryFilter(t *testing.T, p activity.Publisher, limit int, configure ...func(*envoy.Config)) (*envoy.HTTPFilter, callbacks, captureCF, *store) {
-	t.Helper()
-	b, err := mediation.NewBoundary(p, 200*time.Millisecond, 50*time.Millisecond, 50*time.Millisecond, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	routes := routeConfig()
-	routes.Routes[0].ActivityProfile = "boundary"
-	cb := callbacks{result: make(chan int, 2)}
-	client := captureCF{requests: make(chan cf.Request, 2)}
-	audit := new(store)
-	cfg := envoy.Config{Routes: routes, Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}, MaxBodyBytes: limit, Boundary: b}
-	for _, apply := range configure {
-		apply(&cfg)
-	}
-	f := newTestHTTPFilter(cfg, cb)
-	t.Cleanup(f.OnDestroy)
-	return f, cb, client, audit
-}
-
-func TestBoundaryJSONRPCSelectionPassesControlWithoutCFAndMediatesWork(t *testing.T) {
+func TestJSONRPCSelectionPassesControlWithoutCFAndMediatesWork(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, body string
 		work               bool
@@ -295,15 +246,12 @@ func TestBoundaryJSONRPCSelectionPassesControlWithoutCFAndMediatesWork(t *testin
 		{"MCP case shadow before method", "POST", `{"jsonrpc":"2.0","METHOD":"initialize","method":"tools/call","params":{}}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := publication{calls: make(chan activity.Snapshot, 1)}
-			f, cb, client, _ := boundaryFilter(t, p, 200, func(cfg *envoy.Config) {
-				raw, _ := json.Marshal(cfg.Routes.Routes[0])
-				var route map[string]interface{}
-				_ = json.Unmarshal(raw, &route)
-				route["jsonrpc_methods"] = []string{"SendMessage", "tools/call"}
-				raw, _ = json.Marshal(route)
-				_ = json.Unmarshal(raw, &cfg.Routes.Routes[0])
-			})
+			routes := routeConfig()
+			routes.Routes[0].JSONRPCMethods = []string{"SendMessage", "tools/call"}
+			cb := callbacks{result: make(chan int, 1)}
+			client := captureCF{requests: make(chan cf.Request, 1)}
+			f := newTestHTTPFilter(envoy.Config{Routes: routes, MaxBodyBytes: 200, Mediation: mediation.Service{CF: client, Store: new(store)}}, cb)
+			defer f.OnDestroy()
 			status := f.DecodeHeaders(headers{":path": "/v1/chat", ":method": tc.method, "content-type": "application/json"}, tc.body == "")
 			if tc.body != "" {
 				status = f.DecodeData([]byte(tc.body), true)
@@ -313,8 +261,8 @@ func TestBoundaryJSONRPCSelectionPassesControlWithoutCFAndMediatesWork(t *testin
 					t.Fatalf("control traffic blocked: status=%v", status)
 				}
 				f.OnStreamComplete()
-				if len(p.calls) != 0 || len(client.requests) != 0 {
-					t.Fatal("control traffic published/submitted to CF")
+				if len(client.requests) != 0 {
+					t.Fatal("control traffic submitted to CF")
 				}
 				return
 			}
@@ -326,45 +274,10 @@ func TestBoundaryJSONRPCSelectionPassesControlWithoutCFAndMediatesWork(t *testin
 			case <-time.After(time.Second):
 				t.Fatal("work not mediated")
 			}
-			if len(p.calls) != 1 || len(client.requests) != 1 {
-				t.Fatal("work publication/CF missing")
+			if len(client.requests) != 1 {
+				t.Fatal("work was not submitted to CF")
 			}
 		})
-	}
-}
-
-func TestBoundaryInvalidContextRetainsAuditableRejection(t *testing.T) {
-	p := publication{calls: make(chan activity.Snapshot, 1)}
-	f, cb, client, audit := boundaryFilter(t, p, 100)
-	h := headers{":path": "/v1/chat", ":method": "POST", "content-type": "application/json", "traceparent": "invalid"}
-	f.DecodeHeaders(h, false)
-	code := <-cb.result
-	f.OnStreamComplete()
-	if len(audit.records) != 1 {
-		t.Fatalf("missing rejection record: %+v", audit.records)
-	}
-	record := audit.records[0]
-	if code != 400 || record.TraceID == "" || record.SpanID != "" || h["traceparent"] != "invalid" || len(p.calls) != 0 || len(client.requests) != 0 {
-		t.Fatalf("unauditable or fabricated rejection: %+v", record)
-	}
-}
-
-func TestBoundaryDoesNotExtendMainDecisionDeadline(t *testing.T) {
-	var output bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
-	defer slog.SetDefault(previous)
-	f, _, _, _ := boundaryFilter(t, publication{calls: make(chan activity.Snapshot, 1)}, 100, func(cfg *envoy.Config) { cfg.DecisionTimeout = 20 * time.Millisecond })
-	limit := time.Now().Add(20 * time.Millisecond)
-	f.DecodeHeaders(headers{":path": "/v1/chat", ":method": "POST", "content-type": "application/json"}, false)
-	var event struct {
-		Deadline time.Time `json:"decision_deadline"`
-	}
-	if err := json.Unmarshal(output.Bytes(), &event); err != nil {
-		t.Fatal(err)
-	}
-	if event.Deadline.IsZero() || event.Deadline.After(limit.Add(5*time.Millisecond)) {
-		t.Fatal("boundary extended the decision deadline from main")
 	}
 }
 
@@ -373,47 +286,6 @@ func (h duplicateTraceHeaders) Values(key string) []string {
 		return []string{h.Get(key), h.Get(key)}
 	}
 	return h.headers.Values(key)
-}
-
-func TestBoundaryActiveSpanBridgeLinksPublishedChildWithoutCarrier(t *testing.T) {
-	received := make(chan *collector.ExportTraceServiceRequest, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		message := &collector.ExportTraceServiceRequest{}
-		if err := proto.Unmarshal(raw, message); err != nil {
-			t.Error(err)
-		}
-		received <- message
-		w.Header().Set("Content-Type", "application/x-protobuf")
-	}))
-	defer server.Close()
-	producer, err := activity.New(activity.Config{Endpoint: server.URL + "/v1/traces", AllowInsecure: true, ServiceName: "boundary", MaxConcurrent: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer producer.Close()
-	f, cb, client, audit := boundaryFilter(t, producer, 100, func(cfg *envoy.Config) { cfg.ActiveSpanBridge = true })
-	h := headers{":path": "/v1/chat", ":method": "POST", "content-type": "application/json", envoy.ActiveTraceIDHeader: "0123456789abcdef0123456789abcdef", envoy.ActiveSpanIDHeader: "2222222222222222"}
-	f.DecodeHeaders(h, false)
-	f.DecodeData([]byte(`{"ask":"hello"}`), true)
-	if got := <-cb.result; got != 0 {
-		t.Fatalf("boundary denied: %d", got)
-	}
-	span := (<-received).ResourceSpans[0].ScopeSpans[0].Spans[0]
-	r := <-client.requests
-	if r.TraceID != "0123456789abcdef0123456789abcdef" || hex.EncodeToString(span.ParentSpanId) != "2222222222222222" || hex.EncodeToString(span.SpanId) != r.SpanID || r.SpanID == "2222222222222222" {
-		t.Fatalf("boundary parent/child reference split: %+v %v", r, span)
-	}
-	if h.Get("traceparent") != "" || h.Get(envoy.ActiveTraceIDHeader) != "" || h.Get(envoy.ActiveSpanIDHeader) != "" {
-		t.Fatalf("boundary fabricated or leaked carrier: %v", h)
-	}
-	if span.Flags&1 != 1 {
-		t.Fatal("required boundary evidence not sampled independently")
-	}
-	f.OnDestroy()
-	if len(audit.records) != 1 || audit.records[0].BoundaryEvidence["transport_traceparent"] != "" {
-		t.Fatal("invented transport parent carrier")
-	}
 }
 
 type lateDisposition struct{ started, release chan struct{} }
@@ -425,24 +297,3 @@ func (c lateDisposition) GetDisposition(context.Context, cf.Request) (req.Action
 }
 
 func (lateDisposition) Close() error { return nil }
-
-func TestBoundaryHeaderLogUsesEffectiveHoldDeadline(t *testing.T) {
-	var output bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&output, nil)))
-	defer slog.SetDefault(previous)
-	f, _, _, _ := boundaryFilter(t, publication{calls: make(chan activity.Snapshot, 1)}, 100)
-	want := time.UnixMilli(time.Now().Add(200 * time.Millisecond).UnixMilli())
-	f.DecodeHeaders(headers{":path": "/v1/chat", ":method": "POST", "content-type": "application/json", "x-ioc-decision-deadline-ms": strconv.FormatInt(want.UnixMilli(), 10)}, false)
-	f.OnDestroy()
-	var event struct {
-		Stage    string    `json:"stage"`
-		Deadline time.Time `json:"decision_deadline"`
-	}
-	if err := json.Unmarshal(output.Bytes(), &event); err != nil {
-		t.Fatal(err)
-	}
-	if event.Stage != "headers.received" || !event.Deadline.Equal(want) {
-		t.Fatalf("logged deadline=%s, effective boundary deadline=%s", event.Deadline, want)
-	}
-}

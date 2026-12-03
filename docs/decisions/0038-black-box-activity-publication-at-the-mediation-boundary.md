@@ -1,7 +1,10 @@
 # 0038 — Black-box activity publication at the Envoy/Kubernetes boundary
 
-**Status:** Accepted as an experimental, opt-in profile — 2026-10-29, by Jean. Proposed
-2026-10-06. CF/Observe agreement and production qualification remain open (`s36`).
+**Status:** Superseded — 2026-12-03. Accepted as an experimental, opt-in profile on
+2026-10-29 by Jean, following the proposal of 2026-10-06.
+
+> Retirement — 2026-12-03: [ADR 0050](0050-retire-envoy-boundary-activity-publication.md)
+> supersedes this experimental Envoy publisher.
 
 > Implementation update — 2026-10-28: PR #347 merged optional Envoy boundary publication
 > into main (`942501b`). `backend/internal/activity` and the boundary coordinator implement

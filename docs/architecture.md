@@ -23,9 +23,7 @@ flowchart LR
     M -.->|bounded volatile queue / AppendAuditRecord| C
 ```
 
-This is the enforcement/evidence flow. Optional Envoy boundary routes publish completed
-proposed-activity spans through OTLP before CF evaluation; external-reference routes retain
-application-owned publication. No proxy component implements the CF tracing RPC. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
+Envoy uses application-owned evidence for external-reference routes. The CF tracing RPC remains deferred. [Accepted ADR 0036](decisions/0036-cfn-enforcement-contract-v1.md)
 selects the activity trace/span reference, published by CFN on 2026-10-02 and consumed by the proxy.
 
 [ADR 0047](decisions/0047-cfn-only-audit-without-proxy-persistence.md) removes proxy persistence:

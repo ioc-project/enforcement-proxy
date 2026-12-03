@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--envoy-platform")
     parser.add_argument("--envoy-entrypoint", default="/usr/local/bin/envoy")
     args = parser.parse_args()
-    prefix = "ioc-boundary-test-" + secrets.token_hex(6)
+    prefix = "ioc-envoy-authorization-" + secrets.token_hex(6)
     network = False
     containers = []
     try:
@@ -50,7 +50,7 @@ def main():
             for action in ("allow", "block"):
                 routes.append({"path": "/" + action, "mas_id": "test-mas", "source_agent_id": "source",
                                "destination_agent_id": action, "protocol": "http", "item_kind": "tool_call",
-                               "operating_model": "blackbox", "activity_profile": "boundary",
+                               "operating_model": "white-box", "activity_profile": "external", "activity_context": "http",
                                "allow_insecure_local": True, "upstream_cluster": "fixture"})
             (directory / "profile.json").write_text(json.dumps({"mediation": {"inbound": {"routes": routes}, "outbound": {"routes": []}}}))
             plugin = {"name": "envoy.filters.http.golang", "typed_config": {
@@ -59,10 +59,10 @@ def main():
                 "plugin_config": {"@type": "type.googleapis.com/google.protobuf.StringValue",
                                   "value": json.dumps(lease.reference('/config/profile.json') | {"direction": "inbound"})}}}
             config = {"admin": {"address": {"socket_address": {"address": "0.0.0.0", "port_value": 9901}}},
-                      "static_resources": {"listeners": [{"name": "boundary", "address": {"socket_address": {"address": "0.0.0.0", "port_value": 18080}},
+                      "static_resources": {"listeners": [{"name": "authorization", "address": {"socket_address": {"address": "0.0.0.0", "port_value": 18080}},
                           "filter_chains": [{"filters": [{"name": "envoy.filters.network.http_connection_manager", "typed_config": {
                               "@type": "type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager",
-                              "stat_prefix": "boundary", "route_config": {"name": "local", "virtual_hosts": [{"name": "fixture", "domains": ["*"], "routes": [{"match": {"prefix": "/"}, "route": {"cluster": "fixture"}}]}]},
+                              "stat_prefix": "authorization", "route_config": {"name": "local", "virtual_hosts": [{"name": "fixture", "domains": ["*"], "routes": [{"match": {"prefix": "/"}, "route": {"cluster": "fixture"}}]}]},
                               "http_filters": [plugin, {"name": "envoy.filters.http.router", "typed_config": {"@type": "type.googleapis.com/envoy.extensions.filters.http.router.v3.Router"}}]}}]}]}],
                           "clusters": [{"name": "fixture", "type": "STRICT_DNS", "connect_timeout": "1s", "load_assignment": {"cluster_name": "fixture", "endpoints": [{"lb_endpoints": [{"endpoint": {"address": {"socket_address": {"address": "fixture", "port_value": 8080}}}}]}]}}]}}
             (directory / "envoy.json").write_text(json.dumps(config))
@@ -76,9 +76,7 @@ def main():
             environment = {"CF_ENFORCEMENT_ADDRESS": "fixture:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
                            "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s",
                            "AUDIT_CAPTURE_MAX_BYTES": "1024", "AUDIT_REDACT_PATTERNS": "[]", "MAX_MEDIATED_BODY_BYTES": "65536",
-                           "BOUNDARY_ACTIVITY_ENABLED": "true", "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true",
-                           "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://fixture:8080/v1/traces", "BOUNDARY_HOLD_TIMEOUT": "5s",
-                           "OTEL_SERVICE_NAME": "ioc-boundary-test", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed"}
+                           "ENFORCEMENT_FAILURE_POSTURE": "fail_closed"}
             env_args = [item for key, value in environment.items() for item in ("-e", key + "=" + value)]
             platform_args = ["--platform", args.envoy_platform] if args.envoy_platform else []
             docker("run", "-d", "--name", envoy, "--network", prefix, "-p", "127.0.0.1::18080", *platform_args,
@@ -93,10 +91,12 @@ def main():
                         break
                 except (OSError, urllib.error.URLError):
                     time.sleep(0.1)
-            body = b'{"message":"complete proposed activity"}'
+            body = b'{"message":"authorization fixture"}'
+            trace_ids = {}
             for action, expected in (("allow", 200), ("block", 403)):
+                trace_ids[action] = secrets.token_hex(16)
                 request = urllib.request.Request(base_url + "/" + action, body, {"Content-Type": "application/json",
-                    "traceparent": "00-" + secrets.token_hex(16) + "-2222222222222222-01"})
+                    "traceparent": f"00-{trace_ids[action]}-2222222222222222-01"})
                 try:
                     with urllib.request.urlopen(request, timeout=10) as response:
                         code = response.status
@@ -110,12 +110,10 @@ def main():
                 time.sleep(0.05)
             assert evidence["cf"] == {"allow": 1, "block": 1}, evidence
             assert evidence["upstream"].get("/allow") == body.decode() and "/block" not in evidence["upstream"], evidence
-            assert len(evidence["activities"]) == len(evidence["records"]) == 2, evidence
-            for record in evidence["records"]:
-                key = record["traceId"] + "/" + record["spanId"]
-                assert record["spanId"] != "2222222222222222" and evidence["activities"][key] == body.decode(), evidence
-                assert record["boundaryEvidence"]["export_outcome"] == "accepted", record
-            print("PASS: real Envoy completed OTLP publication before reference-only CF; ALLOW forwarded exact body, BLOCK made no upstream call; final CFN audit evidence retained activity references.")
+            assert len(evidence["records"]) == 2, evidence
+            assert {record["destinationAgentId"]: record["traceId"] for record in evidence["records"]} == trace_ids, evidence
+            assert all(record["spanId"] == "2222222222222222" for record in evidence["records"]), evidence
+            print("PASS: real Envoy forwarded ALLOW, denied BLOCK and retained both activity references in CFN audit.")
     except Exception:
         for container in containers:
             print(docker("logs", container, check=False))
