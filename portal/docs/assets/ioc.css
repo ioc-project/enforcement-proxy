@@ -1,0 +1,124 @@
+/*
+ * Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Shared IoC/Outshift template, adapted from Cognition Fabric's docs theme.
+ * Only common documentation styles are included; see portal/README.md. */
+:root {
+  --ioc-bg: #000000;
+  --ioc-fg: #ffffff;
+  --ioc-fg-dim: #b5b5b5;
+  --ioc-hair: rgba(255, 255, 255, .14);
+  --ioc-cyan: #049fd9;
+  --ioc-cyan-lt: #22d3ee;
+  --ioc-yellow: #facc15;
+  --ioc-wash-04: rgba(4, 159, 217, .04);
+  --ioc-wash-11: rgba(4, 159, 217, .11);
+  --ioc-brd-22: rgba(4, 159, 217, .22);
+  --ioc-brd-30: rgba(4, 159, 217, .30);
+}
+
+.md-grid { max-width: 72rem; }
+
+:root,
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: var(--ioc-bg);
+  --md-default-bg-color--light: #0a0a0a;
+  --md-default-bg-color--lighter: #121212;
+  --md-default-fg-color: var(--ioc-fg);
+  --md-default-fg-color--light: #d7dae2;
+  --md-default-fg-color--lighter: var(--ioc-fg-dim);
+  --md-primary-fg-color: var(--ioc-bg);
+  --md-primary-bg-color: var(--ioc-fg);
+  --md-accent-fg-color: var(--ioc-cyan-lt);
+  --md-typeset-a-color: var(--ioc-cyan-lt);
+  --md-code-bg-color: rgba(255, 255, 255, .04);
+  --md-code-fg-color: #e6e9f0;
+  --md-footer-bg-color: var(--ioc-bg);
+  --md-footer-bg-color--dark: var(--ioc-bg);
+}
+
+.md-header { background: var(--ioc-bg); }
+.md-header { border-bottom: 1px solid var(--ioc-brd-30); }
+.md-header__title { font-weight: 400; letter-spacing: 0; }
+.md-header__button.md-logo { padding: 0 .4rem 0 .2rem; }
+.md-header__button.md-logo img { height: 2rem; width: auto; }
+
+.md-header .ioc-home-link { color: inherit; opacity: .65; text-decoration: none; }
+.md-header .ioc-home-link:hover,
+.md-header .ioc-home-link:focus-visible { opacity: .9; }
+.md-header .ioc-home-sep { margin: 0; }
+.md-source__facts--license .md-source__fact::before { display: none; }
+
+.md-typeset h1 {
+  font-weight: 300;
+  letter-spacing: 0;
+  line-height: 1.12;
+  color: var(--ioc-fg);
+}
+.md-typeset h2 {
+  font-weight: 300;
+  letter-spacing: 0;
+  margin-top: 2.2em;
+  padding-top: .6em;
+  border-top: 1px solid var(--ioc-hair);
+}
+.md-typeset h3 { font-weight: 500; letter-spacing: 0; }
+.md-typeset h4 {
+  font-weight: 500;
+  letter-spacing: 0;
+  font-size: .72rem;
+  color: var(--ioc-fg-dim);
+}
+.md-typeset img { border-radius: 8px; background: transparent; border: 1px solid var(--ioc-hair); }
+.md-typeset figure { margin: 1.4em 0; }
+.md-typeset figcaption { font-size: .74rem; color: var(--ioc-fg-dim); text-align: left; margin-top: .6em; }
+
+.md-typeset .grid.cards > ul > li {
+  border-radius: 8px;
+  border-color: var(--ioc-brd-22);
+  background: var(--ioc-wash-04);
+}
+.md-typeset .grid.cards > ul > li:hover { border-color: var(--ioc-brd-30); background: var(--ioc-wash-11); }
+
+.md-typeset table:not([class]) { background: transparent; border: 1px solid var(--ioc-hair); }
+.md-typeset table:not([class]) th {
+  background: var(--ioc-wash-04);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  font-size: .66rem;
+  color: var(--ioc-fg-dim);
+}
+.md-typeset .admonition,
+.md-typeset details { border-radius: 8px; border-width: 1px; box-shadow: none; }
+
+.md-typeset .md-button {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  border-radius: 4px;
+  border-width: 1px;
+  padding: .7em 1.2em;
+  font-weight: 500;
+  background: rgba(255, 255, 255, .04);
+  color: var(--ioc-fg);
+  border-color: rgba(255, 255, 255, .22);
+}
+.md-typeset .md-button--primary { background: rgba(255, 255, 255, .09); border-color: rgba(255, 255, 255, .4); }
+.md-typeset .md-button:hover,
+.md-typeset .md-button:focus-visible { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .6); color: var(--ioc-fg); }
+.md-typeset .button-row { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0 .5rem; }
+.md-typeset .button-row > p { display: contents; }
+
+:focus-visible { outline: 2px solid var(--ioc-cyan-lt); outline-offset: 4px; }
+
+@media (max-width: 76.1875em) {
+  /* The drawer retains the full site title and IoC remains linked on desktop. */
+  .md-header .ioc-home-link,
+  .md-header .ioc-home-sep { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+}

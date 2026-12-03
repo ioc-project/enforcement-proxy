@@ -85,7 +85,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         'NOA_RUNTIME_UID': str(os.getuid()), 'NOA_RUNTIME_GID': str(os.getgid()),
     }
     if not values.get('DEMO_MAS_IMAGE'):
-        context['DEMO_MAS_IMAGE'] = 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest'
+        context['DEMO_MAS_IMAGE'] = 'ghcr.io/ioc-project/noa-trip-planner-a2a:latest'
     if adapter == 'openshell':
         state = Path(values.get('NOA_OPENSHELL_STATE_DIRECTORY') or demo / '.local/openshell').resolve()
         sys.path.insert(0, str(demo / 'openshell'))

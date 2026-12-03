@@ -12,6 +12,21 @@ Minikube owns its application, UI, provisioning, verification and Helm assets.
 Native defaults live in
 `config/defaults.json` and `helm/values.yaml`.
 
+The NOA base defaults to `ghcr.io/ioc-project/noa-trip-planner-a2a:latest` from the
+[Cognition Fabric sample](https://github.com/ioc-project/cognition-fabric/tree/main/samples/noa-trip-planner-a2a),
+requiring the publication introduced by [CF PR #189](https://github.com/ioc-project/cognition-fabric/pull/189).
+Use `DEMO_MAS_IMAGE` or the higher-precedence `NOA_K8S_IMAGE_NOA` to select a tag or
+digest. Update existing environment overrides when migrating from the OXP image.
+Derived application images require the base image's `noa` user/group. The native
+image loader pulls a missing base image but reuses a cached one; changing the
+default does not force a refresh of an already cached `latest` tag.
+
+The native SHADi wrapper binds the shared `noa_trip_planner.http_clients` model
+factory to the generated Unix provider socket. Both moderator and specialist
+clients retain upstream model configuration and Observe tracing; the wrapper
+restores the original settings and closes its HTTP clients when the application
+lifespan exits, including on startup failure.
+
 The full native stack reserves 8 CPUs and 10 GiB for its Docker-backed Minikube
 node. Docker Desktop needs additional memory outside that node. The launcher
 raises smaller existing profile limits without recreating the node or its data;
@@ -83,9 +98,15 @@ concurrency. MCE, embedding and the other retired workers are not deployed;
 their former configuration and queue settings are ignored. Initialization Jobs are bounded and content
 addressed; workload init containers wait for their database/schema prerequisites.
 
-The Envoy demo profile enables `A2A_RESPONSE_ENABLED` and
-`BOUNDARY_ACTIVITY_ENABLED` by default. It holds bounded A2A JSON responses for
-an independent CF disposition after specialist execution. Publication uses
+The Envoy demo profile defaults to `A2A_RESPONSE_ENABLED=false`. Its Helm policies
+still select request evidence, so response enforcement must stay disabled until
+they are migrated to `a2a_response_output` and qualified with a compatible Demo CE.
+Existing owner files with an explicit `true` retain that override; remove it to
+adopt the current default. Request enforcement is unchanged. The qualified SDK
+output response profile is [NOA Compose](../../../docker-compose/noa/README.md).
+
+`BOUNDARY_ACTIVITY_ENABLED=true` remains available for request boundary publication.
+It is independent of the SDK-based response gate. Publication uses
 `http://otel-collector.ioc-noa-demo.svc.cluster.local:4318/v1/traces`, with the
 explicit local plaintext exception `BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL=true`.
 `OTEL_SERVICE_NAME=noa-trip-planner-mas` matches the existing CE event-service
@@ -94,9 +115,8 @@ The hold/export/reserve/concurrency settings are `BOUNDARY_HOLD_TIMEOUT=5s`,
 `BOUNDARY_EXPORT_TIMEOUT=1s`, `BOUNDARY_DECISION_RESERVE=1s` and
 `BOUNDARY_MAX_CONCURRENT=32`. These values and the Envoy enable flags accept
 explicit environment overrides. SHADi and OpenShell keep both response and
-boundary publication disabled. The canonical Helm policy grants specialist-to-
-moderator return delivery and checks sensitive response content; CE and CFN
-contracts, code and image selectors are unchanged.
+boundary publication disabled. No SDK or CFN changes are needed for the response
+gate, but its matching Demo CE and output policy are required before enabling it.
 
 The application namespace is `ioc-noa-demo`; the operator/registry namespace is
 `ioc-noa-operator`. Helm owns application resources, accounts, persistent stores

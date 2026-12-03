@@ -213,7 +213,7 @@ class CanonicalSetupTest(unittest.TestCase):
                                   input=json.dumps(captured), text=True, capture_output=True, check=True)
         runtime = next(o['data'] for o in yaml.safe_load_all(rendered.stdout)
                        if o and o['kind'] == 'ConfigMap' and o['metadata']['name'].endswith('-runtime'))
-        self.assertEqual(runtime.get('A2A_RESPONSE_ENABLED'), 'true')
+        self.assertEqual(runtime.get('A2A_RESPONSE_ENABLED'), 'false')
         self.assertEqual(runtime['BOUNDARY_ACTIVITY_ENABLED'], 'true')
         self.assertEqual(runtime['BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL'], 'true')
         self.assertEqual(runtime['OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'],

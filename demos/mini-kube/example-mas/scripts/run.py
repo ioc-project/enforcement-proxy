@@ -213,6 +213,7 @@ def operator(cluster, images, env, ids):
     runtime = settings.runtime(env, adapter)
     if adapter == "envoy":
         runtime["MCP_GUARD_IMAGE"] = images["mcp-guard"]
+        runtime["OTEL_SERVICE_NAME"] = ids["mas_id"]
     elif adapter == "shadi":
         runtime.update(
             SHADI_HOST_IMAGE=images["shadi-host"],

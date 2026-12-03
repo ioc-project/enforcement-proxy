@@ -85,10 +85,23 @@ def runtime(env, adapter="envoy"):
         "LOG_LEVEL": "info",
         "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
     }
-    return {key: str(env.get(key) or value) for key, value in defaults.items()} | {
+    publication = {
+        "A2A_RESPONSE_ENABLED": "false",
+        "BOUNDARY_ACTIVITY_ENABLED": "true",
+        "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true",
+        "BOUNDARY_HOLD_TIMEOUT": "5s",
+        "BOUNDARY_EXPORT_TIMEOUT": "1s",
+        "BOUNDARY_DECISION_RESERVE": "1s",
+        "BOUNDARY_MAX_CONCURRENT": "32",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT":
+            "http://otel-collector.ioc-example-mas-demo.svc.cluster.local:4318/v1/traces",
+    }
+    publication = {key: str(env.get(key) or value) for key, value in publication.items()}
+    if adapter != "envoy":
+        publication = {"A2A_RESPONSE_ENABLED": "false", "BOUNDARY_ACTIVITY_ENABLED": "false"}
+    return publication | {key: str(env.get(key) or value) for key, value in defaults.items()} | {
         "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc.ioc-example-mas-demo.svc.cluster.local:9003",
         "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
-        "BOUNDARY_ACTIVITY_ENABLED": "false",
     }
 
 

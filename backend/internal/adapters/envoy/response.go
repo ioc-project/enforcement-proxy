@@ -10,13 +10,36 @@ import (
 	"mime"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/protocolcontext"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
+	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
+
+// ResponsePolicy bounds held response memory independently of request publication.
+// One instance is shared by all streams in a loaded configuration.
+type ResponsePolicy struct {
+	HoldBudget time.Duration
+	slots      chan struct{}
+}
+
+func NewResponsePolicy(hold time.Duration, concurrent int) (*ResponsePolicy, error) {
+	if hold <= 0 || concurrent <= 0 {
+		return nil, errors.New("invalid response hold budget or concurrency")
+	}
+	return &ResponsePolicy{HoldBudget: hold, slots: make(chan struct{}, concurrent)}, nil
+}
+func (p *ResponsePolicy) Acquire() (func(), bool) {
+	select {
+	case p.slots <- struct{}{}:
+		return func() { <-p.slots }, true
+	default:
+		return nil, false
+	}
+}
 
 // Encoder callbacks must never use the decoder continuation or local-reply API.
 type ResponseCallbacks interface {
@@ -66,19 +89,19 @@ func (f *HTTPFilter) encodeResponseHeaders(h HeaderMap, end bool) Status {
 	if activationErr != nil {
 		return f.rejectResponseLocked(403, "inactive response route")
 	}
-	if f.cfg.Boundary == nil || f.cfg.MaxBodyBytes <= 0 {
+	if f.cfg.ResponsePolicy == nil || f.cfg.MaxBodyBytes <= 0 {
 		return f.rejectResponseLocked(503, "response gate unavailable")
 	}
 	if _, ok := f.callbacks.(ResponseCallbacks); !ok {
 		return f.rejectResponseLocked(503, "encoder callbacks unavailable")
 	}
-	release, ok := f.cfg.Boundary.Acquire()
+	release, ok := f.cfg.ResponsePolicy.Acquire()
 	if !ok {
 		return f.rejectResponseLocked(503, "response capacity exhausted")
 	}
 	g.release = release
 	g.cancel()
-	g.ctx, g.cancel = context.WithTimeout(context.Background(), f.cfg.Boundary.HoldBudget)
+	g.ctx, g.cancel = context.WithTimeout(context.Background(), f.cfg.ResponsePolicy.HoldBudget)
 	if h == nil {
 		return f.rejectResponseLocked(415, "missing response headers")
 	}
@@ -134,13 +157,16 @@ func (f *HTTPFilter) responseInputLocked() mediation.Input {
 	g := f.response
 	m := f.metadata
 	m.SourceAgentID, m.DestinationAgentID = m.DestinationAgentID, m.SourceAgentID
-	session := g.request.Extra["ioc.observe.session_id"]
-	if session == "" {
-		session = g.request.TraceID
+	// These identify the request's SDK send, not a fabricated completion span.
+	// The response phase tells the CE to resolve the server output causally.
+	m.Extra = make(map[string]string)
+	for _, key := range []string{cf.KeyObserveSessionID, cf.KeyObserveEventID, cf.KeyObserveMessageID, cf.KeyObserveForkID} {
+		if value := g.request.Extra[key]; value != "" {
+			m.Extra[key] = value
+		}
 	}
-	// Request event/message IDs cannot identify the new proposed delivery.
-	m.Extra = map[string]string{"ioc.observe.session_id": session}
-	return mediation.Input{Metadata: m, TraceID: g.request.TraceID, ContentType: g.contentType, Body: append([]byte(nil), g.body...), OriginalBodyBytes: g.observedBytes, BodyTruncated: g.truncated}
+	m.Extra[cf.KeyEnforcementPhase] = cf.PhaseA2AResponse
+	return mediation.Input{Metadata: m, TraceID: g.request.TraceID, SpanID: g.request.SpanID, ContentType: g.contentType, Body: append([]byte(nil), g.body...), OriginalBodyBytes: g.observedBytes, BodyTruncated: g.truncated}
 }
 
 func (f *HTTPFilter) startResponseLocked() Status {
@@ -153,12 +179,18 @@ func (f *HTTPFilter) startResponseLocked() Status {
 	}
 	g.started = true
 	in := f.responseInputLocked()
-	snapshot := activity.Snapshot{Body: in.Body, MASID: in.Metadata.MASID, Source: in.Metadata.SourceAgentID, Destination: in.Metadata.DestinationAgentID, ResponseDelivery: true, SessionID: in.Metadata.Extra["ioc.observe.session_id"], ContentType: in.ContentType, Path: f.route.Path, Cluster: f.route.UpstreamCluster}
-	parent := "00-" + g.request.TraceID + "-" + g.request.SpanID + "-01"
+	for _, key := range []string{cf.KeyObserveSessionID, cf.KeyObserveEventID, cf.KeyObserveMessageID} {
+		if !cf.ValidCorrelationID(in.Metadata.Extra[key]) {
+			return f.rejectResponseLocked(403, "missing SDK response correlation")
+		}
+	}
+	if f.route.ActivityContext != "a2a_observe" {
+		return f.rejectResponseLocked(403, "response requires SDK request context")
+	}
 	service := f.cfg.Mediation
 	service.FailurePosture = mediation.FailClosed
 	go func() {
-		decision, err := f.cfg.Boundary.Mediate(g.ctx, service, in, snapshot, parent)
+		decision, err := service.Mediate(g.ctx, in)
 		f.callbackMu.Lock()
 		defer f.callbackMu.Unlock()
 		// Teardown owns cancellation; persist the late decision without using Envoy.
@@ -221,6 +253,7 @@ func (f *HTTPFilter) annotateResponseLocked(record *req.Record) {
 		record.BoundaryEvidence = map[string]string{}
 	}
 	record.BoundaryEvidence["phase"] = "response_delivery"
+	record.BoundaryEvidence["context_source"] = "observe_sdk"
 	record.BoundaryEvidence["upstream_semantics"] = "response_delivery"
 	record.BoundaryEvidence["request_audit_record_id"] = g.request.ID
 	record.BoundaryEvidence["request_span_id"] = g.request.SpanID

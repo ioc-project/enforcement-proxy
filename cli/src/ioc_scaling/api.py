@@ -56,7 +56,7 @@ class Setup:
                 text(data['ce'].get(field), 'ce.' + field)
             document(config.resolve(data['ce']['policy_file']))
         if action in ('up', 'platform-up') and data['platform']['mode'] == 'managed':
-            if data['infra'] == 'docker-compose' and not config.resolve(data['platform']['env_file']).is_file():
+            if not config.resolve(text(data['platform'].get('env_file'), 'platform.env_file')).is_file():
                 raise SetupError('platform.env_file is missing')
 
     def plan(self, action='up'):
@@ -279,11 +279,17 @@ class Setup:
             scope['env_file'] = str(config.resolve(options['env_file'])) if options.get('env_file') else None
             expected[component] = scope
         path = config.state / 'installation.json'
-        if path.exists():
-            if document(path) != expected:
-                raise SetupError('installation scope differs from its owned receipt; recover the original scope')
-        elif action in ('down', 'platform-stop'):
+        owned = document(path) if path.exists() else None
+        if owned is None and action in ('down', 'platform-stop'):
             raise SetupError('no owned installation receipt exists; refusing retirement')
+        if data['infra'] == 'docker-compose':
+            if owned is not None and not owned.get('docker_engine_id'):
+                raise SetupError('legacy installation receipt lacks Docker engine identity; '
+                                 'owner-verified recovery is required before mutation')
+            expected['docker_engine_id'] = native.docker_engine_id(config)
+        if owned is not None:
+            if owned != expected:
+                raise SetupError('installation scope differs from its owned receipt; recover the original scope')
         else:
             save(path, expected)
 

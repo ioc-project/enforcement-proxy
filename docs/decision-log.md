@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T14:31:47Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T09:42:39Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -59,6 +59,7 @@ This is local exported work state, not live remote state or runtime verification
 | [0048 — Envoy protected workloads deny network bypass](decisions/0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
 | [0049 — Native node guard and proxy instance startup fencing](decisions/0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
 | [0050 — Envoy A2A JSON response delivery authorization](decisions/0050-envoy-a2a-json-response-delivery.md) | Accepted |
+| [0051 — Use SDK agent output for A2A response authorization](decisions/0051-sdk-agent-output-response-authorization.md) | Accepted |
 
 ## Pending Work
 

@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T14:31:47Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T09:42:39Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -23,9 +23,10 @@ This is local exported work state, not live remote state or runtime verification
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `goak.16` | NOA: MCP pre-call event depends on a private hook of the mcp library | open | P2 | — | — |
 | `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
-| `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
 | `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
+| `sm8v.14` | Track post-review release hardening separately | open | P2 | copasseron | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
 
 ## In Progress
@@ -36,6 +37,7 @@ This is local exported work state, not live remote state or runtime verification
 | `7i7d` | Mediate native SHADi provider HTTP through trusted IPC and qualify local integration | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `myg2` | Prepare external contribution CI, dependency fixes, image licensing and repository protections | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
+| `3g4f` | Enable Sample Envoy response authorization by default on Compose and Minikube | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 | `vnwy` | Migrate Cognition Fabric integration to ioc-project | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work

@@ -202,7 +202,7 @@ transport dependency. Adapters use CFN-owned audit append directly; the proxy ha
 | P5 | Proxy → Detective Investigations enforcement | Jean | Target consumer; no new integration proof recorded |
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
 | P7 | MAS-Lab ↔ proxy | Jean | KPI venue under ADR 0040; engagement and hosting capacity reported by the owner on 2026-10-08, no run there yet; Mycelium has no December role |
-| P8 | Proxy → Area → IoC | Jean | Organizational alignment, ADR 0005 |
+| P8 | Proxy → IoC | Jean | Enforcement component of the IoC Cognition Fabric, ADR 0005 |
 | P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Rust SHADi hosts and the shared Go verifier run direct SLIM sender authorization; bounded real CF/OXP demo evidence exists; production MLS and steering/ACL validation remain. Postponed from December by ADR 0045: A2A is done; MCP support is in progress with the SHADi maintainers and extends past December |
 | P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Upstream SHADi supplies the A2A sender verifier hook; optional worker containment adds no mediation coverage. Follows SHADi's later release |
 | P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; the historical Go relay did not prove a supported hosted seam |
@@ -268,7 +268,7 @@ contract logic. Do not describe schema evolution as six independent rewrites.
 ## Open Questions
 
 [ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)'s CF content/item
-alternatives are superseded by ADR 0036 (recorded 2026-10-29). Remaining topics include Area KPI targets (`j5d`),
+alternatives are superseded by ADR 0036 (recorded 2026-10-29). Remaining topics include KPI targets (`j5d`),
 MLS trust, protocol coverage and metadata validation. Future modify/inject fields do not block basic adapter integration. The Enforcement
 GetInfo proposal was withdrawn as unnecessary on 2026-10-28 (`4t7`). Full tracing stays deferred; input needed for an actual policy
 decision cannot simply be assumed to arrive from that deferred workstream.

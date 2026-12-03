@@ -4,6 +4,10 @@
 **Amends:** [0038](0038-black-box-activity-publication-at-the-mediation-boundary.md)'s experimental publisher scope to include a held A2A response delivery.
 **Tracking:** `y8z0`. Broader model/tool response work (`goak.17`) and production publisher qualification (`s36`) remain separate.
 
+## Amendment — SDK-owned output, 2026-11-27
+
+[ADR 0051](0051-sdk-agent-output-response-authorization.md) supersedes the response publication mechanism below. The original qualification remains historical evidence; its unchanged-CE approach is no longer the current response path.
+
 ## Decision
 
 Use the existing `GetDisposition` RPC a second time, after collecting a complete JSON

@@ -10,7 +10,8 @@ import unittest
 from unittest.mock import patch
 
 import httpx
-from noa_trip_planner.agents import ModeratorAgent, ScheduleAgent, base_agent, moderator_agent
+from noa_trip_planner import http_clients
+from noa_trip_planner.agents import ModeratorAgent, ScheduleAgent
 from opentelemetry import metrics, trace
 from opentelemetry.instrumentation.langchain.callback_handler import TraceloopCallbackHandler
 from opentelemetry.sdk.trace import TracerProvider
@@ -46,10 +47,8 @@ class ProviderTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_upstream_moderator_and_specialist_clients_use_exact_unix_http_route(self):
         received = []
-        original_base_options = base_agent.model_client_options
-        original_moderator_options = moderator_agent.model_client_options
-        original_base_model = base_agent.ChatOpenAI
-        original_moderator_model = moderator_agent.ChatOpenAI
+        original_options = http_clients.model_client_options
+        original_model = http_clients.ChatOpenAI
         meter = metrics.get_meter(__name__)
         instrumentation = TraceloopCallbackHandler(
             TracerProvider().get_tracer(__name__),
@@ -104,10 +103,8 @@ class ProviderTest(unittest.IsolatedAsyncioTestCase):
                                 self.assertEqual(async_reply.content, "Mediated model reply")
                                 self.assertEqual(sync_reply.content, "Mediated model reply")
                     self.assertEqual(os.environ["AI_GATEWAY_BASE_URL"], "https://direct.example/v1")
-        self.assertIs(base_agent.model_client_options, original_base_options)
-        self.assertIs(moderator_agent.model_client_options, original_moderator_options)
-        self.assertIs(base_agent.ChatOpenAI, original_base_model)
-        self.assertIs(moderator_agent.ChatOpenAI, original_moderator_model)
+        self.assertIs(http_clients.model_client_options, original_options)
+        self.assertIs(http_clients.ChatOpenAI, original_model)
         self.assertEqual(len(received), 4)
         model_spans = set()
         for request, headers, body, spans in received:
@@ -121,3 +118,35 @@ class ProviderTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(headers["authorization"], "Bearer test-key")
             self.assertEqual(body["model"], "test-model")
         self.assertEqual(len(model_spans), 4)
+
+    async def test_provider_restores_upstream_factory_and_closes_clients_after_error(self):
+        original_factory = http_clients.create_model_client
+        original_options = http_clients.model_client_options
+        original_model = http_clients.ChatOpenAI
+        for original_url in (None, "https://direct.example/v1"):
+            with self.subTest(original_url=original_url), patch.dict(os.environ, {
+                "IOC_SHADI_PROVIDER_SOCKET": provider.SOCKET,
+                "IOC_SHADI_PROVIDER_AI_GATEWAY_BASE_URL": provider.BASE_URL,
+                "AI_GATEWAY_API_KEY": "test-key",
+                "NOA_LLM_MODEL": "test-model",
+            }):
+                if original_url is None:
+                    os.environ.pop("AI_GATEWAY_BASE_URL", None)
+                else:
+                    os.environ["AI_GATEWAY_BASE_URL"] = original_url
+                with self.assertRaisesRegex(RuntimeError, "application startup failed"):
+                    async with provider.model_provider():
+                        self.assertIs(http_clients.create_model_client, original_factory)
+                        model = http_clients.create_model_client()
+                        self.assertEqual(model.openai_api_base, provider.BASE_URL)
+                        self.assertEqual(model.model_name, "test-model")
+                        self.assertEqual(model.max_retries, 0)
+                        self.assertFalse(model.use_responses_api)
+                        self.assertFalse(model.http_client.is_closed)
+                        self.assertFalse(model.http_async_client.is_closed)
+                        raise RuntimeError("application startup failed")
+                self.assertIs(http_clients.model_client_options, original_options)
+                self.assertIs(http_clients.ChatOpenAI, original_model)
+                self.assertEqual(os.environ.get("AI_GATEWAY_BASE_URL"), original_url)
+                self.assertTrue(model.http_client.is_closed)
+                self.assertTrue(model.http_async_client.is_closed)

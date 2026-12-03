@@ -50,11 +50,6 @@ do not allow to interfere with the MAS. CEs consume them for a pure analytics pu
 consumers: Security Detections and CASA. Exchanges `Query` / `Notify` with
 [CF ingestion](#cf-ingestion), which is where the observability data the tier exposes comes from.
 
-## Area
-
-A portfolio grouping under a BHAG. This project's Area is **Cognition Fabric for Scaling**, shared
-with the [CF](#cf) and [SCOPE](#scope) T3s.
-
 ## Audit record
 
 Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy, SHADi and OpenShell; named local OpenShell campaigns establish scoped evidence; release qualification (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
@@ -63,11 +58,6 @@ Proxy-produced evidence, delivered asynchronously through a bounded volatile que
 
 Former proxy backend-for-frontend and audit/settings APIs, removed under ADR 0047. The OSS
 proxy has no BFF or frontend. The separate NOA application UI remains.
-
-## BHAG
-
-Big Hairy Audacious Goal. The top level of the portfolio: BHAG › Areas › T3s. This project's BHAG
-is [IoC](#ioc).
 
 ## Beads
 
@@ -129,11 +119,11 @@ on other CEs' findings, so insights compound and *prior findings enrich the next
 [CF](#cf); the proxy has no fabric read path. Enforcement is published; tracing is deferred,
 and CFN audit delivery uses its published ingestion API, including the adopted OpenShell middleware variants. The former
 question of which CF surface exposes the Store (`ioc-scaling-enforcement-proxy-ezb`) is therefore
-not this T3's to answer — retired 2026-07-30.
+not this project's to answer — retired 2026-07-30.
 
 ## Cognitive Governance
 
-The IoC area concerned with guardrails: *"cognition engines act as either accelerators that speed
+The IoC capability concerned with guardrails: *"cognition engines act as either accelerators that speed
 up collective problem-solving, or guardrails that enforce compliance, safety, and constraints."*
 Known internally as [GATS](#gats).
 
@@ -217,7 +207,7 @@ Audit read access belongs to CFN. The separate NOA application UI remains in the
 
 ## GATS
 
-Portfolio governance capability relying on CF/CE decisions and an in-path enforcement mechanism.
+IoC governance capability relying on CF/CE decisions and an in-path enforcement mechanism.
 
 ## Gray-box
 
@@ -241,7 +231,7 @@ Unscheduled cooperative in-process mediation target, distinct from an OpenTeleme
 
 ## IoC
 
-Internet of Cognition. The BHAG this project belongs to. Its core is the [L9](#l9) protocol working
+Internet of Cognition. The initiative this project belongs to. Its core is the [L9](#l9) protocol working
 with [SCOPE](#scope).
 
 ## L7
@@ -250,7 +240,7 @@ Application-layer transport visibility; it does not imply L9 semantic interpreta
 
 ## L9
 
-Portfolio message/interaction semantics owned by the L9 team. Generic HTTP route selection is not proof of L9 parsing or whole-episode enforcement.
+IoC message/interaction semantics owned by the L9 project. Generic HTTP route selection is not proof of L9 parsing or whole-episode enforcement.
 
 ## Local 403
 
@@ -268,17 +258,12 @@ gray-box scenarios."*
 
 ## MAS-Lab
 
-A Core-area environment for exercising multi-agent systems; the venue where this proxy's charter
+An IoC environment for exercising multi-agent systems; the venue where this proxy's charter
 KPIs are measured (ADR 0040).
 
 ## MCP
 
 Model Context Protocol. The experimental native MCP sender authorizes `tools/call` through a pinned, unmerged `slim-mcp-rust` fork and the shared Go verifier. Initialization/discovery are ungoverned. See the [native host contract](../crates/ioc-slim-mcp-host/README.md); A2A evidence does not establish MCP compatibility or production qualification.
-
-## Market Making / Market Serving
-
-The portfolio's delivery windows: **Market Making** (~9+ months out, the Why/What) and **Market
-Serving** (~6 months out, the How/When). This T3 is Market Making.
 
 ## Mediation
 
@@ -370,17 +355,6 @@ Historical non-Envoy HTTP mediation implementation planned for the proxy-owned s
 ## Supervisor middleware
 
 OpenShell RFC 0009 extension point (`openshell.middleware.v1`). Before forwarding an admitted HTTP/1.x egress request, the supervisor calls registered middleware and enforces its allow/deny result, failing closed by default. HTTP/2/gRPC, post-upgrade WebSocket frames, `tls: skip` and opaque TLS are not inspected.
-
-## T3
-
-Tiny Team with Tokens. A 1–5 person team amplified by models and agents; the portfolio's unit of
-delivery. This project is the **Enforcement Proxy** T3.
-
-## TOME
-
-Total Organization Memory Engine. The derived source of truth — a living wiki an agent keeps
-current. It ingests this repo through [`../.tome/wiki.md`](../.tome/wiki.md), reading files over
-GitHub only.
 
 ## Trace correlation
 

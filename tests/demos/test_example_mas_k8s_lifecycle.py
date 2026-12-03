@@ -43,6 +43,19 @@ def owned_metadata(driver, name, namespace=None, release=None):
 
 
 class NativeLifecycleTest(unittest.TestCase):
+    def test_unqualified_response_defaults_stay_off_and_explicit_opt_in_is_envoy_only(self):
+        runtime = self.driver.settings.runtime({})
+        self.assertEqual(runtime['A2A_RESPONSE_ENABLED'], 'false')
+        self.assertEqual(runtime['BOUNDARY_ACTIVITY_ENABLED'], 'true')
+        self.assertEqual(runtime['OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'],
+                         'http://otel-collector.ioc-example-mas-demo.svc.cluster.local:4318/v1/traces')
+        self.assertEqual(self.driver.settings.runtime({'A2A_RESPONSE_ENABLED': 'true'})[
+            'A2A_RESPONSE_ENABLED'], 'true')
+        for adapter in ('shadi', 'openshell'):
+            runtime = self.driver.settings.runtime({'A2A_RESPONSE_ENABLED': 'true'}, adapter)
+            self.assertEqual(runtime['A2A_RESPONSE_ENABLED'], 'false')
+            self.assertEqual(runtime['BOUNDARY_ACTIVITY_ENABLED'], 'false')
+
     def setUp(self):
         self.scope = native_modules()
         self.driver = self.scope.__enter__()

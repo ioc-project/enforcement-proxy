@@ -312,3 +312,15 @@ cli-docs:
 cli-docs-serve:
 	"$(CLI_PYTHON)" cli/scripts/docs_content.py
 	cd cli && "$(CLI_PYTHON)" -m zensical serve
+
+# Public documentation portal (GitHub Pages). See portal/README.md.
+PORTAL_PYTHON ?= $(CURDIR)/portal/.venv/bin/python
+PORTAL_ADDR ?= 127.0.0.1:8000
+.PHONY: portal-install portal portal-serve
+portal-install:
+	python3 -m venv portal/.venv
+	"$(PORTAL_PYTHON)" -m pip install -r portal/requirements.txt
+portal:
+	cd portal && "$(PORTAL_PYTHON)" -m zensical build --clean --strict
+portal-serve:
+	cd portal && "$(PORTAL_PYTHON)" -m zensical serve --dev-addr "$(PORTAL_ADDR)"

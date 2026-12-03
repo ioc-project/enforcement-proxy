@@ -31,6 +31,11 @@ spec.loader.exec_module(platform)
 
 
 class NoaKubernetesTest(unittest.TestCase):
+    def test_unqualified_response_gate_requires_explicit_opt_in(self):
+        self.assertEqual(settings.runtime({})['A2A_RESPONSE_ENABLED'], 'false')
+        self.assertEqual(settings.runtime({'A2A_RESPONSE_ENABLED': 'true'})[
+            'A2A_RESPONSE_ENABLED'], 'true')
+
     def test_response_publication_stays_off_for_other_adapters(self):
         for adapter in ('shadi', 'openshell'):
             runtime = settings.runtime({'A2A_RESPONSE_ENABLED': 'true', 'BOUNDARY_ACTIVITY_ENABLED': 'true'}, adapter)
@@ -493,7 +498,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     'ioc-scale-cf-demo-ce', 'event-exporter', 'otel-collector',
                     'rabbitmq', 'ioc-scale-cf-mgmt-plane-ui'} <= deployments.keys())
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
-                self.assertEqual(images['noa'], 'ghcr.io/cisco-eti/oxp/container-images/noa-trip-planner-a2a:latest')
+                self.assertEqual(images['noa'], 'ghcr.io/ioc-project/noa-trip-planner-a2a:latest')
                 self.assertEqual(images['demo-ce'], 'ghcr.io/ioc-project/ioc-scale-cf-demo-ce/demo-ce:latest')
                 self.assertEqual(images['event-exporter'], 'ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:latest')
                 for name in workers:

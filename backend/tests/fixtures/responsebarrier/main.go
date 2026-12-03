@@ -52,9 +52,9 @@ func (f *fixture) GetDisposition(ctx context.Context, r *cf.GetDispositionReques
 		f.mu.Unlock()
 		return &cf.GetDispositionResponse{Action: cf.GetDispositionResponse_ACTION_ALLOW}, nil
 	}
-	if p.GetSourceAgentId() != "worker" || p.GetDestinationAgentId() != "caller" || h.RequestSpan == "" || p.GetSpanId() == h.RequestSpan {
+	if p.GetSourceAgentId() != "worker" || p.GetDestinationAgentId() != "caller" || h.RequestSpan == "" || p.GetSpanId() != h.RequestSpan || r.Extra["ioc.enforcement.phase"] != "a2a_response" || r.Extra["ioc.observe.message_id"] != p.GetTraceId() || r.Extra["ioc.observe.event_id"] != "sent-"+p.GetTraceId() {
 		f.mu.Unlock()
-		return nil, status.Error(codes.InvalidArgument, "response did not retain trace and reverse identities with a fresh span")
+		return nil, status.Error(codes.InvalidArgument, "response did not retain SDK references, phase and reversed identities")
 	}
 	h.Ready, h.Pending, h.ResponseSpan, h.ctx = true, true, p.GetSpanId(), ctx
 	action, done := h.Action, h.done

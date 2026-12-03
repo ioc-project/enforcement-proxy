@@ -25,6 +25,8 @@ import (
 //   - Values carry addressing and provenance, never content. ADR 0011 keeps the
 //     submit reference-only, and this envelope is not a loophole in it.
 const (
+	KeyEnforcementPhase        = "ioc.enforcement.phase"
+	PhaseA2AResponse           = "a2a_response"
 	KeyTransport               = "ioc.transport"
 	KeyItemKind                = "ioc.item.kind"
 	KeySLIMSource              = "ioc.slim.source"
@@ -76,6 +78,7 @@ const (
 )
 
 var registeredKeys = map[string]struct{}{
+	KeyEnforcementPhase: {},
 	KeyTransport:        {},
 	KeyItemKind:         {},
 	KeySLIMSource:       {},
@@ -117,6 +120,15 @@ func ValidateExtra(extra map[string]string) (map[string]string, error) {
 	}
 	for key, value := range extra {
 		switch key {
+		case KeyEnforcementPhase:
+			if value != PhaseA2AResponse || transport != TransportHTTP || extra[KeyItemKind] != ItemKindL9Message {
+				return invalid(key)
+			}
+			for _, ref := range []string{KeyObserveSessionID, KeyObserveEventID, KeyObserveMessageID} {
+				if !ValidCorrelationID(extra[ref]) {
+					return invalid(ref)
+				}
+			}
 		case KeyAdapter:
 			if (value != AdapterSHADIVerifier || transport != TransportSLIM) && (value != AdapterOpenShellMiddleware || transport != TransportHTTP) {
 				return invalid(key)

@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T14:31:47Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T09:42:39Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-48 active, 13 blocked, 12 deferred and 401 closed records.
+50 active, 13 blocked, 12 deferred and 420 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests), an OpenShell middleware adapter and AgentBridge A2A/MCP over HTTP/1.x on OpenShell; SHADi follows in a later release and OpenShell replaces the supervisor. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -19,6 +19,7 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `7i7d` | Mediate native SHADi provider HTTP through trusted IPC and qualify local integration | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `myg2` | Prepare external contribution CI, dependency fixes, image licensing and repository protections | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
+| `3g4f` | Enable Sample Envoy response authorization by default on Compose and Minikube | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 | `vnwy` | Migrate Cognition Fabric integration to ioc-project | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Ready P1 Work
@@ -37,13 +38,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `uoan` | Qualify Sample response gates and accept disabled IPv6 metadata | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `k8iw` | Wire and qualify the A2A response gate in NOA Minikube | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `bwrp` | Assert zero downstream bytes while the native response decision is pending | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `noav` | Fence informational responses before enabling the A2A response gate | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `tlhe` | Review A2A response withholding and qualify deployments and demos before commit | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `bwuz` | Standardize published proxy image names on ioc-<component> | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `c078` | Align managed CF stacks with SCOPE deployment contract in CF #139 | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `y8z0` | Envoy A2A JSON response gate using existing CFN disposition and SCOPE evidence | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `imz3` | Preserve literal SDK agent output when decoding its serialization wrapper | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `lotg` | Migrate or disable legacy response-gate demo defaults after SDK output transition | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `tbe5` | Use SDK agent.output for Envoy response authorization through Demo CE | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `8lj0` | Keep native demo registries available across imports and Pod replacement | closed | P2 | copasseron | — |
+| `sm8v` | OSS readiness fixes and native qualification | closed | P1 | copasseron | — |
+| `sm8v.1` | Restrict managed Compose internal port exposure | closed | P1 | copasseron | — |
+| `sm8v.2` | Scope CE stop to the configured service | closed | P1 | copasseron | — |
+| `sm8v.3` | Bind CLI receipts to actual Docker engine identity | closed | P1 | copasseron | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

@@ -71,16 +71,15 @@ async def model_provider():
     if (socket, base_url) != (SOCKET, BASE_URL):
         raise RuntimeError("Native SHADi NOA requires its generated AI gateway IPC binding")
 
-    from noa_trip_planner.agents import base_agent, moderator_agent
+    from noa_trip_planner import http_clients
 
     model_env = "AI_GATEWAY_BASE_URL"
     original_url = os.environ.get(model_env)
-    original_base_options = base_agent.model_client_options
-    original_moderator_options = moderator_agent.model_client_options
-    original_base_model = base_agent.ChatOpenAI
-    original_moderator_model = moderator_agent.ChatOpenAI
-    # Both upstream constructors accept this options hook. Limit the override
-    # to those constructors in the dedicated native SHADi process.
+    original_options = http_clients.model_client_options
+    original_model = http_clients.ChatOpenAI
+    # The agents share create_model_client from this module. Preserve its
+    # configuration validation while binding its transport and model tracing
+    # for the lifetime of the dedicated native SHADi process.
     with httpx.Client(
         transport=httpx.HTTPTransport(uds=socket), trust_env=False,
         follow_redirects=False, timeout=120, event_hooks={"request": [prepare]},
@@ -89,7 +88,7 @@ async def model_provider():
             transport=httpx.AsyncHTTPTransport(uds=socket), trust_env=False,
             follow_redirects=False, timeout=120, event_hooks={"request": [prepare_async]},
         ) as async_client:
-            def options():
+            def options(settings=None):
                 return {
                     "http_client": sync_client,
                     "http_async_client": async_client,
@@ -98,17 +97,13 @@ async def model_provider():
                 }
 
             os.environ[model_env] = base_url
-            base_agent.model_client_options = options
-            moderator_agent.model_client_options = options
-            base_agent.ChatOpenAI = _ProviderChatOpenAI
-            moderator_agent.ChatOpenAI = _ProviderChatOpenAI
+            http_clients.model_client_options = options
+            http_clients.ChatOpenAI = _ProviderChatOpenAI
             try:
                 yield
             finally:
-                base_agent.model_client_options = original_base_options
-                moderator_agent.model_client_options = original_moderator_options
-                base_agent.ChatOpenAI = original_base_model
-                moderator_agent.ChatOpenAI = original_moderator_model
+                http_clients.model_client_options = original_options
+                http_clients.ChatOpenAI = original_model
                 if original_url is None:
                     os.environ.pop(model_env, None)
                 else:

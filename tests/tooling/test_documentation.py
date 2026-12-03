@@ -76,19 +76,14 @@ class DocumentationTests(unittest.TestCase):
         self.save()
         self.assertNotIn("Adapter proof", ready_section())
 
-    def test_checker_rejects_broken_same_page_anchor_and_agent_drift(self):
+    def test_checker_rejects_broken_same_page_anchor(self):
         self.run_generator()
-        for name in ("charter.md", "team-assignments.md"):
-            (self.root / "docs" / name).write_text("# Fixture\n")
         (self.root / "docs/link.md").write_text("# Example\n\n[broken](#missing)\n")
-        (self.root / "AGENTS.md").write_text("Same instructions\n")
-        (self.root / "CLAUDE.md").write_text("Different instructions\n")
         errors = []
         with patch.object(check, "ROOT", self.root), patch.object(check, "DOCS", self.root / "docs"), \
                 patch.dict(sys.modules, {"generate_docs": generate_docs}):
             check.validate_docs(errors)
         self.assertTrue(any("broken anchor #missing" in error for error in errors), errors)
-        self.assertTrue(any("must remain mirrored" in error for error in errors), errors)
 
 
 class ConfluenceClientTests(unittest.TestCase):

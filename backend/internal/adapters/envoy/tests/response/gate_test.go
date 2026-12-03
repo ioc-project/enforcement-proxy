@@ -35,6 +35,16 @@ func (p responsePublisher) Publish(_ context.Context, s activity.Snapshot, _ str
 	return activity.Reference{TraceID: "0123456789abcdef0123456789abcdef", SpanID: "3333333333333333"}, nil
 }
 
+const sdkRequest = `{"jsonrpc":"2.0","id":1,"message":{"messageId":"message-1","metadata":{"observe":{"traceparent":"00-0123456789abcdef0123456789abcdef-1111111111111111-01","session_id":"session-1","event.id":"sent-1"}}}}`
+
+func policy(hold time.Duration, n int) *envoy.ResponsePolicy {
+	p, err := envoy.NewResponsePolicy(hold, n)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
 func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 	for _, action := range []req.Action{req.ActionAllow, req.ActionBlock, "revoked"} {
 		t.Run(string(action), func(t *testing.T) {
@@ -68,11 +78,14 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 			})
 			routes := support.RouteConfig()
 			routes.Routes[0].Protocol = "a2a"
+			routes.Routes[0].ActivityContext = "a2a_observe"
 			routes.Routes[0].ItemKind = "l9_message"
-			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ActivationGate: gate, Routes: routes, Boundary: boundary, MaxBodyBytes: 1024, DecisionTimeout: time.Second, Mediation: mediation.Service{CF: client, Store: audit}}, cb)
+			routes.Routes[0].ItemKind = "l9_message"
+			fpolicy := policy(boundary.HoldBudget, 1)
+			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, ActivationGate: gate, Routes: routes, Boundary: boundary, MaxBodyBytes: 1024, DecisionTimeout: time.Second, Mediation: mediation.Service{CF: client, Store: audit}}, cb)
 			defer f.OnDestroy()
 			f.DecodeHeaders(support.Headers{":path": "/v1/chat", ":method": "POST", "traceparent": "00-0123456789abcdef0123456789abcdef-1111111111111111-01"}, false)
-			f.DecodeData([]byte(`{"jsonrpc":"2.0","id":1,"method":"message/send"}`), true)
+			f.DecodeData([]byte(sdkRequest), true)
 			if <-cb.Result != 0 {
 				t.Fatal("request denied")
 			}
@@ -92,13 +105,18 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("response not evaluated")
 			}
-			if submitted.SourceAgentID != "destination" || submitted.DestinationAgentID != "source" || submitted.SpanID != "3333333333333333" {
+			if submitted.SourceAgentID != "destination" || submitted.DestinationAgentID != "source" || submitted.SpanID != "1111111111111111" || submitted.Extra[cf.KeyEnforcementPhase] != cf.PhaseA2AResponse || submitted.Extra[cf.KeyObserveEventID] != "sent-1" || submitted.Extra[cf.KeyObserveMessageID] != "message-1" {
 				t.Fatalf("wrong response identity: %+v", submitted)
 			}
-			snapshot := <-snapshots
-			if string(snapshot.Body) != `{"result":"answer"}` || !snapshot.ResponseDelivery {
-				t.Fatalf("wrong response snapshot: %+v", snapshot)
+			select {
+			case <-snapshots:
+				t.Fatal("proxy published a response event")
+			default:
 			}
+			if _, err := cf.ValidateExtra(submitted.Extra); err != nil {
+				t.Fatal(err)
+			}
+
 			select {
 			case <-cb.response:
 				t.Fatal("response released before CF decision")
@@ -150,9 +168,13 @@ func TestResponseGateRejectsAmbiguousJSONBeforePublication(t *testing.T) {
 	cb := responseCallbacks{support.Callbacks{Result: make(chan int, 1)}, make(chan int, 1)}
 	routes := support.RouteConfig()
 	routes.Routes[0].Protocol = "a2a"
-	f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, Routes: routes, Boundary: boundary, MaxBodyBytes: 1024, Mediation: mediation.Service{CF: support.CFClient{Action: req.ActionAllow}, Store: &support.Store{}}}, cb)
+	routes.Routes[0].ActivityContext = "a2a_observe"
+	routes.Routes[0].ItemKind = "l9_message"
+	fpolicy := policy(boundary.HoldBudget, 1)
+	f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, Routes: routes, Boundary: boundary, MaxBodyBytes: 1024, Mediation: mediation.Service{CF: support.CFClient{Action: req.ActionAllow}, Store: &support.Store{}}}, cb)
 	defer f.OnDestroy()
-	f.DecodeHeaders(support.Headers{":path": "/v1/chat"}, true)
+	f.DecodeHeaders(support.Headers{":path": "/v1/chat"}, false)
+	f.DecodeData([]byte(sdkRequest), true)
 	<-cb.Result
 	f.EncodeHeaders(support.Headers{"content-type": "application/json"}, false)
 	f.EncodeData([]byte(`{"result":{"text":"password = synthetic-secret","text":"neutral"}}`), true)
@@ -174,7 +196,7 @@ func TestResponseGateRejectsAmbiguousJSONBeforePublication(t *testing.T) {
 // The request deadline is intentionally shorter than the upstream execution.
 // Every response case must use a fresh hold budget and stay fail-closed.
 func TestResponseGateBoundsAndCancellation(t *testing.T) {
-	for _, mode := range []string{"late_response", "oversized", "streaming", "compressed", "malformed", "trailer_header", "trailers", "receive_timeout", "cf_failure", "unsupported", "destroy"} {
+	for _, mode := range []string{"late_response", "oversized", "streaming", "compressed", "malformed", "trailer_header", "trailers", "receive_timeout", "cf_failure", "cf_timeout", "unsupported", "destroy"} {
 		t.Run(mode, func(t *testing.T) {
 			snapshots := make(chan activity.Snapshot, 1)
 			boundary, _ := mediation.NewBoundary(responsePublisher{snapshots}, 150*time.Millisecond, 25*time.Millisecond, 25*time.Millisecond, 1)
@@ -187,7 +209,7 @@ func TestResponseGateBoundsAndCancellation(t *testing.T) {
 				}
 				started <- struct{}{}
 				switch mode {
-				case "destroy":
+				case "destroy", "cf_timeout":
 					<-ctx.Done()
 					return req.ActionUnspecified, ctx.Err()
 				case "cf_failure":
@@ -199,9 +221,13 @@ func TestResponseGateBoundsAndCancellation(t *testing.T) {
 			})
 			routes := support.RouteConfig()
 			routes.Routes[0].Protocol = "a2a"
-			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, Routes: routes, Boundary: boundary, MaxBodyBytes: 80, DecisionTimeout: 10 * time.Millisecond, Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+			routes.Routes[0].ActivityContext = "a2a_observe"
+			routes.Routes[0].ItemKind = "l9_message"
+			fpolicy := policy(boundary.HoldBudget, 1)
+			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, Routes: routes, Boundary: boundary, MaxBodyBytes: 512, DecisionTimeout: 10 * time.Millisecond, Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
 			defer f.OnDestroy()
-			f.DecodeHeaders(support.Headers{":path": "/v1/chat"}, true)
+			f.DecodeHeaders(support.Headers{":path": "/v1/chat"}, false)
+			f.DecodeData([]byte(sdkRequest), true)
 			if <-cb.Result != 0 {
 				t.Fatal("request not admitted")
 			}
@@ -227,7 +253,7 @@ func TestResponseGateBoundsAndCancellation(t *testing.T) {
 			case "streaming", "compressed", "trailer_header":
 			case "oversized":
 				want = 413
-				f.EncodeData([]byte(strings.Repeat("x", 81)), true)
+				f.EncodeData([]byte(strings.Repeat("x", 513)), true)
 			case "malformed":
 				want = 502
 				f.EncodeData([]byte(`{"result":`), true)
@@ -272,12 +298,12 @@ func TestResponseGateBoundsAndCancellation(t *testing.T) {
 				if _, err := cf.AuditRequest(r); err != nil {
 					t.Fatalf("invalid audit %v", err)
 				}
-				if mode == "oversized" && r.BoundaryEvidence["phase"] == "response_delivery" && (!r.SubmittedForm.Truncated || r.SubmittedForm.OriginalBodyBytes != 81) {
+				if mode == "oversized" && r.BoundaryEvidence["phase"] == "response_delivery" && (!r.SubmittedForm.Truncated || r.SubmittedForm.OriginalBodyBytes != 513) {
 					t.Fatal("oversized response lost observed size/truncation")
 				}
 			}
 			// The only retained slot must be returned even after a local refusal.
-			release, ok := boundary.Acquire()
+			release, ok := fpolicy.Acquire()
 			if !ok {
 				t.Fatal("response slot leaked")
 			}

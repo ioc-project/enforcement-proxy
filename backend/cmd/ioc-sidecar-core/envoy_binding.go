@@ -109,6 +109,13 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 			return nil, err
 		}
 	}
+	var responsePolicy *envoy.ResponsePolicy
+	if runtime.A2AResponseEnabled {
+		responsePolicy, err = envoy.NewResponsePolicy(runtime.ResponseHoldTimeout, runtime.ResponseMaxConcurrent)
+		if err != nil {
+			return nil, err
+		}
+	}
 	client, err := cf.Dial(context.Background(), runtime.CF)
 	if err != nil {
 		slog.Warn("CF unavailable during sidecar startup; mediation will apply the configured failure posture until it recovers", "error", err)
@@ -126,7 +133,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	}()
 	return &parsedConfig{
 		localBinding: plugin.LocalWorkloadBinding,
-		filterConfig: envoy.Config{ResponseEnabled: runtime.A2AResponseEnabled, ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
+		filterConfig: envoy.Config{ResponseEnabled: runtime.A2AResponseEnabled, ResponsePolicy: responsePolicy, ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), Boundary: boundary, ActivationGate: activation},
 		resources:    &host.Resources{Activation: activationCloser, Client: client, AuditDelivery: delivery, Publisher: producer, BeforeClose: deliveryMetrics.Disable},
 	}, nil
 }

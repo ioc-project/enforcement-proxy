@@ -30,6 +30,10 @@ func (r *Runtime) CheckOwned(ctx context.Context, b *unstructured.Unstructured, 
 	if err != nil {
 		return err
 	}
+	return checkOwned(b, existing)
+}
+
+func checkOwned(b *unstructured.Unstructured, existing client.Object) error {
 	if existing.GetLabels()[kube.OwnerLabel] != b.GetName() || existing.GetAnnotations()[nativeopenshell.BindingUIDAnnotation] != string(b.GetUID()) {
 		return fmt.Errorf("OpenShell generated resource ownership collision")
 	}
@@ -37,9 +41,6 @@ func (r *Runtime) CheckOwned(ctx context.Context, b *unstructured.Unstructured, 
 }
 
 func (r *Runtime) UpsertObject(ctx context.Context, b *unstructured.Unstructured, obj client.Object) error {
-	if err := r.CheckOwned(ctx, b, obj); err != nil {
-		return err
-	}
 	existing := obj.DeepCopyObject().(client.Object)
 	err := r.Get(ctx, client.ObjectKeyFromObject(obj), existing)
 	if apierrors.IsNotFound(err) {
@@ -52,6 +53,10 @@ func (r *Runtime) UpsertObject(ctx context.Context, b *unstructured.Unstructured
 		return r.Create(ctx, obj)
 	}
 	if err != nil {
+		return err
+	}
+	// Ownership must describe the exact snapshot used by the optimistic patch.
+	if err := checkOwned(b, existing); err != nil {
 		return err
 	}
 	before := existing.DeepCopyObject().(client.Object)

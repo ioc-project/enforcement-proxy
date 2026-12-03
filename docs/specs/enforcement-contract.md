@@ -7,14 +7,15 @@ Use CF-generated types. The activity span is published; CF disposition-response 
 
 ## Envoy A2A JSON response delivery
 
-`A2A_RESPONSE_ENABLED=true` enables a second authorization for responses of admitted
-configured A2A streams; it requires `BOUNDARY_ACTIVITY_ENABLED=true` and a configured
-OTLP publisher. It defaults to false. [ADR 0050](../decisions/0050-envoy-a2a-json-response-delivery.md)
-defines the scoped decision without changing the CF contract.
+`A2A_RESPONSE_ENABLED=true` enables a second authorization for admitted SDK-backed
+A2A streams. It defaults to false and requires a compatible Demo CE output reader,
+not a boundary publisher. [ADR 0051](../decisions/0051-sdk-agent-output-response-authorization.md)
+replaces ADR 0050's proxy-generated response evidence without changing CFN protobufs.
 
 The encoder holds headers and the complete JSON object within `MAX_MEDIATED_BODY_BYTES`.
-Its independent `BOUNDARY_HOLD_TIMEOUT` begins at response headers, covers body reception,
-publication and CF evaluation, and shares the bounded publisher concurrency capacity.
+Its independent `A2A_RESPONSE_HOLD_TIMEOUT` begins at response headers and covers body
+reception and CF evaluation. `A2A_RESPONSE_MAX_CONCURRENT` bounds held responses separately
+from optional request publication (defaults: 5s and 32).
 Only an unmodified ALLOW permits delivery, with activation and peer binding checked again
 before release. Response handling always fails closed. BLOCK returns a safe JSON-RPC
 error with HTTP 403; unsupported media, encoding or trailers return 415, oversized bodies
@@ -57,14 +58,14 @@ timeouts must remain finite to terminate a peer that stops sending. The controll
 current Compose routes have a 240s total upstream timeout; the transport qualification
 uses 2s. The concurrency slot remains held until rejection or stream destruction.
 
-The proposed delivery uses the original trace/session and a fresh span, with source and
-destination reversed. The publisher exports the held bytes as `tool.input` on a
-`tool.started` OTLP log (`tool.name=ioc.a2a.deliver_response`) through the Collector and
-SCOPE event exporter. Set the logical MAS service name expected by the existing CE's
-service scope. The log endpoint is derived from the configured `/v1/traces` endpoint as
-`/v1/logs`. The existing CE `a2a_message_input` selector and JSON rules evaluate it.
-Request event/message IDs are not reused. No new CF action class, phase field or RPC is
-introduced. Proxy provenance attributes do not assert an authenticated remote emitter.
+The response submit reverses source/destination and retains the SDK request trace/span,
+`ioc.observe.session_id`, `ioc.observe.event_id`, and `ioc.observe.message_id` (plus fork
+when present). `ioc.enforcement.phase=a2a_response` distinguishes it from request authorization.
+Missing SDK references fail closed. The CE's `a2a_response_output` selector follows the
+exact request/receive/server-handler/agent-completion chain and evaluates SDK `agent.output`.
+The proxy neither emits response events nor reads SCOPE. The old CE must not be used with
+this mode: it may ignore the phase. Current CE output rules are phase-specific and missing
+rules/evidence cannot fall back to request-input or identity-only ALLOW.
 
 The response authorization audit uses `boundary_evidence.phase=response_delivery`,
 `upstream_semantics=response_delivery`, `request_audit_record_id`, `request_span_id` and
@@ -75,7 +76,7 @@ ALLOW nor an encoder continuation proves that the receiving agent consumed the r
 `make integration-response` runs the real Envoy raw-socket regression with a controlled
 response-decision barrier and an unsafe HTTP 103 negative control. The
 [dated ADR correction](../decisions/0050-envoy-a2a-json-response-delivery.md#informational-header-correction--2026-11-27)
-records its nine safe cases, reproduction and evidence limits. Separate [native
+records its nine safe cases, reproduction and evidence limits. Historical ADR 0050 [native
 Minikube qualification](../../demos/mini-kube/noa/docs/validation.md)
 passed both request and response gates at the moderator-outbound and
 specialist-inbound hops, with unchanged CFN/CE images and restored policy.
@@ -372,6 +373,7 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | Key | Owner | Meaning | Value grammar | Status |
 |---|---|---|---|---|
 | `ioc.transport` | Enforcement Proxy | Which transport the mediated item arrived on. **Required on every submit, from every flavor** — a discriminator sent only when it is `slim` does not discriminate, because a CE cannot then tell HTTP from a SLIM adapter that forgot it | `http` \| `slim` | Allocated — 0031 |
+| `ioc.enforcement.phase` | Enforcement Proxy | Authorize the response using SDK request references as a causal anchor | `a2a_response`; HTTP `l9_message` only, session/event/message required | Allocated — 0051; absent on requests |
 | `ioc.item.kind` | Enforcement Proxy | Whether the item is an agent-to-agent message or a tool call — the distinction the HTTP-shaped payload cannot express | `l9_message` \| `tool_call` | Allocated — 0031 |
 | `ioc.slim.source` | Enforcement Proxy | Source SLIM name triple | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
 | `ioc.slim.destination` | Enforcement Proxy | Destination SLIM name triple **as addressed by the caller** — the governed name, not the AgentBridge's own. A CE reasoning about reach needs to know who the caller meant to talk to, not that the relay answered | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |

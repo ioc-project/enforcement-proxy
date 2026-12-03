@@ -7,35 +7,35 @@ SPDX-License-Identifier: Apache-2.0
 
 ## Envoy A2A JSON response gate
 
-The experimental profile in [ADR 0050](../../../docs/decisions/0050-envoy-a2a-json-response-delivery.md)
-authorizes requests before specialist execution and responses before delivery to the
-requesting agent. CFN and Demo CE code, contracts and images are unchanged. The NOA
-[policy JSON](config/config.json) adds specialist-to-moderator permissions and content
-rules using the existing `a2a_message_input` selector. The CE sees the response as input
-to `ioc.a2a.deliver_response`, published through Collector → SCOPE → existing CE inbox.
-The proxy still calls only CFN's `GetDisposition` for decisions.
+[ADR 0051](../../../docs/decisions/0051-sdk-agent-output-response-authorization.md)
+authorizes requests before execution and SDK-backed responses before delivery. Envoy
+holds the response and sends the original request references with an explicit response
+phase. The compatible Demo CE reads the causally selected server `topology.node.completed`
+and evaluates `agent.output` using `a2a_response_output`. No response event is generated
+by the proxy. CFN and SDK code/images are unchanged; Demo CE must be built from the
+updated `cognition-fabric/samples/demo-ce` module and deployed alongside the new plugin.
 
-Enable the following in the protected demo `.env` (included in `.env.example`), then
-build/install the changed sidecar plugin through the normal deployment controller:
+Protected NOA settings used for this qualification:
 
 ```dotenv
 A2A_RESPONSE_ENABLED=true
-BOUNDARY_ACTIVITY_ENABLED=true
-BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL=true
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://otel-collector:4318/v1/traces
-OTEL_SERVICE_NAME=noa-trip-planner-mas
+A2A_RESPONSE_HOLD_TIMEOUT=20s
+A2A_RESPONSE_MAX_CONCURRENT=32
+BOUNDARY_ACTIVITY_ENABLED=false
+CF_ENFORCEMENT_TIMEOUT=15s
+CE_CONTEXT_WAIT=12s
 ```
 
-The SCOPE event exporter must be running and scoped to this logical MAS service name.
-The response has a fresh span under the original request trace and retains its session;
-the two audit records distinguish actual specialist execution from response delivery.
+The SDK telemetry/Collector/SCOPE pipeline must be running. Separate audit records retain
+the same request SDK span and link by audit ID. [Current validation](../../../docs/validation/noa-sdk-agent-output.md)
+covers the real NOA Compose flow, concurrent calls and response timeout/recovery.
 Response authorization always fails closed. Only complete uncompressed JSON objects
 are supported; SSE, compression, trailers, malformed/duplicate-key JSON and oversize
 bodies are rejected. Receive expiry is enforced on the next encode callback. A stalled
 peer is terminated by the finite native route/stream timeout (currently 240s for
 controller-generated Compose routes), while content remains held.
 
-`make demo demo=noa adapter=envoy action=verify` includes
+`make demo name=noa adapter=envoy action=verify` includes
 [`responses.py`](verification/responses.py) when this setting is enabled. Its four cases
 use the real NOA A2A client, specialist execution counters and independent CFN audit
 readback: both allowed, request blocked without execution, response blocked after
@@ -45,19 +45,9 @@ the original JSON in `finally`. Do not run other policy-changing/outage tests co
 For the deployment preceding the SCOPE service rename, set `SCOPE_API_SERVICE=oxp-api`
 when running the outage verifier; the current default is `ioc-analytics-api`.
 
-The separate transport driver runs disposable containers on the existing Compose network:
-
-```sh
-python3 scripts/integration/noa_response_transport.py \
-  --plugin-image ioc-enforcement-sidecar:response-dev \
-  --envoy-image '<qualified-local-Envoy-image-ID>'
-```
-
-This uses a controlled upstream and test-only activation lease with the real
-SCOPE/CFN/CE pipeline. It checks exact fragmented-body forwarding,
-content BLOCK, invalid/duplicate/empty JSON, size, SSE, compression, trailers and slow/
-stalled bodies. Its native route timeout is 2s. It does not prove native agent execution
-or controller containment; those have separate NOA evidence.
+The older `noa_response_transport.py` campaign exercises ADR 0050's synthetic
+response-publication profile and is not a qualification of this SDK-output path.
+Use the real NOA campaign and the decision barrier below for the current implementation.
 
 The decision-boundary regression uses actual Envoy with a controlled CF/Collector
 fixture. It waits until the response `GetDisposition` is pending, asserts **zero raw
@@ -84,7 +74,7 @@ informational forwarding and refuse qualification if a governed HCM enables it;
 the Go filter cannot intercept `encode1xxHeaders`. This fixture is not real CFN/CE
 or controller-containment qualification.
 
-Local qualification on 2026-11-27: ten SCOPE/GetDisposition reuse cases, the full native
+Historical ADR 0050 qualification on 2026-11-27 (before SDK-output migration): ten SCOPE/GetDisposition reuse cases, the full native
 three-specialist flow, four native request/response cases with CFN readback and eleven
 transport cases passed. Evidence directories under `integration-results/noa/`:
 `noa-scope-response-1c2104d7-ce09-4319-b988-1eefafc142f5`,
@@ -179,6 +169,10 @@ receiver gate, MLS or non-bypassability claim.
 ## Run
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
+export PYTHON="$PWD/.venv/bin/python"
+"$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt
 cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
 chmod 600 demos/docker-compose/noa/.env
 # Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
@@ -190,8 +184,19 @@ make demo name=noa adapter=envoy action=status
 make demo name=noa adapter=envoy action=down
 ```
 
+Run from the repository root and re-activate the environment in new terminals;
+system Python installations may reject global `pip install` as externally managed.
+
 Use `adapter=shadi` or `adapter=openshell` for the other adapters. `images=pull` acquires published
 enforcement components; application wrappers and the UI still build locally.
+The application base defaults to `ghcr.io/ioc-project/noa-trip-planner-a2a:latest`,
+built from the [Cognition Fabric NOA sample](https://github.com/ioc-project/cognition-fabric/tree/main/samples/noa-trip-planner-a2a).
+This default requires the image publication introduced by
+[CF PR #189](https://github.com/ioc-project/cognition-fabric/pull/189).
+Set `DEMO_MAS_IMAGE` to select another tag or digest from that repository.
+Application wrapper builds use `--pull` and require the base image's `noa` user/group;
+existing demo `.env` files must also update their `DEMO_MAS_IMAGE` value.
+
 `build=false` reuses acquired images. `action=build` builds images without creating
 a MAS. `doctor` and `config` validate inputs without printing interpolated secrets;
 they do not qualify live enforcement.
@@ -296,6 +301,26 @@ existing adapter connection recover; it does not restart an adapter manually.
 `reset` explains CFN audit ownership without deleting records or other data.
 
 ## Verification and evidence
+
+### Docker address-pool exhaustion
+
+If startup reports `all predefined address pools have been fully subnetted`, it
+cannot create the isolated workload networks. This is a Docker host capacity
+failure, not an authorization result. Inspect existing resources before retrying:
+
+```sh
+docker network ls
+docker ps -a
+docker network inspect <candidate-network>
+```
+
+Retire old demos through their owning launcher first. Remove only networks you
+have confirmed are no longer needed, or explicitly authorize `docker network
+prune` for the whole host. Even an unused network may be expected by a stopped
+stack. Do not delete database volumes to solve address-pool exhaustion. Retry
+`up`, then `verify`; startup alone does not establish enforcement.
+
+### Acceptance
 
 Run `action=verify` after startup; native telemetry, real CF/CE decisions and
 independent execution counters remain part of acceptance. Audit assertions read

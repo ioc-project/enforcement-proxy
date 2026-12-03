@@ -17,14 +17,16 @@ import (
 )
 
 type Config struct {
-	A2AResponseEnabled   bool
-	CF                   cf.Config
-	AuditQueueCapacity   int
-	AuditRPCTimeout      time.Duration
-	MaxMediatedBodyBytes int
-	Capture              mediation.CapturePolicy
-	FailurePosture       mediation.FailurePosture
-	Boundary             *Boundary
+	A2AResponseEnabled    bool
+	ResponseHoldTimeout   time.Duration
+	ResponseMaxConcurrent int
+	CF                    cf.Config
+	AuditQueueCapacity    int
+	AuditRPCTimeout       time.Duration
+	MaxMediatedBodyBytes  int
+	Capture               mediation.CapturePolicy
+	FailurePosture        mediation.FailurePosture
+	Boundary              *Boundary
 }
 
 func FromEnv(getenv func(string) string) (Config, error) {
@@ -33,8 +35,19 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	responseEnabled, err := strconv.ParseBool(defaultValue(getenv("A2A_RESPONSE_ENABLED"), "false"))
-	if err != nil || responseEnabled && boundary == nil {
-		return Config{}, fmt.Errorf("A2A_RESPONSE_ENABLED requires a valid boolean and boundary publisher")
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid A2A_RESPONSE_ENABLED")
+	}
+	responseHold, responseConcurrent := 5*time.Second, 32
+	if responseEnabled {
+		responseHold, err = time.ParseDuration(defaultValue(getenv("A2A_RESPONSE_HOLD_TIMEOUT"), "5s"))
+		if err != nil || responseHold <= 0 {
+			return Config{}, fmt.Errorf("A2A_RESPONSE_HOLD_TIMEOUT must be positive")
+		}
+		responseConcurrent, err = strconv.Atoi(defaultValue(getenv("A2A_RESPONSE_MAX_CONCURRENT"), "32"))
+		if err != nil || responseConcurrent <= 0 {
+			return Config{}, fmt.Errorf("A2A_RESPONSE_MAX_CONCURRENT must be positive")
+		}
 	}
 	connection, err := ConnectionFromEnv(getenv)
 	if err != nil {
@@ -59,7 +72,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{A2AResponseEnabled: responseEnabled, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
+	return Config{A2AResponseEnabled: responseEnabled, ResponseHoldTimeout: responseHold, ResponseMaxConcurrent: responseConcurrent, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

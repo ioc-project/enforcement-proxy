@@ -255,6 +255,23 @@ def context(owner, adapter, selected=None, *, require_identity=True):
             else "linux/amd64"
         ),
     }
+    if adapter == "envoy":
+        publication = {
+            "A2A_RESPONSE_ENABLED": "false",
+            "BOUNDARY_ACTIVITY_ENABLED": "true",
+            "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true",
+            "BOUNDARY_HOLD_TIMEOUT": "5s",
+            "BOUNDARY_EXPORT_TIMEOUT": "1s",
+            "BOUNDARY_DECISION_RESERVE": "1s",
+            "BOUNDARY_MAX_CONCURRENT": "32",
+            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT":
+                values["OTLP_HTTP_ENDPOINT"].rstrip("/") + "/v1/traces",
+        }
+        settings.update({key: values.get(key) or value for key, value in publication.items()})
+        # Match the exact MAS-scoped event exporter and CE, including adopted IDs.
+        settings["OTEL_SERVICE_NAME"] = settings["EXAMPLE_EVENT_SERVICE"]
+    else:
+        settings.update(A2A_RESPONSE_ENABLED="false", BOUNDARY_ACTIVITY_ENABLED="false")
     if adapter == "openshell":
         native = module("example_native_installation", DEMO / "openshell/setup.py")
         settings.update(native.installation_settings(values, DEMO / ".local/openshell"))

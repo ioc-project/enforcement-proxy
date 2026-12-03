@@ -70,6 +70,7 @@ are historical.
 | [0048 — Envoy protected workloads deny network bypass](0048-envoy-protected-workloads-deny-network-bypass.md) | Accepted |
 | [0049 — Native node guard and proxy instance startup fencing](0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
 | [0050 — Envoy A2A JSON response delivery authorization](0050-envoy-a2a-json-response-delivery.md) | Accepted |
+| [0051 — Use SDK agent output for A2A response authorization](0051-sdk-agent-output-response-authorization.md) | Accepted |
 
 ## Superseded
 

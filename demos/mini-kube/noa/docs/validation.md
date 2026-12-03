@@ -1060,6 +1060,13 @@ CFN restoration runs in `finally`.
 
 ## A2A JSON response qualification
 
+**SDK output transition — 2026-12-03:** this profile now defaults to
+`A2A_RESPONSE_ENABLED=false`. The campaign below describes the legacy response
+path; it does not qualify the new SDK `agent.output` path. Migrate the response
+policies and qualify this profile with a compatible CE before enabling it. See
+[configuration](configuration.md) and the
+[review fixes](../../../../docs/validation/a2a-response-final-review.md#fixes--2026-12-03).
+
 Run `make demo name=noa infra=mini-kube adapter=envoy action=response-verify`
 after deploying the current native Envoy artifacts. The focused campaign runs
 the real NOA HTTP A2A client in the moderator and verifies four outcomes: request
@@ -1070,7 +1077,7 @@ and separate linked request/response audit records read from CFN. An admitted
 native call has two request and two response observations: moderator outbound
 and specialist inbound. Each response must link to its own request audit ID,
 with unique response spans. An outbound request denial has exactly one request
-record and no response record. Both physical gates remain enabled.
+record and no response record. This campaign requires both physical gates enabled.
 
 The response-deny case temporarily adds a canonical pair-scoped JSON content
 rule to `demo-configs` and restarts the existing CE. A `finally` block restores

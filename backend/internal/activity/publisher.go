@@ -38,7 +38,6 @@ type Reference struct{ TraceID, SpanID string }
 
 // Snapshot is private to the held item. It contains no credential headers.
 type Snapshot struct {
-	ResponseDelivery                                                          bool
 	SessionID                                                                 string
 	Body                                                                      []byte
 	MASID, Source, Destination, Method, Path, Authority, Cluster, ContentType string
@@ -54,7 +53,6 @@ type Config struct {
 }
 type Producer struct {
 	config    Config
-	logClient *http.Client
 	provider  *sdk.TracerProvider
 	exporter  sdk.SpanExporter
 	completed *completedProcessor
@@ -90,7 +88,7 @@ func New(cfg Config) (*Producer, error) {
 	limits.AttributeValueLengthLimit = -1 // body is bounded by admission, never truncated by ambient SDK settings
 	provider := sdk.NewTracerProvider(sdk.WithSampler(sdk.AlwaysSample()), sdk.WithRawSpanLimits(limits), sdk.WithResource(resource.NewSchemaless(attribute.String("service.name", cfg.ServiceName))), sdk.WithSpanProcessor(completed))
 	lifetime, cancel := context.WithCancel(context.Background())
-	return &Producer{config: cfg, logClient: client, provider: provider, exporter: exporter, completed: completed, slots: make(chan struct{}, cfg.MaxConcurrent), lifetime: lifetime, cancel: cancel}, nil
+	return &Producer{config: cfg, provider: provider, exporter: exporter, completed: completed, slots: make(chan struct{}, cfg.MaxConcurrent), lifetime: lifetime, cancel: cancel}, nil
 }
 
 func (p *Producer) Publish(ctx context.Context, s Snapshot, parent string) (Reference, error) {
@@ -163,11 +161,7 @@ func (p *Producer) Publish(ctx context.Context, s Snapshot, parent string) (Refe
 	if err := p.exporter.ExportSpans(ctx, []sdk.ReadOnlySpan{completed}); err != nil {
 		return ref, err
 	}
-	if s.ResponseDelivery {
-		if err := p.publishDeliveryLog(ctx, s, ref); err != nil {
-			return ref, err
-		}
-	}
+
 	return ref, nil
 }
 
@@ -251,4 +245,11 @@ func (t guardTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	response.Body = io.NopCloser(strings.NewReader(string(raw)))
 	return response, nil
+}
+
+func sessionID(s Snapshot, ref Reference) string {
+	if s.SessionID != "" {
+		return s.SessionID
+	}
+	return ref.TraceID
 }

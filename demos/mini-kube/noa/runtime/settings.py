@@ -108,7 +108,7 @@ def runtime(env, adapter='envoy'):
                 'AUDIT_CAPTURE_MAX_BYTES': '4096' if adapter == 'shadi' else '65536',
                 'AUDIT_REDACT_PATTERNS': '[]', 'LOG_FORMAT': 'console',
                 'LOG_LEVEL': 'info', 'NO_COLOR': ''}
-    publication = {'A2A_RESPONSE_ENABLED': 'true', 'BOUNDARY_ACTIVITY_ENABLED': 'true',
+    publication = {'A2A_RESPONSE_ENABLED': 'false', 'BOUNDARY_ACTIVITY_ENABLED': 'true',
                    'BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL': 'true',
                    'BOUNDARY_HOLD_TIMEOUT': '5s', 'BOUNDARY_EXPORT_TIMEOUT': '1s',
                    'BOUNDARY_DECISION_RESERVE': '1s', 'BOUNDARY_MAX_CONCURRENT': '32',

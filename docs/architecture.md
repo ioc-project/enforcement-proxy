@@ -69,12 +69,13 @@ not a new isolated measurement; existing NOA authorization timings include the d
 Audit delivery is asynchronous and does not gate the decision. The current 2s CF timeout is a
 configurable development default, not an agreed p95/p99 objective.
 
-The opt-in [A2A JSON response gate](decisions/0050-envoy-a2a-json-response-delivery.md)
+The opt-in [A2A JSON response gate](decisions/0051-sdk-agent-output-response-authorization.md)
 adds a second Envoy disposition loop before response delivery. It buffers headers and
-the complete body, publishes fresh delivery evidence through SCOPE, reverses the
-configured agent pair and calls the same reference-only `GetDisposition`. Request
-execution and response delivery retain separate linked audit records. CFN and Demo CE
-code/contracts/images stay unchanged; NOA policy JSON supplies reverse-pair rules.
+the complete body, preserves the SDK request references, reverses the configured agent
+pair and submits `ioc.enforcement.phase=a2a_response` through the same GetDisposition.
+Demo CE resolves and evaluates the server's SDK `agent.output` through SCOPE; the proxy
+publishes no response content event and performs no SCOPE reads. Request and response
+retain separate linked audit IDs but share their SDK anchor span. CFN and SDK remain unchanged.
 See the [NOA qualification](../demos/docker-compose/noa/README.md)
 for the measured Compose scope and unsupported response profiles. The native Go
 encoder does not intercept informational headers: generated HCMs suppress them with
@@ -476,9 +477,9 @@ Analytics reads; Active interacts without enforcement; Enforcing can change exec
 in-path proxy. CF owns these tiers. The proxy implements the enforcement mechanism and does not
 implement the other tiers. [Contract details](specs/enforcement-contract.md#the-three-tiers).
 
-## Alignment to the BHAG architecture
+## Alignment to the IoC architecture
 
-The project belongs to Cognition Fabric for Scaling within IoC. CF owns trajectories, store and
+The project is the enforcement component of the IoC Cognition Fabric. CF owns trajectories, store and
 CE orchestration. SCOPE is a peer without a direct proxy API dependency. This document is the
 current architecture reference, supported by the written ADRs and specifications. On 2026-10-28,
 Rafael selected it to replace the unavailable slide deck as the project's current reference.
@@ -559,7 +560,7 @@ remain historical. Factual corrections are dated; substantive reversals get a ne
 
 Production CF/CE release compatibility, MLS/identity guarantees, transport-specific coverage and
 CFN audit delivery still need qualification. Pre-decision evidence, call/session binding and the
-proxy-local latency concern were accepted by Rafael; Area KPI targets remain separate (`j5d`).
+proxy-local latency concern were accepted by Rafael; KPI targets remain separate (`j5d`).
 Audit delivery follows the accepted
 direct CFN delivery and bounded volatile queue defined in ADR 0047; deployments that require crash-durable evidence
 need a separate durable-outbox decision. These do not prevent coding against the published CF

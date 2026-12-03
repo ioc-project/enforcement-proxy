@@ -38,7 +38,7 @@ class ResponseCampaignTest(unittest.TestCase):
             blocked_response = bool(json.loads(state['policy'])['content_rules'])
             if not blocked_request:
                 state['count'] += 1
-            common = {'extra': {'ioc.observe.session_id': 'session'}, 'traceId': 'trace'}
+            common = {'extra': {'ioc.observe.session_id': 'session', 'ioc.observe.event_id': 'sent'}, 'traceId': 'trace'}
             requests = [common | {'sourceAgentId': 'noa-moderator', 'destinationAgentId': 'noa-schedule-agent',
                 'spanId': 'request-span', 'auditRecordId': 'request-audit-' + str(i),
                 'returnedDisposition': 'DISPOSITION_ACTION_BLOCK' if blocked_request else 'DISPOSITION_ACTION_ALLOW',
@@ -46,7 +46,8 @@ class ResponseCampaignTest(unittest.TestCase):
                 for i in range(1 if blocked_request else hops)]
             responses = [] if blocked_request else [common | {
                 'sourceAgentId': 'noa-schedule-agent', 'destinationAgentId': 'noa-moderator',
-                'spanId': 'response-span-' + str(i), 'auditRecordId': 'response-audit-' + str(i),
+                'extra': dict(common['extra'], **{'ioc.enforcement.phase':'a2a_response'}),
+                'spanId': 'request-span', 'auditRecordId': 'response-audit-' + str(i),
                 'returnedDisposition': 'DISPOSITION_ACTION_BLOCK' if blocked_response else 'DISPOSITION_ACTION_ALLOW',
                 'upstreamInvocation': 'UPSTREAM_INVOCATION_NOT_CALLED' if blocked_response else 'UPSTREAM_INVOCATION_ATTEMPTED',
                 'boundaryEvidence': {'request_audit_record_id': 'request-audit-' + str(i),
@@ -55,13 +56,13 @@ class ResponseCampaignTest(unittest.TestCase):
             if responses and corruption:
                 if corruption == 'missing_response': responses.pop()
                 elif corruption == 'duplicate_audit': responses[0]['auditRecordId'] = requests[0]['auditRecordId']
-                elif corruption == 'duplicate_span': responses[0]['spanId'] = responses[1]['spanId']
+                elif corruption == 'wrong_event': responses[0]['extra']['ioc.observe.event_id'] = 'foreign'
                 elif corruption == 'unknown_parent': responses[0]['boundaryEvidence']['request_audit_record_id'] = 'foreign'
                 elif corruption == 'duplicate_parent': responses[0]['boundaryEvidence']['request_audit_record_id'] = responses[1]['boundaryEvidence']['request_audit_record_id']
                 elif corruption == 'wrong_request_span': responses[0]['boundaryEvidence']['request_span_id'] = 'foreign'
                 elif corruption == 'wrong_disposition': responses[0]['returnedDisposition'] = 'DISPOSITION_ACTION_BLOCK'
                 elif corruption == 'wrong_request_disposition': requests[1]['returnedDisposition'] = 'DISPOSITION_ACTION_BLOCK'
-                elif corruption == 'request_span_reused': responses[0]['spanId'] = requests[0]['spanId']
+                elif corruption == 'fresh_response_span': responses[0]['spanId'] = 'fabricated-span'
                 elif corruption == 'request_not_completed': requests[1]['upstreamInvocation'] = 'UPSTREAM_INVOCATION_ATTEMPTED'
                 elif corruption == 'wrong_trace': responses[0]['traceId'] = 'foreign'
                 elif corruption == 'extra_request': requests.append(dict(requests[0], auditRecordId='extra-request'))
@@ -111,9 +112,9 @@ class ResponseCampaignTest(unittest.TestCase):
 
     def test_native_rejects_missing_extra_duplicate_and_mislinked_observations(self):
         import itertools
-        for corruption in ('missing_response', 'duplicate_audit', 'duplicate_span', 'unknown_parent',
+        for corruption in ('missing_response', 'duplicate_audit', 'wrong_event', 'unknown_parent',
                            'duplicate_parent', 'wrong_request_span', 'wrong_disposition', 'wrong_trace', 'extra_request',
-                           'wrong_request_disposition', 'request_span_reused', 'request_not_completed'):
+                           'wrong_request_disposition', 'fresh_response_span', 'request_not_completed'):
             with self.subTest(corruption=corruption), \
                  patch.object(gates.time, 'monotonic', side_effect=itertools.count(0, 30)):
                 with self.assertRaises(AssertionError):

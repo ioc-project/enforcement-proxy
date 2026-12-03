@@ -72,14 +72,14 @@ def qualify(identities, read_policy, write_policy, restart, counter, invoke, rec
             parents = {r['auditRecordId']: r for r in requests}
             response_spans = [r.get('spanId') for r in responses]
             assert all(isinstance(value, str) and value for value in response_spans), 'Missing response span'
-            assert len(set(response_spans)) == len(response_spans), 'Response spans are not unique'
-            assert not set(response_spans) & {r['spanId'] for r in requests}, 'Response reused a request span'
             linked = [r['boundaryEvidence'].get('request_audit_record_id') for r in responses]
             assert len(set(linked)) == len(linked) and set(linked) == set(parents), 'Response/request links are not bijective'
             for r in responses:
                 parent = parents[r['boundaryEvidence']['request_audit_record_id']]
                 assert r['returnedDisposition'].endswith('_' + expected_response), r
-                assert r['traceId'] == parent['traceId'], r
+                assert r['traceId'] == parent['traceId'] and r['spanId'] == parent['spanId'], r
+                assert r['extra']['ioc.enforcement.phase'] == 'a2a_response', r
+                assert r['extra']['ioc.observe.event_id'] == parent['extra']['ioc.observe.event_id'], r
                 assert r['boundaryEvidence']['request_span_id'] == parent['spanId'], r
                 assert r['boundaryEvidence']['request_upstream_invocation'] == 'completed', r
                 assert parent['upstreamInvocation'].endswith('_COMPLETED'), parent
@@ -101,7 +101,7 @@ def qualify(identities, read_policy, write_policy, restart, counter, invoke, rec
         modified = json.loads(original)
         source, destination = identities.route('noa-schedule-agent', 'noa-moderator')
         modified['content_rules'].append({'id': 'NOA_RESPONSE_VALIDATION_DENY', 'reason': 'Temporary native response-delivery qualification rule.',
-                                         'sources': [source], 'destinations': [destination], 'evidence': 'a2a_message_input', 'pattern': '(?s).+'})
+                                         'sources': [source], 'destinations': [destination], 'evidence': 'a2a_response_output', 'pattern': '(?s).+'})
         write_policy(json.dumps(modified, indent=2) + '\n')
         restart()
         check('response blocked after specialist executed', NEUTRAL, 'ALLOW', 'BLOCK', True)

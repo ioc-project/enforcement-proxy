@@ -5,6 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS Minikube validation
 
+**Response authorization update — 2026-12-03:** the response gate now defaults
+to disabled while this profile retains its legacy response policies. The dated
+response campaign below does not qualify SDK `agent.output` authorization. See
+the [current configuration](README.md) and
+[review fixes](../../../docs/validation/a2a-response-final-review.md#fixes--2026-12-03).
+
 **Deployment migration note — 2026-11-26:** dated OXP runs below preserve the
 versions and worker topology exercised at the time. The CF #139/SCOPE defaults
 now use `ioc-analytics-api`, normalization only and the event exporter. Retired
@@ -161,3 +167,48 @@ before restoring the Compose campaign. This is live qualification of the declare
 Sample paths with these explicit inputs, not general containment or production
 acceptance. The separate controlled-CF raw-socket barrier campaign is documented
 in the [Compose validation](../../docker-compose/example-mas/validation.md#envoy-request-and-json-response-gates--2026-11-27).
+## OSS readiness integration campaign - 2026-11-30
+
+The combined local branch `integration/oss-readiness-qualification` at `e93739dd`
+includes the 13 independent review fixes and main `bd6b8dd2`. The fixes are draft
+PRs #407-412 and #414-420; this campaign does not imply they are merged.
+
+A fresh profile, `ioc-example-mas-oss-20261130`, used Kubernetes v1.35.1,
+containerd 2.3.4, Calico, pinned Agent Sandbox/OpenShell components and native ARM64
+images built from that tree. The profile has 8 CPUs and 10GiB RAM. Real CFN,
+management, demo CE, SCOPE API, event exporter, normalization and databases ran
+locally with the current SCOPE deployment. No LLM or simulated CF was used.
+
+| Check | Observed result |
+|---|---|
+| Fresh bootstrap and physical admission | Three sandboxes admitted; original application Deployments stopped; empirical CNI deny/exact-allow checks passed |
+| A2A and MCP allow | HTTP 200; worker and MCP counters each increased exactly once; two committed authorizations and two linked HTTP 200, normally completed responses |
+| A2A CF block | HTTP 403 with explicit CF BLOCK, not failure posture; both counters unchanged; committed authorization |
+| Controlled CFN outage | CFN scaled to zero; HTTP 403 with classified fail-closed authorization; unchanged counters and sandbox binding; CFN restored in cleanup |
+| Recovery | Fresh allow/block checks passed after CFN restart with the same application instances |
+| Independent SCOPE readback | All six normal/recovery authorization references matched raw SDK spans and normalized events; MCP tool activity is a child of its separately identified `mcp.message.sent` transport span |
+
+The normal and recovery evidence directories under `integration-results/` are
+`example-mas-minikube-82d9a208616147e682859018ef39cd8b` and
+`example-mas-minikube-104286ece4af4e21a152919dbc56db86`.
+`oss-readiness-20261127/` holds the outage, activity readback and build/test logs;
+the directory retains the campaign's original start date. Generated credentials,
+canonical IDs and runtime evidence remain ignored, not committed.
+
+The same combined tree passed `make build`, full Go race tests, 871 repository
+Python tests (four skips), 90 CLI tests, Docs/Beads checks, native ARM64 SHADi Rust
+workspace tests/Clippy, and the standalone MCP crate's tests/Clippy/build. The
+actual Envoy Go ABI/mTLS test and real Istio Go/Wasm positive, negative-control
+and local-workload regressions passed separately using protocol fixtures. They
+do not claim live Kubernetes Envoy or SHADi application qualification in this run.
+
+An initial Rust build exceeded its 4GiB limit; the single-job 8GiB rerun passed.
+An initial image-staging attempt found incomplete local CF image content;
+re-pulling those configured images repaired the cache without deleting data.
+Earlier interrupted Go timing checks were rerun successfully. Neither failure
+was treated as a passing result or bypassed with a weakened assertion.
+
+This is developer qualification of the declared A2A/MCP paths, not production
+acceptance, a multi-node upgrade/rollback campaign, an LLM/provider test, or a
+proof of universal non-bypassability. Broader OSS hardening remains separately
+tracked in Beads.

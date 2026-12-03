@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -87,6 +88,8 @@ func CanonicalPodFixture(t *testing.T) (*Reconciler, client.Client, *appsv1.Depl
 func CanonicalStageFixture(t *testing.T) (*Reconciler, client.Client, *appsv1.Deployment, *corev1.ConfigMap) {
 	t.Helper()
 	r, c, dep, _ := Fixture(t)
+	c = &canonicalResourceClient{Client: c}
+	r.Client = c
 	_ = discoveryv1.AddToScheme(c.Scheme())
 	_ = rbacv1.AddToScheme(c.Scheme())
 	r.Config.Installation = "installation"
@@ -107,6 +110,16 @@ func CanonicalStageFixture(t *testing.T) (*Reconciler, client.Client, *appsv1.De
 	_ = c.Get(context.Background(), client.ObjectKeyFromObject(dep), dep)
 	_ = c.Get(context.Background(), client.ObjectKeyFromObject(cm), cm)
 	return r, c, dep, cm
+}
+
+type canonicalResourceClient struct{ client.Client }
+
+func (c *canonicalResourceClient) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	// The fake client assigns resource versions but not API-generated UIDs.
+	if obj.GetLabels()[OwnerLabel] != "" && obj.GetUID() == "" {
+		obj.SetUID(uuid.NewUUID())
+	}
+	return c.Client.Create(ctx, obj, opts...)
 }
 
 func CanonicalReconcile(t *testing.T, r *Reconciler, name string) {

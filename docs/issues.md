@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-11-27T14:31:47Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T09:42:39Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -13,7 +13,7 @@ This is local exported work state, not live remote state or runtime verification
 | `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
-| `j5d` | Confirm charter KPI targets with Area leads | open | P2 | jdiaconu | — |
+| `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
@@ -57,11 +57,13 @@ This is local exported work state, not live remote state or runtime verification
 | `i34y` | Address PR 365 lifecycle isolation and review feedback | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iu1h` | Fix remaining PR365 retirement ownership and watch gaps | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `iwy` | Reject local CF metadata validation errors regardless of failure posture | closed | P1 | — | — |
+| `jck5` | Reject conflicting node-guard installers before host mutation | closed | P1 | copasseron | — |
 | `jcry` | Close Envoy protected-route bypasses and verify SHADi/OpenShell boundaries | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `jgp` | Publish and verify recovered Beads state across checkouts | closed | P1 | — | — |
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
 | `k3ds` | Import the SHADi host cache in its own native build step | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `kwak` | Scope Kubernetes leader election to installation identity | closed | P1 | copasseron | — |
+| `lotg` | Migrate or disable legacy response-gate demo defaults after SDK output transition | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lqyw.10` | Recover SHADi Pods after lost credential installation acknowledgement | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lvt1` | Remove deleted Go identity shim from NOA Minikube native build | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `m75b` | Allow main cold native adapter build to finish | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -72,6 +74,10 @@ This is local exported work state, not live remote state or runtime verification
 | `qe6h` | Select host identity CLI in SHADi protocol fixture | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmp.3` | Which Envoy integration path hosts a Rust mediation core | closed | P1 | rafaelsi | — |
 | `sef` | DECISION: the AgentBridge is the default flavor and December's lead deliverable | closed | P1 | jdiaconu | — |
+| `sm8v.1` | Restrict managed Compose internal port exposure | closed | P1 | copasseron | — |
+| `sm8v.2` | Scope CE stop to the configured service | closed | P1 | copasseron | — |
+| `sm8v.3` | Bind CLI receipts to actual Docker engine identity | closed | P1 | copasseron | — |
+| `sm8v.4` | Promote the exact qualified run image digests | closed | P1 | copasseron | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | rafaelsi | — |
 | `uoan` | Qualify Sample response gates and accept disabled IPv6 metadata | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `vw0c` | Resolve current Dependabot vulnerability alerts across main manifests | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -89,12 +95,14 @@ This is local exported work state, not live remote state or runtime verification
 | `7jmt` | Refresh SHADi MAS base image and bound observation error diagnostics | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `7yzq` | Native MCP SHADi blocked calls lose linked response observations | closed | P2 | — | — |
 | `7zig` | Fix Rust formatting failure in SHADi session carrier test | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `8lj0` | Keep native demo registries available across imports and Pod replacement | closed | P2 | copasseron | — |
 | `betn` | Make NOA CFN audit pagination stable during concurrent append | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | closed | P2 | — | — |
 | `e9qj` | Correct recovered SHADi audit status and obsolete Minikube backend documentation | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `fd0o` | Align generated Compose TLS with strict peer-binding resumption requirements | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | rafaelsi | — |
 | `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
+| `imz3` | Preserve literal SDK agent output when decoding its serialization wrapper | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
 | `n6yr` | NOA demo bootstrap registers the MAS agents in the CFN | closed | P2 | — | — |
@@ -104,6 +112,15 @@ This is local exported work state, not live remote state or runtime verification
 | `rgv5` | Preserve SHADi authorization audit when activation expires after CF allow | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `s9lx` | Align NOA UI planner and conversation card heights | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `slj` | Settle the route table's item_kind vocabulary and correct the sample | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `sm8v.10` | Complete the qualified adapter release image bundle | closed | P2 | copasseron | — |
+| `sm8v.11` | Prevent stale main reruns from moving latest image tags | closed | P2 | copasseron | — |
+| `sm8v.12` | Require CLI packaging checks on merge queue trees | closed | P2 | copasseron | — |
+| `sm8v.13` | Include the Apache license in Helm archives | closed | P2 | copasseron | — |
+| `sm8v.5` | Validate OpenShell ownership on the actual mutation base | closed | P2 | copasseron | — |
+| `sm8v.6` | Fence retirement deletes with UID and resource version | closed | P2 | copasseron | — |
+| `sm8v.7` | Reject OpenShell Service port drift before routing | closed | P2 | copasseron | — |
+| `sm8v.8` | Require managed Kubernetes platform environment before changes | closed | P2 | copasseron | — |
+| `sm8v.9` | Require custom Kubernetes retirement targets before install | closed | P2 | copasseron | — |
 | `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
 | `v77` | Fix Envoy journal healthcheck panic | closed | P2 | — | — |
 | `x8v` | Supervisor explicit-denial decision superseded by OpenShell | closed | P2 | — | — |
