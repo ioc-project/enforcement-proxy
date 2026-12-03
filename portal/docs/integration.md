@@ -33,16 +33,11 @@ sequenceDiagram
     participant S as Source agent
     participant A as Adapter (Envoy / OpenShell / SHADi sender)
     participant M as Go mediation core
-    participant O as OTLP Collector (optional Envoy boundary profile)
     participant C as CFN
     participant E as Cognition Engine(s)
     participant D as Destination
     S->>A: A2A message, MCP tools/call or model request
     A->>M: Hold item, resolve configured identities
-    opt Envoy boundary publication
-        M->>O: Publish proposed activity within export budget
-        O-->>M: Accepted (required before CF evaluation)
-    end
     M->>C: GetDisposition(mas, source, destination, trace, span, extra)
     C->>E: Evaluate (CF-selected)
     E-->>C: Verdict
