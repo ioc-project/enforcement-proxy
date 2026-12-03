@@ -3,7 +3,7 @@
 
 [project]
 site_name = "IoC Enforcement Proxy"
-site_description = "Apply Cognition Fabric decisions in path: IoC integration, the Sidecar and OpenShell flavors, and the NOA demo quick start."
+site_description = "Apply Cognition Fabric decisions in path: Sidecar, OpenShell and experimental SHADi/AgentBridge flavors, IoC integration and the NOA demo."
 site_url = "https://ioc-project.github.io/enforcement-proxy/"
 repo_url = "https://github.com/ioc-project/enforcement-proxy"
 repo_name = "ioc-project/enforcement-proxy"
@@ -17,6 +17,7 @@ nav = [
     { "Compare flavors" = "flavors/index.md" },
     { "Sidecar (Envoy · Kubernetes)" = "flavors/sidecar.md" },
     { "OpenShell" = "flavors/openshell.md" },
+    { "SHADi / AgentBridge" = "flavors/shadi.md" },
   ] },
   { "Quick start" = [{ "NOA demo" = "quickstart/noa.md" }] },
   { "Reference" = "reference.md" },

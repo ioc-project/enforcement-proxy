@@ -16,6 +16,8 @@ when they differ from a summary here, they win.
 | [Enforcement rules](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-rules.md) | Applying dispositions, failure posture, transport lifecycle |
 | [Traffic paths](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/traffic-paths.md) | What each adapter mediates and excludes |
 | [OpenShell middleware](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/openshell-middleware.md) | Pinned upstream, authentication, selection and qualification |
+| [SHADi sender authorization](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/shadi-verifier.md) | Experimental A2A sender gate, identities, activation and linked responses |
+| [Native MCP host](https://github.com/ioc-project/enforcement-proxy/blob/main/crates/ioc-slim-mcp-host/README.md) | Experimental `tools/call` sender, pinned fork and migration requirements |
 | [Automatic adapter setup](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/adapter-setup.md) | Canonical identities, Docker and Kubernetes reconciliation |
 | [CFN audit persistence](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/audit-persistence-settings.md) | Direct append, volatile queue and loss semantics |
 | [Request log](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/request-log.md) | Audit record fields, capture and privacy |
@@ -24,7 +26,7 @@ when they differ from a summary here, they win.
 ## Decisions
 
 The [ADR index](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/README.md)
-preserves the decision history. The ones that shape the December release:
+preserves the decision history. These shape the documented adapters and release scope:
 
 | ADR | Decision |
 |---|---|
@@ -33,6 +35,7 @@ preserves the decision history. The ones that shape the December release:
 | [0020](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0020-fail-closed-is-the-default-posture.md) | Fail-closed is the default posture |
 | [0021](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) | The mediation adapter is the only per-flavor component |
 | [0036](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0036-cfn-enforcement-contract-v1.md) | CFN enforcement contract v1 |
+| [0041](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) | SHADi sender verifier replaces the middle SLIM relay; Envoy remains unchanged |
 | [0044](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Automatic adapter discovery and continuous reconciliation |
 | [0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | December releases Sidecar and OpenShell; SHADi follows |
 | [0047](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md) | CFN-only audit without proxy persistence |
