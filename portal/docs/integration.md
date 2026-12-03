@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # IoC integration
 
 This page is the technical summary of how the proxy integrates with the Internet of
-Cognition (IoC) platform. It applies to both flavors. The canonical sources are the
+Cognition (IoC) platform. It applies to all three documented flavors. The canonical sources are the
 [enforcement contract](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-contract.md),
 the [CFN audit specification](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/audit-persistence-settings.md)
 and the [architecture](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/architecture.md).
@@ -31,7 +31,7 @@ component. The proxy implements that mechanism and no other tier.
 sequenceDiagram
     autonumber
     participant S as Source agent
-    participant A as Adapter (Envoy filter / OpenShell middleware)
+    participant A as Adapter (Envoy / OpenShell / SHADi sender)
     participant M as Go mediation core
     participant O as OTLP Collector (optional Envoy boundary profile)
     participant C as CFN
@@ -67,6 +67,10 @@ sequenceDiagram
 4. The adapter forwards unchanged on `allow`, denies on `block`, and applies the static
    failure posture when CF fails. Unsupported actions fail explicitly.
 5. The final record is queued asynchronously for CFN. Audit delivery never gates enforcement.
+
+Each adapter covers only its supported traffic. [SHADi](flavors/shadi.md) gates A2A sends
+at the trusted host; native MCP uses a separate experimental sender. It has no external
+receiver authorization gate, and neither verifier intercepts arbitrary model HTTP calls.
 
 ### Decision evidence versus audit
 
@@ -130,7 +134,8 @@ The workspace is always `default`.
   artifact; Kubernetes uses protected, labelled identity ConfigMaps.
 - Each flavor binds the caller from an authenticated channel — Envoy from the downstream
   certificate URI SAN or a protected local-workload binding, OpenShell from a
-  gateway-signed sandbox context — never from application headers.
+  gateway-signed sandbox context, SHADi from the trusted host's mTLS certificate —
+  never from application headers.
 - A declared MCP server's `mcp_server_id` becomes `destination_agent_id`; external model
   providers use their configured canonical ID, with no fallback to the caller.
 
@@ -138,7 +143,7 @@ The workspace is always `default`.
 
 | Setting | Default | Behavior |
 |---|---|---|
-| `ENFORCEMENT_FAILURE_POSTURE` | `fail_closed` | Envoy accepts explicit `fail_open` for availability failures; OpenShell requires `fail_closed` and rejects `fail_open` at startup |
+| `ENFORCEMENT_FAILURE_POSTURE` | `fail_closed` | Envoy accepts explicit `fail_open` for availability failures; OpenShell and SHADi require `fail_closed` and reject `fail_open` at startup |
 | `CF_ENFORCEMENT_TIMEOUT` | `2s` | One budget for connection wait, dial and `GetDisposition`; respects earlier caller deadlines |
 | `MAX_MEDIATED_BODY_BYTES` | required | Over-limit items are rejected rather than forwarded unmediated |
 
@@ -147,7 +152,7 @@ Report the `GetDisposition` wait separately from local processing and end-to-end
 
 Envoy's `fail_open` is not a CF allow: it forwards the original request in a recorded
 degraded state when a decision is unavailable. It never overrides CF block, invalid
-identity/metadata, cancellation or an unsupported disposition. OpenShell permits
+identity/metadata, cancellation or an unsupported disposition. OpenShell and SHADi permit
 continuation only after explicit CF allow. See the
 [outcome matrix](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-rules.md#dispositions).
 
@@ -169,12 +174,19 @@ the applied outcome and the upstream state. **Delivery is best effort**: queue o
 permanent rejection and restarts can lose records, including blocks. The proxy has no
 database, UI, BFF or local readback API; CFN owns persistence and read access.
 
+For SHADi, authorization and sender application/reply observations are separate records,
+linked by the authorization record ID. Authorization alone leaves execution unspecified;
+a later host observation can report whether transport was attempted or a reply received.
+It does not invent receiver enforcement or prove successful remote business execution.
+
 ## Trace context
 
 The decision request carries the application's `(trace_id, span_id)` activity pair
 ([ADR 0036](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0036-cfn-enforcement-contract-v1.md)).
 The Envoy composition propagates W3C `traceparent`. The CF tracing contract
-(`ioc.cf.tracing.v1`) is deferred, so neither flavor exports traces to CF.
+(`ioc.cf.tracing.v1`) is deferred, so no flavor exports traces to CF's tracing API.
+SHADi retains the active send span separately from the protected activity pair, alongside
+evaluation/message IDs; the reusable verifier does not publish application content.
 
 ## Connecting to CFN
 
