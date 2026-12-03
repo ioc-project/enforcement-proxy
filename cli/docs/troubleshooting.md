@@ -62,8 +62,7 @@ or disabled application healthchecks are rejected. OpenShell also rejects
 unsupported native Compose features such as custom application mounts and shared
 network/PID namespaces; review the supplied deployment inputs.
 
-Envoy needs its qualified release bundle and mesh prerequisites. SHADi needs
-qualified immutable host/verifier images and trust. OpenShell needs compatible
+Envoy needs its qualified release bundle and mesh prerequisites. OpenShell needs compatible
 containerd/Strict support, installed Agent Sandbox, demonstrated CNI isolation and
 digest-qualified client/middleware images. Its evidence flags are assertions about
 prerequisites you established, not installation switches.

@@ -15,9 +15,6 @@ HEALTHCHECK --interval=3s --timeout=3s --start-period=15s --retries=60 \
 FROM runtime AS envoy
 CMD ["/app/bin/python", "/demo-runtime/noa_demo/execution.py"]
 
-FROM runtime AS shadi
-CMD ["/app/bin/python", "-m", "noa_demo.shadi"]
-
 FROM runtime AS openshell
 CMD ["/app/bin/python", "-m", "noa_demo.openshell"]
 # OpenShell supplies role settings to the managed process, not Docker's health
@@ -28,9 +25,6 @@ HEALTHCHECK --interval=3s --timeout=5s --start-period=15s --retries=60 \
 FROM envoy AS test-envoy
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v \
     && /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_ingress.py -v
-
-FROM shadi AS test-shadi
-RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -v
 
 FROM openshell AS test-openshell
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v

@@ -2,39 +2,46 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-03T11:14:42Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T15:51:55Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
 
 Working prototype and demo on **2026-12-15**. Accepted ADR 0045 amends ADR 0035: Sidecar
 (Kubernetes/Envoy via explicit manifests), an OpenShell supervisor-middleware adapter and AgentBridge
-A2A/MCP over HTTP/1.x on OpenShell, with allow/block and audit evidence. SHADi sender authorization
-(ADR 0041) is postponed to a later release; OpenShell replaces the supervisor. Scoped automatic injection under ADR 0037
+A2A/MCP over HTTP/1.x on OpenShell, with allow/block and audit evidence.
+[ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi and its native MCP/SLIM
+integration from OSS. Envoy and OpenShell are the only supported adapters; removed selections
+fail explicitly without fallback. OpenShell replaces the proxy-owned supervisor. Scoped automatic injection under ADR 0037
 is implemented after PR #347; its production qualification remains outside the December gate.
 Full trace export remains deferred; Envoy traceparent composition stays required by ADR 0030.
-October's integration profile is an intermediate demo. ADR 0033's CF content-input contract is
-still proposed. MAS-Lab remains the KPI venue under ADR 0040. Rafael accepted NOA as the
+[ADR 0050](decisions/0050-retire-envoy-boundary-activity-publication.md) retires the opt-in
+Envoy boundary publisher; application-owned telemetry supplies evidence, and the retired
+`activity_profile: boundary` fails explicitly.
+October's integration profile is historical evidence, not current adapter support. ADR 0036
+supersedes ADR 0033's CF content-input contract. MAS-Lab remains the KPI venue under ADR 0040. Rafael accepted NOA as the
 reference scenario on 2026-10-28 (`58t.1` closed), replacing the historical SRE scenario.
-ADR 0041 replaced the relay topology; SHADi production MLS and identity guarantees still need
-deployment qualification before its later release.
+ADRs 0039/0041 preserve the retired relay/sender-host rationale and dated evidence; neither
+establishes a current SHADi deployment path or future release commitment.
 
 ## Generation Rules
 
 Epic status, dates and assignees come from Beads. Overdue dates are preserved, not silently moved.
 Accepted scope comes from charter/ADRs. Proposals do not override it. Parent-child edges group work;
 only active `blocks` prerequisites determine the blocker table. The AgentBridge milestone view
-also includes its explicitly selected delivery tasks, including the OpenShell epic that carries AgentBridge in December. Use `assignee`, not the record's `owner`.
+includes historical delivery records and the OpenShell epic that carries AgentBridge in December.
+Historical task rows retain their exported state; they do not override ADR 0051 or restore a
+retired flavor. Use `assignee`, not the record's `owner`.
 
 ## Delivery Shape
 
 | Stage | Intended outcome |
 |---|---|
-| Current foundation | Shared Go/Envoy enforcement, direct CFN audit and local Compose |
-| October integration demo | A2A sender authorization and NOA Envoy through real CF with disclosed deterministic CE; release evidence required |
+| Current foundation | Shared Go core, Envoy/OpenShell adapters, direct CFN audit and native installation controllers |
+| Historical October integration demo | Then-current A2A sender authorization and NOA Envoy through real CF with disclosed deterministic CE; not current SHADi support or release qualification |
 | December prototype | Sidecar (Kubernetes/Envoy via explicit manifests), OpenShell middleware and AgentBridge A2A/MCP over HTTP/1.x on OpenShell, real CE enforcement at their specified coverage; KPIs measured at MAS-Lab (ADR 0040) |
 | Implemented outside the December gate | Scoped automatic injection/operator adoption; production qualification remains separate |
-| Later / deferred | SHADi sender authorization and its group/hosted SLIM modes, Cilium, SDK, full tracing and richer dispositions according to Beads |
+| Later / deferred | Cilium, SDK, full tracing and richer dispositions according to Beads; no retained SHADi flavor |
 
 ## Active Epics
 
@@ -49,31 +56,30 @@ also includes its explicitly selected delivery tasks, including the OpenShell ep
 | `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | rafaelsi | 2026-12-15 |
 | `vpf` | Deployments | open | P2 | rafaelsi | 2026-12-15 |
 
-### AgentBridge delivery milestones
+### AgentBridge history and OpenShell milestones
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | closed | P1 | copasseron | 2026-10-20 |
 | `02j.1` | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | closed | P1 | copasseron | 2026-11-27 |
-| `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | deferred | P1 | copasseron | — |
+| `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | closed | P1 | copasseron | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `qri3.5` | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | closed | P1 | copasseron | — |
 
-Historical relay acceptance and SHADi integration qualification are distinct from December delivery,
-which ADR 0045 moves to AgentBridge on OpenShell. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
+Historical relay acceptance and SHADi integration qualification retain their original scope;
+ADR 0051 retires those implementations. December AgentBridge delivery uses OpenShell under
+ADR 0045. A2A-only evidence does not close MCP acceptance. The reference-demo data path is
 tracked in `58t.2`; overall demo scope and M8 remain separate (`58t`, `58t.7`).
 The [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team)
-define the implementation lead, AGNTCY technical relationship, shared-core/security review and
-API/audit review. December delivery covers OpenShell and explicit manifests. SHADi A2A and an
-experimental MCP sender are implemented; supported upstream MCP integration and production
-qualification remain work for its later release. Scoped operator automation is implemented
+define the OpenShell implementation lead and upstream relationship, shared-core/security review and
+API/audit review. December delivery covers Envoy and OpenShell, including AgentBridge on OpenShell;
+AgentBridge is not a third adapter. Scoped operator automation is implemented
 outside the December gate. OpenShell replaces the proxy-owned supervisor under ADR 0045.
 
 ## Planned (Unscheduled)
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | deferred | P1 | copasseron | — |
 | `15c` | Trace correlation — traceparent propagation | deferred | P2 | rafaelsi | — |
 | `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | deferred | P2 | rafaelsi | — |
 | `ifh` | Interceptor SDK data path | open | P3 | rafaelsi | — |
@@ -90,11 +96,12 @@ fixture qualification; that does not establish production CE or release qualific
 The [current architecture](architecture.md#progress-against-architecture) records implemented
 OpenShell middleware on pinned v0.1.6, authenticated identity binding, and named real-CF
 Docker/Minikube campaigns. CFN audit delivery, including OpenShell variants, is implemented
-through committed receipts and bounded volatile queues; ADR 0047 removes proxy persistence,
-BFF and settings APIs. The [audit specification](specs/audit-persistence-settings.md#implementation-and-acceptance)
+through committed receipts and bounded volatile queues; ADR 0047 removes the proxy database,
+UI, BFF and settings/query APIs. The [audit specification](specs/audit-persistence-settings.md#implementation-and-acceptance)
 separates those local results from remaining release-profile audit qualification (`hck.2`),
 production CFN/CE compatibility (`hck.1`) and packaging/transport qualification (`vpf.2`).
-SHADi production identity/MLS and supported upstream MCP integration follow its later release.
+Retired SHADi/SLIM qualification is not a current delivery dependency. CF-owned published
+schemas and stored audit history remain unchanged; their compatibility belongs to CF.
 Scoped operator adoption and NOA Minikube parity are
 implemented; production outbound identity qualification remains separate. Automatic injection
 does not gate December. Full CF tracing remains deferred, not a December prerequisite.
@@ -104,6 +111,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | closed | P1 | copasseron | — |
 | `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
 | `4cp` | Docs & charter realignment to the GATS architecture | closed | P1 | — | 2026-07-31 |
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |

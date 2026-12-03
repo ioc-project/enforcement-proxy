@@ -4,6 +4,7 @@
 """Live verifier consumer contracts; fixture evidence stays confined to these tests."""
 from copy import deepcopy
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
@@ -38,6 +39,27 @@ def counts(worker=7, mcp=11):
 
 
 class ExampleMasVerifyTest(unittest.TestCase):
+    def test_envoy_reads_independent_counters_from_the_trusted_proxy(self):
+        for role, port in (('worker', 8000), ('mcp', 8001)):
+            with self.subTest(role=role):
+                cluster = Mock()
+                cluster.kubectl.side_effect = [json.dumps({'items': [{
+                    'metadata': {'name': 'actual-pod', 'uid': 'physical-uid'},
+                    'status': {'conditions': [{'type': 'Ready', 'status': 'True'}]},
+                }]}), json.dumps({'instance_id': 'application-instance', 'count': 7})]
+                self.assertEqual(verify.counter(role, cluster, 'envoy'), {
+                    'pod_uid': 'physical-uid', 'instance_id': 'application-instance', 'count': 7})
+                self.assertEqual(cluster.kubectl.call_args.args, (
+                    '-n', verify.PROJECT, 'exec', 'actual-pod', '-c', 'istio-proxy', '--',
+                    '/usr/bin/curl', '--fail', '--silent', '--show-error', '--max-time', '5',
+                    f'http://127.0.0.1:{port}/execution-count'))
+
+    def test_retired_adapter_counter_rejects_before_cluster_access(self):
+        cluster = Mock()
+        with self.assertRaisesRegex(ValueError, 'adapter must be'):
+            verify.counter('worker', cluster, 'shadi')
+        cluster.kubectl.assert_not_called()
+
     def test_allow_requires_both_cfn_edges_and_independent_execution_deltas(self):
         verify.assert_case('allow', 200, records(), counts(), counts(worker=8, mcp=12), identities())
 

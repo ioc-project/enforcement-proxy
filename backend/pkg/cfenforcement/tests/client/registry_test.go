@@ -18,14 +18,9 @@ func TestObserveCorrelationKeysAreRegisteredAndValidated(t *testing.T) {
 		if !cfenforcement.IsRegisteredKey(key) {
 			t.Fatalf("%s not registered", key)
 		}
-		for _, transport := range []string{cfenforcement.TransportHTTP, cfenforcement.TransportSLIM} {
-			extra := map[string]string{cfenforcement.KeyTransport: transport, key: "msg-1"}
-			if transport == cfenforcement.TransportSLIM {
-				extra[cfenforcement.KeySLIMSource], extra[cfenforcement.KeySLIMDestination], extra[cfenforcement.KeySLIMSessionID] = "a/b/c", "d/e/f", "s"
-			}
-			if _, err := cfenforcement.ValidateExtra(extra); err != nil {
-				t.Fatalf("%s on %s: %v", key, transport, err)
-			}
+		extra := map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportHTTP, key: "msg-1"}
+		if _, err := cfenforcement.ValidateExtra(extra); err != nil {
+			t.Fatalf("%s: %v", key, err)
 		}
 		for name, value := range map[string]string{"empty": "", "control": "a\tb", "oversized": strings.Repeat("x", cfenforcement.MaxCorrelationIDLen+1), "invalid utf8": "\xff"} {
 			if _, err := cfenforcement.ValidateExtra(map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportHTTP, key: value}); !errors.Is(err, cfenforcement.ErrInvalidExtra) {
@@ -56,39 +51,13 @@ func TestOptionalRegisteredValues(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, channel := range []string{"org/ns/channel", "invalid"} {
-		extra := map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportSLIM, cfenforcement.KeySLIMSource: "org/ns/source", cfenforcement.KeySLIMDestination: "org/ns/target", cfenforcement.KeySLIMSessionID: "s", cfenforcement.KeySLIMChannel: channel}
-		_, err := cfenforcement.ValidateExtra(extra)
-		if (err == nil) != (channel == "org/ns/channel") {
-			t.Fatalf("channel %q: %v", channel, err)
-		}
-	}
-}
-
-func TestHostedVerifierMayOmitSessionButDoesNotRelaxRelay(t *testing.T) {
-	extra := map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportSLIM, cfenforcement.KeyAdapter: cfenforcement.AdapterSHADIVerifier, cfenforcement.KeySLIMSource: "org/ns/source", cfenforcement.KeySLIMDestination: "org/ns/target"}
-	if _, err := cfenforcement.ValidateExtra(extra); err != nil {
-		t.Fatal(err)
-	}
-	delete(extra, cfenforcement.KeyAdapter)
-	if _, err := cfenforcement.ValidateExtra(extra); err == nil {
-		t.Fatal("relay without session accepted")
-	}
-	extra[cfenforcement.KeyAdapter] = "arbitrary"
-	if _, err := cfenforcement.ValidateExtra(extra); err == nil {
-		t.Fatal("unknown adapter accepted")
-	}
-	extra = map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportHTTP, cfenforcement.KeyAdapter: cfenforcement.AdapterSHADIVerifier}
-	if _, err := cfenforcement.ValidateExtra(extra); err == nil {
-		t.Fatal("hosted profile on HTTP accepted")
-	}
 }
 
 func TestOpenShellAdapterIsHTTPOnly(t *testing.T) {
 	if _, err := cfenforcement.ValidateExtra(map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportHTTP, cfenforcement.KeyAdapter: cfenforcement.AdapterOpenShellMiddleware}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cfenforcement.ValidateExtra(map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportSLIM, cfenforcement.KeyAdapter: cfenforcement.AdapterOpenShellMiddleware, cfenforcement.KeySLIMSource: "org/ns/a", cfenforcement.KeySLIMDestination: "org/ns/b", cfenforcement.KeySLIMSessionID: "session"}); err == nil {
-		t.Fatal("OpenShell cannot claim SLIM mediation")
+	if _, err := cfenforcement.ValidateExtra(map[string]string{cfenforcement.KeyTransport: "grpc", cfenforcement.KeyAdapter: cfenforcement.AdapterOpenShellMiddleware}); err == nil {
+		t.Fatal("OpenShell cannot claim non-HTTP mediation")
 	}
 }

@@ -129,11 +129,6 @@ def _owned_deployments(cluster, supplied, bindings, previous):
     if (
         previous == "envoy"
         and {b["spec"].get("workloadName") for b in bindings.values()} != expected
-        or previous == "shadi"
-        and (
-            len(bindings) != 1
-            or next(iter(bindings.values()))["spec"].get("workloadName") != SOURCE
-        )
     ):
         raise ValueError(
             "adapter transition binding scope does not match the canonical owner"
@@ -172,24 +167,6 @@ def _owned_deployments(cluster, supplied, bindings, previous):
                 "adapter transition requires exact native Helm and binding ownership"
             )
         result[name] = meta["uid"]
-    if previous == "shadi":
-        binding = next(iter(bindings))
-        name = binding + "-verifier"
-        dep = live.get(name)
-        if (
-            not dep
-            or dep["metadata"].get("namespace") != NAMESPACE
-            or not dep["metadata"].get("uid")
-            or dep["metadata"].get("labels", {}).get(OWNER) != binding
-            or dep["metadata"].get("labels", {}).get("ioc.cisco.com/shadi-role")
-            != "verifier"
-            or dep["spec"]["template"]["metadata"].get("labels", {}).get(OWNER)
-            != binding
-        ):
-            raise ValueError(
-                "adapter transition generated verifier ownership unavailable"
-            )
-        result[name] = dep["metadata"]["uid"]
     return result
 
 
@@ -351,7 +328,7 @@ def prepare(cluster, supplied, target, journal_path, *, timeout=180):
     adapter stays old and members stay empty until the normal target enrollment.
     Services, PVCs, canonical owner YAML and the source ConfigMap are retained.
     """
-    if target not in ("envoy", "shadi", "openshell"):
+    if target not in ("envoy", "openshell"):
         raise ValueError("unsupported adapter transition target")
     path = Path(journal_path)
     journal = json.loads(path.read_text()) if path.exists() else None
@@ -429,7 +406,7 @@ def prepare(cluster, supplied, target, journal_path, *, timeout=180):
         retired["workloads"] = []
         completed_source = previous == "openshell" and observed == retired
         if (
-            previous not in ("envoy", "shadi", "openshell")
+            previous not in ("envoy", "openshell")
             or (observed != projected and not completed_source)
             or not supplied.get("workloads")
         ):

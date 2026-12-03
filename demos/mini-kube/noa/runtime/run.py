@@ -40,6 +40,8 @@ import native_images
 
 ENV = settings.environment()
 ADAPTER = ENV.get("DEMO_ADAPTER", "envoy")
+if ADAPTER not in ("envoy", "openshell"):
+    raise ValueError("adapter must be envoy or openshell; retired adapters are unsupported")
 IMAGE_MODE = settings.enforcement_selection(ENV)[0]
 NAMESPACE = "ioc-noa-demo"
 OPERATOR_NAMESPACE = "ioc-noa-operator"
@@ -56,11 +58,7 @@ IMAGE_SOURCES.update(cf_platform.image_sources(ENV))
 for key, legacy in (("node-guard", "NOA_K8S_NODE_GUARD_IMAGE"), ("envoy-runtime", "NOA_K8S_ENVOY_RUNTIME_IMAGE")):
     if ENV.get(legacy) and not ENV.get(settings.ENFORCEMENT_IMAGES[key]):
         IMAGE_SOURCES[key] = ENV[legacy]
-if ADAPTER == "shadi":
-    import shadi
-    LOCAL_IMAGES = ("chat", "operator", "node-guard", *shadi.IMAGES)
-    IMAGE_SOURCES["shadi-mas"] = ENV.get("NOA_K8S_IMAGE_SHADI_MAS") or shadi.IMAGES["shadi-mas"]
-elif ADAPTER == "openshell":
+if ADAPTER == "openshell":
     import openshell_runtime as openshell
     LOCAL_IMAGES = ("chat", "operator", "openshell-middleware", "openshell-mas")
     IMAGE_SOURCES["openshell-mas"] = ENV.get("NOA_K8S_IMAGE_OPENSHELL_MAS") or openshell.IMAGES["openshell-mas"]
@@ -98,9 +96,7 @@ class Cluster:
         return self.kubectl("apply", "--server-side", "--field-manager=ioc-noa-demo", "-f", "-", data=json.dumps({"apiVersion": "v1", "kind": "List", "items": objects}))
 
     def wait(self, name, namespace=NAMESPACE):
-        # A SHADi sender can enter kubelet's 300s restart backoff before its
-        # downstream receiver becomes Ready. Keep waiting for actual readiness.
-        timeout = 600 if ADAPTER == "shadi" and names.role(name, ENV) in ("noa", "noa-moderator", *WORKLOADS, "noa-mcp") else 240
+        timeout = 240
         physical = names.deployment(name, ENV)
         self.kubectl("-n", namespace, "rollout", "status", "deployment/" + physical, f"--timeout={timeout}s")
         print("ready:", namespace + "/" + physical, flush=True)
@@ -174,9 +170,7 @@ def build_binaries(directory):
     commands = "CGO_ENABLED=0 go build -trimpath -o /out/ioc-operator ./cmd/ioc-operator"
     if ADAPTER == "envoy":
         commands += "; go build -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core"
-    elif ADAPTER == "shadi":
-        commands += "; CGO_ENABLED=0 go build -trimpath -o /out/ioc-shadi-verifier ./cmd/ioc-shadi-verifier"
-    elif ADAPTER == "openshell":
+    if ADAPTER == "openshell":
         commands += "; CGO_ENABLED=0 go build -trimpath -o /out/ioc-openshell-middleware ./cmd/ioc-openshell-middleware"
     print("Building current-checkout Linux artifacts (cached Go modules, no network)", flush=True)
     command("docker", "run", "--rm", "--network", "none",
@@ -241,23 +235,8 @@ def build_apps():
     command("docker", "build", "-t", IMAGE_SOURCES["chat"], DEMO_ROOT / "ui")
 
 
-def build_identity_binary(directory):
-    """Extract only the pinned helper from the authoritative public build target."""
-    image = command("docker", "build", "--quiet", "-f", ROOT / "deployments/docker/Dockerfile.ioc-operator",
-                    "--target", "identity-build", ROOT).strip()
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
-        raise ValueError("identity build did not return an immutable image ID")
-    container = command("docker", "create", "--entrypoint", "/bin/true", image).strip()
-    if not re.fullmatch(r"[0-9a-f]{64}", container):
-        raise ValueError("identity build extraction did not return a container ID")
-    try:
-        command("docker", "cp", container + ":/out/ioc-shadi-identity", directory / "ioc-shadi-identity")
-    finally:
-        command("docker", "rm", "--force", container)
-
-
 def build_local(directory):
-    if ADAPTER in ("envoy", "shadi"):
+    if ADAPTER == "envoy":
         command("docker", "build",
                 "-f", ROOT / "deployments/docker/Dockerfile.ioc-node-guard",
                 "-t", IMAGE_SOURCES["node-guard"], ROOT)
@@ -265,22 +244,18 @@ def build_local(directory):
         command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.ioc-envoy-runtime",
                 "-t", IMAGE_SOURCES["envoy-runtime"], ROOT)
     build_binaries(directory)
-    build_identity_binary(directory)
-    if ADAPTER == "shadi":
-        command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.ioc-shadi-host", "-t", IMAGE_SOURCES["shadi-host"], ROOT)
     if ADAPTER == "envoy":
         command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.mcp-ingress-guard",
                 "-t", IMAGE_SOURCES["mcp-guard"], ROOT)
     directory = directory.resolve()
     with tempfile.TemporaryDirectory(prefix="ioc-noa-binaries-") as temporary:
-        binaries = {"envoy": ("ioc_sidecar_core.so", "ioc-operator", "ioc-shadi-identity"),
-                    "shadi": ("ioc-operator", "ioc-shadi-identity", "ioc-shadi-verifier"),
-                    "openshell": ("ioc-operator", "ioc-shadi-identity", "ioc-openshell-middleware")}[ADAPTER]
+        binaries = {"envoy": ("ioc_sidecar_core.so", "ioc-operator"),
+                    "openshell": ("ioc-operator", "ioc-openshell-middleware")}[ADAPTER]
         for helper in ("install_openshell_cli.py", "openshell_tunnels.py"):
             shutil.copy2(ROOT / "scripts/runtime" / helper, Path(temporary) / helper)
         for name in binaries:
             shutil.copy2(directory / name, Path(temporary) / name)
-        for target in {"envoy": ("plugin", "operator"), "shadi": ("operator", "shadi-verifier"),
+        for target in {"envoy": ("plugin", "operator"),
                        "openshell": ("operator", "openshell-middleware")}[ADAPTER]:
             command("docker", "build", "-f", ROOT / "demos/mini-kube/noa/images/Dockerfile.artifacts", "--target", target, "-t", IMAGE_SOURCES[target], temporary)
     build_apps()
@@ -288,13 +263,6 @@ def build_local(directory):
         build_openshell_app()
     if ADAPTER == "envoy":
         command("docker", "build", "-f", ROOT / "deployments/docker/Dockerfile.traceparent-wasm", "-t", IMAGE_SOURCES["wasm"], ROOT)
-    if ADAPTER == "shadi":
-        import shadi
-        for key, inputs in shadi.build_inputs(IMAGE_SOURCES["noa"]).items():
-            if key in ("shadi-verifier", "shadi-host"):
-                continue  # Packaged from the current Linux binary above.
-            extra = ["--platform", "linux/amd64"] if key == "shadi-mas" else []
-            command("docker", "build", *extra, *inputs["args"], "-f", inputs["dockerfile"], "-t", IMAGE_SOURCES[key], inputs["context"])
 
 
 def build_openshell_app():
@@ -308,9 +276,9 @@ def build_openshell_app():
 def enforcement_keys():
     if ADAPTER == "openshell":
         return ("operator", "openshell-middleware")
-    shared = ("node-guard",)
-    return shared + (("plugin", "wasm", "operator", "mcp-guard", "envoy-runtime") if ADAPTER == "envoy" else
-                     ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host"))
+    if ADAPTER != "envoy":
+        raise ValueError("adapter must be envoy or openshell")
+    return ("node-guard", "plugin", "wasm", "operator", "mcp-guard", "envoy-runtime")
 
 
 def deployment_image_keys():
@@ -332,13 +300,8 @@ def prepare_images(directory, force=False):
             build_apps()
             if ADAPTER == "openshell":
                 build_openshell_app()
-            if ADAPTER == "shadi":
-                import shadi
-                inputs = shadi.build_inputs(IMAGE_SOURCES["noa"])["shadi-mas"]
-                command("docker", "build", "--platform", "linux/amd64", *inputs["args"], "-f", inputs["dockerfile"],
-                        "-t", IMAGE_SOURCES["shadi-mas"], inputs["context"])
     elif should_build:
-        for key in (*enforcement_keys(), "chat", *(("shadi-mas",) if ADAPTER == "shadi" else ("openshell-mas",) if ADAPTER == "openshell" else ())):
+        for key in (*enforcement_keys(), "chat", *(("openshell-mas",) if ADAPTER == "openshell" else ())):
             if "@" in IMAGE_SOURCES[key]:
                 raise ValueError("cannot build a digest-pinned image; use images=pull or build=false")
         build_local(directory)
@@ -468,7 +431,7 @@ def node_guard_values(images):
         if not isinstance(dns, list) or not all(isinstance(ip, str) for ip in dns): raise ValueError()
     except (ValueError, TypeError):
         raise ValueError('NOA_K8S_NODE_GUARD_DNS_IPS must be a JSON IP array') from None
-    transports = [images['envoy-runtime']] if ADAPTER == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
+    transports = [images['envoy-runtime']]
     return {'enabled': True, 'image': image, 'signingSecret': secret, 'conflist': conflist, 'dnsIPs': dns,
             'transportImages': transports, 'installerImages': [image] + ([images['plugin'], images['wasm'], images['mcp-guard']] if ADAPTER == 'envoy' else [])}
 
@@ -723,7 +686,7 @@ def adopt(cluster, images=None):
 def activate(cluster, images, mas_id):
     import identity
     supplied=identity.demo_config(mas_id,ENV)
-    required = {"envoy": ("operator", "mcp-guard"), "shadi": ("operator", "shadi-host", "slim-mcp-host", "shadi-verifier"),
+    required = {"envoy": ("operator", "mcp-guard"),
                 "openshell": ("operator", "openshell-middleware", "openshell-mas")}[ADAPTER]
     for name in required:
         if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", images.get(name, "")):
@@ -749,10 +712,8 @@ def activate(cluster, images, mas_id):
         "identities": {"noa-identities": declaration}}
     if ADAPTER == "envoy":
         operator_values["runtime"]["MCP_GUARD_IMAGE"] = images["mcp-guard"]
-    if ADAPTER == "shadi":
-        operator_values["runtime"].update(SHADI_HOST_IMAGE=images["shadi-host"], SHADI_MCP_HOST_IMAGE=images["slim-mcp-host"], SHADI_VERIFIER_IMAGE=images["shadi-verifier"])
     values = {"fullnameOverride": names.prefix(ENV) + "-enforcement", "operator": operator_values}
-    if ADAPTER in ('envoy','shadi'):
+    if ADAPTER == 'envoy':
         values['nodeGuard']=node_guard_values(images)
         operator_values['runtime'].update(IOC_NODE_GUARD_IMAGE=values['nodeGuard']['image'], IOC_NODE_GUARD_PUBLIC_KEY=ENV['NOA_K8S_NODE_GUARD_PUBLIC_KEY'])
     if ADAPTER == "openshell":
@@ -841,7 +802,7 @@ def wait_prepared_config(cluster,supplied):
         else:
             prepared={b['spec']['workloadName'] for b in selected if any(c['type']=='DeploymentPatched' and c['status']=='True'
                 and c.get('observedGeneration')==b['metadata']['generation'] for c in b.get('status',{}).get('conditions',[]))}
-            staged=bool(prepared) if ADAPTER=='shadi' else expected.keys()<=prepared
+            staged=expected.keys()<=prepared
             if staged:
                 for name,member in expected.items():
                     deployment=json.loads(cluster.kubectl('-n',NAMESPACE,'get','deployment/'+names.deployment(name),'-o','json'))
@@ -885,17 +846,6 @@ def verify(cluster):
         wait_runtime_grants(cluster, identity.demo_config(env=ENV))
         from verification.openshell import verify as verify_openshell
         return verify_openshell(cluster, ROOT, NAMESPACE, request, ENV)
-    if ADAPTER == "shadi":
-        wait_runtime_grants(cluster, identity.demo_config(env=ENV))
-        from verification.shadi import verify as verify_shadi
-        verify_shadi(cluster, ROOT, NAMESPACE, request)
-        from verification.mcp_shadi import verify as verify_mcp
-        result = verify_mcp(cluster, ROOT, NAMESPACE, request)
-        receipt_url = ENV.get("NOA_SHADI_PROVIDER_RECEIPT_URL")
-        if receipt_url:
-            from verification.provider_substitution import verify as verify_substitution
-            return verify_substitution(cluster, ROOT, NAMESPACE, request, receipt_url)
-        return result
     from verification.verify import verify as verify_noa
     options = {"binding_workloads": protected.WORKLOADS} if protected.enabled(ENV) else {}
     options["runtime_ready"] = lambda: wait_runtime_grants(cluster, identity.demo_config(env=ENV))

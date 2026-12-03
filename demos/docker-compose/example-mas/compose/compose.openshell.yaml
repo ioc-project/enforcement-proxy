@@ -67,11 +67,6 @@ services:
     container_name: ioc-scale-demo-example-mas-enforcement-envoy
     extra_hosts:
     - host.docker.internal:host-gateway
-  agentbridge:
-    platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-shadi-verifier
-    extra_hosts:
-    - host.docker.internal:host-gateway
   openshell-middleware:
     platform: ${DEMO_PLATFORM}
     container_name: ioc-scale-demo-example-mas-enforcement-openshell-middleware

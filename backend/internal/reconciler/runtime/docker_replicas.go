@@ -76,35 +76,15 @@ func (d *DockerRuntime) StageReplicaFences(ctx context.Context, plan planmodel.H
 		receipt.Generation = plan.Generation
 		receipts[service] = receipt
 	}
-	// Prove every physical candidate before releasing any process. Native MCP
-	// application startup performs control discovery through its client IPC host;
-	// receiver applications therefore cannot precede those client listeners.
+	// Prove every physical candidate before releasing any process. Start the
+	// adapter and MCP servers before applications that discover their tools.
 	passive := map[string]bool{d.Setup.GatewayService: true}
 	for service, workload := range plan.Workloads {
 		if workload.Environment["MCP_SERVER_ID"] != "" {
-			if plan.SHADi != nil {
-				if _, host := plan.SHADi.Hosts[service]; host {
-					continue
-				}
-			}
 			passive[service] = true
 		}
 	}
 	stages := []map[string]bool{passive}
-	if plan.SHADi != nil {
-		servers, clients, receivers := map[string]bool{}, map[string]bool{}, map[string]bool{}
-		for service, host := range plan.SHADi.Hosts {
-			switch host.Role {
-			case "server":
-				servers[service] = true
-			case "client":
-				clients[service] = true
-			case "http-executor":
-				receivers[service], receivers[host.Workload] = true, true
-			}
-		}
-		stages = append(stages, servers, clients, receivers)
-	}
 	// Validate every planned phase before publishing even the first grant.
 	for _, stage := range stages {
 		for service := range stage {
@@ -346,11 +326,7 @@ func (d *DockerRuntime) validateReplicaCandidate(item observation.Inspection, pl
 	}
 	want := plan.Workloads[item.Service]
 	if item.Service == d.Setup.GatewayService {
-		if plan.SHADi != nil {
-			want = plan.SHADi.Verifier
-		} else {
-			want.Volumes = []planmodel.VolumeMount{{Type: "bind", Source: filepath.Join(d.Setup.OutputDirectory, "generations", plan.Generation, "envoy"), Target: "/etc/envoy", ReadOnly: true}, {Type: "bind", Source: filepath.Join(d.Setup.OutputDirectory, "control"), Target: "/etc/ioc/control", ReadOnly: true}}
-		}
+		want.Volumes = []planmodel.VolumeMount{{Type: "bind", Source: filepath.Join(d.Setup.OutputDirectory, "generations", plan.Generation, "envoy"), Target: "/etc/envoy", ReadOnly: true}, {Type: "bind", Source: filepath.Join(d.Setup.OutputDirectory, "control"), Target: "/etc/ioc/control", ReadOnly: true}}
 	}
 	protected := []planmodel.VolumeMount{}
 	for _, mount := range want.Volumes {

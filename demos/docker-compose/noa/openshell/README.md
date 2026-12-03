@@ -26,8 +26,6 @@ make demo name=noa adapter=openshell infra=docker action=doctor
 make demo name=noa adapter=openshell infra=docker action=up
 make demo name=noa adapter=openshell infra=docker action=status
 make demo name=noa adapter=envoy infra=docker action=up
-make demo name=noa adapter=shadi infra=docker action=up
-make demo name=noa adapter=shadi infra=docker action=down
 ```
 
 Use the currently selected adapter for `down`. Switching profiles retains shared CF/OXP
@@ -41,7 +39,7 @@ builds require no token; published private application images still require regi
 
 ## Shared Boundary
 
-One protected `.env`, controller state and Compose project serve all three flavors.
+One protected `.env`, controller state and Compose project serve both adapters.
 `DEMO_CANONICAL_IDENTITY_FILE` and `RUNTIME_IDENTITY_FILE` select the same owner YAML/JSON
 across switches. The controller rereads that file, applies the generated exact workload-reference
 projection and binds the five actual native sandbox UUIDs. The canonical `noa` caller is explicitly
@@ -51,7 +49,7 @@ IDs never change. No sandbox is invented for browser ingress.
 `bootstrap=yes` provisions once into `.local/automatic` and retains its complete ownership receipt.
 The controller verifies its identity and MAS hashes before planning and again before activation.
 `bootstrap=no` starts the platform without creating MAS/member records. Supply the same complete
-canonical artifact used by Envoy/SHADi, including the caller, moderator, three specialists, MCP
+canonical artifact used by Envoy, including the caller, moderator, three specialists, MCP
 server and provider. IDs are opaque strings, not required to be UUIDs. The owner supplies their
 CFN existence and membership; attachment never queries CFN to resolve them.
 
@@ -61,7 +59,6 @@ make demo name=noa adapter=openshell action=register-ce identity=/absolute/ident
 # Associate this CE with the exact existing MAS in the CFN UI.
 make demo name=noa adapter=openshell action=attach identity=/absolute/identities.yaml
 make demo name=noa adapter=envoy action=up
-make demo name=noa adapter=shadi action=up
 ```
 
 External attachment renders CE inputs into `.local/external`; it neither requires nor edits a
@@ -120,11 +117,9 @@ provider with verified HTTPS; restore the normal model URL afterward. Without th
 a real-provider ALLOW can be demonstrated but the complete non-execution suite cannot pass.
 Evidence is retained under ignored `integration-results/noa/openshell-*/evidence.json`.
 
-The [2026-11-09 external-identity campaign](../README.md#openshell-external-identity-docker-qualification-2026-11-09)
-covered bootstrap, attachment, three-adapter switching and sandbox recreation with
-real CF/CE/OXP under the earlier local-audit architecture. It does not qualify
-those lifecycle cases after the direct-CFN audit change. The controlled ingestion
-run below likewise does not replace a complete native Docker NOA campaign.
+Earlier external-identity campaigns used the former local-audit architecture;
+they do not qualify current lifecycle behavior after direct CFN delivery. The
+controlled ingestion run below does not replace a complete native Docker NOA campaign.
 
 ### CFN ingestion qualification (2026-11-10)
 
@@ -157,9 +152,7 @@ tasks passed in Envoy and again in the restored five-sandbox OpenShell profile; 
 10 CF allows and 10 linked responses (A2A/MCP/LLM) in the same database. CF/OXP/Explorer container
 IDs and all persistent volumes stayed unchanged; the common audit/core containers were recreated
 by the existing lifecycle. Evidence: `integration-results/noa/shared-backend-continuity-20261105/`.
-The SHADi live switch is incomplete on this host: Docker metadata reads exceeded its unchanged
-three-second controller budget. Go race and offline three-flavor regressions passed; this is not
-a new claim that the full live SHADi or OpenShell outage suite passed after consolidation.
+This does not establish a new full OpenShell outage qualification after consolidation.
 
 This is development evidence, not production or release/SLO acceptance. Two complete concurrent
 model fan-outs previously exceeded the unchanged two-second CF deadline and failed closed;
@@ -170,7 +163,7 @@ qualification is separate and was not rerun for this Docker integration.
 
 Only configured HTTP/1.x A2A sends, MCP `tools/call` and model requests are governed. Browser
 ingress, telemetry and exact MCP discovery/control methods are not CF-authorized business calls.
-HTTP/2/3, gRPC/SLIM, opaque/skip TLS, WebSockets and response enforcement are excluded.
+HTTP/2/3, gRPC, opaque/skip TLS, WebSockets and response enforcement are excluded.
 Response callbacks are best-effort observations, not guaranteed execution or client delivery.
 MCP services are limited to one replica: native ingress tunnels do not provide session affinity.
 The controller rejects replicated MCP services before provisioning; no session router is added.

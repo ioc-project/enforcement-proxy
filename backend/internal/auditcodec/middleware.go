@@ -12,8 +12,19 @@ import (
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func validObservationID(value string) bool {
+	return value != "" && len(value) <= 256 && !strings.ContainsFunc(value, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) })
+}
+
+func validActivity(traceID, spanID string) bool {
+	tid, te := trace.TraceIDFromHex(traceID)
+	sid, se := trace.SpanIDFromHex(spanID)
+	return te == nil && se == nil && tid.IsValid() && sid.IsValid() && tid.String() == traceID && sid.String() == spanID
+}
 
 func fromMiddlewareContext(c *req.MiddlewareContext, localRejection bool) (req.MiddlewareContext, error) {
 	if c == nil {
@@ -109,7 +120,7 @@ func validateForm(f req.CapturedForm) (req.CapturedForm, error) {
 // Validate checks domain records before conversion can collapse observation variants.
 func Validate(r req.Record) (req.Record, error) {
 	variants := 0
-	for _, present := range []bool{r.Authorization != nil, r.ResponseObservation != nil, r.MiddlewareAuthorization != nil, r.MiddlewareResponseObservation != nil} {
+	for _, present := range []bool{r.MiddlewareAuthorization != nil, r.MiddlewareResponseObservation != nil} {
 		if present {
 			variants++
 		}

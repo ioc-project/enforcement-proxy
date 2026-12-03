@@ -116,7 +116,7 @@ def create_app(config: Config | None = None):
         @app.post("/message:send")
         async def execute(request: Request):
             payload = await request.json()
-            # Both HTTP and native SHADi use the same A2A text message envelope.
+            # Preserve the A2A text message envelope and Observe metadata.
             try:
                 message = payload["message"]
                 text = "\n".join(part["text"] for part in message["parts"] if "text" in part)

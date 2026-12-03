@@ -1,6 +1,10 @@
 # 0032 — The reference demo is a purpose-built SLIM MAS mediated by the AgentBridge relay
 
-**Status:** Accepted — 2026-09-15. Gives
+> **Retired - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) supersedes
+> this SHADi/SLIM implementation commitment. The rationale and dated evidence below
+> are historical, not current support or a postponed release. Envoy and OpenShell remain.
+
+**Status:** Superseded by [0051](0051-retire-shadi-flavor-for-oss.md) on 2026-12-03. Originally accepted — 2026-09-15. Gives
 [0023](0023-the-agentbridge-is-the-default-flavor.md)'s re-pointed demo scenario a concrete shape,
 and follows [0024](0024-tracing-leaves-december-the-audit-record-is-the-evidence.md) on evidence —
 the audit record, and nothing else. Applies the coverage constraints in

@@ -12,45 +12,37 @@ import (
 )
 
 func TestKernelFenceHasNoDirectApplicationExit(t *testing.T) {
-	for _, mode := range []string{"envoy", "shadi-ipc"} {
-		for _, ipv6 := range []bool{false, true} {
-			p := nodeguard.Policy{Mode: mode, DNS: []string{"10.96.0.10", "fd00::a"}, Inbound: nil}
-			if mode == "shadi-ipc" {
-				p.Inbound = []uint16{5187}
+	for _, ipv6 := range []bool{false, true} {
+		p := nodeguard.Policy{Mode: "envoy", DNS: []string{"10.96.0.10", "fd00::a"}}
+		rules, err := p.Rules(ipv6)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{":IOC_GUARD_OUT -", ":IOC_GUARD_IN -", "-A IOC_GUARD_OUT -j DROP", "-A IOC_GUARD_IN -j DROP", "--ctdir REPLY", "-I OUTPUT 1 -j IOC_GUARD_OUT", "-I INPUT 1 -j IOC_GUARD_IN"} {
+			if !strings.Contains(rules, want) {
+				t.Errorf("IPv6=%v missing %s", ipv6, want)
 			}
-			rules, err := p.Rules(ipv6)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, want := range []string{":IOC_GUARD_OUT -", ":IOC_GUARD_IN -", "-A IOC_GUARD_OUT -j DROP", "-A IOC_GUARD_IN -j DROP", "--ctdir REPLY", "-I OUTPUT 1 -j IOC_GUARD_OUT", "-I INPUT 1 -j IOC_GUARD_IN"} {
-				if !strings.Contains(rules, want) {
-					t.Errorf("%s/%v missing %s", mode, ipv6, want)
-				}
-			}
-			if strings.Contains(rules, "-A IOC_GUARD_OUT -o lo -j ACCEPT") {
-				t.Fatal("application loopback unconfined")
-			}
-			if mode == "shadi-ipc" && (strings.Contains(rules, "--dport 53") || strings.Contains(rules, "--dport 15001")) {
-				t.Fatal("IPC-only app has network initiation grant")
-			}
-			loopback := "127.0.0.1/32"
-			if ipv6 {
-				loopback = "::1/128"
-			}
-			if mode == "envoy" && !strings.Contains(rules, "-d "+loopback+" -p tcp -m tcp --dport 15001 -j IOC_GUARD_READY") {
-				t.Fatal("transparent proxy path missing")
-			}
-			for _, line := range strings.Split(rules, "\n") {
-				if mode == "envoy" && strings.HasPrefix(line, "-A IOC_GUARD_OUT ") && (strings.Contains(line, "--dport 15000") || strings.Contains(line, "--dport 15020")) {
-					t.Fatal("proxy administrative exit")
-				}
+		}
+		if strings.Contains(rules, "-A IOC_GUARD_OUT -o lo -j ACCEPT") {
+			t.Fatal("application loopback unconfined")
+		}
+		loopback := "127.0.0.1/32"
+		if ipv6 {
+			loopback = "::1/128"
+		}
+		if !strings.Contains(rules, "-d "+loopback+" -p tcp -m tcp --dport 15001 -j IOC_GUARD_READY") {
+			t.Fatal("transparent proxy path missing")
+		}
+		for _, line := range strings.Split(rules, "\n") {
+			if strings.HasPrefix(line, "-A IOC_GUARD_OUT ") && (strings.Contains(line, "--dport 15000") || strings.Contains(line, "--dport 15020")) {
+				t.Fatal("proxy administrative exit")
 			}
 		}
 	}
 }
 
 func TestPolicyRejectsAmbiguousOrUnboundedExceptions(t *testing.T) {
-	for _, p := range []nodeguard.Policy{{Mode: "unknown"}, {Mode: "envoy", DNS: []string{"0.0.0.0/0"}}, {Mode: "envoy", DNS: []string{"127.0.0.1"}}, {Mode: "envoy", DNS: []string{"::1"}}, {Mode: "envoy", Inbound: []uint16{15000}}, {Mode: "shadi-ipc", Inbound: []uint16{0}}} {
+	for _, p := range []nodeguard.Policy{{Mode: "unknown"}, {Mode: "envoy", DNS: []string{"0.0.0.0/0"}}, {Mode: "envoy", DNS: []string{"127.0.0.1"}}, {Mode: "envoy", DNS: []string{"::1"}}, {Mode: "envoy", Inbound: []uint16{15000}}, {Mode: "envoy", Inbound: []uint16{5187}}} {
 		if _, err := p.Rules(false); err == nil {
 			t.Errorf("accepted unsafe policy %+v", p)
 		}

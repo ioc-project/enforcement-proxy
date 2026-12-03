@@ -40,6 +40,8 @@ def _controller(metadata, kind):
 
 def grants_ready(source, objects, supplied, adapter, now=None):
     """Check a read-only API snapshot; partial unsupported coverage stays explicit."""
+    if adapter not in ("envoy", "openshell"):
+        return False
     now = now or datetime.now(timezone.utc)
     if adapter == "openshell":
         import openshell_runtime as openshell
@@ -61,7 +63,7 @@ def grants_ready(source, objects, supplied, adapter, now=None):
         bindings = [o for o in objects if o['kind'] == 'MediationBinding'
                     and o['spec'].get('masUID') == source_uid
                     and o['metadata'].get('annotations', {}).get('ioc.cisco.com/openshell-source') != 'true']
-        expected = required if adapter == 'envoy' else {'noa-identities'}
+        expected = required
         if len(bindings) != len(expected) or {b['spec']['workloadName'] for b in bindings} != expected:
             return False
         revision = identity_revision(supplied)
@@ -79,9 +81,7 @@ def grants_ready(source, objects, supplied, adapter, now=None):
                     or gate.get('revoked') is not False
                     or datetime.fromisoformat(gate['expires_at'].replace('Z', '+00:00')) <= now):
                 return False
-            names = {spec['workloadName']} if adapter == 'envoy' else required | {meta['name'] + '-verifier'}
-            if adapter == 'shadi' and spec.get('deploymentUID') != source_uid:
-                return False
+            names = {spec['workloadName']}
             admitted = {}
             for name in names:
                 deployment = deployments[name]

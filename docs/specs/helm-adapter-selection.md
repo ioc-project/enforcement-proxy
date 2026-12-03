@@ -4,7 +4,7 @@
 
 Updated 2026-11-18. The chart installs the canonical identity controller, which generates
 adapter resources. CFN owns audit persistence; the chart has no mediation-core or database.
-Manually configured Envoy proxies and SHADi verifiers are not rendered. [Automatic setup](adapter-setup.md) owns the reconciliation contract;
+Manually configured adapter resources are not rendered. [Automatic setup](adapter-setup.md) owns the reconciliation contract;
 Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from offline tests.
 
 ## Identity and installation inputs
@@ -13,8 +13,8 @@ Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from 
 `operator.workloadNamespaces`, qualified component images and `operator.runtime` policy.
 Provide protected identity ConfigMaps through `operator.identities` or create them separately
 with the required label and schema. Each identity configuration selects its adapter with
-`adapter: envoy|shadi|openshell`, canonical MAS/member IDs and exact Kubernetes workload references.
-There is no global adapter selector or manual `envoyConfig`, `sidecarSpec` or `shadi.config` input.
+`adapter: envoy|openshell`, canonical MAS/member IDs and exact Kubernetes workload references.
+There is no global adapter selector or manual `envoyConfig` or `sidecarSpec` input. Removed `adapter: shadi` and SHADi-specific settings must fail explicitly, without fallback.
 The [identity example](../../deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml)
 and [operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md) define the inputs.
 The [generic setup CLI](../../cli/README.md) can merge canonical identities and owner-provided
@@ -34,10 +34,6 @@ operator:
 
 The example above is installation policy, not a complete identity or trust configuration.
 Envoy adoption additionally requires the qualified ABI/artifact bundle and Istio integration.
-Native SHADi does not require Istio or an Envoy artifact bundle. Its supported application/IPC
-integration and trusted host images must be available. The controller generates host registries,
-routes, credentials, verifier resources and runtime gates from the scoped deployment.
-
 Native OpenShell additionally requires `openshell.enabled`, a compatible containerd
 cluster, Agent Sandbox, qualified CNI enforcement and pinned native runtime/client
 images. The operator generates gateway/middleware resources and binds actual native
@@ -66,8 +62,7 @@ and identity remain distinct from generated adapter listener/peer credentials. A
 observations and never a prerequisite for startup or activation.
 
 The shared CF client supports optional TLS file references. Envoy adoption preserves existing
-owner credential mounts. The generated SHADi verifier has no dedicated CF credential projection
-input; custom CA/client-mTLS files need owner integration and live qualification. File references
+owner credential mounts. Custom CA/client-mTLS files need owner integration and live qualification. File references
 alone do not qualify that packaging. Default system-trust TLS remains available.
 
 ## Reconciliation and packaging
@@ -78,7 +73,7 @@ admission. Updates, removals, credential rotation and lost observation revoke or
 admissions. No manually approved or static-profile deployment fallback is installed by the chart.
 Unsupported routes remain inactive with explicit coverage status.
 
-OCI release preparation applies published image digests, including the operator and SHADi verifier,
+OCI release preparation applies published image digests, including the operator and OpenShell middleware,
 and records them in release metadata. Proxy-owned repositories follow
 `ghcr.io/ioc-project/ioc-<component>` as listed in the
 [image catalogue](../../deployments/images.md#published-repository-migration);

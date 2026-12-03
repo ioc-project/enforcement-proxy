@@ -138,6 +138,8 @@ def url(value):
 
 
 def context(owner, adapter, selected=None, *, require_identity=True):
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("adapter must be envoy or openshell")
     values = load([owner])
     mode = values.get("EXAMPLE_PLATFORM", "managed")
     if mode not in ("managed", "external"):
@@ -522,7 +524,7 @@ def main():
             "runtime-test",
         ),
     )
-    parser.add_argument("--adapter", choices=("envoy", "shadi", "openshell"))
+    parser.add_argument("--adapter", choices=("envoy", "openshell"))
     parser.add_argument("--infra", default="docker")
     args = parser.parse_args()
     if args.infra != "docker":
@@ -542,7 +544,7 @@ def main():
         raise ValueError("build must be true or false")
     stored = load([OWNER])
     adapter = args.adapter or stored.get("RUNTIME_ADAPTER") or "envoy"
-    if adapter not in ("envoy", "shadi", "openshell"):
+    if adapter not in ("envoy", "openshell"):
         raise ValueError("Invalid stored adapter")
     if (os.environ.get("DEMO_IMAGES") or "pull") not in ("pull", "local"):
         raise ValueError("images must be pull or local")

@@ -346,7 +346,7 @@ def readiness(config, source, rows, desired, *, retire=False):
             return all(r.get('status', {}).get('phase') == 'Retired' and r.get('status', {}).get('runtimeGate', {}).get('revoked', True) for r in rows)
         workload_names = {m['workload_ref'].split('/', 1)[1].split(':', 1)[1] for m in desired['workloads']}
         expected_names = workload_names
-        if config.data['adapter'] in ('shadi', 'openshell'):
+        if config.data['adapter'] == 'openshell':
             expected_names = {config.data['name'] + '-identities'}
         live = [r for r in rows if r.get('status', {}).get('phase') != 'Retired']
         if len(live) != len(expected_names) or {r['spec'].get('workloadName') for r in live} != expected_names:

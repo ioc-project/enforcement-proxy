@@ -90,7 +90,7 @@ func TestInstallationSupervisorIndependentWorkersAndAuthoritativeRetirement(t *t
 		t.Fatal("unchanged setup restarted")
 	default:
 	}
-	two.Adapter = "shadi"
+	two.Adapter = "openshell"
 	if err := supervisor.update(ctx, []reconciler.DockerSetup{one, two}); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestInstallationSupervisorFailedRetirementCannotStartReplacement(t *testing
 	}
 	<-started
 	fail = true
-	config.Adapter = "shadi"
+	config.Adapter = "openshell"
 	for i := 0; i < 2; i++ {
 		if supervisor.update(ctx, []reconciler.DockerSetup{config}) == nil {
 			t.Fatal("failed retirement allowed replacement")

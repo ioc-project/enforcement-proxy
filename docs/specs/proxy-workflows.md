@@ -2,14 +2,13 @@
 
 Follow one request through these diagrams while watching the
 [operational logs](request-log.md#operational-console-logs). They describe the implemented
-Envoy HTTP and SHADi sender adapters, sharing the Go mediation core and the published
+Envoy HTTP and OpenShell middleware adapters, sharing the Go mediation core and the published
 [CFN enforcement contract](enforcement-contract.md). CFN selects the CE and owns evaluation;
-the proxy submits references and applies the returned disposition. The third implemented adapter,
-OpenShell, has its own [middleware request/response contract](openshell-middleware.md).
+the proxy submits references and applies the returned disposition. OpenShell also has a detailed [middleware request/response contract](openshell-middleware.md).
 
 Deployment setup and updates are specified separately in [automatic adapter setup](adapter-setup.md):
 the owner supplies IDs once at deployment and the controller propagates them without CFN discovery.
-The shared controller generates Envoy/sidecar, SHADi or OpenShell configuration, scoped credentials and
+The shared controller generates Envoy/sidecar or OpenShell configuration, scoped credentials and
 workload settings on Docker/Compose and Kubernetes. Physical qualification and bounded runtime
 gates control activation; live acceptance of rebuilt images remains separately tracked. These
 diagrams describe per-request behavior. The [deployment guide](../../deployments/README.md)
@@ -151,70 +150,49 @@ the console log. Queue acceptance and `enforcement.applied` do not acknowledge d
    `enforcement.canceled`. For a released request, explain that completion and the asynchronous
    CFN audit receipt are later evidence, not implied by ALLOW or `Continue`.
 
-## SHADi sender authorization
+## OpenShell middleware authorization
 
-The trusted sender host calls the Go verifier over mTLS before sending directly to the peer.
-The verifier shares the CFN authorization path with Envoy. Its authorization response is not
-evidence that the host applied the decision or that the peer executed the operation.
+The supervisor holds selected HTTP/1.x egress after native network/L7 admission and calls
+authenticated middleware before credentials or upstream transmission. The middleware shares
+Envoy's CF client, core and audit delivery; the supervisor, not the middleware, forwards.
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant host as Trusted sender host
-    participant verifier as Go SHADi verifier
-    participant core as Go mediation core
+    participant app as Sandbox application
+    participant supervisor as OpenShell supervisor
+    participant middleware as Go middleware
+    participant core as Shared Go core
     participant cfn as CFN
-    participant peer as Destination host
-    participant audit as Volatile CFN audit queue
-
-    host->>verifier: mTLS POST /evaluate with activity and send references
-    verifier->>verifier: Authenticate host and resolve configured source and destination
-    verifier->>verifier: Validate request and bound authorization deadline
-    alt Invalid host, request, route or deadline
-        verifier-->>host: Deny without a CFN call
-    else Admitted sender request
-        verifier->>core: Authorize the protected activity
-        core->>core: enforcement.start
-        core->>cfn: cfn.request - reference-only GetDisposition
-        cfn-->>core: cfn.response or cfn.failed
-        core->>core: enforcement.authorized
-        core-->>verifier: Permission result and authorization record
-        verifier->>verifier: Recheck authorization deadline
-        verifier->>audit: Enqueue authorization record, execution not yet observed
-        verifier-->>host: Allow or deny with authorization record ID
-        alt Explicit allow and host can still send
-            host->>peer: Direct SLIM send
-            peer-->>host: Response or transport error
-        else Deny or authorization failure
-            host->>host: Stop send, no peer invocation
-        end
-        opt Host reports linked application evidence
-            host->>verifier: mTLS POST /observations with authorization record ID
-            verifier->>verifier: Validate host, route and observation
-            verifier->>audit: Enqueue separate linked observation
-            verifier-->>host: HTTP 202 - accepted, not a persistence receipt
-        end
+    participant peer as Selected upstream
+    app->>supervisor: Selected HTTP/1.x request
+    supervisor->>middleware: PRE_CREDENTIALS request with signed sandbox context
+    middleware->>middleware: Authenticate and validate route, identity and generation
+    middleware->>core: Authorize protected activity
+    core->>cfn: Reference-only GetDisposition
+    cfn-->>core: Disposition or failure
+    core-->>middleware: Authorization result
+    middleware--)cfn: Queue authorization for asynchronous append
+    middleware-->>supervisor: Allow only on explicit CF ALLOW
+    alt Allowed and still valid
+        supervisor->>peer: Forward request
+        peer-->>supervisor: Response
+        supervisor-->>app: Response
+        supervisor->>middleware: Best-effort PRE_RETURN observation
+        middleware--)cfn: Queue separate linked response observation
+    else Denied or middleware unavailable
+        supervisor-->>app: Platform-owned denial
     end
-    audit->>cfn: Asynchronous AppendAuditRecord for each record
-    cfn-->>audit: Matching committed receipt, or retry/failure
 ```
 
-SHADi requires fail-closed. CFN BLOCK returns a successful authorization RPC exchange with
-`decision=deny`; authorization failures return a service error and never authorize a send.
-The host's send trace/span pair remains separate from the protected activity pair submitted to CFN.
-Linked observations can report application and transport results without creating a second CFN
-decision. The sender host and destination host communicate directly; the Go verifier does not relay
-the application payload and is not an external receiver authorization gate.
-
-For this adapter, follow `enforcement.start`, `cfn.request`, `cfn.response` or `cfn.failed`, and
-`enforcement.authorized`. `headers.received`, `context.resolved`, `enforcement.applied` and
-`enforcement.canceled` are Envoy events. Use the linked audit observations for SHADi application
-evidence. See the [SHADi contract](shadi-verifier.md) and [audit lifecycle](request-log.md).
+Invalid local inputs reject without CF evaluation. Middleware transport and CF errors fail
+closed. Authorization does not establish application or upstream execution; a linked response
+does not prove client delivery and never adds a second decision. Delivery to CFN is best effort.
+See the [OpenShell contract](openshell-middleware.md) and [audit lifecycle](request-log.md).
 
 ## Implementation references
 
 - [Envoy filter](../../backend/internal/adapters/envoy/filter.go) and [log events](../../backend/internal/adapters/envoy/logging.go).
 - [Shared authorization and audit lifecycle](../../backend/internal/core/mediation/service.go).
 - [CFN gRPC client](../../backend/pkg/cfenforcement/client.go).
-- [SHADi authorization and observation handlers](../../backend/internal/adapters/shadi/handler.go).
+- [OpenShell middleware adapter](../../backend/internal/adapters/openshell).
 - [Volatile CFN queue and delivery](../../backend/internal/auditdelivery).

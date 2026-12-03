@@ -1,7 +1,7 @@
 # Spec — Enforcement Rules
 
 The proxy applies CF dispositions. It does not evaluate local policy, select CEs or read fabric
-context. The Envoy HTTP, SHADi sender authorization and OpenShell middleware adapters
+context. The Envoy HTTP and OpenShell middleware adapters
 use the Go mediation core, with transport-specific lifecycle and denial handling.
 
 ## The loop
@@ -15,12 +15,14 @@ use the Go mediation core, with transport-specific lifecycle and denial handling
 3. Wait within one configurable deadline covering connection wait/dial, the CF round trip and
    its internal CE work. The current development default is 2s; an earlier caller deadline wins.
 4. Apply allow/block or the static failure posture. Unsupported actions fail explicitly.
-5. Enqueue evidence asynchronously. Envoy finalizes a transport outcome; SHADi and OpenShell record
-   authorization separately from later sender or middleware response observations.
+5. Enqueue evidence asynchronously. Envoy finalizes a transport outcome; OpenShell records
+   authorization separately from later middleware response observations.
 
 External-reference routes use application-owned evidence before CF evaluation. The proxy records
-the applied outcome after evaluation. SLIM message framing avoids HTTP
-stream reassembly but still has memory, crypto, serialization, scheduling and transport costs.
+the applied outcome after evaluation. Post-apply audit must not be confused with pre-decision
+input. Envoy boundary publication is retired under
+[ADR 0050](../decisions/0050-retire-envoy-boundary-activity-publication.md);
+`activity_profile: boundary` is rejected, not a fallback evidence path.
 
 ## Dispositions
 
@@ -35,20 +37,16 @@ stream reassembly but still has memory, crypto, serialization, scheduling and tr
 | Cancellation/teardown before an allowed or fail-open invocation | Do not invoke upstream or resume a destroyed transport | No upstream response | `degraded`, `canceled_before_upstream`, upstream not called; retain returned CF disposition |
 | Modify/inject/unknown | Explicit unsupported failure | Local 502 | `unsupported`; never silently treated as allow/block |
 
-The table describes Envoy's final-record semantics. The [SHADi sender](shadi-verifier.md)
-supports only fail-closed: an explicit authorization rejection prevents transport invocation.
-Its authorization record keeps applied outcome/upstream invocation unknown; linked replies
-are observations, not receiver gates. A silent timeout is not reported as a CF block.
-The [OpenShell middleware](openshell-middleware.md) also requires fail-closed. It returns an
+The table describes Envoy's final-record semantics. A silent timeout is not reported as a CF block.
+The [OpenShell middleware](openshell-middleware.md) requires fail-closed. It returns an
 allow/deny decision through the pinned upstream contract; the OpenShell supervisor owns forwarding
 and the denial response. Middleware errors deny through the generated `on_error: fail_closed`
 registration. Response callbacks are observations, not authorization or receiver-execution proof.
-Native MCP relay enforcement is retired; group semantics remain outside this implementation.
+Non-HTTP transport and group semantics remain outside this implementation.
 
 The Docker/Envoy [automatic setup](adapter-setup.md) always supplies the local generation gate.
 Expiry, revocation or replacement prevents both a new CF submission and release of a pending allow.
-The filter keeps decision-time identities in final evidence. Automatic SHADi setup also requires
-matching verifier and trusted-host gates under its [sender contract](shadi-verifier.md).
+The filter keeps decision-time identities in final evidence.
 
 ## Correctness requirements
 

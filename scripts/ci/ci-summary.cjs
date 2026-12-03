@@ -5,10 +5,10 @@
 // aggregators require success from every native build and integration suite.
 const required = [
   'Workflow and script checks', 'CLI package', 'Go lint', 'Go test', 'Proto checks',
-  'Rust/Wasm test', 'SHADi Rust workspace', 'Container build',
+  'Rust/Wasm test', 'Container build',
   'Demo applications', 'Envoy ABI (linux/amd64)', 'Envoy ABI (linux/arm64)',
   'Helm deployment checks', 'Shared integration fixtures',
-  'CFN audit, Envoy and SHADi integration',
+  'CFN audit, Envoy and OpenShell integration',
 ];
 
 function evaluate(runs) {

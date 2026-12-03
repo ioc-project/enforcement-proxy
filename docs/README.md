@@ -3,6 +3,15 @@
 Start with [architecture](architecture.md) for current components and evidence, then
 [charter](charter.md) for commitments and [specifications](specs/README.md) for behavior.
 
+The supported adapters are **Envoy and OpenShell**, including AgentBridge applications on
+OpenShell. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi and its
+native MCP/SLIM integration from OSS; it is not an upcoming or experimental install option.
+Removed `shadi` selections fail explicitly without fallback.
+
+[ADR 0050](decisions/0050-retire-envoy-boundary-activity-publication.md) separately
+retires Envoy boundary activity publication. Envoy uses existing activity references;
+application telemetry and configured Istio correlation do not restore a proxy publisher.
+
 The [setup CLI documentation](../cli/README.md) is maintained with the Python package
 under `cli/`; its generic MAS guides and parser reference are built locally with
 `make cli-docs`. The CLI uses bundled resources and published images; it has no
@@ -46,6 +55,9 @@ Proposed ADRs do not supersede accepted decisions. CF owns its published schema.
 Keep ADR IDs and historical rationale. Correct factual errors with dated notes; write a new ADR
 for a changed decision and link the exact scope of amendment/supersession. Current specs should
 read as current contracts, with links to history rather than accumulated strike-through paragraphs.
+ADR 0051 preserves historical SHADi/SLIM rationale and links pinned pre-retirement specs;
+those sources do not override current support. CF-owned published schemas and stored audit
+history remain unchanged, with compatibility and any later cleanup owned by CF.
 
 ## Generation and checks
 
@@ -118,7 +130,7 @@ when the authorized Git commit reaches main.
 ## Publication
 
 The [documentation portal](../portal/README.md) is the public entry point. It summarizes
-the IoC integration, the two December flavors, experimental SHADi/AgentBridge and the NOA quick start, and links back to these
+the IoC integration, the Envoy and OpenShell adapters, AgentBridge on OpenShell and the NOA quick start, and links back to these
 sources rather than restating them. Build it locally with `make portal`; the
 `docs-portal` workflow publishes it to GitHub Pages from `main`.
 

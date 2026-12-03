@@ -92,7 +92,7 @@ class NativeServiceRoutingTests(unittest.TestCase):
 
 
 class NativeServiceRetirementTests(unittest.TestCase):
-    def test_only_the_canonical_owned_shadi_alias_can_be_restored(self):
+    def test_retired_adapter_owned_alias_cannot_be_restored(self):
         import adapter_transition
         owner = 'ioc-shadi-b149139fa2219fb524de'
         for current_owner in (owner, 'ioc-shadi-' + 'f' * 20):
@@ -117,16 +117,9 @@ class NativeServiceRetirementTests(unittest.TestCase):
             bindings = {binding['metadata']['name']: binding['metadata']['uid']}
             with self.subTest(owner=current_owner), tempfile.TemporaryDirectory() as directory:
                 journal, path = {'source_uid': 'source-uid'}, Path(directory) / 'retirement.json'
-                if current_owner != owner:
-                    with self.assertRaisesRegex(ValueError, 'ledger ownership differs'):
-                        adapter_transition.restore_openshell_services(cluster, bindings, journal, path)
-                    self.assertEqual(changes, [])
-                    continue
-                adapter_transition.restore_openshell_services(cluster, bindings, journal, path)
-                patch_ops = json.loads(changes[0][0][-1])
-                self.assertEqual(patch_ops[2]['value'], original['spec']['selector'])
-                self.assertEqual(patch_ops[3]['value'], original['spec']['ports'])
-                self.assertIn(ledger_name, changes[1][0][2])
+                with self.assertRaisesRegex(ValueError, 'ledger ownership differs'):
+                    adapter_transition.restore_openshell_services(cluster, bindings, journal, path)
+                self.assertEqual(changes, [])
 
     def test_completed_down_restores_services_before_reporting_success(self):
         import openshell_runtime

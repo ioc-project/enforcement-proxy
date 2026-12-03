@@ -12,7 +12,8 @@ own packages.
 
 The parent keeps `api.go`, `deployment.go`, `docker_controller.go` and `installations.go`.
 `configuration/` owns setup and enrollment contracts. `runtime/` owns Docker command
-execution, replica fences and OpenShell/SHADi apply, retirement and physical qualification.
+execution, replica fences and Envoy/OpenShell apply, retirement and physical qualification.
+Only `envoy` and `openshell` are supported; removed `shadi` input is rejected without fallback.
 All test files live below an owning `tests/` directory. Lifecycle tests use public
 constructors, injected platform/worker dependencies, durable journals and observed
 worker channels instead of implementation-private state.

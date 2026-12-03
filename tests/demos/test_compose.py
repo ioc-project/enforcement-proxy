@@ -72,7 +72,7 @@ class DemoComposeTest(unittest.TestCase):
         return self.render_noa(adapter, overrides)["services"]
 
     def test_native_files_use_one_public_component_recipe(self):
-        for adapter, gateway in (("envoy", "envoy"), ("shadi", "agentbridge"), ("openshell", "openshell-middleware")):
+        for adapter, gateway in (("envoy", "envoy"), ("openshell", "openshell-middleware")):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
                 self.assertIn(gateway, services)
@@ -85,19 +85,18 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_all_flavors_have_identical_shared_service_and_volume_definitions(self):
         settings = {'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc:9003'}
-        models = [self.render_noa(adapter, settings) for adapter in ('envoy', 'shadi', 'openshell')]
+        models = [self.render_noa(adapter, settings) for adapter in ('envoy', 'openshell')]
         for name in ('ioc-scale-db', 'ioc-scale-cfn-svc',
                      'ioc-scale-cf-mgmt-svc', 'ioc-analytics-api', 'clickhouse-server', 'otel-collector', 'event-exporter'):
             with self.subTest(service=name):
                 self.assertEqual(models[0]['services'][name], models[1]['services'][name])
-                self.assertEqual(models[0]['services'][name], models[2]['services'][name])
         # Socket and plugin volumes belong to adapters; backend storage does not.
         for model in models[1:]:
             self.assertNotIn('postgres', model.get('volumes', {}))
 
     def test_cf139_real_compose_preserves_callbacks_for_every_adapter(self):
         fixture = ROOT / 'tests/deployments/fixtures/cf139'
-        for adapter in ('envoy', 'shadi', 'openshell'):
+        for adapter in ('envoy', 'openshell'):
             with self.subTest(adapter=adapter):
                 config = self.render_noa(adapter, cf_compose=fixture / 'compose.yaml', cf_env=fixture / 'env.sample')
                 services = config['services']
@@ -137,16 +136,11 @@ class DemoComposeTest(unittest.TestCase):
             "event-exporter": "event-exporter",
             **{f"noa-{role}-agent": f"{role}-agent" for role in ("schedule", "itinerary", "concierge")},
         }
-        for adapter in ("envoy", "shadi"):
+        for adapter in ("envoy",):
             expected = dict(common)
             if adapter == "envoy":
                 expected.update({"noa-moderator": "moderator", "envoy": "enforcement-envoy", "sidecar-installer": "enforcement-sidecar-init",
                                  "traceparent-wasm-installer": "enforcement-traceparent-init"})
-            else:
-                expected.update({"agentbridge": "enforcement-shadi-verifier", "noa-moderator": "moderator"})
-                for role in ("caller", "moderator", "planner", "mcp", "schedule-agent", "itinerary-agent",
-                             "concierge-agent", "schedule-mcp", "itinerary-mcp", "concierge-mcp"):
-                    expected[f"noa-{role}-host"] = role + "-host"
             services = self.render_noa_profile(adapter)
             names = []
             for service, suffix in expected.items():
@@ -159,7 +153,7 @@ class DemoComposeTest(unittest.TestCase):
             self.assertEqual(len(names), len(set(names)), "component display names must remain unique")
 
     def test_adapters_keep_the_same_caller_and_moderator_workload_references(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             services = self.render_noa_profile(adapter)
             self.assertIn('noa-moderator', services)
             self.assertEqual(services['noa']['container_name'], 'ioc-scale-demo-noa-api')
@@ -184,8 +178,8 @@ class DemoComposeTest(unittest.TestCase):
         for role in ("schedule", "itinerary", "concierge"):
             self.assertEqual(services[f"noa-{role}-agent"]["environment"]["MCP_SERVER_URL"], "http://noa-mcp:8001/mcp")
 
-    def test_private_mcp_namespace_and_guard_survive_both_native_profiles(self):
-        for adapter, receiver in (("envoy", "envoy"), ("shadi", "noa-mcp-host")):
+    def test_envoy_keeps_private_mcp_namespace_and_guard(self):
+        for adapter, receiver in (("envoy", "envoy"),):
             with self.subTest(adapter=adapter):
                 services = self.render_noa_profile(adapter)
                 for name in (receiver, "noa-mcp", "mcp-ingress-guard"):
@@ -200,35 +194,9 @@ class DemoComposeTest(unittest.TestCase):
                 for role in ("schedule", "itinerary", "concierge"):
                     self.assertEqual(services[f"noa-{role}-agent"]["cap_drop"], ["ALL"])
 
-    def test_shadi_native_connections_have_scoped_host_and_ipc_declarations(self):
-        services = self.render_noa_profile("shadi")
-        caller = services["noa"]["environment"]
-        moderator = services["noa-moderator"]["environment"]
-        self.assertEqual(caller["SHADI_HOST_SERVICE"], "noa-caller-host")
-        self.assertEqual(json.loads(caller["A2A_HTTP_URLS"]), {"planner": "http://noa-moderator:8000/shadi/ask"})
-        self.assertEqual(moderator["SHADI_HOST_SERVICE"], "noa-moderator-host")
-        self.assertEqual(moderator["SHADI_RECEIVER_SERVICE"], "noa-planner-host")
-        self.assertEqual(services["noa-planner-host"]["environment"]["HOST_EXECUTOR_URL"], "http://noa-moderator:8000/shadi/ask")
-        expected = {f"{role}_agent": f"http://noa-{role}-agent:8000/shadi/execute" for role in ("schedule", "itinerary", "concierge")}
-        self.assertEqual(json.loads(moderator["A2A_HTTP_URLS"]), expected)
-        for role in ("schedule", "itinerary", "concierge"):
-            app = services[f"noa-{role}-agent"]
-            env = app["environment"]
-            self.assertEqual(env["SHADI_HOST_SERVICE"], f"noa-{role}-agent-host")
-            self.assertEqual(env["SHADI_MCP_HOST_SERVICE"], f"noa-{role}-mcp-host")
-            self.assertTrue(json.loads(env["SHADI_MCP_TOOLS"]))
-            source = next(v["source"] for v in app["volumes"] if v["target"] == "/run/mcp")
-            self.assertIn(source, [v["source"] for v in services[f"noa-{role}-mcp-host"]["volumes"] if v["target"] == "/run/host"])
-            self.assertEqual(env["AI_GATEWAY_BASE_URL"], "https://gateway.example/v1")
-        self.assertEqual(services["noa-mcp"]["environment"]["SHADI_MCP_HOST_SERVICE"], "noa-mcp-host")
-        for app_name, host_name in (("noa", "noa-caller-host"), ("noa-moderator", "noa-moderator-host")):
-            app_mount = next(v["source"] for v in services[app_name]["volumes"] if v["target"] == "/run/host")
-            self.assertIn(app_mount, [v["source"] for v in services[host_name]["volumes"] if v["target"] == "/run/host"])
-        for name, service in services.items():
-            self.assertFalse(any(v.get("target") == "/credentials" for v in service.get("volumes", [])), name)
 
-    def test_both_adapters_keep_real_application_healthchecks_and_posix_images(self):
-        for adapter in ("envoy", "shadi"):
+    def test_envoy_keeps_real_application_healthchecks_and_posix_images(self):
+        for adapter in ("envoy",):
             services = self.render_noa_profile(adapter)
             names = ["noa", "noa-mcp", "noa-schedule-agent", "noa-itinerary-agent", "noa-concierge-agent"]
             names.append("noa-moderator")
@@ -244,21 +212,16 @@ class DemoComposeTest(unittest.TestCase):
     def test_runtime_policy_and_image_overrides_use_canonical_inputs(self):
         overrides = {"CF_ENFORCEMENT_ADDRESS": "other-cf:9103", "CF_ENFORCEMENT_TIMEOUT": "750ms",
                      "AUDIT_CAPTURE_MAX_BYTES": "2048",
-                     "SHADI_HOST_IMAGE": "registry/host:pin", "SHADI_VERIFIER_IMAGE": "registry/verifier:pin",
-                     "SLIM_MCP_HOST_IMAGE": "registry/mcp:pin", "SIDECAR_IMAGE": "registry/sidecar:pin",
+                     "MCP_GUARD_IMAGE": "registry/mcp:pin", "SIDECAR_IMAGE": "registry/sidecar:pin",
                      "TRACEPARENT_WASM_IMAGE": "registry/wasm:pin"}
-        for adapter, gateway in (("envoy", "envoy"), ("shadi", "agentbridge")):
+        for adapter, gateway in (("envoy", "envoy"),):
             services = self.render_noa_profile(adapter, overrides)
             for key in ("CF_ENFORCEMENT_ADDRESS", "CF_ENFORCEMENT_TIMEOUT", "AUDIT_CAPTURE_MAX_BYTES"):
                 self.assertEqual(services[gateway]["environment"][key], overrides[key])
-            if adapter == "shadi":
-                self.assertEqual(services["noa-caller-host"]["image"], overrides["SHADI_HOST_IMAGE"])
-                self.assertEqual(services["noa-mcp-host"]["image"], overrides["SLIM_MCP_HOST_IMAGE"])
-                self.assertEqual(services["noa-moderator"]["environment"]["NOA_DECISION_TIMEOUT"], "750ms")
 
     def test_component_platform_policy_overrides_the_cf_amd64_default(self):
         for adapter, components in (("envoy", ("envoy", "sidecar-installer", "traceparent-wasm-installer")),
-                                    ("shadi", ("agentbridge", "noa-caller-host", "noa-moderator-host", "noa-mcp-host"))):
+                                    ("openshell", ("openshell-middleware",))):
             services = self.render_noa_profile(adapter, {"DOCKER_DEFAULT_PLATFORM": "linux/amd64"})
             for name in components:
                 with self.subTest(adapter=adapter, service=name):
@@ -266,7 +229,7 @@ class DemoComposeTest(unittest.TestCase):
             self.assertEqual(services["noa"]["platform"], "linux/arm64")
 
     def test_public_audit_database_does_not_duplicate_or_redefine_the_cf_database(self):
-        for adapter in ("envoy", "shadi"):
+        for adapter in ("envoy",):
             model = self.render_noa(adapter)
             self.assertNotIn("postgres", model.get("volumes", {}))
             self.assertNotIn("demo-audit-data", model["volumes"])
@@ -276,10 +239,10 @@ class DemoComposeTest(unittest.TestCase):
 
     def test_ce_and_realtime_telemetry_behavior_are_shared(self):
         envoy = self.render_noa_profile("envoy")
-        shadi = self.render_noa_profile("shadi")
+        openshell = self.render_noa_profile("openshell")
         for name in ("ioc-scale-cf-demo-ce", "event-exporter"):
-            self.assertEqual(envoy[name], shadi[name])
-        self.assertEqual(envoy["otel-collector"]["volumes"], shadi["otel-collector"]["volumes"])
+            self.assertEqual(envoy[name], openshell[name])
+        self.assertEqual(envoy["otel-collector"]["volumes"], openshell["otel-collector"]["volumes"])
         for role in ("moderator", "schedule", "itinerary", "concierge", "mcp"):
             self.assertIn("noa-" + role, envoy["otel-collector"]["networks"])
         ce = envoy["ioc-scale-cf-demo-ce"]
@@ -409,10 +372,10 @@ class LiteralEnvironmentTest(unittest.TestCase):
     def test_invalid_dotenv_cannot_silently_select_default_images(self):
         with tempfile.TemporaryDirectory() as directory:
             envfile = Path(directory) / 'invalid.env'
-            envfile.write_text('ENFORCEMENT_SHADI_TAG="pinned # unterminated')
+            envfile.write_text('ENFORCEMENT_SIDECAR_TAG="pinned # unterminated')
             result = subprocess.run(['bash', '-c',
                 'set -e; source "$1"; ENFORCEMENT_ENV_FILES=("$2"); ENFORCEMENT_LOCAL_ENV_FILES=("$2"); '
-                'enforcement_resolve_images pull; printf "%s" "$SHADI_VERIFIER_IMAGE"',
+                'enforcement_resolve_images pull; printf "%s" "$SIDECAR_IMAGE"',
                 'dotenv-test', str(ROOT / 'scripts/lib/enforcement-images.sh'), str(envfile)],
                 text=True, capture_output=True)
             self.assertNotEqual(result.returncode, 0)

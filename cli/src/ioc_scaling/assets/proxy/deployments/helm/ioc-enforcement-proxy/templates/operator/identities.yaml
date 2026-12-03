@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 {{- range $name, $entry := .Values.operator.identities }}
 {{- if not (has $entry.namespace $.Values.operator.workloadNamespaces) }}{{ fail "identity namespace must be selected by operator.workloadNamespaces" }}{{ end }}
 {{- $adapter := required "identity adapter must be explicit" $entry.adapter }}
-{{- if not (has $adapter (list "envoy" "shadi" "openshell")) }}{{ fail "identity adapter must be envoy, shadi or openshell" }}{{ end }}
+{{- if not (has $adapter (list "envoy" "openshell")) }}{{ fail "identity adapter must be envoy or openshell" }}{{ end }}
 {{- if and (eq $adapter "openshell") (not $.Values.openshell.enabled) }}{{ fail "OpenShell identity requires openshell.enabled" }}{{ end }}
 {{- if eq $adapter "envoy" }}
 {{- $bundle := required "Envoy identity requires a qualified release.bundleConfigMap" $.Values.operator.release.bundleConfigMap }}

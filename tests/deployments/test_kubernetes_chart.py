@@ -128,7 +128,7 @@ class KubernetesChartTests(unittest.TestCase):
         docs=self.render('--set','operator.crd.create=false')
         self.assertFalse(any(o['kind']=='CustomResourceDefinition' for o in docs))
 
-    def test_workload_role_can_retire_owned_shadi_credential_artifacts(self):
+    def test_workload_role_can_retire_owned_runtime_artifacts(self):
         docs = self.render()
         role = next(o for o in docs if o['kind'] == 'Role'
                     and o['metadata'].get('namespace') == 'agents')
@@ -141,42 +141,29 @@ class KubernetesChartTests(unittest.TestCase):
                 # deletes exact owned immutable artifacts with UID/RV guards.
                 self.assertTrue({'get', 'list', 'delete'} <= allowed)
 
-    def test_pod_recovery_delete_is_limited_to_workload_namespace_roles(self):
+    def test_operator_does_not_delete_workload_pods(self):
         docs = self.render('--namespace', 'catalog', '--set-json', 'operator.workloadNamespaces=["agents"]')
         workload = next(o for o in docs if o['kind'] == 'Role'
                         and o['metadata'].get('namespace') == 'agents')
         verbs = {v for rule in workload['rules']
                  if '' in rule['apiGroups'] and 'pods' in rule['resources']
                  for v in rule['verbs']}
-        self.assertEqual(verbs, {'get', 'list', 'watch', 'delete'})
+        self.assertEqual(verbs, {'get', 'list', 'watch'})
         for role in (o for o in docs if o['kind'] in ('Role', 'ClusterRole')
                      and o['metadata'].get('namespace') != 'agents'):
             self.assertFalse(any('delete' in rule['verbs'] and 'pods' in rule['resources']
                                  for rule in role['rules']))
 
-    def test_shadi_runtime_exposes_explicit_qualified_image_inputs(self):
-        values = yaml.safe_load((CHART / 'values.yaml').read_text())
-        keys = ('SHADI_HOST_IMAGE', 'SHADI_MCP_HOST_IMAGE', 'SHADI_VERIFIER_IMAGE')
-        for key in keys:
-            self.assertEqual(values['operator']['runtime'].get(key), '')
-        expected = {key: 'registry.example/' + key.lower() + '@sha256:' + 'a' * 64
-                    for key in keys}
-        args = []
-        for key, value in expected.items():
-            args.extend(('--set-string', 'operator.runtime.' + key + '=' + value))
-        docs = self.render(*args)
-        runtime = next(o for o in docs if o['kind'] == 'ConfigMap'
-                       and o['metadata']['name'].endswith('-runtime'))
-        for key, value in expected.items():
-            self.assertEqual(runtime['data'][key], value)
-
-    def test_native_shadi_identity_needs_no_istio_release_inputs(self):
-        docs = self.render('-f', str(CHART / 'examples/automatic-identities.values.yaml'),
-                           '--set', 'operator.identities.travel-prod-identity.adapter=shadi',
-                           '--set-string', 'operator.release.bundleConfigMap=',
-                           '--set-string', 'operator.istio.telemetryProvider=')
-        identity = next(o for o in docs if o['kind'] == 'ConfigMap'
-                        and o['metadata']['name'] == 'travel-prod-identity')
-        self.assertEqual(identity['data']['adapter'], 'shadi')
+    def test_removed_adapter_and_runtime_settings_fail_explicitly(self):
+        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+            for setting in ('operator.identities.travel-prod-identity.adapter=shadi',
+                            'operator.runtime.SHADI_HOST_IMAGE=removed:dev'):
+                with self.subTest(chart=chart, setting=setting):
+                    result = subprocess.run(['helm', 'template', 'test', str(chart),
+                                             '-f', str(chart / 'tests/operator-values.yaml'),
+                                             '-f', str(chart / 'examples/automatic-identities.values.yaml'),
+                                             '--set', setting], text=True, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertRegex(result.stderr, 'envoy or openshell|no longer supported')
 
 if __name__=='__main__':unittest.main()

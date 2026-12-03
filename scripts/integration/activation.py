@@ -33,6 +33,9 @@ class ActivationLease:
         state = {'epoch': self.epoch, 'generation': self.generation,
                  'revision': self.revision, 'revoked': revoked,
                  'expires_at': (now if revoked else now + timedelta(seconds=10)).isoformat()}
+        self._publish(state)
+
+    def _publish(self, state):
         temporary = self.path.with_suffix('.pending.json')
         with temporary.open('w') as output:
             json.dump(state, output)

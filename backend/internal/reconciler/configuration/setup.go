@@ -30,7 +30,6 @@ type DockerSetup struct {
 	Bootstrap                string                      `json:"bootstrap"`
 	Version                  int                         `json:"version,omitempty"`
 	Adapter                  string                      `json:"adapter,omitempty"`
-	IdentityBinary           string                      `json:"identity_binary,omitempty"`
 	StateDirectory           string                      `json:"state_directory,omitempty"`
 	Installation             string                      `json:"installation"`
 	Project                  string                      `json:"project"`
@@ -79,7 +78,7 @@ func (c DockerSetup) Validate() error {
 	if c.Version != 1 {
 		return errors.New("unsupported setup version")
 	}
-	if c.Adapter != "envoy" && c.Adapter != "shadi" && c.Adapter != "openshell" {
+	if c.Adapter != "envoy" && c.Adapter != "openshell" {
 		return errors.New("unsupported adapter")
 	}
 	if c.Adapter == "openshell" {

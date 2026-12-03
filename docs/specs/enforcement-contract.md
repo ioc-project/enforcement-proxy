@@ -72,9 +72,9 @@ Its commented `reserved 3` is not an active protobuf reservation.
 [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) and the
 [adapter setup specification](adapter-setup.md) select deployment-supplied canonical MAS, agent and
 MCP server IDs, propagated to workloads and generated adapter configuration. The shared controller implements this flow for
-Docker/Compose and Kubernetes with Envoy, SHADi and experimental native OpenShell. The Docker launcher compiles a private
+Docker/Compose and Kubernetes with Envoy and experimental native OpenShell. The Docker launcher compiles a private
 enrollment descriptor from the native Compose context and protected installation environment;
-Kubernetes uses protected identity ConfigMaps. Renderers produce Envoy/sidecar, SHADi host/verifier
+Kubernetes uses protected identity ConfigMaps. Renderers produce Envoy/sidecar
 or native OpenShell configuration, credentials and workload settings from one desired generation. Selected instances
 must pass physical qualification and runtime generation gates. There is no manual registry or
 static-route deployment fallback. Live qualification of the rebuilt adapters remains separate.
@@ -153,19 +153,15 @@ the activity span. Release qualification remains tracked under `hck.1`.
 - Require nonzero lowercase hex IDs: 32 characters for `trace_id`, 16 for `span_id`.
   Legacy arbitrary trace strings belong to a separate metadata-only profile.
 - Application/Observe instrumentation owns the instrumented activity span.
-  The qualified SHADi provider publishes the retained model request as a separate
-  `llm.started` activity with a fresh trusted span before CF authorization.
-  Its application carrier remains trace correlation. Each request gets a new
-  reference, including retries and replayed carriers.
   MCP uses `params._meta.traceparent`; A2A uses `metadata.observe.traceparent`.
   Verify carriers against pinned protocol/SDK versions.
-- Keep activity context separate from HTTP/SLIM transport and proxy mediation spans.
+- Keep activity context separate from HTTP transport and proxy mediation spans.
   A differing wrapper is not a replacement activity. Conflicts require a verified relationship
   or rejection; metadata never overrides authenticated peer identity.
 - Preserve the pair and identity envelope on retries; use distinct spans for distinct activities.
   These IDs imply neither exactly-once evaluation nor exactly-once execution.
 - The CE retrieves evidence through supported SCOPE REST routes within authorized application/session
-  scope. A SLIM session ID is not automatically an SCOPE session ID.
+  scope. A transport session ID is not automatically a SCOPE session ID.
 - Verify the exact trace/span pair, causal provenance and evidence required by the selected checks.
   [CASA requirements](https://github.com/cisco-eti/ioc-governance-casa-ce/blob/main/docs/requirements.md)
   include trusted task, applicable LLM selection, capabilities, prior facts/results and
@@ -185,17 +181,18 @@ This profile introduces no 1 MiB content limit, 300-second retry window or new S
 
 ### Local implementation and qualification
 
-The proxy submits the typed span field through Envoy, SHADi and OpenShell without an experimental flag.
+The proxy submits the typed span field through Envoy and OpenShell without an experimental flag.
 MCP `tools/call` and native A2A HTTP routes require their configured protocol carrier as detailed below.
-The current SHADi sender requires an explicit activity pair in its private IPC/API input;
-its distinct send span must share the activity trace. It does not replace a missing activity
-with transport context. See the [sender API](shadi-verifier.md#authorization-api).
 Envoy preserves the original HTTP traceparent pair. Operator-managed Istio chains can use
 the HCM active trace/span IDs through a trusted native bridge when that HTTP carrier is absent;
 the router supplies the full wire carrier later. Standalone legacy generation remains unchanged.
 Neither transport fallback establishes application activity evidence; its suitability as the
 protected activity needs qualification. Explicit malformed protocol/HTTP carriers and invalid
 submitted IDs are rejected under either failure posture. Identity always comes from the configured/resolved route.
+
+Envoy does not publish activity evidence. [ADR 0050](../decisions/0050-retire-envoy-boundary-activity-publication.md)
+retires the opt-in boundary publisher and its OTLP settings; `activity_profile: boundary`
+is rejected without fallback. Existing application telemetry remains responsible for evidence.
 
 #### Supported carrier paths (Envoy)
 
@@ -218,16 +215,16 @@ locally with 403 **under either failure posture**; those activities never fall b
 or generated IDs. Their submitted span is the propagated source span. HTTP-reference routes
 instead use the original HTTP pair or the explicitly configured Istio transport bridge; that
 correlation is not proof of application publication. Not covered by Envoy:
-`broadcast_message` bodies and SLIM-A2A transport (conditional in the PoC plan).
+`broadcast_message` bodies and non-HTTP transports.
 
 The proxy owns reference delivery and disposition application. Application instrumentation,
 SCOPE and the selected CE own evidence publication, lookup and decision semantics.
 The final audit record preserves the submitted activity pair in dedicated `trace_id` and `span_id` fields.
 Historical records may omit `span_id`; an audit UUID remains the retry/deduplication key.
 
-Local MCP tests found normal SDK wire spans absent before execution. An AgentBridge demo
+Historical local MCP tests found normal SDK wire spans absent before execution. An AgentBridge demo
 used custom instrumentation to publish a completed proposed span before send and read it through
-the current REST API. Aligned live topology also returned pre-execution context.
+the then-current REST API. Aligned live topology also returned pre-execution context.
 
 Neither result qualifies production authorization. The fixture accepted a wrong trace and changed
 held arguments; its span lookup did not validate the pair or semantic completeness.
@@ -288,7 +285,7 @@ fields is not a prerequisite to coding allow/block against the published API.
 ### The extra envelope
 
 [ADR 0031](../decisions/0031-slim-addressing-travels-as-registered-extra-keys.md) owns the allocation
-policy. Registry changes are reviewed PRs in this repository. A producer must send only allocated
+policy, narrowed to the HTTP adapters by [ADR 0051](../decisions/0051-retire-shadi-flavor-for-oss.md). Registry changes are reviewed PRs in this repository. A producer must send only allocated
 keys; a CE must ignore keys it does not recognize. A local client test cannot prove that remote CE
 implementations follow that rule. Values carry addressing/provenance, never content or nested JSON.
 
@@ -296,35 +293,26 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 
 | Key | Owner | Meaning | Value grammar | Status |
 |---|---|---|---|---|
-| `ioc.transport` | Enforcement Proxy | Which transport the mediated item arrived on. **Required on every submit, from every flavor** — a discriminator sent only when it is `slim` does not discriminate, because a CE cannot then tell HTTP from a SLIM adapter that forgot it | `http` \| `slim` | Allocated — 0031 |
+| `ioc.transport` | Enforcement Proxy | Transport of the mediated item; required on every submit | `http` | Allocated - 0031, narrowed by 0051 |
 | `ioc.item.kind` | Enforcement Proxy | Whether the item is an agent-to-agent message or a tool call — the distinction the HTTP-shaped payload cannot express | `l9_message` \| `tool_call` | Allocated — 0031 |
-| `ioc.slim.source` | Enforcement Proxy | Source SLIM name triple | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
-| `ioc.slim.destination` | Enforcement Proxy | Destination SLIM name triple **as addressed by the caller** — the governed name, not the AgentBridge's own. A CE reasoning about reach needs to know who the caller meant to talk to, not that the relay answered | `<org>/<namespace>/<app>` | Allocated — 0031; present when `ioc.transport=slim` |
-| `ioc.slim.session_id` | Enforcement Proxy | Identity of a terminated caller-side SLIM session in the historical relay profile | opaque string | Allocated — 0031; required for legacy SLIM submissions, omitted by `shadi_verifier` |
-| `ioc.adapter` | IoC Enforcement Proxy | Hosted adapter profile | `shadi_verifier` \| `openshell_middleware` | SHADi requires `ioc.transport=slim` and SLIM source/destination, but omits `ioc.slim.session_id` (ADR 0041). OpenShell requires `ioc.transport=http` and authenticated sandbox mapping. Other SLIM profiles retain legacy session validation |
-| `ioc.slim.channel` | Enforcement Proxy | Group channel name, for group traffic | `<org>/<namespace>/<channel>` | Allocated — 0031; not populated by the current point-to-point A2A sender profile; group traffic is deferred (`-02j.2`) |
+| `ioc.adapter` | IoC Enforcement Proxy | Hosted adapter profile | `openshell_middleware` | Requires `ioc.transport=http` and authenticated sandbox mapping; Envoy omits this key |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |
-| `ioc.observe.message_id` | Enforcement Proxy | Observe SDK message ID that pairs a protocol send with its receive (A2A `messageId`, MCP JSON-RPC `id`) | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
-| `ioc.observe.fork_id` | Enforcement Proxy | Observe SDK fork ID that groups fan-out activity | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, any transport, A2A/MCP routes only |
-| `ioc.observe.session_id` | Enforcement Proxy | Observe SDK session the activity belongs to; a pointer a CE can use to locate the SCOPE session, sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-14); optional, any transport, A2A and MCP `tools/call` only |
-| `ioc.observe.event_id` | Enforcement Proxy | Observe SDK `event.id` the sender carries for the activity (A2A `metadata.observe["event.id"]`, MCP `params._meta["event.id"]`); the `*.message.sent` event of the send (Observe SDK 1.0.56/1.0.57), which is the parent of the pre-call `tool.started` on the traceparent span; a CE pairs it with the span (`GET /api/v1/realtime/spans/{span_id}/events?event_types=tool.started`, the event whose parent is this ID) because `GET /api/v1/realtime/events/{event_id}` alone returns no input; with Observe SDK 1.0.58 that read returns the content (0042, amendment 2026-10-21). Sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-20); optional, any transport, A2A and MCP only |
+| `ioc.observe.message_id` | Enforcement Proxy | Observe SDK message ID that pairs a protocol send with its receive (A2A `messageId`, MCP JSON-RPC `id`) | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, HTTP, A2A/MCP routes only |
+| `ioc.observe.fork_id` | Enforcement Proxy | Observe SDK fork ID that groups fan-out activity | opaque string, 1–256 bytes, no control characters | Allocated — 0042; optional, HTTP, A2A/MCP routes only |
+| `ioc.observe.session_id` | Enforcement Proxy | Observe SDK session the activity belongs to; a pointer a CE can use to locate the SCOPE session, sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-14); optional, HTTP, A2A and MCP `tools/call` only |
+| `ioc.observe.event_id` | Enforcement Proxy | Observe SDK `event.id` the sender carries for the activity (A2A `metadata.observe["event.id"]`, MCP `params._meta["event.id"]`); the `*.message.sent` event of the send (Observe SDK 1.0.56/1.0.57), which is the parent of the pre-call `tool.started` on the traceparent span; a CE pairs it with the span (`GET /api/v1/realtime/spans/{span_id}/events?event_types=tool.started`, the event whose parent is this ID) because `GET /api/v1/realtime/events/{event_id}` alone returns no input; with Observe SDK 1.0.58 that read returns the content (0042, amendment 2026-10-21). Sender-asserted and never evidence on its own | opaque string, 1–256 bytes, no control characters | Allocated — 0042 (amended 2026-10-20); optional, HTTP, A2A and MCP only |
 
-**Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys, missing or
-invalid transport, invalid item kinds, malformed SLIM names/session IDs and invalid episode URNs
-before the RPC. SLIM submissions require source and destination; only the registered
-`shadi_verifier` profile omits a session ID. Other SLIM submissions retain strict
-legacy session validation. The `openshell_middleware` profile is accepted only with HTTP transport;
-it does not permit SLIM addressing metadata. The
-shared mediation core preserves `Extra`. The unused earlier enforcement wrapper has been removed.
+**Requirement versus implementation:** `pkg/cfenforcement` rejects unregistered keys,
+non-HTTP transport, invalid item kinds and invalid episode URNs before the RPC.
+`ioc.slim.*`, `ioc.transport=slim` and `ioc.adapter=shadi_verifier` are removed and must
+be rejected without fallback under [ADR 0051](../decisions/0051-retire-shadi-flavor-for-oss.md).
+This narrows the proxy-owned registry, not the external CF schema. The only supported
+hosted profile is `openshell_middleware`. The shared mediation core preserves `Extra`. The unused earlier enforcement wrapper has been removed.
 Envoy route `item_kind` accepts only `l9_message`
 or `tool_call`; the shared core derives `ioc.item.kind` from that canonical value. Existing
 `item_kind: http` configurations must be migrated explicitly; transport is not an item kind.
-SLIM's protocol-specific audit labels retain an explicit adapter mapping to the registry.
 
-Grammar validation does not authenticate a peer. The SHADi authorization API binds a
-verified host certificate URI SAN to operator-owned MAS/source/route IDs and peer DIDs.
-The trusted hosts retain destination, sender signature and membership verification;
-there is no external receiver authorization gate.
+Grammar validation does not authenticate a peer.
 Envoy resolves configured IDs by direction/path, then requires the downstream certificate to be
 presented, validated by Envoy, and contain the route's exact `source_uri_san`. Its resolved cluster
 must equal `upstream_cluster`. These checks run before CF and again before forwarding an allow.
@@ -351,7 +339,7 @@ route tables retain unique paths.
 `allow_insecure_local: true` explicitly disables source authentication for local fixtures only;
 it still checks the cluster and is mutually exclusive with `source_uri_san`. Missing binding
 configuration fails startup. See [deployment configuration](../../deployments/README.md#http-peer-binding)
-and [SHADi identity limits](shadi-verifier.md#limits-and-verification).
+and [OpenShell identity binding](openshell-middleware.md).
 
 Local metadata validation errors never invoke failure posture: both `fail_closed` and `fail_open`
 reject them without an upstream call. Evidence is `degraded`, `local_validation`, with no invented

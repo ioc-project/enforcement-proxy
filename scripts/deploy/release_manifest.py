@@ -11,8 +11,7 @@ import re
 
 IMAGES = [
     'ioc-' + name for name in
-    ('operator', 'operator-docker', 'sidecar', 'wasm', 'openshell-middleware', 'shadi-verifier', 'shadi-host',
-     'slim-mcp-host', 'mcp-ingress-guard', 'node-guard', 'envoy-runtime')]
+    ('operator', 'operator-docker', 'sidecar', 'wasm', 'openshell-middleware', 'mcp-ingress-guard', 'node-guard', 'envoy-runtime')]
 
 
 def binding(repository, revision, run_id, attempt):

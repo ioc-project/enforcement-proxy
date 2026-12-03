@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-03T11:14:42Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-03T15:51:55Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -10,12 +10,11 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
-| `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | open | P1 | copasseron | 2026-09-25 |
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
-| `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | open | P2 | copasseron | — |
+| `y4md` | Investigate Docker inspection deadlines during concurrent MAS enrollment | open | P2 | — | — |
 | `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
 
 ## Deferred
@@ -23,7 +22,6 @@ This is local exported work state, not live remote state or runtime verification
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `2my.5` | Reserve future content-bearing disposition fields with CF | deferred | P1 | rafaelsi | — |
-| `4q0t` | Track rustls alerts blocked by pinned SLIM/MLS crypto dependencies | deferred | P1 | — | — |
 | `9fx` | RISK: correctness of future modify/inject dispositions | deferred | P1 | jdiaconu | — |
 | `2my.8` | Specify and implement modify/inject if the deferral is lifted | deferred | P2 | rafaelsi | — |
 
@@ -40,8 +38,10 @@ This is local exported work state, not live remote state or runtime verification
 | `2my.6` | Set the Enforcement call timeout from CF's aggregate verdict latency (CASA is an input) | closed | P1 | rafaelsi | — |
 | `3tjw` | Bound publication runner disk usage between multi-arch images | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `48o` | DECISION: an optional containment layer beside the AgentBridge, with SHADI as its first implementation | closed | P1 | jdiaconu | — |
+| `4q0t` | Track rustls alerts blocked by pinned SLIM/MLS crypto dependencies | closed | P1 | — | — |
 | `4q9l` | Preserve MCP startup dependency ordering in native OpenShell adoption | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `8av` | Fix MCP network outage fixture status for ADR36 fail-open | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `8gt` | RISK: upstream SLIM/SHADi support and production security remain unconfirmed | closed | P1 | copasseron | 2026-09-25 |
 | `8l8` | Respect CF deadline and cancellation while waiting for initial connection | closed | P1 | — | — |
 | `8pu` | Verify shared Go mediation semantics across adapters | closed | P1 | jdiaconu | — |
 | `93s` | Fix Envoy peer-binding integration on clean GitHub runners | closed | P1 | — | — |
@@ -117,6 +117,7 @@ This is local exported work state, not live remote state or runtime verification
 | `sm8v.7` | Reject OpenShell Service port drift before routing | closed | P2 | copasseron | — |
 | `sm8v.8` | Require managed Kubernetes platform environment before changes | closed | P2 | copasseron | — |
 | `sm8v.9` | Require custom Kubernetes retirement targets before install | closed | P2 | copasseron | — |
+| `t5u` | RISK: production SLIM identity, steering and bypass controls need qualification | closed | P2 | copasseron | — |
 | `t9w` | Allow filtering audit records with unspecified returned disposition | closed | P2 | — | — |
 | `v77` | Fix Envoy journal healthcheck panic | closed | P2 | — | — |
 | `x8v` | Supervisor explicit-denial decision superseded by OpenShell | closed | P2 | — | — |

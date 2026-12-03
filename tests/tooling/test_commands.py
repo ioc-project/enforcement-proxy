@@ -54,18 +54,14 @@ class DevCommandsTest(unittest.TestCase):
                 redacted = pattern.sub("[REDACTED]", redacted)
             self.assertNotIn("secret", redacted)
 
-    def test_agentbridge_runtime_requires_operator_owned_mtls_configuration(self):
+    def test_runtime_excludes_removed_adapter_and_keeps_cfn_audit_settings(self):
         root = Path(__file__).parents[2]
         runtime = root / "deployments" / "compose" / "enforcement-proxy-runtime"
         compose = (runtime / "compose.yaml").read_text(encoding="utf-8")
         sample = (runtime / "integration.env.sample").read_text(encoding="utf-8")
 
-        self.assertIn("Dockerfile.ioc-shadi-verifier", compose)
-        self.assertIn("SHADI_VERIFIER_TLS_CA_FILE:", compose)
-        self.assertIn("SHADI_VERIFIER_TLS_CERT_FILE:", compose)
-        self.assertIn("SHADI_VERIFIER_TLS_KEY_FILE:", compose)
-        mounts = yaml.safe_load(compose)["services"]["agentbridge"].get("volumes", [])
-        self.assertEqual(mounts, [], "SHADi identity/config mounts must come from the controller")
+        self.assertNotIn("agentbridge", yaml.safe_load(compose)["services"])
+        self.assertNotIn("shadi", compose.lower())
         self.assertFalse({"postgres", "mediation-core"} & yaml.safe_load(compose)["services"].keys())
         self.assertNotIn("AUDIT_JOURNAL_", compose)
         self.assertIn("AUDIT_QUEUE_CAPACITY=256", sample)
@@ -79,7 +75,7 @@ class DevCommandsTest(unittest.TestCase):
         root = Path(__file__).parents[2]
         compose = (root / "deployments" / "compose" / "enforcement-proxy-runtime" / "compose.yaml").read_text(encoding="utf-8")
 
-        value=yaml.safe_load(compose)["services"]["agentbridge"]["environment"]["CF_ENFORCEMENT_ADDRESS"]
+        value=yaml.safe_load(compose)["services"]["envoy"]["environment"]["CF_ENFORCEMENT_ADDRESS"]
         self.assertTrue(value.startswith("${CF_ENFORCEMENT_ADDRESS:?"))
         self.assertNotIn("CF_ENFORCEMENT_ADDRESS:-", compose)
 
@@ -109,8 +105,7 @@ class DevCommandsTest(unittest.TestCase):
             env = os.environ | {"PATH": directory + os.pathsep + os.environ["PATH"],
                                 "GITHUB_TOKEN": "", "BUILD_LOG": str(log),
                                 "INTEGRATION_IMAGES_PREBUILT": "0"}
-            for target, count in (("sidecar-build", 1), ("shadi-verifier-image", 1),
-                                  ("shadi-verifier-image-test", 1), ("openshell-middleware-image", 1),
+            for target, count in (("sidecar-build", 1), ("openshell-middleware-image", 1),
                                   ("openshell-middleware-image-test", 1), ("node-guard-image", 1),
                                   ("integration-images", 1), ("integration-controller-image", 2)):
                 with self.subTest(target=target):
@@ -130,7 +125,7 @@ class ComposeFlavorGraphTest(unittest.TestCase):
         root = Path(__file__).parents[2]
         config = yaml.safe_load((root / "deployments/compose/enforcement-proxy-runtime/compose.yaml").read_text())
         self.assertNotIn("upstream", config["services"])
-        for name in ("envoy", "agentbridge"):
+        for name in ("envoy", "openshell-middleware"):
             for volume in config["services"][name].get("volumes", []):
                 self.assertNotIn("./envoy.yaml", str(volume))
                 self.assertNotIn("sidecar-spec.yaml", str(volume))
@@ -188,22 +183,15 @@ class CIWorkflowTest(unittest.TestCase):
         primary = next(step for step in build['steps'] if step.get('name') == 'Build runtime image')
         self.assertIn('scope=operator-runtime-', primary['with']['cache-from'])
         images[(shared['with']['file'], shared['with']['target'])] = shared['with']
-        host = next(step for step in build['steps'] if step.get('with', {}).get('target') == 'shadi-runtime')
-        self.assertEqual(host['if'], "matrix.image.name == 'operator'")
-        self.assertIn('type=gha,scope=operator-${{ matrix.arch.name }}', host['with']['cache-from'])
-        self.assertIn('type=gha,scope=operator-runtime-${{ matrix.arch.name }}', host['with']['cache-from'])
-        images[(host['with']['file'], host['with']['target'])] = host['with']
-        self.assertFalse(any(image['name'] == 'shadi-host' for job in image_jobs for image in job['strategy']['matrix']['image']))
         # Publication only copies qualified native archives; no build/cache/QEMU.
         self.assertFalse(any(step.get('uses', '').startswith(('docker/build-push-action@', 'docker/setup-qemu-action@')) for step in publish['steps']))
         exports = [step for step in build['steps'] if step.get('uses') == './.github/actions/export-native-image']
-        self.assertEqual(len(exports), 3)
+        self.assertEqual(len(exports), 2)
         self.assertTrue(all("inputs.publish_images" in step['if'] for step in exports))
         runtime_export = exports[0]['with']
         for field in ('context', 'file', 'target'):
             self.assertEqual(runtime_export[field], primary['with'][field])
         self.assertEqual(exports[1]['with']['target'], shared['with']['target'])
-        self.assertEqual(exports[2]['with']['target'], host['with']['target'])
         action = yaml.safe_load((Path(__file__).parents[2] / '.github/actions/export-native-image/action.yml').read_text())
         export = next(step['with'] for step in action['runs']['steps'] if step.get('uses') == 'docker/build-push-action@v6')
         self.assertTrue(export['provenance'])
@@ -212,12 +200,11 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertNotIn('cache-from', export)
         self.assertNotIn('push', export)
         releases = [step for step in publish['steps'] if '--name ' in step.get('run', '')]
-        self.assertEqual(len(releases), 11)
+        self.assertEqual(len(releases), 8)
         names = {step['run'].split('--name ', 1)[1].split()[0] for step in releases}
-        self.assertEqual(names, {image['name'] for job in image_jobs for image in job['strategy']['matrix']['image']} | {'operator-docker', 'shadi-host'})
+        self.assertEqual(names, {image['name'] for job in image_jobs for image in job['strategy']['matrix']['image']} | {'operator-docker'})
         self.assertEqual(export['labels'], primary['with']['labels'])
         self.assertEqual(export['labels'], shared['with']['labels'])
-        self.assertEqual(export['labels'], host['with']['labels'])
         download = next(step for step in publish['steps'] if step.get('uses') == 'actions/download-artifact@v4')
         self.assertEqual(download['with']['pattern'], 'release-image-*-${{ github.sha }}')
         self.assertNotIn('run-id', download['with'])
@@ -261,7 +248,7 @@ class CIWorkflowTest(unittest.TestCase):
                                 env=os.environ | {'NEEDS_JSON': '{}'})
         self.assertNotEqual(result.returncode, 0)
 
-    def test_integration_artifacts_are_run_scoped_and_override_global_mcp_tag(self):
+    def test_integration_artifacts_are_run_scoped(self):
         workflow = ci_workflow()
         integration = workflow['jobs']['integration-suites']
         self.assertIn('container-images', integration['needs'])
@@ -274,7 +261,6 @@ class CIWorkflowTest(unittest.TestCase):
         self.assertEqual(download['with']['pattern'], 'integration-image-*-${{ github.sha }}')
         self.assertNotIn('run-id', download['with'])
         run = next(step for step in integration['steps'] if step.get('run') == 'make integration-${{ matrix.suite }}')
-        self.assertEqual(run['env']['SLIM_MCP_HOST_IMAGE'], 'ioc-enforcement-slim-mcp-host:dev')
         self.assertIn('INTEGRATION_IMAGES_PREBUILT', run['env'])
 
     def test_mcp_guard_is_native_kernel_tested_and_published_by_trusted_workflow(self):
@@ -328,7 +314,7 @@ class CIWorkflowTest(unittest.TestCase):
                 self.assertIn(job.get('if', 'success()'), ('success()', 'always()'), name)
         integration += (root / ".github/actions/ci/integration-suite/action.yml").read_text().replace("inputs.suite", "matrix.suite")
         self.assertIn("make integration-images", integration)
-        self.assertIn("suite: [services, envoy, shadi, openshell]", integration)
+        self.assertIn("suite: [services, envoy, openshell]", integration)
         self.assertIn("make integration-${{ matrix.suite }}", integration)
         self.assertIn("needs: [integration-suites]", integration)
         self.assertIn('test "$RESULT" = success', integration)

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # ---------------------------------------------------------------------------
-# NOA common overlay (adapter=envoy, adapter=shadi and adapter=openshell)
+# NOA common overlay (adapter=envoy and adapter=openshell)
 # Overlay on cognition-fabric/deploy/docker-compose.yml, layered before the adapter overlay
-# (compose.envoy.yaml, compose.shadi.yaml or compose.openshell.yaml). It adds shared services to the CF
+# (compose.envoy.yaml or compose.openshell.yaml). It adds shared services to the CF
 # analytics stack: the CE settings and realtime events (the MAS exports OTLP
 # logs to the OTel collector, which also forwards them to the event exporter; the exporter normalizes
 # them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE).
@@ -118,10 +118,6 @@ services:
   traceparent-wasm-installer:
     platform: ${DEMO_PLATFORM}
     container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-traceparent-init
-  agentbridge:
-    user: "${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}"
-    platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-shadi-verifier
   envoy:
     user: "${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}"
 # Keep the shared collector's network attachments stable across adapter switches.

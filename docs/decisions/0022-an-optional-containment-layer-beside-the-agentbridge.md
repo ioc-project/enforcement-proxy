@@ -1,6 +1,10 @@
 # 0022 — An optional containment layer beside the AgentBridge, with SHADI as its first implementation
 
-**Status:** Accepted — 2026-08-31. **Adds an optional component, not a flavor** — the six-flavor set
+> **Retired - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) supersedes
+> this SHADi/SLIM implementation commitment. The rationale and dated evidence below
+> are historical, not current support or a postponed release. Envoy and OpenShell remain.
+
+**Status:** Superseded by [0051](0051-retire-shadi-flavor-for-oss.md) on 2026-12-03. Originally accepted — 2026-08-31. **Adds an optional component, not a flavor** — the six-flavor set
 in [0007](0007-deployment-flavors.md) is unchanged, and so is every "six times" count.
 **Leaves [0019](0019-agent-to-llm-http-is-outside-the-slim-coverage-boundary.md)'s coverage claim
 intact**: the contained leg is still *not mediated*, still yields no `Disposition`, and is still not

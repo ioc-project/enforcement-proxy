@@ -47,8 +47,20 @@ type canonicalContext struct {
 
 func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.Result, error) {
 	observedAt := time.Now()
-	// Finalize before validating the source: deletion must work even when the
-	// source has disappeared or the operator configuration is now invalid.
+	source := &corev1.ConfigMap{}
+	sourceErr := r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: name}, source)
+	if sourceErr != nil && !apierrors.IsNotFound(sourceErr) {
+		return ctrl.Result{}, sourceErr
+	}
+	// Reject active unsupported input before any write, including transition
+	// cleanup. Existing bounded grants expire without renewal or reinterpretation.
+	if sourceErr == nil && kube.OwnedByInstallation(source, r.Config) && source.DeletionTimestamp == nil && source.Labels[IdentityConfigLabel] == "true" {
+		if adapter := source.Data["adapter"]; adapter != "envoy" && adapter != "openshell" {
+			return ctrl.Result{}, fmt.Errorf("unsupported canonical adapter %q: only envoy and openshell are supported; explicit retirement or migration is required", adapter)
+		}
+	}
+	// Deletion still works when the source has disappeared or its remaining
+	// contents and the operator's release configuration are invalid.
 	bindings, err := r.canonicalBindings(ctx, name)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -59,13 +71,8 @@ func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.R
 			return ctrl.Result{RequeueAfter: 5 * time.Second}, r.retireCanonicalOpenShell(ctx, binding)
 		}
 	}
-	source := &corev1.ConfigMap{}
-	err = r.Get(ctx, types.NamespacedName{Namespace: r.Config.Namespace, Name: name}, source)
-	if apierrors.IsNotFound(err) {
+	if apierrors.IsNotFound(sourceErr) {
 		return ctrl.Result{}, r.retireCanonical(ctx, name, nil)
-	}
-	if err != nil {
-		return ctrl.Result{}, err
 	}
 	if !kube.OwnedByInstallation(source, r.Config) {
 		// A deleted name may already belong to a new installation. Only retire
@@ -102,9 +109,6 @@ func (r *Reconciler) reconcileIdentity(ctx context.Context, name string) (ctrl.R
 	local.canonical = &canonicalContext{source: source, ids: ids, revision: revision, observedAt: observedAt}
 	if source.Data["adapter"] == "openshell" {
 		return local.reconcileCanonicalOpenShell(ctx, source, ids)
-	}
-	if source.Data["adapter"] != "envoy" {
-		return local.reconcileCanonicalSHADi(ctx, source, ids)
 	}
 	profiles, members, unsupported, err := r.envoyDiscovery().BuildTopology(ctx, namespace, ids)
 	if err != nil {
@@ -192,9 +196,6 @@ func (r *Reconciler) suspendCanonical(ctx context.Context, source, reason string
 	}
 	for i := range bindings {
 		binding := &bindings[i]
-		if _, err := r.shadiRuntime().RetirePublishedHosts(ctx, binding); err != nil {
-			return err
-		}
 		if err := r.activation().Write(ctx, binding, nil, true, "Suspended"); err != nil {
 			return err
 		}
@@ -228,9 +229,6 @@ func (r *Reconciler) retireCanonical(ctx context.Context, source string, desired
 func (r *Reconciler) retireCanonicalBinding(ctx context.Context, binding *unstructured.Unstructured) error {
 	if binding.GetAnnotations()[openShellSourceAnnotation] == "true" {
 		return r.retireCanonicalOpenShell(ctx, binding)
-	}
-	if _, err := r.shadiRuntime().RetirePublishedHosts(ctx, binding); err != nil {
-		return err
 	}
 	if err := r.activation().Write(ctx, binding, nil, true, "Retired"); err != nil {
 		return err
@@ -291,8 +289,8 @@ func (r *Reconciler) finishCanonicalRetirement(ctx context.Context, binding *uns
 		objects := &unstructured.UnstructuredList{}
 		objects.SetGroupVersionKind(gvk.GroupVersion().WithKind(gvk.Kind + "List"))
 		if err := r.List(ctx, objects, client.InNamespace(binding.GetNamespace()), client.MatchingLabels{ownerLabel: binding.GetName()}); err != nil {
-			// Istio is optional for native SHADi. Missing optional mappings do
-			// not imply a cleanup failure; real read/authorization errors do.
+			// An absent optional API has no remaining objects to clean up.
+			// Real read/authorization errors still block finalizer removal.
 			if gvk.Group != "" && meta.IsNoMatchError(err) {
 				continue
 			}
@@ -345,15 +343,9 @@ func (r *Reconciler) prepareCanonicalTransition(ctx context.Context, source *cor
 			}
 			continue
 		}
-		if adapter != "envoy" && adapter != "shadi" && adapter != "openshell" {
-			continue
-		}
 		previous := "envoy"
 		if binding.GetAnnotations()[openShellSourceAnnotation] == "true" {
 			previous = "openshell"
-		}
-		if binding.GetAnnotations()[shadiCredentialEpoch] != "" {
-			previous = "shadi"
 		}
 		if previous == adapter {
 			continue

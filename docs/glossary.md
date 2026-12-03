@@ -12,11 +12,11 @@ explained in the [naming convention](README.md#project-naming).
 
 ## A2A
 
-Agent-to-agent protocol. The AgentBridge sender hosts authorize A2A before direct point-to-point SLIM sends. MCP is a separate native JSON-RPC-over-SLIM profile; neither profile establishes L9 group support.
+Agent-to-agent protocol. Envoy and OpenShell mediate selected A2A over visible HTTP. This does not establish L9 group support or non-HTTP transport coverage.
 
 ## AI Agent Pod
 
-Kubernetes workload placement containing an agent and potentially an injected proxy. The trusted AgentBridge sender hosts can be deployed separately; not every flavor lives inside an agent pod.
+Kubernetes workload placement containing an agent and potentially an injected Envoy proxy. OpenShell uses native sandbox workloads; placement depends on the adapter.
 
 ## ADR
 
@@ -24,7 +24,7 @@ Architecture Decision Record. Proposed, Accepted and Superseded describe decisio
 
 ## AgentBridge
 
-The proxy's agent-to-agent flavor. For December, ADR 0045 runs AgentBridge agents in OpenShell sandboxes and authorizes their A2A/MCP calls over HTTP/1.x through the OpenShell middleware adapter. The SHADi sender-authorization implementation, postponed to a later release, has trusted hosts invoke the shared Go CF core before configured A2A sends, then communicate directly over SLIM. ADR 0041 replaces the historical middle relay and retires its native MCP enforcement. Distinct from AGNTCY's separately named agentbridge. ADR 0039 accepted the former relay's MLS termination boundary on the owner's review, without independent review; production MLS and bypass qualification remain separate requirements.
+AgentBridge applications can run in OpenShell sandboxes, with their A2A/MCP HTTP/1.x calls authorized through OpenShell middleware (ADR 0045). The former proxy SLIM relay and SHADi sender-host flavor are retired by ADR 0051. The name remains valid for AgentBridge on OpenShell and AGNTCY's separately named project; it does not imply a third supported adapter.
 
 ## Active Cognition Fabric APIs
 
@@ -52,7 +52,7 @@ consumers: Security Detections and CASA. Exchanges `Query` / `Notify` with
 
 ## Audit record
 
-Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy, SHADi and OpenShell; named local OpenShell campaigns establish scoped evidence; release qualification (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
+Proxy-produced evidence, delivered asynchronously through a bounded volatile queue directly to CFN. CFN owns persistence and read access; the proxy has no database, local readback API or UI (ADR 0047). Direct delivery is implemented for Envoy and OpenShell; named local OpenShell campaigns establish scoped evidence; release qualification (`hck.2`) and production qualification remain open. Delivery is best effort; both allow and block records can be lost. See the [request-log specification](specs/request-log.md).
 
 ## BFF
 
@@ -137,14 +137,13 @@ Historical target for a proxy-owned Go PID-1 process using transparent netns red
 
 ## Containment layer
 
-Optional SHADI-based reach restriction for sandboxed workers, distinct from sender authorization. It does not create a CF disposition or mediation record and adds no enforcement coverage. NOA does not qualify general containment.
+Restricting where a workload can send traffic, distinct from CF mediation. Envoy node protection and OpenShell sandbox policy require platform qualification; containment adds no semantic mediation coverage. The former SHADI worker integration is retired under ADR 0051.
 
 ## Delegation vs transparent interception
 
 Delegation changes client routing/configuration; transparent interception changes deployment
 routing. Current paths differ: Compose Envoy rewrites configured destinations, Istio redirects
-selected workload traffic, and OpenShell owns sandbox egress. The SHADi host authorizes sends
-before direct SLIM transport. See [traffic paths](specs/traffic-paths.md) for each boundary.
+selected workload traffic, and OpenShell owns sandbox egress. See [traffic paths](specs/traffic-paths.md) for each boundary.
 
 ## Detective Agent
 
@@ -164,7 +163,7 @@ workflow is retired. See [Beads synchronization](README.md#beads-synchronization
 
 ## Deployment flavor
 
-Historical target catalog in ADR 0007. Distinguish actual adapters from infrastructure and supporting signals; the catalog is not six implemented enforcement paths.
+Historical target catalog in ADR 0007. ADR 0051 narrows current implemented adapters to Envoy and OpenShell; infrastructure and supporting signals are not additional adapters.
 
 ## eBPF
 
@@ -178,7 +177,7 @@ Retired proxy component under ADR 0018. Not a current command, DaemonSet or impl
 
 ## Enforcement contract
 
-CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Pre-decision evidence and exact call/session binding are confirmed complete. Workspace is no longer a pending agreement; configurable timeout and NOA measurements were accepted by Rafael on 2026-10-28 (`2my.6` closed). Proposed response enrichment and production release qualification remain open. Direct CFN audit delivery, including OpenShell middleware variants, is implemented for Envoy, SHADi and OpenShell.
+CF-owned ioc.cf.enforcement.v1 GetDisposition, currently reference-only. Pre-decision evidence and exact call/session binding are confirmed complete. Workspace is no longer a pending agreement; configurable timeout and NOA measurements were accepted by Rafael on 2026-10-28 (`2my.6` closed). Proposed response enrichment and production release qualification remain open. Direct CFN audit delivery, including OpenShell middleware variants, is implemented for Envoy and OpenShell.
 
 ## Enforcement Proxy
 
@@ -218,7 +217,7 @@ SLIM address rendered as an org/namespace/app triple. A free-text demo label doe
 
 ## Hosted AgentBridge
 
-Deferred cooperative integration mode inside AGNTCY agentbridge, contingent on a supported seam. Go relay feasibility does not prove this mode works.
+Historical cooperative integration target inside AGNTCY agentbridge, retired with the SLIM/SHADi flavor under ADR 0051. Distinct from AgentBridge applications running on OpenShell.
 
 ## Inject
 
@@ -247,7 +246,7 @@ HTTP denial generated by Envoy for a CF block or fail-closed CF failure; audit d
 
 ## MLS
 
-Message Layer Security used by SLIM sessions. ADR 0039 records the historical relay termination trade. Current SHADi hosts authorize before direct peer transport under ADR 0041; production MLS, credential custody and bypass guarantees still require qualification.
+Message Layer Security used by external SLIM sessions. ADR 0039 records the historical relay termination trade. That proxy transport is retired under ADR 0051; no current MLS mediation guarantee is claimed.
 
 ## MAS
 
@@ -262,7 +261,7 @@ KPIs are measured (ADR 0040).
 
 ## MCP
 
-Model Context Protocol. The experimental native MCP sender authorizes `tools/call` through a pinned, unmerged `slim-mcp-rust` fork and the shared Go verifier. Initialization/discovery are ungoverned. See the [native host contract](../crates/ioc-slim-mcp-host/README.md); A2A evidence does not establish MCP compatibility or production qualification.
+Model Context Protocol. Envoy and OpenShell mediate configured visible HTTP tool calls, including selected `tools/call` requests. The native MCP/SLIM sender is removed under ADR 0051; HTTP support does not imply support for every MCP transport or control method.
 
 ## Mediation
 
@@ -270,7 +269,7 @@ Holding a supported interaction, requesting CF disposition, applying it before u
 
 ## Mediation adapter
 
-Transport-specific arrival, identity resolution, forwarding/denial and lifecycle around the shared Go core. Named targets: Envoy, AgentBridge and supervisor; ADR 0045 fills the supervisor slot with OpenShell middleware.
+Transport-specific arrival, identity resolution, forwarding/denial and lifecycle around the shared Go core. Current implementations: Envoy and OpenShell middleware. AgentBridge on OpenShell uses that middleware, not another adapter.
 
 ## Moderator
 
@@ -296,8 +295,8 @@ Instrumentation producing application traces; separate from the interceptor SDK.
 ## Operator
 
 Shared automatic setup controller for Docker/Compose and Kubernetes. It reconciles supplied
-canonical identities, profiles, physical bindings and activation leases. Docker supports Envoy,
-SHADi and OpenShell; Kubernetes supports Istio Envoy, SHADi and native OpenShell through Agent Sandbox. Scoped local qualification is
+canonical identities, profiles, physical bindings and activation leases. Docker supports Envoy
+and OpenShell; Kubernetes supports Istio Envoy and native OpenShell through Agent Sandbox. Scoped local qualification is
 documented; production and release qualification remain separate. Adapters share the Go mediation
 core in process and deliver audit records directly to CFN; there is no separate audit service. See [automatic setup](specs/adapter-setup.md).
 
@@ -325,7 +324,7 @@ See Audit record and docs/specs/request-log.md. It describes mediated items only
 
 ## SHADI
 
-Upstream Rust host tooling whose sender verifier hook gates the SHADi A2A path, implemented on main and postponed from the December release by ADR 0045. Hosts can also run sandboxed stdio workers; NOA does not qualify general filesystem/network containment. See the [sender boundary](specs/shadi-verifier.md#limits-and-verification).
+Historical upstream Rust tooling used by the removed sender-host flavor. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires its proxy integration and links pinned historical contracts. `shadi` is not a valid adapter selection.
 
 ## Sidecar
 
@@ -333,11 +332,11 @@ Deployment placement beside a workload, and the December release name for the Ku
 
 ## SLIM
 
-External messaging transport used by the AgentBridge target. Versioned session/MLS/interoperability evidence is required; source investigations are not timeless guarantees.
+External messaging transport formerly used by the retired proxy relay and sender hosts. Not supported by the current Envoy/OpenShell adapters.
 
 ## SLIM channel
 
-Group communication context, deferred beyond the point-to-point integration profile.
+Historical SLIM group communication context; not a current proxy integration.
 
 ## SLIM mediation endpoint
 
@@ -345,7 +344,7 @@ Historical name for AgentBridge; see ADR 0021. Old ADR filenames remain stable.
 
 ## SLIMRPC
 
-RPC over SLIM used by the retired A2A relay design. Current trusted SHADi hosts authorize sends before direct SLIM transport; the native MCP sender has a separate transport and dependency contract.
+RPC over SLIM used by the retired A2A relay design. The subsequent SHADi and native MCP sender integrations are also removed under ADR 0051.
 
 ## Standalone proxy
 

@@ -34,7 +34,7 @@ SLIM it is **message metadata**. Preserve, create at ingress, forward, and recor
 either case. On L9 traffic the `message.episode` URN is carried **alongside** the trace ID, because
 an episode spans several messages and participants and a per-hop trace ID cannot express that. See
 [0010](0010-slim-mediation-endpoint-flavor.md) and
-[`../specs/slim-mediation.md`](../specs/slim-mediation.md).
+[`../specs/slim-mediation.md`](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md).
 
 ## Consequences
 

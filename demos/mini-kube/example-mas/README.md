@@ -10,16 +10,13 @@ A native Kubernetes developer guide with a coordinator, worker and real MCP
 collector/event exporter and the published `demo-ce`. The application uses the
 genuine `ioa-observe-sdk==1.1.1`; it has no LLM or application-local policy.
 
-Envoy uses A2A over HTTP. SHADi uses the same trusted sender pattern as NOA in the
-proxy: application IPC → native SHADi sender/verifier → SLIM → receiver executor.
-The A2A message format and Observe event names remain semantic message contracts;
-they do not make SHADi's inter-agent transport HTTP. Experimental native MCP tool
-calls also use the controller-managed SLIM hosts.
+Envoy and OpenShell use native HTTP A2A and MCP connections. Retired adapters
+and transports are rejected explicitly; there is no fallback.
 
 Experimental OpenShell uses the native Kubernetes operator from PR #380. Each
 of the three declared owners runs in its own native sandbox; the source
 Deployments stay stopped. The protected identity file, MAS_ID and typed agent/MCP
-IDs remain identical across Envoy, SHADi and OpenShell. Adapter configuration,
+IDs remain identical across Envoy and OpenShell. Adapter configuration,
 gateway trust, sandbox policies, Service tunnels and activation are controller-owned.
 
 ## Setup
@@ -84,10 +81,9 @@ protected identity ConfigMap. The runtime never resolves identities through CFN
 names, URLs or telemetry. Secrets remain Kubernetes Secrets and never enter Helm
 values, canonical IDs, console output or committed examples.
 
-All three adapters retain the same MAS and exact workload references. Switch with:
+Both adapters retain the same MAS and exact workload references. Switch with:
 
 ```sh
-make demo name=example-mas adapter=shadi infra=mini-kube action=up
 make demo name=example-mas infra=mini-kube action=verify
 make demo name=example-mas adapter=envoy infra=mini-kube action=up
 make demo name=example-mas adapter=openshell infra=mini-kube action=up
@@ -97,7 +93,7 @@ OpenShell requires a containerd profile with Kubernetes v1.35.1, node
 `supplementalGroupsPolicy: Strict` support, and enforced Calico ingress/egress
 policies. Create the compatible profile with
 `make demo name=example-mas adapter=openshell infra=mini-kube action=cluster-up`.
-Use that profile from the start when exercising all three adapters; an existing
+Use that profile from the start when exercising both adapters; an existing
 Docker-runtime profile is rejected rather than converted in place. Set
 `EXAMPLE_K8S_PROFILE=ioc-example-mas-openshell` in the protected owner environment
 for an isolated compatible profile. Image staging handles containerd and Docker
@@ -129,17 +125,16 @@ CFN and management retain their CF names. The SCOPE API Deployment is
 collector and normalization workloads retain their `ioc-scale-oxp-*` names
 for migration compatibility. Initializer Jobs use the `scope-` prefix.
 Kubernetes adds ReplicaSet and Pod suffixes automatically; Service DNS and
-ServiceAccounts use logical role names. Istio/SHADi hosts are native sidecars;
-their generated bindings and verifier resources remain operator-owned, as in NOA.
+ServiceAccounts use logical role names. Istio proxies are native sidecars;
+their generated bindings and adapter resources remain operator-owned, as in NOA.
 OpenShell uses separate native workload/supervisor Pods with upstream UUID names;
 `action=execution-containers` reports their actual Pod names and immutable UIDs.
 Their canonical identity is still the same declared source Deployment reference.
 
 Envoy uses dedicated ServiceAccounts, Istio CNI, application UID/GID10001,
-qualified proxy admission and protected MCP loopback ingress. SHADi uses native
-private IPC and generated sender hosts/credentials/peers with UID/GID65532.
+qualified proxy admission and protected MCP loopback ingress.
 The example declares connections and canonical IDs; it contains no manual
-Envoy route table or SHADi peer registry. These declared paths do not imply
+adapter route table. These declared paths do not imply
 universal containment or mediation of arbitrary protocols.
 
 ```sh
@@ -181,14 +176,14 @@ volumes or alter other demos. All Python lifecycle scripts are grouped under
 
 The small application HTTP endpoints carry an A2A message envelope; this example
 does not implement a complete A2A AgentCard/server or replace the upstream A2A SDK.
-Its SLIM mode selects the native SHADi IPC path explicitly and refuses HTTP fallback.
+Only the HTTP transport is supported; retired transport selections fail explicitly.
 
 ## Alignment with PR #380
 
 Main includes the native operator from PR #380. This example owns its OpenShell
 templates, strict runtime/CNI qualification, immutable artifact staging, current
 identity/registry checks, Service routing, adapter transitions and CFN verification.
-The [2026-11-13 live campaign](validation.md) passed all three adapters with automatic
+The [2026-11-13 live campaign](validation.md) passed both adapters with automatic
 and external identities, plus watcher invalidation/recovery and real Observe/OXP
 readback. Build the current operator locally when its image is not yet published;
 use `images=local` for that campaign. Docker keeps its independent setup and
@@ -198,16 +193,10 @@ validation record.
 
 Image recipes and selectors follow the shared [image catalogue](../../../deployments/images.md).
 Envoy prepares `node-guard` and `envoy-runtime` with its filter/Wasm/operator images;
-SHADi prepares `node-guard` with the existing verifier and host images. Provider
-mediation uses the verifier image. OpenShell retains its middleware and native sandbox
+OpenShell retains its middleware and native sandbox
 images. The native guard is not installed in Docker Compose.
 
-With native SHADi, the coordinator Service sends `POST /ask` to the trusted
-ingress listener. The worker and MCP execution endpoints stay private. Application
-readiness checks the local listener without opening a network connection, and
-Observe sends OTLP to the collector through a trusted Unix-socket relay.
-
-For Envoy/SHADi, fill the node guard public key, existing signing Secret, exact CNI
+For Envoy, fill the node guard public key, existing signing Secret, exact CNI
 conflist and DNS IPs in [the environment sample](config/.env.sample). No signing keys
 are generated by image preparation. Source builds/pulls and loading use the selected
 image policy; activation still requires the immutable installation artifacts and

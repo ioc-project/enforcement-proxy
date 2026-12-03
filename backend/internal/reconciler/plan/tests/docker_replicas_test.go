@@ -191,59 +191,6 @@ func TestDockerReplicaOverrideIsAcceptedAsYAMLInExistingJSONArtifact(t *testing.
 	}
 }
 
-func TestDockerSHADiReplicasGeneratePrivatePairsAndOneCanonicalTransportRoute(t *testing.T) {
-	ids, model, options := replicaModelFixture(t)
-	caller := model.Services["caller"]
-	caller.Environment["SHADI_MCP_HOST_SERVICE"] = "caller-native"
-	caller.Environment["SHADI_MCP_TOOLS"] = `["calculate"]`
-	caller.Volumes = []planapi.VolumeMount{{Type: "volume", Source: "caller-ipc", Target: "/run/mcp"}}
-	model.Services["caller"] = caller
-	tools := model.Services["tools"]
-	tools.Environment["SHADI_MCP_HOST_SERVICE"] = "tools-native"
-	model.Services["tools"] = tools
-	host := func(role string) planapi.ComposeService {
-		return planapi.ComposeService{Image: "native:selected", ImageID: "sha256:" + strings.Repeat("b", 64), Entrypoint: []string{"/usr/local/bin/ioc-slim-mcp-host"}, Environment: map[string]string{"MCP_ROLE": role}}
-	}
-	client := host("client")
-	client.Volumes = []planapi.VolumeMount{{Type: "volume", Source: "caller-ipc", Target: "/run/host"}}
-	model.Services["caller-native"] = client
-	model.Services["tools-native"] = host("server")
-	gateway := model.Services["gateway"]
-	gateway.Entrypoint = []string{"/ioc-shadi-verifier"}
-	model.Services["gateway"] = gateway
-	expansion, err := planapi.ExpandDockerReplicas(ids, model, options)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan, err := planapi.BuildSHADiPlan(ids, expansion.Model, planapi.SHADiOptions{ReplicaSources: expansion.ReplicaSources, ReplicaHosts: expansion.HostSources, Installation: options.Installation, Epoch: options.Epoch, OutputDirectory: options.OutputDirectory, VerifierService: "gateway", VerifierHost: "gateway", ListenerPort: 8443})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(plan.Workloads) != 10 || len(plan.SHADi.Hosts) != 5 || len(plan.SHADi.Routes) != 1 || plan.SHADi.Routes[0].Protocol != "mcp" {
-		t.Fatalf("replica group topology differs: apps/hosts=%d physicalhosts=%d routes=%d", len(plan.Workloads), len(plan.SHADi.Hosts), len(plan.SHADi.Routes))
-	}
-	private := map[string]bool{}
-	for index, slot := range expansion.Slots["caller"] {
-		app := expansion.Model.Services[slot.Service]
-		hostSlot := expansion.Slots["caller-native"][index]
-		sidecar := expansion.Model.Services[hostSlot.Service]
-		if len(app.Volumes) != 1 || app.Volumes[0].Source != sidecar.Volumes[0].Source || private[app.Volumes[0].Source] {
-			t.Fatal("trusted host socket volume is shared across replica instances")
-		}
-		private[app.Volumes[0].Source] = true
-	}
-	sans := map[string]bool{}
-	for _, h := range plan.SHADi.Hosts {
-		if h.LogicalService == "" || sans[h.Identity.CertificateURI] {
-			t.Fatal("physical hosts lost their logical group or unique certificate binding")
-		}
-		sans[h.Identity.CertificateURI] = true
-		if h.Role == "server" && !strings.Contains(h.Executor, h.Workload) {
-			t.Fatal("replica receiver does not execute its own physical backend")
-		}
-	}
-}
-
 func TestDockerReplicaExpansionRejectsSharedExternalNamespaceAndFixedAddresses(t *testing.T) {
 	for _, mode := range []string{"namespace", "fixed-address"} {
 		t.Run(mode, func(t *testing.T) {

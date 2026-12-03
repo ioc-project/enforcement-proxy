@@ -58,7 +58,7 @@ class NodeGuardInstallerTests(unittest.TestCase):
         cluster = Mock(context='ioc-noa-test')
         cluster.kubectl.side_effect = [
             json.dumps({'items': [{'metadata': {'name': cluster.context}}]}),
-            json.dumps({'items': [{'metadata': {'annotations': {'ioc.cisco.com/node-guard': 'shadi-ipc'}},
+            json.dumps({'items': [{'metadata': {'annotations': {'ioc.cisco.com/node-guard': 'envoy'}},
                                    'status': {'phase': 'Running'}}]}),
         ]
         command = Mock()

@@ -63,8 +63,8 @@ class ReleaseManifestTest(unittest.TestCase):
         commands = record['run']
         publications = [step for step in steps if 'scripts/ci/publish-native-image.py' in step.get('run', '')
                         and '--name ' in step['run']]
-        self.assertEqual(len(publications), 11)
-        self.assertEqual(commands.count('--image '), 11)
+        self.assertEqual(len(publications), 8)
+        self.assertEqual(commands.count('--image '), 8)
         for step in publications:
             image = step['run'].split('--image "', 1)[1].split('"', 1)[0]
             self.assertIn('--image "' + image + '@${{ steps.' + step['id'] + '.outputs.digest }}"', commands)

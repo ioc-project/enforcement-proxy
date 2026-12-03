@@ -30,6 +30,7 @@ data:
   OPENSHELL_SANDBOX_SERVICE_ACCOUNT: {{ printf "%s-openshell-sandbox" (include "operator.name" .) | quote }}
   {{- end }}
   {{- range $key, $value := .Values.operator.runtime }}
+  {{- if or (hasPrefix "SHADI_" $key) (hasPrefix "SLIM_MCP_" $key) }}{{ fail "SHADi and SLIM-MCP runtime settings are no longer supported" }}{{ end }}
   {{- if has $key (list "OPENSHELL_CNI_QUALIFIED" "OPENSHELL_GATEWAY_SERVICE_ACCOUNT" "OPENSHELL_SANDBOX_SERVICE_ACCOUNT") }}{{ fail "OpenShell qualification and ServiceAccounts are chart-owned policy" }}{{ end }}
   {{ $key }}: {{ $value | toString | quote }}
   {{- end }}

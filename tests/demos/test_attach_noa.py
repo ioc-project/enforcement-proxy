@@ -39,7 +39,7 @@ class AttachNoaTest(unittest.TestCase):
     def test_owner_yaml_renders_exact_ce_ids_without_network_or_changing_owner_artifact(self):
         original_policy = json.loads((ROOT / "demos/docker-compose/noa/config/config.json").read_text())
         original_render = None
-        for adapter in ("envoy", "shadi", "envoy"):
+        for adapter in ("envoy", "openshell", "envoy"):
             with self.subTest(adapter=adapter):
                 source = yaml.safe_dump(owned_identity(adapter)).encode()
                 self.source.write_bytes(source)
@@ -66,7 +66,7 @@ class AttachNoaTest(unittest.TestCase):
                     self.assertEqual(after["reason"], before["reason"])
 
     def test_missing_roles_conflicts_or_wrong_project_fail_before_artifact_writes(self):
-        complete = owned_identity("shadi")
+        complete = owned_identity("envoy")
         missing = copy.deepcopy(complete); missing["workloads"].pop()
         conflict = copy.deepcopy(complete); conflict["external_destinations"][0]["agent_id"] = "owned-caller"
         for data, project in (({"mas_id": "owner-known-mas"}, "owned-project"), (missing, "owned-project"),
@@ -74,7 +74,7 @@ class AttachNoaTest(unittest.TestCase):
             with self.subTest(data=data, project=project):
                 self.source.write_text(json.dumps(data))
                 with patch("urllib.request.urlopen", side_effect=AssertionError("no CFN inference")), self.assertRaises(ValueError):
-                    attach.attach("shadi", self.source, project, self.output)
+                    attach.attach("envoy", self.source, project, self.output)
                 self.assertFalse(self.output.exists())
 
 

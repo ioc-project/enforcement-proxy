@@ -317,7 +317,7 @@ class IstioOwnershipTest(unittest.TestCase):
 
 class OnboardingTest(unittest.TestCase):
     def test_manual_platform_has_no_mas_and_no_running_ce_or_app(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             values = chart_values.values(env={'DEMO_ADAPTER': adapter, 'DEMO_BOOTSTRAP': 'no'})
             self.assertEqual(values['mas']['id'], '')
             for name, workload in values['workloads'].items():
@@ -342,10 +342,12 @@ class OnboardingTest(unittest.TestCase):
 
     def test_configure_waits_owned_jobs_without_exec_schema_repairs_or_blanket_restarts(self):
         cluster = Mock()
-        with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'ENV', {'DEMO_BOOTSTRAP': 'no'}), \
+        with patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'ENV', {'DEMO_BOOTSTRAP': 'no'}), \
              patch.object(driver, 'infrastructure', return_value=[{'kind': 'Job'}]) as rendered, \
-             patch.object(driver.cf_platform, 'initialize') as initialize, patch.object(onboarding, 'bind'):
+             patch.object(driver.cf_platform, 'initialize') as initialize, patch.object(onboarding, 'bind'), \
+             patch.object(driver, 'ensure_release_bundle') as qualify:
             driver.configure(cluster, Path('/tmp/unused'), {'postgres': 'postgres:17-alpine'})
+        qualify.assert_called_once_with(cluster, {'postgres': 'postgres:17-alpine'})
         initialize.assert_called_once_with(cluster, [{'kind': 'Job'}])
         self.assertFalse(any('exec' in call.args or 'restart' in call.args for call in cluster.kubectl.call_args_list))
 
@@ -380,7 +382,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
         from tests.demos.test_example_mas_k8s_lifecycle import native_modules
         with native_modules() as example:
             images = example.image_manager
-            for adapter, count in (("envoy", 7), ("shadi", 6), ("openshell", 3)):
+            for adapter, count in (("envoy", 7), ("openshell", 3)):
                 with self.subTest(adapter=adapter):
                     refs = {key: "local/" + key + ":test"
                             for key in (*images.native_keys(adapter), "example-mas")}
@@ -389,7 +391,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
                     builds = [call.args for call in command.call_args_list]
                     self.assertEqual(len(builds), count)
                     self.assertEqual({args[args.index("-t") + 1] for args in builds}, set(refs.values()))
-                    if adapter in ("envoy", "shadi"):
+                    if adapter in ("envoy",):
                         self.assertTrue(any(ROOT / 'deployments/docker/Dockerfile.ioc-node-guard' in args for args in builds))
                     for args in builds:
                         self.assertEqual(args[:2], ("docker", "build"))
@@ -433,7 +435,7 @@ class MinikubeImagePreparationTest(unittest.TestCase):
         required = {'cfn', 'oxp', 'collector', 'demo-ce', 'operator'}
         sources = {key: key + ':qualified' for key in
                    workers | required | set(driver.settings.ENFORCEMENT_IMAGES)}
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             for enabled in ('false', 'true'):
                 with self.subTest(adapter=adapter, analysis=enabled), \
                      patch.object(driver, 'IMAGE_SOURCES', sources), \
@@ -445,54 +447,11 @@ class MinikubeImagePreparationTest(unittest.TestCase):
                     inactive = set(driver.settings.ENFORCEMENT_IMAGES) - set(driver.enforcement_keys())
                     self.assertFalse(keys & inactive)
 
-    def test_identity_helper_is_extracted_from_current_public_build_by_immutable_image(self):
-        calls = []
-        image = 'sha256:' + 'a' * 64
-        container = 'b' * 64
-        def command(*args, **kwargs):
-            calls.append(args)
-            if args[:2] == ('docker', 'build'):
-                return image + '\n'
-            if args[:2] == ('docker', 'create'):
-                return container + '\n'
-            return ''
-        with patch.object(driver, 'command', command):
-            driver.build_identity_binary(Path('/tmp/current-binaries'))
-        build = next(call for call in calls if call[:2] == ('docker', 'build'))
-        self.assertEqual(build[build.index('--target') + 1], 'identity-build')
-        self.assertIn(ROOT / 'deployments/docker/Dockerfile.ioc-operator', build)
-        create = next(call for call in calls if call[:2] == ('docker', 'create'))
-        self.assertEqual(create[-1], image)
-        self.assertIn(('docker', 'cp', container + ':/out/ioc-shadi-identity',
-                       Path('/tmp/current-binaries/ioc-shadi-identity')), calls)
-        self.assertEqual(calls[-1], ('docker', 'rm', '--force', container))
-        self.assertFalse(any(call[:2] in (('docker', 'run'), ('docker', 'start')) for call in calls))
 
-    def test_identity_build_rejects_mutable_or_missing_image_results_before_container_creation(self):
-        for result in ('registry.example/helper:latest', '', 'sha256:not-a-digest'):
-            with self.subTest(result=result), patch.object(driver, 'command', return_value=result) as command, \
-                 self.assertRaisesRegex(ValueError, 'immutable image ID'):
-                driver.build_identity_binary(Path('/tmp/current-binaries'))
-            self.assertEqual(command.call_count, 1)
 
-    def test_identity_extraction_failure_removes_unstarted_build_container(self):
-        calls = []
-        def command(*args, **kwargs):
-            calls.append(args)
-            if args[:2] == ('docker', 'build'):
-                return 'sha256:' + 'a' * 64
-            if args[:2] == ('docker', 'create'):
-                return 'b' * 64
-            if args[:2] == ('docker', 'cp'):
-                raise RuntimeError('copy failed')
-            return ''
-        with patch.object(driver, 'command', command), self.assertRaisesRegex(RuntimeError, 'copy failed'):
-            driver.build_identity_binary(Path('/tmp/current-binaries'))
-        self.assertEqual(calls[-1], ('docker', 'rm', '--force', 'b' * 64))
 
-    def test_envoy_local_build_without_token_packages_identity_without_transport_host(self):
+    def test_envoy_local_build_without_token_packages_only_supported_artifacts(self):
         with patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'ENV', {}), patch.object(driver, 'build_binaries'), \
-             patch.object(driver, 'build_identity_binary', create=True) as identity, \
              patch.object(driver, 'build_apps'), patch.object(driver.shutil, 'copy2') as copy, \
              patch.object(driver, 'command', return_value='') as command:
             driver.build_local(Path('/tmp/current-binaries'))
@@ -500,30 +459,16 @@ class MinikubeImagePreparationTest(unittest.TestCase):
         self.assertTrue(any(ROOT / 'deployments/docker/Dockerfile.ioc-node-guard' in args for args in builds))
         for args in builds:
             self.assertNotIn('--secret', args)
-        identity.assert_called_once_with(Path('/tmp/current-binaries'))
-        self.assertTrue(any(call.args[0] == Path('/tmp/current-binaries/ioc-shadi-identity').resolve() for call in copy.call_args_list))
+        self.assertEqual({Path(call.args[0]).name for call in copy.call_args_list},
+                         {'ioc-operator', 'ioc_sidecar_core.so', 'install_openshell_cli.py', 'openshell_tunnels.py'})
         self.assertFalse(any(ROOT / 'deployments/docker/Dockerfile.ioc-shadi-host' in call.args
                              for call in command.call_args_list))
 
-    def test_local_shadi_wrapper_targets_published_mas_architecture(self):
-        sources = driver.IMAGE_SOURCES | {'shadi-mas': 'ioc-noa-mini-kube-shadi-mas:dev'}
-        with patch.object(driver, 'ADAPTER', 'shadi'), patch.object(driver, 'IMAGE_SOURCES', sources), \
-             patch.object(driver, 'ENV', {}), patch.object(driver, 'build_binaries'), patch.object(driver, 'build_identity_binary', create=True), patch.object(driver, 'build_apps'), \
-             patch.object(driver.shutil, 'copy2'), patch.object(driver, 'command', return_value='') as command:
-            driver.build_local(Path('/tmp/unused'))
-        builds = [call.args for call in command.call_args_list if call.args[:2] == ('docker', 'build')]
-        self.assertTrue(any(ROOT / 'deployments/docker/Dockerfile.ioc-node-guard' in args for args in builds))
-        for args in builds:
-            self.assertNotIn('--secret', args)
-        wrapper = next(call.args for call in command.call_args_list if 'ioc-noa-mini-kube-shadi-mas:dev' in call.args)
-        self.assertIn('--platform', wrapper)
-        self.assertEqual(wrapper[wrapper.index('--platform') + 1], 'linux/amd64')
-        self.assertIn('--pull', wrapper)
 
     def test_pull_with_build_false_acquires_only_selected_enforcement_images(self):
         for adapter, selected in (
                 ('envoy', ('plugin', 'wasm', 'operator', 'mcp-guard', 'node-guard', 'envoy-runtime')),
-                ('shadi', ('operator', 'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'node-guard'))):
+                ('openshell', ('operator', 'openshell-middleware'))):
             with self.subTest(adapter=adapter), patch.object(driver, 'IMAGE_MODE', 'pull'), \
                  patch.object(driver, 'ADAPTER', adapter), patch.object(driver, 'ENV', {'DEMO_BUILD': 'false'}), \
                  patch.object(driver, 'command', return_value='') as command:

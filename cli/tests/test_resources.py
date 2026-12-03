@@ -65,7 +65,7 @@ class ResourceTest(unittest.TestCase):
             self.assertNotEqual(generation(), before)
 
     @unittest.skipUnless(shutil.which('helm') or Path('/opt/homebrew/bin/helm').exists(), 'Helm is not installed')
-    def test_kubernetes_proxy_chart_renders_both_adapters_with_exact_ids(self):
+    def test_kubernetes_proxy_chart_renders_envoy_with_exact_ids(self):
         helm = shutil.which('helm') or '/opt/homebrew/bin/helm'
         (self.root / 'values.yaml').write_text('''operator:
   release: {bundleConfigMap: qualified-release}
@@ -73,7 +73,7 @@ class ResourceTest(unittest.TestCase):
   runtime:
     CF_ENFORCEMENT_TIMEOUT: 3s
 ''')
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             data = {'name': 'travel', 'infra': 'kubernetes', 'adapter': adapter,
                     'platform': {'cf_address': 'cfn:9003'}, 'proxy': {'values_file': 'values.yaml'},
                     'kubernetes': {'namespace': 'agents'}}

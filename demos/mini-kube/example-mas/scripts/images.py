@@ -21,16 +21,12 @@ FILES = {
     "envoy-runtime": "Dockerfile.ioc-envoy-runtime",
     "openshell-middleware": "Dockerfile.ioc-openshell-middleware",
     "mcp-guard": "Dockerfile.mcp-ingress-guard",
-    "shadi-verifier": "Dockerfile.ioc-shadi-verifier",
-    "shadi-host": "Dockerfile.ioc-shadi-host",
-    "slim-mcp-host": "Dockerfile.ioc-slim-mcp-host",
 }
 
 
 def native_keys(adapter):
     choices = {
         "envoy": ("operator", "plugin", "wasm", "mcp-guard", "node-guard", "envoy-runtime"),
-        "shadi": ("operator", "shadi-verifier", "shadi-host", "slim-mcp-host", "node-guard"),
         "openshell": ("operator", "openshell-middleware"),
     }
     if adapter not in choices:

@@ -12,7 +12,7 @@ import yaml
 from .errors import SetupError
 from .state import write_private
 
-ADAPTERS = ('envoy', 'shadi', 'openshell')
+ADAPTERS = ('envoy', 'openshell')
 INFRASTRUCTURES = ('docker-compose', 'kubernetes')
 
 
@@ -83,7 +83,7 @@ class Config:
         if type(value.get('schema_version')) is not int or value['schema_version'] != 1:
             raise SetupError('schema_version must be 1')
         if value.get('adapter') not in ADAPTERS or value.get('infra') not in INFRASTRUCTURES:
-            raise SetupError('select adapter envoy|shadi|openshell and infra docker-compose|kubernetes')
+            raise SetupError('select adapter envoy|openshell and infra docker-compose|kubernetes')
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,39}', value.get('name', '')):
             raise SetupError('name must contain 1–40 lowercase letters, digits or hyphens and start with a letter')
         for section, allowed in (

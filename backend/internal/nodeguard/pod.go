@@ -13,8 +13,9 @@ import (
 // A Pod annotation cannot nominate an arbitrary process as trusted transport.
 func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages ...string) (Policy, error) {
 	p := Policy{Mode: pod.Annotations[ModeAnnotation]}
-	if p.Mode == "envoy" {
-		p.DNS = slices.Clone(dns)
+	p.DNS = slices.Clone(dns)
+	if err := p.Validate(); err != nil {
+		return p, err
 	}
 	if pod.UID == "" || pod.Spec.NodeName == "" || pod.Annotations[GenerationAnnotation] == "" || pod.Spec.HostNetwork || pod.Spec.HostPID || pod.Spec.HostIPC || pod.Spec.HostUsers != nil && !*pod.Spec.HostUsers || pod.Spec.ShareProcessNamespace != nil && *pod.Spec.ShareProcessNamespace {
 		return p, fmt.Errorf("unsafe guarded Pod identity or namespace")
@@ -28,21 +29,11 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 	for _, v := range pod.Spec.Volumes {
 		volumes[v.Name] = v
 	}
-	protected, ipc, providerIPC := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	telemetryIPC := map[string]bool{}
+	protected := map[string]bool{}
 	for _, c := range pod.Spec.Containers {
-		if c.Name == "istio-proxy" || c.Name == HelperName || p.Mode == "shadi-ipc" && slices.Contains(transports, c.Image) {
+		if c.Name == "istio-proxy" || c.Name == HelperName {
 			for _, m := range c.VolumeMounts {
 				protected[m.Name] = true
-				if p.Mode == "shadi-ipc" && m.MountPath == "/run/provider" && volumes[m.Name].EmptyDir != nil {
-					providerIPC[m.Name] = true
-				}
-				if p.Mode == "shadi-ipc" && m.MountPath == "/run/shadi-telemetry" && volumes[m.Name].EmptyDir != nil {
-					telemetryIPC[m.Name] = true
-				}
-				if p.Mode == "shadi-ipc" && m.MountPath == "/run/host" && volumes[m.Name].EmptyDir != nil {
-					ipc[m.Name] = true
-				}
 			}
 		}
 	}
@@ -62,7 +53,7 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 			return ValidateStartup(pod, guardImages[0], public, p.Mode)
 		}
 		if c.Name == MCPGuardInitName {
-			if !init || p.Mode != "envoy" || !slices.Contains(installers, c.Image) || !ValidMCPGuard(c, c.Image) {
+			if !init || !slices.Contains(installers, c.Image) || !ValidMCPGuard(c, c.Image) {
 				return fmt.Errorf("unqualified MCP ingress guard")
 			}
 			return nil
@@ -76,7 +67,7 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 			uid = sc.RunAsUser
 		}
 		if !init && c.Name == HelperName {
-			if p.Mode != "envoy" || len(guardImages) != 1 || c.Image != guardImages[0] || sc == nil || uid == nil || *uid != 0 || sc.Privileged != nil && *sc.Privileged || sc.AllowPrivilegeEscalation == nil || *sc.AllowPrivilegeEscalation || sc.ReadOnlyRootFilesystem == nil || !*sc.ReadOnlyRootFilesystem || sc.Capabilities == nil || !slices.Equal(sc.Capabilities.Add, []corev1.Capability{"NET_ADMIN"}) || !slices.Equal(sc.Capabilities.Drop, []corev1.Capability{"ALL"}) || !slices.Equal(c.Command, []string{"/usr/local/bin/ioc-node-guard", "serve"}) || len(c.Args) > 0 {
+			if len(guardImages) != 1 || c.Image != guardImages[0] || sc == nil || uid == nil || *uid != 0 || sc.Privileged != nil && *sc.Privileged || sc.AllowPrivilegeEscalation == nil || *sc.AllowPrivilegeEscalation || sc.ReadOnlyRootFilesystem == nil || !*sc.ReadOnlyRootFilesystem || sc.Capabilities == nil || !slices.Equal(sc.Capabilities.Add, []corev1.Capability{"NET_ADMIN"}) || !slices.Equal(sc.Capabilities.Drop, []corev1.Capability{"ALL"}) || !slices.Equal(c.Command, []string{"/usr/local/bin/ioc-node-guard", "serve"}) || len(c.Args) > 0 {
 				return fmt.Errorf("unqualified kernel helper")
 			}
 			helperCount++
@@ -88,32 +79,20 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 		if init && *uid == 0 && slices.Contains(installers, c.Image) && (c.Name == "ioc-go-install" || c.Name == "ioc-wasm-install" || c.Name == "ioc-node-guard-install" && len(guardImages) == 1 && c.Image == guardImages[0] && slices.Equal(c.Command, []string{"/bin/cp", "/usr/local/bin/ioc-node-guard", ToolsMount + "/ioc-node-guard"})) {
 			return nil
 		}
-		transportUID := int64(1337)
-		if p.Mode == "shadi-ipc" {
-			transportUID = 65532
-		}
-		if *uid == transportUID {
+		if *uid == 1337 {
 			if !slices.Contains(transports, c.Image) {
 				return fmt.Errorf("unqualified transport artifact")
 			}
-			if p.Mode == "envoy" && c.Name != "istio-proxy" && !(init && c.Name == "istio-validation") {
+			if c.Name != "istio-proxy" && !(init && c.Name == "istio-validation") {
 				return fmt.Errorf("unexpected proxy UID process")
 			}
 			if !init {
 				trusted++
-				if p.Mode == "shadi-ipc" {
-					for _, port := range c.Ports {
-						if port.Protocol != "" && port.Protocol != corev1.ProtocolTCP || port.ContainerPort < 1 || port.ContainerPort > 65535 {
-							return fmt.Errorf("invalid transport listener")
-						}
-						p.Inbound = append(p.Inbound, uint16(port.ContainerPort))
-					}
-				}
 			}
 			return nil
 		}
 		for _, mount := range c.VolumeMounts {
-			if mount.Name == ControlVolume || mount.Name == ToolsVolume || protected[mount.Name] && !(ipc[mount.Name] && (mount.MountPath == "/run/mcp" || mount.MountPath == "/run/host") || providerIPC[mount.Name] && mount.MountPath == "/run/provider" && mount.ReadOnly || telemetryIPC[mount.Name] && mount.MountPath == "/run/shadi-telemetry" && mount.ReadOnly) {
+			if mount.Name == ControlVolume || mount.Name == ToolsVolume || protected[mount.Name] {
 				return fmt.Errorf("untrusted process mounts protected transport state")
 			}
 			v, exists := volumes[mount.Name]
@@ -159,10 +138,10 @@ func PodPolicy(pod corev1.Pod, dns, transports, installers []string, guardImages
 			return p, err
 		}
 	}
-	if len(guardImages) > 0 && p.Mode == "envoy" && helperCount != 1 {
+	if len(guardImages) > 0 && helperCount != 1 {
 		return p, fmt.Errorf("kernel helper missing")
 	}
-	if trusted == 0 || p.Mode == "envoy" && trusted != 1 {
+	if trusted != 1 {
 		return p, fmt.Errorf("missing or ambiguous transport")
 	}
 	return p, p.Validate()

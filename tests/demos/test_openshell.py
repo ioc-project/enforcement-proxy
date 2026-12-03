@@ -327,7 +327,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
             self.assertNotIn('SHADI', json.dumps(env))
             if name != 'noa':
                 self.assertEqual(env['MCP_SERVER_URL'], env['MCP_CONTROL_URL'])
-        runtime = (DEMO / 'runtime/Dockerfile').read_text().split('FROM ${MAS_IMAGE} AS shadi')[0]
+        runtime = (DEMO / 'runtime/Dockerfile').read_text()
         self.assertNotIn('shadi.py', runtime)
         self.assertIn('AS openshell', runtime)
 
@@ -381,7 +381,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
         common = yaml.safe_load((DEMO / 'compose/compose.yaml').read_text())
         shared = { 'ioc-scale-cf-demo-ce', 'otel-collector'}
         self.assertTrue(shared <= common['services'].keys())
-        for adapter in ('envoy', 'shadi', 'openshell'):
+        for adapter in ('envoy', 'openshell'):
             source = yaml.safe_load((DEMO / f'compose/compose.{adapter}.yaml').read_text())
             self.assertFalse(shared & source['services'].keys(), adapter)
         service = common['services']['ioc-scale-cf-demo-ce']
@@ -397,8 +397,6 @@ class OpenShellConfigurationTest(unittest.TestCase):
                                                     'noa-itinerary', 'noa-concierge', 'noa-mcp'})
         for network in set(collector['networks']) - {'default'}:
             self.assertTrue(common['networks'][network]['internal'])
-        self.assertEqual(common['services']['agentbridge']['user'],
-                         '${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}')
         middleware = yaml.safe_load((DEMO / 'compose/compose.openshell.yaml').read_text())['services']['openshell-middleware']
         self.assertEqual(middleware['user'], '${NOA_RUNTIME_UID:?set by demo setup}:${NOA_RUNTIME_GID:?set by demo setup}')
 
@@ -537,7 +535,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
         artifacts = {name: (directory / name).read_bytes() for name in
                      ('identities.json', 'mas-id', 'ce-config.json', 'provisioning-receipt.json')}
         canonical = str(directory / 'identities.json')
-        for adapter in ('envoy', 'openshell', 'shadi', 'openshell', 'envoy'):
+        for adapter in ('envoy', 'openshell', 'envoy'):
             with self.subTest(adapter=adapter):
                 context = configuration.configure(self.owner, self.repo, self.cf, adapter, require_identity=True)
                 self.assertEqual(context['COMPOSE_PROJECT_NAME'], PROJECT)
@@ -586,7 +584,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
         original = identity.read_bytes()
         expected = OpenShellIdentity(identity, PROJECT)
         self.assertEqual(expected.mas_id, data['mas_id'])
-        for adapter in ('envoy', 'openshell', 'shadi'):
+        for adapter in ('envoy', 'openshell'):
             context = configuration.configure(self.owner, self.repo, self.cf, adapter,
                                               identity=identity, require_identity=True)
             self.assertEqual(context['RUNTIME_IDENTITY_FILE'], str(identity))

@@ -1,6 +1,10 @@
 # 0039 — The AgentBridge terminates MLS at the enforcement domain
 
-**Status:** Accepted — 2026-10-08 by Jean (`jdiaconu`), the owner of the design under review.
+> **Retired - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) supersedes
+> this SHADi/SLIM implementation commitment. The rationale and dated evidence below
+> are historical, not current support or a postponed release. Envoy and OpenShell remain.
+
+**Status:** Superseded by [0051](0051-retire-shadi-flavor-for-oss.md) on 2026-12-03. Originally accepted — 2026-10-08 by Jean (`jdiaconu`), the owner of the design under review.
 This record is the security review `-02j.4` required. **No independent security review was
 performed.** **Amends:** [0010](0010-slim-mediation-endpoint-flavor.md), whose confidentiality
 consequence becomes an accepted position with stated guarantees, and the charter's MLS statements.
@@ -37,7 +41,7 @@ What still requires the adapter to be a session endpoint:
 
 1. **Explicit denial.** A block is a protocol-native denial inside the caller's session: an A2A
    failed task or an MCP `isError` result. Silent non-delivery is forbidden
-   ([SLIM spec](../specs/slim-mediation.md#dispositions-on-slim)). Only a member of the caller's
+   ([SLIM spec](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md#dispositions-on-slim)). Only a member of the caller's
    session can author that denial.
 2. **Held-request integrity.** The [enforcement spec](../specs/enforcement-contract.md) requires
    evidence to match the final held arguments and destination. That cannot be checked over ciphertext.

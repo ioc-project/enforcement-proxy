@@ -14,11 +14,10 @@ from pathlib import Path
 
 IMAGE_TAG = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]*$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
-IMAGES = ("sidecar", "wasm", "shadi", "operator", "mcp-guard", "node-guard", "envoy-runtime",
-          "shadi-host", "slim-mcp-host", "openshell-middleware", "operator-docker")
-RUNTIME_IMAGES = {"shadi": "SHADI_VERIFIER_IMAGE", "operator": "OPENSHELL_CLIENT_IMAGE",
-                  "node-guard": "IOC_NODE_GUARD_IMAGE", "shadi-host": "SHADI_HOST_IMAGE",
-                  "slim-mcp-host": "SHADI_MCP_HOST_IMAGE", "openshell-middleware": "OPENSHELL_MIDDLEWARE_IMAGE"}
+IMAGES = ("sidecar", "wasm", "operator", "mcp-guard", "node-guard", "envoy-runtime",
+          "openshell-middleware", "operator-docker")
+RUNTIME_IMAGES = {"operator": "OPENSHELL_CLIENT_IMAGE",
+                  "openshell-middleware": "OPENSHELL_MIDDLEWARE_IMAGE"}
 
 
 def parse_args() -> argparse.Namespace:
@@ -27,12 +26,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--sidecar-image", required=True)
     parser.add_argument("--wasm-image", required=True)
-    parser.add_argument("--shadi-image")
     parser.add_argument("--operator-image")
     parser.add_argument("--mcp-guard-image")
     parser.add_argument("--node-guard-image")
     parser.add_argument("--envoy-runtime-image")
-    for image in ("shadi-host", "slim-mcp-host", "openshell-middleware", "operator-docker"):
+    for image in ("openshell-middleware", "operator-docker"):
         parser.add_argument(f"--{image}-image")
     for image in IMAGES:
         parser.add_argument(f"--{image}-digest")
@@ -81,7 +79,7 @@ def main() -> int:
         if digest and (not repository or not DIGEST.fullmatch(digest)):
             print(f"invalid {name} digest or missing repository", file=sys.stderr)
             return 2
-        if repository and name in ("shadi-host", "slim-mcp-host", "openshell-middleware", "operator-docker") and not digest:
+        if repository and name in ("openshell-middleware", "operator-docker") and not digest:
             print(f"{name} requires an immutable digest", file=sys.stderr)
             return 2
         if repository:
@@ -94,7 +92,7 @@ def main() -> int:
         import yaml
         values = values_path.read_text(encoding="utf-8")
         for name, (repository, tag) in images.items():
-            if name in ("shadi-host", "slim-mcp-host", "openshell-middleware", "operator-docker"):
+            if name in ("openshell-middleware", "operator-docker"):
                 continue
             values_name = {"mcp-guard": "mcpGuard", "node-guard": "nodeGuard", "envoy-runtime": "envoyRuntime"}.get(name, name)
             values = replace_image(values, values_name, repository, tag)

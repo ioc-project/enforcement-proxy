@@ -1,5 +1,9 @@
 # 0046 - Include configured LLM HTTP routes in December Envoy/OpenShell coverage
 
+> **Scope update - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) retires
+> SHADi instead of preserving the postponement described below. This LLM proposal
+> remains Proposed; the retirement does not adopt its release-coverage amendment.
+
 **Status:** Proposed - 2026-11-03. Not accepted; does not change the release gate.
 
 **Proposed amendment:** [0045](0045-december-releases-sidecar-and-openshell-shadi-follows.md),

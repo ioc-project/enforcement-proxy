@@ -34,3 +34,28 @@ func TestMissingOrModifiedStartupBarrierFailsClosed(t *testing.T) {
 		t.Fatal("missing node receipt accepted")
 	}
 }
+
+func TestRemovedAndUnknownGuardModesFailClosed(t *testing.T) {
+	image := "guard@sha256:" + strings.Repeat("a", 64)
+	public := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	for _, mode := range []string{"shadi-ipc", "shadi", "unknown", ""} {
+		t.Run(mode, func(t *testing.T) {
+			policy := nodeguard.Policy{Mode: mode}
+			if err := policy.Validate(); err == nil {
+				t.Fatal("unsupported policy accepted")
+			}
+			for _, ipv6 := range []bool{false, true} {
+				if rules, err := policy.Rules(ipv6); err == nil || rules != "" {
+					t.Fatal("unsupported policy generated firewall rules")
+				}
+			}
+			if _, _, err := nodeguard.Startup(image, public, mode); err == nil {
+				t.Fatal("unsupported startup mode accepted")
+			}
+			pod := corev1.Pod{ObjectMeta: metav1.ObjectMeta{UID: "pod", Annotations: map[string]string{nodeguard.ModeAnnotation: mode, nodeguard.GenerationAnnotation: "generation"}}, Spec: corev1.PodSpec{NodeName: "node", Containers: []corev1.Container{{Name: "app", Image: "app", SecurityContext: secure(10001)}, {Name: "istio-proxy", Image: "qualified-proxy", SecurityContext: secure(1337)}}}}
+			if _, err := nodeguard.PodPolicy(pod, nil, []string{"qualified-proxy"}, nil); err == nil {
+				t.Fatal("unsupported Pod mode accepted as Envoy")
+			}
+		})
+	}
+}

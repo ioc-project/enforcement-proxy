@@ -83,8 +83,8 @@ class CanonicalIdentityTest(unittest.TestCase):
         before = self.path.read_bytes()
         with mock.patch('urllib.request.urlopen', side_effect=AssertionError('runtime registry read')):
             ids = identity.load(self.path)
-            envoy, shadi = (identity.entry(ids, adapter) for adapter in ('envoy', 'shadi'))
-        self.assertEqual(envoy['identity'], shadi['identity'])
+            envoy, openshell = (identity.entry(ids, adapter) for adapter in ('envoy', 'openshell'))
+        self.assertEqual(envoy['identity'], openshell['identity'])
         self.assertEqual(json.loads(envoy['identity']), canonical())
         self.assertEqual(self.path.read_bytes(), before)
 

@@ -6,18 +6,14 @@ SPDX-License-Identifier: Apache-2.0
 # IoC Enforcement Proxy deployment packaging
 
 For generic MAS setup, start with the [setup CLI](../cli/README.md). It uses
-published images and bundled resources for Envoy, SHADi or OpenShell on Docker
+published images and bundled resources for Envoy or OpenShell on Docker
 Compose or Kubernetes, with optional managed CF/SCOPE and CE deployment. Supply
 your native application workloads and adapter prerequisites. The recipes below
 are the repository-owned deployment components and direct development entry points.
 
 One installation controller generates adapter setup from declared canonical IDs
 and existing supported application connections. No deployment input contains
-handwritten Envoy routes, SidecarSpec or SHADi host lists.
-
-**Release scope:** [ADR 0045](../docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
-selects Sidecar and OpenShell for December; SHADi and its reconciliation follow in a later release.
-The implemented setup below does not imply release qualification.
+handwritten Envoy routes or SidecarSpec.
 
 Native hostile-agent containment now additionally requires the [node guard and derivative proxy](node-guard/README.md).
 Missing node proof or an unqualified proxy instance leaves application network exits closed.
@@ -26,7 +22,7 @@ Its isolated kernel evidence is separate from live Kubernetes release qualificat
 ## Automatic setup
 
 [Identity and installation environment templates](compose/enforcement-proxy-runtime/README.md) cover
-Docker Envoy, SHADi and OpenShell. The backend compiles private setup from the existing native
+Docker Envoy and OpenShell. The backend compiles private setup from the existing native
 Compose context, owner identities and installation environment; persistent
 supervisor state supports multiple enrolled projects. IDs are opaque, owner-supplied
 MAS/agent/MCP/provider values. `workspace` is fixed to `default`; exact local
@@ -38,7 +34,7 @@ Atomically replace authoritative inputs; invalid reads never imply removal.
 - [Standalone Compose](compose/enforcement-proxy-runtime/compose.yaml) contains
   reusable generated-only adapter components and installers. `RUNTIME_ENV` selects protected installation policy, including
   `RUNTIME_ADAPTER` and `RUNTIME_IDENTITY_FILE`. Native application Compose files
-  supply supported connection and IPC/executor settings.
+  supply supported connection settings.
 - [Helm](helm/ioc-enforcement-proxy/README.md) installs the canonical controller and
   direct CFN audit delivery. `operator.identities` creates protected
   canonical identity ConfigMaps; the controller owns per-MAS runtime resources.
@@ -47,26 +43,22 @@ Atomically replace authoritative inputs; invalid reads never imply removal.
 
 [Image selection](images.md) defines local versus published acquisition. Release
 artifacts must select qualified immutable images. Envoy/Istio keeps its Go/Wasm ABI
-release bundle and existing mesh trust. Native SHADi needs its own compatible host,
-native MCP and verifier images; it does not require Istio or an Envoy release.
+release bundle and existing mesh trust. OpenShell requires its pinned native
+sandbox runtime and middleware images.
 
 ## Build and release entry points
 
 The canonical operator Dockerfile has `runtime` for Kubernetes and `docker-runtime`
-for Docker. Both compile the dedicated `ioc-shadi-identity` executable from this checkout
-using the pinned upstream identity implementation and include its native runtime. Neither requires a separately built/published SHADi
-host image. The Docker target additionally bundles Docker CLI/Compose from fixed
+for Docker. Both compile the Go controller and include pinned OpenShell tooling.
+The Docker target additionally bundles Docker CLI/Compose from fixed
 `docker:29.5.2-cli` (Compose v5.1.4). Its build verifies `config --no-env-resolution`,
 required to retain native file references without copying owner env-file values.
-CI builds both operator targets and `shadi-runtime` on the same native builder per
-architecture. The host extends the helper build's compiled dependencies, so it is built
-once per architecture. Integration jobs depend only on the required amd64 image group;
-arm64, NOA demo UI and kernel-guard checks remain mandatory publication gates in parallel. Envoy and SHADi integration jobs load exact-commit images
+CI builds both operator targets on the same native builder per architecture. Integration jobs depend only on the required amd64 image group;
+arm64, NOA demo UI and kernel-guard checks remain mandatory publication gates in parallel. Envoy and OpenShell integration jobs load exact-commit images
 from artifacts of the same workflow run, including shared application fixtures;
 missing artifacts fail the job. Local integration commands still build by default.
-Rust dependency outputs stay in cacheable image layers so fresh runners can reuse them.
 
-Private Go module access is a BuildKit secret, never a runtime environment value.
+Go dependencies are public; operator builds require no private module credential.
 No credential service, registry-discovery service, broker or database is added by
 automatic setup.
 
@@ -90,21 +82,11 @@ read-only credential/control mounts; the signing key never enters a runtime moun
 
 ## Kubernetes runtime control
 
-Protected identity ConfigMaps select scoped Deployments. Trusted SHADi hosts are
-injected sidecars with private IPC, per-Pod mTLS credentials and a shared logical
-DID for replicas of the same declared member. A pinned waiting initializer receives
-its exact Pod's bounded credential archive through the existing Kubernetes exec
-API; credentials are absent from command arguments and logs. Controller-only
-receipts bind Pod UID, owner UID and generation. Host and verifier API tokens are
-projected only into trusted containers with exact binding read access, never into
-an application container. Verifier registries contain the current physical host
-certificates and are replaced while old admissions are revoked.
-
+Protected identity ConfigMaps select exact workload references within the configured scope.
 The controller verifies actual owner/Pod/endpoint/configuration receipts before
 activation. Runtime gates expire after at most 30 seconds without fresh complete
 observation. Removing an identity keeps a quiescent guard; it does not authorize
-application data deletion or a bypass path. Supported coverage is explicit;
-SHADi provider/LLM traffic remains direct and appears as unsupported coverage.
+application data deletion or a bypass path. Supported coverage is explicit.
 
 ### HTTP peer binding
 
@@ -185,7 +167,6 @@ the current inline operator chart:
   ALLOW/BLOCK/CF-unavailable checks, preserving PostgreSQL across repeated startup.
 - Both Minikube runtimes passed frontend settings, journal mTLS, persisted audit
   records, NONE-mode suppression, retained rows and delivery after core restart.
-  SHADi used the verifier API here; host-to-host SLIM was checked separately in Compose.
 - The optional local operator adopted an Istio workload and reached all binding
   conditions. ALLOW, BLOCK and CF unavailable matched independent application
   counts; four proxy traces each had a persisted journal record. Hash-authorized
@@ -246,18 +227,7 @@ leases. The test checks allow/block/CF failure and transport outcomes with exact
 CFN-owned records read independently from the fixture. These disposable test assets are separate from the reusable
 Compose deployment and never provide a production identity or policy fallback.
 
-`make integration-shadi` similarly checks real SHADi/SLIM and generated credentials
-through the production planner/materializer. Neither required suite needs an
-active NOA demo. Real CF/CE and full deployment-controller acceptance remain
-separate evidence. The [NOA demos](../demos/README.md) now consume the public automatic
-setup workflow, with their own explicit provisioning and native platform inputs.
-
-## SHADi host image
-
-Local development builds the trusted host from [Dockerfile.ioc-shadi-host](docker/Dockerfile.ioc-shadi-host).
-CI validates and publishes the equivalent `shadi-runtime` target from
-[Dockerfile.ioc-operator](docker/Dockerfile.ioc-operator), reusing the operator helper's compiled
-dependencies. Select its compatible immutable image for generated host components.
-The operator uses `ioc-shadi-identity` and does not compile the host transport stack or
-require a separately published host image. The pinned upstream identity library still
-has native SLIM dependencies; separating the CLI does not remove those dependencies.
+The required suite does not need an active NOA demo. Real CF/CE and full
+deployment-controller acceptance remain separate evidence. The
+[NOA demos](../demos/README.md) consume the public automatic setup workflow,
+with their own explicit provisioning and native platform inputs.

@@ -159,42 +159,6 @@ def test_sender_denial_stops_downstream_execution(exporter):
             assert worker.state.receipt.snapshot()["count"] == 0
 
 
-def test_native_ipc_contract(exporter, tmp_path):
-    async def run():
-        frames = []
-        path = str(tmp_path / "send.sock")
-        async def host(reader, writer):
-            size = int.from_bytes(await reader.readexactly(4), "big")
-            frames.append(json.loads(await reader.readexactly(size)))
-            reply = json.dumps({"response": "authorized result"}).encode()
-            writer.write(len(reply).to_bytes(4, "big") + reply)
-            await writer.drain()
-            writer.close()
-            await writer.wait_closed()
-        server = await asyncio.start_unix_server(host, path)
-        try:
-            with observation.receive({}), observation.new_session():
-                # The SDK task supplies the actual current activity, matching production.
-                from ioa_observe.sdk.decorators import task
-                @task(name="test_send")
-                async def send():
-                    body, headers, event_id = observation.outgoing_message("source", "worker", "test")
-                    with patch.object(transport.httpx, "AsyncClient", side_effect=AssertionError("HTTP A2A fallback")), patch.object(transport, "StreamableHttpTransport", side_effect=AssertionError("HTTP MCP fallback")):
-                        return await transport.send_worker(config("coordinator", shadi=True, worker_peer="generated-worker", send_socket=path), body, headers, event_id)
-                assert await send() == "authorized result"
-            frame = frames[0]
-            assert frame["destination"] == "generated-worker"
-            assert frame["event_id"] and frame["session_id"]
-            assert len(frame["activity"]["trace_id"]) == 32
-            assert len(frame["activity"]["span_id"]) == 16
-            assert frame["decision_deadline_ms"] > int(time.time() * 1000)
-            assert json.loads(frame["body"])["message"]["parts"] == [{"text": "test"}]
-        finally:
-            server.close()
-            await server.wait_closed()
-    asyncio.run(run())
-
-
 def test_config_uses_only_canonical_inputs(monkeypatch):
     monkeypatch.setenv("EXAMPLE_ROLE", "coordinator")
     monkeypatch.setenv("EXAMPLE_TRANSPORT", "http")
@@ -213,8 +177,7 @@ def test_config_uses_only_canonical_inputs(monkeypatch):
         replace(actual, ca_file="/nonexistent-ca.pem").tls_context()
 
 
-@pytest.mark.parametrize("native_ipc", [False, True])
-def test_production_configuration_exports_real_otlp(native_ipc):
+def test_production_configuration_exports_real_otlp():
     """Exercise Observe.init(api_endpoint=...) with its real HTTP exporters in isolation."""
     import os
     import subprocess
@@ -246,21 +209,8 @@ def test_production_configuration_exports_real_otlp(native_ipc):
                 self.end_headers()
             def log_message(self, *args):
                 pass
-        class UnixCollector(socketserver.ThreadingUnixStreamServer):
-            pass
-        temporary = tempfile.TemporaryDirectory()
-        if os.getenv("IOC_SHADI_TELEMETRY_SOCKET"):
-            socket_path = temporary.name + "/otlp.sock"
-            collector = UnixCollector(socket_path, Collector)
-            real_transport = httpx.HTTPTransport
-            def local_transport(*, uds):
-                assert uds == "/run/shadi-telemetry/otlp.sock"
-                return real_transport(uds=socket_path)
-            httpx.HTTPTransport = local_transport
-            endpoint = "http://otel-collector:4318"
-        else:
-            collector = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
-            endpoint = "http://127.0.0.1:" + str(collector.server_port)
+        collector = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
+        endpoint = "http://127.0.0.1:" + str(collector.server_port)
         thread = threading.Thread(target=collector.serve_forever, daemon=True)
         thread.start()
         observation.initialize(Config("coordinator", "otlp-test-mas", "test-workspace", "otlp-agent", endpoint))
@@ -276,7 +226,6 @@ def test_production_configuration_exports_real_otlp(native_ipc):
         get_logger_provider().shutdown()
         collector.shutdown()
         collector.server_close()
-        temporary.cleanup()
         traces = [ExportTraceServiceRequest.FromString(body) for path, body in packets if path == "/v1/traces"]
         logs = [ExportLogsServiceRequest.FromString(body) for path, body in packets if path == "/v1/logs"]
         assert any(packet.resource_spans for packet in traces), "No genuine SDK trace export"
@@ -286,63 +235,13 @@ def test_production_configuration_exports_real_otlp(native_ipc):
         assert any(record.body.string_value == RuntimeEventName.TOPOLOGY_SESSION_STARTED.value for record in records)
     ''')
     test_env = dict(os.environ, OBSERVE_TELEMETRY="false", OBSERVE_METRICS_ENABLED="false", OBSERVE_LOGGING_ENABLED="false")
-    if native_ipc:
-        test_env["IOC_SHADI_TELEMETRY_SOCKET"] = "/run/shadi-telemetry/otlp.sock"
-    else:
-        test_env.pop("IOC_SHADI_TELEMETRY_SOCKET", None)
+    test_env.pop("IOC_SHADI_TELEMETRY_SOCKET", None)
     result = subprocess.run([sys.executable, "-c", program], env=test_env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_slim_mcp_uses_real_stdio_over_private_unix_socket(exporter, tmp_path):
-    """Fixture substitutes only the native host endpoint, not the MCP client/server or SDK."""
-    import sys
-    import textwrap
-    async def run():
-        path = str(tmp_path / "mcp.sock")
-        processes = []
-        program = textwrap.dedent('''
-            from mcp.server.mcpserver import MCPServer
-            server = MCPServer("native-ipc-fixture")
-            @server.tool(name="normalize_text")
-            def normalize_text(text: str) -> str:
-                return "native:" + " ".join(text.split())
-            server.run(transport="stdio")
-        ''')
-        async def pump(reader, writer):
-            try:
-                while data := await reader.read(65536):
-                    writer.write(data)
-                    await writer.drain()
-            finally:
-                writer.close()
-                await writer.wait_closed()
-        async def host(reader, writer):
-            process = await asyncio.create_subprocess_exec(sys.executable, "-c", program,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-            processes.append(process)
-            await asyncio.gather(pump(reader, process.stdin), pump(process.stdout, writer))
-            await process.wait()
-        server = await asyncio.start_unix_server(host, path)
-        try:
-            with patch.object(transport.httpx, "AsyncClient", side_effect=AssertionError("HTTP A2A fallback")), \
-                 patch.object(transport, "StreamableHttpTransport", side_effect=AssertionError("HTTP MCP fallback")):
-                async with asyncio.timeout(30):
-                    with observation.receive({}), observation.new_session():
-                        assert await transport.call_text_tool(config("worker", shadi=True, mcp_socket=path), "  Hello   SLIM  ") == "native:Hello SLIM"
-            assert processes
-        finally:
-            server.close()
-            await server.wait_closed()
-            for process in processes:
-                if process.returncode is None:
-                    process.terminate()
-                    await process.wait()
-    asyncio.run(run())
-
-
-def canonical_env(monkeypatch, role="coordinator", mode="slim"):
+def canonical_env(monkeypatch, role="coordinator", mode="http"):
     for name in ("SHADI_HOST_SERVICE", "SHADI_MCP_HOST_SERVICE", "SHADI_PEERS", "A2A_HTTP_URLS", "MCP_SERVER_URL"):
         monkeypatch.delenv(name, raising=False)
     for name, value in {"EXAMPLE_ROLE": role, "EXAMPLE_TRANSPORT": mode, "MAS_ID": "canonical-mas",
@@ -351,47 +250,7 @@ def canonical_env(monkeypatch, role="coordinator", mode="slim"):
         monkeypatch.setenv(name, value)
 
 
-def test_explicit_slim_mode_uses_native_facts_without_http_routes(monkeypatch):
-    canonical_env(monkeypatch)
-    monkeypatch.setenv("SHADI_HOST_SERVICE", "coordinator-host")
-    monkeypatch.setenv("SHADI_PEERS", '{"worker":"generated-worker"}')
-    # These are public discovery facts; no application HTTP route is parsed in SLIM mode.
-    monkeypatch.setenv("A2A_HTTP_URLS", "controller-only-fact")
-    actual = Config.from_env()
-    assert actual.shadi and actual.worker_peer == "generated-worker" and actual.worker_url == ""
-    canonical_env(monkeypatch, "worker")
-    monkeypatch.setenv("SHADI_HOST_SERVICE", "worker-host")
-    monkeypatch.setenv("SHADI_MCP_HOST_SERVICE", "worker-mcp")
-    monkeypatch.setenv("MCP_SERVER_URL", "controller-only-fact")
-    actual = Config.from_env()
-    assert actual.shadi and actual.mcp_url == ""
-    canonical_env(monkeypatch, "mcp")
-    monkeypatch.setenv("SHADI_MCP_HOST_SERVICE", "mcp-host")
-    assert Config.from_env().shadi
-
-
-@pytest.mark.parametrize("peers", ['{}', '{"different":"worker"}', '{"worker":""}', '{"worker":17}',
-                                   '{"worker":"  "}', '[]', 'null', 'not-json'])
-def test_slim_rejects_missing_or_invalid_generated_worker_peer(monkeypatch, peers):
-    canonical_env(monkeypatch)
-    monkeypatch.setenv("SHADI_HOST_SERVICE", "coordinator-host")
-    monkeypatch.setenv("SHADI_PEERS", peers)
-    with pytest.raises(ValueError, match="SHADI_PEERS"):
-        Config.from_env()
-
-
-@pytest.mark.parametrize("role,facts", [("coordinator", {"SHADI_PEERS": '{"worker":"generated-worker"}'}),
-    ("worker", {"SHADI_HOST_SERVICE": "worker-host"}),
-    ("worker", {"SHADI_MCP_HOST_SERVICE": "worker-mcp"}), ("mcp", {})])
-def test_slim_requires_each_role_native_integration(monkeypatch, role, facts):
-    canonical_env(monkeypatch, role)
-    for name, value in facts.items():
-        monkeypatch.setenv(name, value)
-    with pytest.raises(ValueError, match="requires"):
-        Config.from_env()
-
-
-@pytest.mark.parametrize("mode", ["slimrpc", "SHADI", "", "in_memory"])
+@pytest.mark.parametrize("mode", ["slim", "shadi", "slimrpc", "SHADI", "", "in_memory"])
 def test_unknown_transport_cannot_select_http(monkeypatch, mode):
     canonical_env(monkeypatch, mode=mode)
     with pytest.raises(ValueError, match="EXAMPLE_TRANSPORT"):
@@ -402,20 +261,5 @@ def test_unknown_transport_cannot_select_http(monkeypatch, mode):
 def test_http_mode_rejects_native_shadi_integration(monkeypatch, fact):
     canonical_env(monkeypatch, mode="http")
     monkeypatch.setenv(fact, "native-fact")
-    with pytest.raises(ValueError, match="EXAMPLE_TRANSPORT=slim"):
+    with pytest.raises(ValueError, match="Retired SHADi"):
         Config.from_env()
-
-
-def test_slim_host_failure_never_falls_back_to_http(exporter, tmp_path):
-    async def run():
-        with patch.object(transport.httpx, "AsyncClient", side_effect=AssertionError("HTTP fallback")):
-            with pytest.raises(OSError):
-                with observation.receive({}), observation.new_session():
-                    from ioa_observe.sdk.decorators import task
-                    @task(name="missing_native_host")
-                    async def send():
-                        body, headers, event = observation.outgoing_message("source", "worker", "test")
-                        return await transport.send_worker(config("coordinator", shadi=True,
-                            worker_peer="generated-worker", send_socket=str(tmp_path / "missing.sock")), body, headers, event)
-                    await send()
-    asyncio.run(run())

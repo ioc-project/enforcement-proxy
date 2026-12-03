@@ -73,13 +73,10 @@ Changing `ENFORCEMENT_REGISTRY` does not migrate those external services or work
 | Traceparent Wasm | `ENFORCEMENT_WASM_TAG` | `TRACEPARENT_WASM_IMAGE` | `ioc-enforcement-traceparent` | `ioc-wasm` |
 | Docker native controller | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_DOCKER_IMAGE` | `ioc-operator-docker` | `ioc-operator-docker` |
 | Helm / Minikube operator | `ENFORCEMENT_OPERATOR_TAG` | `OPERATOR_IMAGE` | `ioc-operator` | `ioc-operator` |
-| SHADi verifier | `ENFORCEMENT_SHADI_TAG` | `SHADI_VERIFIER_IMAGE` | `ioc-enforcement-shadi-verifier` | `ioc-shadi-verifier` |
 | OpenShell middleware | `ENFORCEMENT_OPENSHELL_TAG` | `OPENSHELL_MIDDLEWARE_IMAGE` | `ioc-enforcement-openshell-middleware` | `ioc-openshell-middleware` |
-| SHADi host | `ENFORCEMENT_SHADI_HOST_TAG` | `SHADI_HOST_IMAGE` | `ioc-enforcement-shadi-host` | `ioc-shadi-host` |
-| Native MCP host | `ENFORCEMENT_SLIM_MCP_HOST_TAG` | `SLIM_MCP_HOST_IMAGE` | `ioc-enforcement-slim-mcp-host` | `ioc-slim-mcp-host` |
 | Kubernetes node guard | `ENFORCEMENT_NODE_GUARD_TAG` | `NODE_GUARD_IMAGE` | `ioc-node-guard` | `ioc-node-guard` |
 | Envoy runtime (Istio) | `ENFORCEMENT_ENVOY_RUNTIME_TAG` | `ENVOY_RUNTIME_IMAGE` | `ioc-enforcement-envoy-runtime` | `ioc-envoy-runtime` |
-| MCP ingress guard (NOA Envoy/SHADi; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-mcp-ingress-guard` |
+| MCP ingress guard (NOA Envoy; optional standalone boundary) | `ENFORCEMENT_MCP_GUARD_TAG` | `MCP_GUARD_IMAGE` | `ioc-mcp-ingress-guard` | `ioc-mcp-ingress-guard` |
 
 ### Published repository migration
 
@@ -131,12 +128,7 @@ defaults are replaced by the shared local repositories in this table. Rebuild on
 select an existing image with its complete image override or Minikube values.
 Existing `.env` files with complete image assignments keep those assignments as overrides, even in pull mode;
 remove them when registry/tag selectors should choose the image instead.
-This includes older demo files that assign `SLIM_MCP_HOST_IMAGE` to the local `dev` image.
-The NOA SHADi profile builds or pulls the native MCP host once for its sender and receiver services.
-It is also used by the NOA Minikube demo. Canonical Docker and Kubernetes controllers
-generate native MCP hosts for supported declared SHADi integrations.
-
-The NOA Envoy and SHADi profiles acquire the MCP ingress guard through this resolver.
+The NOA Envoy profile acquires the MCP ingress guard through this resolver.
 OpenShell uses its native sandbox isolation instead.
 `images=local` builds it; `images=pull` downloads the selected published reference,
 including with `build=false`, and never silently builds it. Standalone deployments
@@ -170,7 +162,6 @@ the protected installation env, without a parallel adapter or runtime flavor sel
 
 The NOA Minikube demo retains cached Go modules for Envoy ABI fixture compilation,
 even with `images=pull`; the selected plugin is extracted from its image, not rebuilt.
-Its SHADi application wrapper is built for `linux/amd64`, matching the published MAS.
 
 ```sh
 ENFORCEMENT_OPERATOR_TAG=<published-tag> make minikube-run images=pull KUBERNETES_VALUES=/path/to/installation.yaml
@@ -181,19 +172,16 @@ make minikube-run images=pull KUBERNETES_VALUES=/path/to/overrides.yaml
 The standalone Minikube installer applies local operator values, resolved image settings,
 the reachable CF address and finally `KUBERNETES_VALUES`. That final file controls the installation
 and canonical identity inputs. The helper reads image references from rendered Helm Deployments
-and explicit generated SHADi/guard image fields in the operator runtime ConfigMap; build, pull,
+and explicit generated adapter/guard image fields in the operator runtime ConfigMap; build, pull,
 load and deployment use the same references, including partial overrides.
-SHADi requires qualified digest references in `operator.runtime.SHADI_HOST_IMAGE`,
-`SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE`; use `images=pull build=false` or pre-acquire those
-exact digests in the node engine. Envoy's external qualified release bundle is supplied separately;
+Envoy's external qualified release bundle is supplied separately;
 its native artifacts must already be available or pullable under the bundle's policy. The offline
 image helper does not read that external cluster ConfigMap.
 Disabled components are not built or loaded. Enabling `operator.enabled` in final
 values includes `operator.image` in this same build/pull/load/refresh pipeline;
 the image remains omitted when the option is off. When OpenShell is enabled, its client,
 middleware, gateway, sandbox and supervisor runtime images use the same pull/load pipeline.
-The node guard DaemonSet image is included when rendered, with a conflict check against
-`operator.runtime.IOC_NODE_GUARD_IMAGE`. Its immutable reference can come from `nodeGuard.image`
+The node guard DaemonSet image is included when rendered. Its immutable reference comes from `nodeGuard.image`
 or the release's `images.nodeGuard` entry.
 `make minikube-image-refs` inspects these references without building, pulling, loading
 or deploying anything. It can query the selected Minikube profile to resolve the host CF
@@ -235,16 +223,14 @@ packaging coverage; it does not certify an installation or bypass containment.
 | Adapter | Docker Compose | Kubernetes / Minikube |
 |---|---|---|
 | Envoy | Existing Envoy, Go/Wasm installers and Docker controller | Operator, Go/Wasm installers, MCP guard, node guard and protected Istio proxy |
-| SHADi | Existing verifier, native hosts and Docker controller | Operator, verifier, native hosts and node guard |
 | OpenShell | Existing middleware and Docker controller with authenticated gateway | Operator/client, middleware and configured upstream gateway/sandbox/supervisor |
 
-The native SHADi provider mediator is a mode of the existing verifier image; it does
-not introduce another image. The node guard installs a Kubernetes CNI chain and is
+The node guard installs a Kubernetes CNI chain and is
 not a Compose service. The `envoy-runtime` image wraps Istio's pilot-agent and is specific
 to the native Envoy deployment; Compose keeps its existing Envoy image.
 
 Both Minikube demos acquire the selected native images before deployment and pass
 loaded immutable references to the operator and node guard. Signing authority, the
 existing Secret and exact CNI conflist remain explicit installation inputs in the
-demo environment samples. The guard is selected for Envoy/SHADi only. Envoy still
+demo environment samples. The guard is selected for Envoy only. Envoy still
 requires a matching qualification record; image publication is not qualification.

@@ -27,6 +27,31 @@ _activation_spec.loader.exec_module(_activation)
 ActivationLease = _activation.ActivationLease
 
 
+class DockerActivationLease(ActivationLease):
+    """Renew on the daemon's filesystem, never through a Desktop host share."""
+
+    def __init__(self, directory, container):
+        super().__init__(directory)
+        self.container = container
+
+    def _publish(self, state):
+        script = '''umask 022
+temporary="$1/control.pending.json"
+cat > "$temporary"
+chmod 0644 "$temporary"
+sync -f "$temporary"
+mv -f "$temporary" "$1/control.json"
+'''
+        try:
+            command('docker', 'exec', '-i', self.container, '/bin/sh', '-eu', '-c', script,
+                    'publish-activation', '/control', input=json.dumps(state) + '\n', timeout=5)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            raise OSError('native fixture activation publication failed') from error
+
+    def reference(self, spec_path, mounted_spec=None):
+        return super().reference(spec_path, mounted_spec) | {'activation_file': '/control/control.json'}
+
+
 def render_config(directory, lease):
     config = (ROOT / 'scripts/integration/config/composed-envoy.yaml').read_text()
     config = config.replace('/etc/sidecar/wasm/ioc_traceparent.wasm', '/test/traceparent.wasm')
@@ -39,9 +64,9 @@ def render_config(directory, lease):
     return config.replace('route: { cluster: upstream }', 'route: { cluster: upstream, timeout: 0.5s }')
 
 
-def command(*args, capture=True, check=True):
-    result = subprocess.run(args, check=check, text=True, stdout=subprocess.PIPE if capture else None,
-                            stderr=subprocess.PIPE if capture else None, timeout=900)
+def command(*args, capture=True, check=True, input=None, timeout=900):
+    result = subprocess.run(args, check=check, text=True, input=input, stdout=subprocess.PIPE if capture else None,
+                            stderr=subprocess.PIPE if capture else None, timeout=timeout)
     return result.stdout.strip() if capture else ""
 
 
@@ -96,9 +121,13 @@ def main():
     prefix = "ioc-composed-" + secrets.token_hex(6)
     containers = []
     network_created = False
+    control_volume = prefix + '-control'
+    volume_created = False
     try:
         docker("network", "create", prefix)
         network_created = True
+        docker('volume', 'create', control_volume)
+        volume_created = True
         with tempfile.TemporaryDirectory(prefix=prefix) as temp, ExitStack() as controls:
             directory = Path(temp)
             # Envoy's image runs nonroot on some platforms; mount inputs must be traversable.
@@ -125,7 +154,13 @@ def main():
             spec = {"mediation": {"inbound": {"routes": [route(x) for x in ("inbound-allow", "block", "outage", "upstream-reset", "upstream-timeout", "upstream-503")]},
                                   "outbound": {"routes": [route("outbound-allow")]}}}
             (directory / "spec.json").write_text(json.dumps(spec))
-            lease = controls.enter_context(ActivationLease(directory))
+            control = prefix + '-control'
+            containers.append(control)
+            docker('run', '-d', '--name', control, '--network', 'none', '--user', '0:0',
+                   '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+                   '-v', control_volume + ':/control', '--entrypoint', '/bin/sh', images['envoy'],
+                   '-c', 'exec sleep infinity')
+            lease = controls.enter_context(DockerActivationLease(directory, control))
             (directory / 'envoy.yaml').write_text(render_config(directory, lease))
             fixture = run("fixture", images["fixture"], "-p", "127.0.0.1::8080")
             audit_url = endpoint(fixture, 8080) + "/audit-records"
@@ -140,7 +175,8 @@ def main():
             envoy = prefix + "-envoy"
             containers.append(envoy)
             docker("run", "-d", "--name", envoy, "--network", prefix,
-                   "-v", str(directory) + ":/test:ro", "-p", "127.0.0.1::18080", "-p", "127.0.0.1::18081",
+                   "-v", str(directory) + ":/test:ro", '-v', control_volume + ':/control:ro',
+                   "-p", "127.0.0.1::18080", "-p", "127.0.0.1::18081",
                    "-p", "127.0.0.1::19000", *[arg for pair in env.items() for arg in ("-e", "=".join(pair))],
                    images["envoy"], "-c", "/test/envoy.yaml", "--concurrency", "1", "--log-level", "info")
             admin_url = endpoint(envoy, 19000)
@@ -170,6 +206,8 @@ def main():
             result = subprocess.run(["docker", "logs", container], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
             (output / (container.removeprefix(prefix + "-") + ".log")).write_text(result.stdout)
             docker("rm", "-f", container, check=False)
+        if volume_created:
+            docker('volume', 'rm', control_volume, check=False)
         if network_created:
             docker("network", "rm", prefix, check=False)
     print(f"Composed acceptance passed; evidence: {output / 'evidence.json'}", flush=True)

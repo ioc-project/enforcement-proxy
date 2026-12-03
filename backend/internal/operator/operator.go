@@ -21,8 +21,6 @@ type Probe = controller.Probe
 
 type PodProbe = controller.PodProbe
 
-type SHADiCredentialInstaller = controller.SHADiCredentialInstaller
-
 const IdentityConfigLabel = controller.IdentityConfigLabel
 
 var BindingGVK = controller.BindingGVK

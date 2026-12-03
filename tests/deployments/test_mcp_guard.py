@@ -27,7 +27,7 @@ class McpBoundaryTest(unittest.TestCase):
         import helm_deploy
         def command(*args, **kwargs):
             return subprocess.run([str(x) for x in args], input=kwargs.get('data'), capture_output=True, text=True, check=True).stdout
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             with self.subTest(adapter=adapter), patch.dict('os.environ', {'DEMO_ADAPTER': adapter}):
                 _, objects = helm_deploy.render(command, mas_id='test-mas')
                 ui = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels'].get('app') == 'noa-ui')
@@ -41,13 +41,13 @@ class McpBoundaryTest(unittest.TestCase):
         import helm_deploy
         def command(*args, **kwargs):
             return subprocess.run([str(x) for x in args], input=kwargs.get('data'), capture_output=True, text=True, check=True).stdout
-        for adapter in ('envoy','shadi'):
+        for adapter in ('envoy',):
             with self.subTest(adapter=adapter):
                 values=chart_values.values(env={'DEMO_ADAPTER':adapter})
                 _,objects=helm_deploy.render(command,resolved=values)
                 matches=[o for o in objects if o['kind']=='Service' and o['metadata']['name']=='noa-mcp']
                 self.assertEqual(len(matches),1)
-                self.assertEqual(matches[0]['spec']['ports'],[{'name':'http-mcp','port':8001,'targetPort':8002 if adapter=='envoy' else 8001}])
+                self.assertEqual(matches[0]['spec']['ports'],[{'name':'http-mcp','port':8001,'targetPort':8002}])
                 self.assertNotIn('envoy',values['workloads'])
                 pod=next(o for o in objects if o['kind']=='Deployment' and o['spec']['template']['metadata']['labels'].get('app')=='noa-mcp')['spec']['template']['spec']
                 self.assertEqual([c['name'] for c in pod['containers']],['app'])
@@ -72,9 +72,6 @@ class McpBoundaryTest(unittest.TestCase):
                     self.assertEqual(guard['securityContext']['capabilities'],{'drop':['ALL'],'add':['NET_ADMIN','BPF']})
                     self.assertEqual(guard['securityContext']['runAsUser'],0)
                     self.assertFalse(guard['securityContext']['allowPrivilegeEscalation'])
-                else:
-                    self.assertFalse(pod.get('initContainers'))
-                    self.assertEqual(env['SHADI_MCP_HOST_SERVICE'],'noa-mcp-host')
                 for name,workload in values['workloads'].items():
                     if name.startswith('noa') and name!='noa-ui':
                         for container in workload['podSpec']['containers']:
@@ -100,7 +97,7 @@ class McpBoundaryTest(unittest.TestCase):
             fd.unlink()
             self.assertNotEqual(probe().returncode, 0)
 
-    def test_docker_both_adapters_keep_backend_and_receiver_in_single_guarded_namespace(self):
+    def test_docker_envoy_keeps_backend_and_receiver_in_single_guarded_namespace(self):
         import yaml
         base=ROOT/'demos/docker-compose/noa/compose'
         common=yaml.safe_load((base/'compose.yaml').read_text())['services']
@@ -109,7 +106,7 @@ class McpBoundaryTest(unittest.TestCase):
         self.assertEqual(guard['network_mode'],'service:mcp-network')
         self.assertEqual(guard['cap_drop'],['ALL'])
         self.assertEqual(set(guard['cap_add']),{'NET_ADMIN','BPF'})
-        for adapter,receiver in (('envoy','envoy'),('shadi','noa-mcp-host')):
+        for adapter,receiver in (('envoy','envoy'),):
             services=yaml.safe_load((base/('compose.'+adapter+'.yaml')).read_text())['services']
             for name in (receiver,'noa-mcp'):
                 service=services[name]

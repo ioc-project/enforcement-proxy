@@ -50,7 +50,7 @@ class SetupOwnershipTest(unittest.TestCase):
         cluster = Mock(context='ioc-noa-fixture')
         cluster.forward.return_value.__enter__ = Mock(return_value='http://127.0.0.1:49871')
         cluster.forward.return_value.__exit__ = Mock(return_value=False)
-        for adapter in ('envoy','shadi'):
+        for adapter in ('envoy',):
             with patch.object(onboarding, 'bind'), patch.object(onboarding.provisioner, 'provision', return_value='canonical') as provision:
                 self.assertEqual(onboarding.prepare(cluster, 'ioc-noa-demo', '/fixture/artifacts', adapter, {}), 'canonical')
             args, kwargs = provision.call_args
@@ -74,7 +74,7 @@ class SetupOwnershipTest(unittest.TestCase):
             owner.write_text('DEMO_RECOVER_MAS_ID=\n')
             env = settings.environment(owner, {})
             self.assertEqual(env['DEMO_RECOVER_MAS_ID'], '')
-            for adapter in ('envoy', 'shadi'):
+            for adapter in ('envoy',):
                 with patch.object(onboarding, 'bind'), \
                      patch.object(onboarding.provisioner, 'provision', return_value='created') as provision:
                     onboarding.prepare(cluster, 'ioc-noa-demo', temporary, adapter, env)
@@ -99,7 +99,7 @@ class SetupOwnershipTest(unittest.TestCase):
             shutil.copytree(ROOT / 'scripts/lib', root / 'scripts/lib')
             self.assertFalse((root / 'demos/docker-compose').exists())
             self.assertFalse(any(path.is_symlink() for path in native.rglob('*')))
-            for adapter in ('envoy', 'shadi'):
+            for adapter in ('envoy',):
                 env = {'PATH': os.environ['PATH'], 'DEMO_ADAPTER': adapter,
                        'NOA_K8S_LLM_ENV': '/absent/native.env'}
                 result = subprocess.run([sys.executable, str(native / 'runtime/run.py'),
@@ -110,9 +110,8 @@ class SetupOwnershipTest(unittest.TestCase):
             helper = """import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import onboarding, shadi
+import onboarding
 assert Path(onboarding.provisioner.__file__).is_relative_to(Path(sys.argv[1]).resolve().parent)
-assert shadi.build_inputs('mas:pinned')['shadi-mas']['context'] == Path(sys.argv[1]).resolve().parent / 'application'
 """
             result = subprocess.run([sys.executable, '-c', helper, str(native / 'runtime')],
                                     capture_output=True, text=True)
@@ -129,7 +128,7 @@ assert shadi.build_inputs('mas:pinned')['shadi-mas']['context'] == Path(sys.argv
 
         with patch.object(Path, 'read_text', read):
             values = module('chart_values')
-            for adapter in ('envoy', 'shadi'):
+            for adapter in ('envoy',):
                 with self.subTest(adapter=adapter):
                     rendered = values.values(mas_id='fixture-mas', env={'DEMO_ADAPTER': adapter})
                     self.assertIn('config.json', rendered['configs'])

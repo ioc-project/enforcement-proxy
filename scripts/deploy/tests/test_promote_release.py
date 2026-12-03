@@ -42,7 +42,6 @@ class PromotionTest(unittest.TestCase):
         steps = ci['jobs']['container-images']['steps']
         for name, target, image_var in (
             ('Build Docker operator from the shared native build', 'docker-runtime', 'OPERATOR_DOCKER_IMAGE'),
-            ('Build SHADi host from the shared native build', 'shadi-runtime', 'SHADI_HOST_IMAGE'),
         ):
             step = next(s for s in steps if s.get('name') == name)
             self.assertEqual(step['if'], "matrix.image.name == 'operator'")
@@ -69,7 +68,7 @@ class PromotionTest(unittest.TestCase):
     def test_identical_existing_tag_is_idempotent(self):
         with patch.object(p, 'digest', return_value=DIGEST):
             rows = p.plan(manifest(), SHA, '0.0.1-alpha', REPO, CI)
-            self.assertEqual(len(rows), 11)
+            self.assertEqual(len(rows), 8)
             self.assertTrue(all(row['digest'] == DIGEST for row in rows))
 
     def test_green_run_requires_publication_job(self):
@@ -177,5 +176,5 @@ class PromotionTest(unittest.TestCase):
             evidence = json.loads(output.read_text())
             self.assertEqual(evidence['ci_run'], 123)
             self.assertEqual(evidence['ci_attempt'], 2)
-        self.assertEqual(len(tagged), 11)
+        self.assertEqual(len(tagged), 8)
         self.assertFalse(any(':sha-' in reference for reference in reads))

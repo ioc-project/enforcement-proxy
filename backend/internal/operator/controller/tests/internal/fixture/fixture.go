@@ -26,8 +26,6 @@ import (
 	nativeopenshell "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell"
 	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
 	openruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/runtime"
-	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
-	shadiruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi/runtime"
 	optest "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/tests/support/operator"
 )
 
@@ -159,8 +157,6 @@ const OwnerLabel = kube.OwnerLabel
 
 const HashAnnotation = kube.HashAnnotation
 
-const ShadiCredentialEpoch = "ioc.cisco.com/shadi-credential-epoch"
-
 var Object = kube.Object
 
 var BindingName = kube.BindingName
@@ -202,12 +198,6 @@ func Fixture(t *testing.T) (*Reconciler, client.Client, *appsv1.Deployment, *uns
 
 var ParseProfile = envoyadapter.ParseProfile
 
-func ShadiRuntime(r *Reconciler) *shadiruntime.Runtime {
-	return &shadiruntime.Runtime{Client: r, Config: r.Config, Probe: r.Probe, Revoke: func(ctx context.Context, b *unstructured.Unstructured, phase string) error {
-		return (&activation.Writer{Client: r, Config: r.Config}).Write(ctx, b, nil, true, phase)
-	}}
-}
-
 func OpenShellRuntime(r *Reconciler) *openruntime.Runtime {
 	transport, _ := r.Probe.(native.CommandTransport)
 	return &openruntime.Runtime{Client: r, Config: r.Config, Native: &native.Client{Transport: transport}, Revoke: func(ctx context.Context, b *unstructured.Unstructured, phase string) error {
@@ -218,12 +208,6 @@ func OpenShellRuntime(r *Reconciler) *openruntime.Runtime {
 var Hash = common.Hash
 
 var ConfigurationHash = common.ConfigurationHash
-
-var ShadiDirectoryName = shadiadapter.DirectoryName
-
-var CanonicalSHADiVerifier = shadiruntime.Verifier
-
-var CanonicalSHADiTemplate = shadiruntime.Template
 
 var OpenShellService = nativeopenshell.Service
 
