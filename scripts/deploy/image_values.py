@@ -5,21 +5,20 @@
 """Bridge resolved image references to Helm values and read rendered installation images.
 
 Helm merges user YAML. Read its canonical quoted container and protected runtime
-image fields so generated SHADi resources are prepared before adoption too.
+image fields so generated adapter resources are prepared before adoption too.
 """
 import json
 import os
 import re
 import sys
 
-IMAGE_KEYS = {"sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE", "shadi": "SHADI_VERIFIER_IMAGE",
+IMAGE_KEYS = {"sidecar": "SIDECAR_IMAGE", "wasm": "TRACEPARENT_WASM_IMAGE",
               "operator": "OPERATOR_IMAGE", "mcpGuard": "MCP_GUARD_IMAGE",
               "nodeGuard": "NODE_GUARD_IMAGE", "envoyRuntime": "ENVOY_RUNTIME_IMAGE"}
 CONTAINERS = {"install-sidecar": "sidecar",
-              "install-wasm": "wasm", "shadi-verifier": "shadi", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
-RUNTIME_IMAGES = {"SHADI_HOST_IMAGE": "shadiHost", "SHADI_MCP_HOST_IMAGE": "slimMcpHost",
-                  "SHADI_VERIFIER_IMAGE": "shadi", "MCP_GUARD_IMAGE": "mcpGuard",
-                  "IOC_NODE_GUARD_IMAGE": "nodeGuard", "OPENSHELL_MIDDLEWARE_IMAGE": "openshellMiddleware",
+              "install-wasm": "wasm", "operator": "operator", "mcp-ingress-guard": "mcpGuard"}
+RUNTIME_IMAGES = {"MCP_GUARD_IMAGE": "mcpGuard",
+                  "OPENSHELL_MIDDLEWARE_IMAGE": "openshellMiddleware",
                   "OPENSHELL_CLIENT_IMAGE": "openshellClient", "OPENSHELL_GATEWAY_IMAGE": "openshellGateway",
                   "OPENSHELL_SANDBOX_IMAGE": "openshellSandbox", "OPENSHELL_SUPERVISOR_IMAGE": "openshellSupervisor"}
 
@@ -77,8 +76,7 @@ def references(rendered):
                 # controller helper to leave room for RBAC suffixes.
                 component = None
                 continue
-            suffix = {"shadi": "-shadi",
-                      "sidecar": "-proxy", "wasm": "-proxy", "mcpGuard": "-proxy"}[component]
+            suffix = {"sidecar": "-proxy", "wasm": "-proxy", "mcpGuard": "-proxy"}[component]
             if deployment_name != suffix.removeprefix("-"):
                 if not deployment_name.endswith(suffix):
                     raise ValueError("unexpected enforcement Deployment name: " + deployment_name)

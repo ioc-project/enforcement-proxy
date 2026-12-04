@@ -118,8 +118,7 @@ python3 scripts/integration/node_guard/native_campaign.py \
 An optional independently instrumented hostNetwork TCP/UDP sink can be included
 with `--node-sink-namespace`, `--node-sink-pod`, `--node-tcp-port` and
 `--node-udp-port`. Its container is named `receiver`, writes `/tmp/counts.json`
-with `tcp` and `udp` counters, and returns `ok` to a TCP payload. This campaign
-used the dedicated synthetic SHADi platform sink on the same disposable node.
+with `tcp` and `udp` counters, and returns `ok` to a TCP payload.
 The driver verifies sink liveness from the trusted CF fixture and then requires
 no counter change for contained application probes. Without that option, node
 endpoint probes have the narrower limitation of no independent node counter.
@@ -144,17 +143,6 @@ objects, binding/Pod snapshots, relevant proxy logs/config dumps and kernel rule
 readback under ignored `integration-results/.../native-kubernetes/`. State failed
 attempts and incomplete cases explicitly. Do not report source/unit tests as live
 platform success or synthetic CF behavior as real CF/CE/OXP/model qualification.
-
-## SHADi IPC platform control
-
-`shadi_campaign.py` exercises a selected synthetic trusted transport, exact signed
-startup barrier, designated-group IPC and independent Pod/node/loopback receiver
-counters in the same authorized disposable lab. The sole existing installer must
-already select its namespace and immutable fixture transport image. It does not
-install or reconfigure the CNI itself. See the
-[2026-11-18 scope and evidence](../../../deployments/node-guard/README.md#evidence-and-qualification).
-This is a synthetic transport/kernel control; Rust unit evidence is separate,
-and it is not full SLIM/CFN/NOA qualification.
 
 ## Ownership and cleanup
 

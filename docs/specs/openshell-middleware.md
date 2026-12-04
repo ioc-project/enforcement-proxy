@@ -49,7 +49,7 @@ See [v0.1.6 configuration](https://docs.nvidia.com/openshell/v0.1.6/how-it-works
 ## Authorization and evidence
 
 `HTTP_REQUEST/PRE_CREDENTIALS` runs after OpenShell network/L7 admission and before credentials or
-upstream transmission. The Go middleware calls the same CF client, mediation core and volatile audit queue as Envoy and SHADi.
+upstream transmission. The Go middleware calls the same CF client, mediation core and volatile audit queue as Envoy.
 Only explicit CF ALLOW permits forwarding. Denial, unsupported actions, invalid references,
 timeouts and errors deny. Generated registrations select `on_error: fail_closed`; the middleware
 does not implement a second decision engine or forward requests itself.
@@ -90,7 +90,7 @@ The common bounded volatile queue and committed-receipt checks apply. There is n
 Conversion preserves separate request/sandbox/evaluation/activity IDs, response linking, bounded
 capture and local admission rejection without fabricated activity references. Authorization keeps
 unknown application/upstream states; response observations remain separate from decisions.
-Middleware records are never relabeled as SHADi or proof of completed receiver execution.
+Middleware records are never relabeled as another adapter or proof of completed receiver execution.
 
 Codec tests cover authorization, local rejection and linked responses. The runtime TLS/JWT test
 uses the real append client and queue with a CF contract receiver. The opt-in NOA verifier now
@@ -169,11 +169,11 @@ not receive the Docker socket, signer, middleware keys or installation state.
 Keep the flavor boundary narrow: OpenShell owns transport authentication, sandbox/policy
 translation and middleware mapping. Authorization, CF configuration/client, capture, direct audit
 delivery and controller reconciliation remain shared. The NOA Docker profile uses the same CF/SCOPE
-infrastructure as Envoy and SHADi, with CFN as sole audit persistence owner. One protected owner
+infrastructure as Envoy, with CFN as sole audit persistence owner. One protected owner
 file, canonical identity input and controller installation survive adapter switches; only
 adapter/workload resources are retired. Middleware audit variants use the published CFN contract.
 Native OpenShell generation files are separate from application PKI
-artifacts so switching to Envoy/SHADi does not create unused credentials or relax key-loss checks.
+artifacts so switching to Envoy does not create unused credentials or relax key-loss checks.
 
 The Docker demo supports both owned bootstrap and external canonical YAML attachment through
 the [automatic setup contract](adapter-setup.md#canonical-input-and-native-projections). External attachment has

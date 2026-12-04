@@ -61,30 +61,6 @@ class NativeWorkloads(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'immutable'):
             workloads.configure({'images': {}}, {}, activate=True)
 
-    def test_shadi_declares_only_operator_host_integration_facts(self):
-        actual = configure('shadi')
-        coordinator, worker, mcp = (actual['application'][r] for r in ('coordinator', 'worker', 'mcp'))
-        self.assertEqual(environment(coordinator)['SHADI_HOST_SERVICE'], 'coordinator-host')
-        self.assertEqual(environment(coordinator)['A2A_HTTP_URLS'], '{"worker":"http://worker:8000/message:send"}')
-        self.assertEqual(environment(worker)['SHADI_MCP_HOST_SERVICE'], 'worker-mcp')
-        self.assertEqual(environment(worker)['SHADI_MCP_TOOLS'], '["normalize_text"]')
-        self.assertEqual(environment(mcp)['SHADI_MCP_HOST_SERVICE'], 'mcp-host')
-        self.assertEqual(coordinator['servicePorts'][0]['targetPort'], 18080)
-        self.assertEqual(mcp['servicePorts'][0]['targetPort'], 8001)
-        for workload in actual['application'].values():
-            pod = workload['podSpec']
-            self.assertEqual(pod['securityContext']['fsGroup'], 65532)
-            self.assertEqual(pod['securityContext']['runAsUser'], 10001)
-            app = pod['containers'][0]
-            self.assertEqual(app['securityContext']['runAsUser'], 10001)
-            for probe in ('startupProbe', 'readinessProbe', 'livenessProbe'):
-                check = app[probe]['exec']['command'][-1]
-                self.assertIn("proc / 'net/tcp'", check)
-                self.assertNotIn('urlopen', check)
-            self.assertEqual(pod['volumes'], [{'name': 'tmp', 'emptyDir': {}}])
-            self.assertNotIn('initContainers', pod)
-            self.assertNotIn('SHADI_PEERS', environment(workload))
-            self.assertEqual(workload['podAnnotations'], {'sidecar.istio.io/inject': 'false'})
 
     def test_staging_is_inert_and_configuration_does_not_mutate_input(self):
         source = {'images': {'example-mas': 'local:dev'}, 'workloads': {'platform': {'replicas': 1}}}
@@ -112,7 +88,7 @@ class NativeWorkloads(unittest.TestCase):
         self.assertFalse(any(p.is_symlink() for p in app.rglob('*')))
         self.assertNotIn('docker-compose', (app / 'Dockerfile').read_text())
         self.assertIn('MCP_SERVER_HOST', (app / 'example_mas/__main__.py').read_text())
-        for name in ('app.py', 'observation.py', 'transport.py', 'config.py', 'mcp_stdio.py'):
+        for name in ('app.py', 'observation.py', 'transport.py', 'config.py'):
             self.assertEqual((app / 'example_mas' / name).read_bytes(),
                              (ROOT / 'demos/docker-compose/example-mas/application/example_mas' / name).read_bytes())
 
@@ -152,16 +128,6 @@ class NativeRender(unittest.TestCase):
         accounts = {o['metadata']['name'] for o in objects if o['kind'] == 'ServiceAccount'}
         self.assertTrue(set(workloads.ROLES) <= accounts)
 
-    def test_shadi_render_leaves_hosts_and_policies_to_public_operator(self):
-        objects = self.render('shadi')
-        self.assertFalse(any(o['kind'] in {'NetworkPolicy', 'PeerAuthentication', 'AuthorizationPolicy'} for o in objects))
-        deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
-        for role in workloads.ROLES:
-            template = deployments['ioc-scale-demo-example-mas-' + role]['spec']['template']
-            self.assertNotIn('istio.io/rev', template['metadata']['labels'])
-            self.assertEqual(template['metadata']['annotations'], {'sidecar.istio.io/inject': 'false'})
-            self.assertEqual([c['name'] for c in template['spec']['containers']], ['app'])
-        self.assertFalse(any(name.endswith('-host') or name.endswith('-verifier') for name in deployments))
 
 
 if __name__ == '__main__':

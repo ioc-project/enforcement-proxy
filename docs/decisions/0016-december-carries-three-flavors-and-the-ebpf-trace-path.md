@@ -1,5 +1,10 @@
 # 0016 — December carries three flavors and the eBPF trace path
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-08-14. **Re-targets the delivery scope** set on 2026-07-30 in the
 [charter](../charter.md), the [roadmap](../roadmap.md) and the
 [architecture of record](../architecture.md). · Does **not** change the six-flavor set in
@@ -113,7 +118,7 @@ they are not the target of the first delivery.
 - **Cilium is alone in January, and its open disagreement is no longer urgent.** `-gxf` — whether
   Cilium mediates or only observes — keeps its January horizon. Nothing in this ADR settles it.
 - **SLIM's group topologies leave the December prototype, so L9 group episodes are not enforced in
-  it.** [`../specs/slim-mediation.md`](../specs/slim-mediation.md) specifies point-to-point/SLIMRPC
+  it.** [`../specs/slim-mediation.md`](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md) specifies point-to-point/SLIMRPC
   and group channels together; only the first half is December. The demo (`-58t`) cannot claim
   enforcement of L9 group episodes over SLIM, and should not be written as though it can.
 - **The charter's commitment grows, and the record is kept.** This is the mirror of

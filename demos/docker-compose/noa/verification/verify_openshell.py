@@ -24,7 +24,7 @@ from openshell_evidence import (AGENTS, PROTECTED, native_reference, validate_al
                                validate_cf_outage, validate_concurrent)
 from openshell_identity import OpenShellIdentity
 import verify as native
-from shadi_audit import audit_records as cfn_audit_records
+from audit import audit_records as cfn_audit_records
 
 ROOT = Path(__file__).resolve().parents[4]
 DEMO = ROOT / 'demos/docker-compose/noa'

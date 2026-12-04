@@ -58,6 +58,8 @@ def _retired_openshell_binding(binding):
 
 def grants_ready(source, objects, supplied, adapter, now=None):
     """Check a read-only API snapshot; partial unsupported coverage stays explicit."""
+    if adapter not in ("envoy", "openshell"):
+        return False
     now = now or datetime.now(timezone.utc)
     if adapter == "openshell":
         import openshell_runtime
@@ -101,7 +103,7 @@ def grants_ready(source, objects, supplied, adapter, now=None):
             and o["spec"].get("masUID") == source_uid
             and not _retired_openshell_binding(o)
         ]
-        expected = required if adapter == "envoy" else {"example-mas-identities"}
+        expected = required
         if (
             len(bindings) != len(expected)
             or {b["spec"]["workloadName"] for b in bindings} != expected
@@ -128,13 +130,7 @@ def grants_ready(source, objects, supplied, adapter, now=None):
                 <= now
             ):
                 return False
-            names = (
-                {spec["workloadName"]}
-                if adapter == "envoy"
-                else required | {meta["name"] + "-verifier"}
-            )
-            if adapter == "shadi" and spec.get("deploymentUID") != source_uid:
-                return False
+            names = {spec["workloadName"]}
             admitted = {}
             for name in names:
                 deployment = deployments[name]

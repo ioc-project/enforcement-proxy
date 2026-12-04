@@ -53,7 +53,7 @@ func TestPublishedAuditConversionPreservesAllVariants(t *testing.T) {
 
 	for _, response := range []bool{false, true} {
 		r := auditVariants()[1]
-		r.Authorization = nil
+		r.MiddlewareAuthorization = nil
 		r.Protocol, r.Route = "http", "/rpc"
 		ctx := req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: "request", GatewayID: "gateway", SandboxID: "sandbox", Method: "POST", Scheme: "https", Host: "tool.example", Path: "/rpc", Port: 443}
 		if response {

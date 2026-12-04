@@ -39,24 +39,6 @@ const (
 	UpstreamCompleted   UpstreamState = "completed"
 )
 
-type AuthorizationContext struct {
-	EvaluationID string `json:"evaluation_id"`
-	MessageID    string `json:"message_id"`
-	SendTraceID  string `json:"send_trace_id"`
-	SendSpanID   string `json:"send_span_id"`
-	LatencyMs    int64  `json:"latency_ms"`
-}
-
-type ResponseObservation struct {
-	AuthorizationRecordID string               `json:"authorization_record_id"`
-	Authorization         AuthorizationContext `json:"authorization"`
-	StartedAt             time.Time            `json:"started_at"`
-	CompletedAt           time.Time            `json:"completed_at"`
-	ResponseForm          *CapturedForm        `json:"response_form,omitempty"`
-	ErrorCode             string               `json:"error_code,omitempty"`
-	LatencyMs             int64                `json:"latency_ms"`
-}
-
 // MiddlewareContext identifies the OpenShell request observed by the supervisor.
 // It is not an assertion of receiver execution or a substitute for OTel context.
 type MiddlewareContext struct {
@@ -126,8 +108,6 @@ type Record struct {
 	DecidingCFIdentity            string
 	DegradationReason             string
 	UpstreamInvocation            UpstreamState
-	Authorization                 *AuthorizationContext
-	ResponseObservation           *ResponseObservation
 	MiddlewareAuthorization       *MiddlewareAuthorization
 	MiddlewareResponseObservation *MiddlewareResponseObservation
 }

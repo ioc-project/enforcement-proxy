@@ -63,7 +63,7 @@ def resolve(cluster, env):
             or value["version"] != 1
             or value["context"] != cluster.context
             or value["namespace"] != NAMESPACE
-            or value["adapter"] not in ("envoy", "shadi", "openshell")
+            or value["adapter"] not in ("envoy", "openshell")
             or not isinstance(value["identityFile"], str)
             or not Path(value["identityFile"]).is_absolute()
         ):
@@ -213,13 +213,6 @@ def operator(cluster, images, env, ids):
     runtime = settings.runtime(env, adapter)
     if adapter == "envoy":
         runtime["MCP_GUARD_IMAGE"] = images["mcp-guard"]
-        runtime["OTEL_SERVICE_NAME"] = ids["mas_id"]
-    elif adapter == "shadi":
-        runtime.update(
-            SHADI_HOST_IMAGE=images["shadi-host"],
-            SHADI_MCP_HOST_IMAGE=images["slim-mcp-host"],
-            SHADI_VERIFIER_IMAGE=images["shadi-verifier"],
-        )
     tag = images["operator"].split("@sha256:")[1][:16]
     native_images.tag(
         cluster, command, images["operator"], "localhost:5000/operator:" + tag
@@ -243,7 +236,7 @@ def operator(cluster, images, env, ids):
             "identities": {SOURCE: identity.entry(ids, adapter)},
         },
     }
-    if adapter in ("envoy", "shadi"):
+    if adapter == "envoy":
         values["nodeGuard"] = settings.node_guard_values(images, env, adapter)
         runtime.update(IOC_NODE_GUARD_IMAGE=values["nodeGuard"]["image"],
                        IOC_NODE_GUARD_PUBLIC_KEY=env["EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY"])
@@ -324,7 +317,7 @@ def prepared(cluster, ids, adapter):
                 for c in b.get("status", {}).get("conditions", [])
             )
         }
-        ready = bool(patched) if adapter == "shadi" else expected.keys() <= patched
+        ready = expected.keys() <= patched
         for name, member in expected.items():
             value = json.loads(
                 cluster.kubectl(
@@ -656,7 +649,7 @@ def main():
             "execution-containers",
         ),
     )
-    parser.add_argument("--adapter", choices=("envoy", "shadi", "openshell"))
+    parser.add_argument("--adapter", choices=("envoy", "openshell"))
     parser.add_argument("--infra", default="mini-kube")
     args = parser.parse_args()
     if args.infra != "mini-kube":
@@ -672,7 +665,7 @@ def main():
         selected = (
             source["data"]["adapter"] if source else env.get("DEMO_ADAPTER", "envoy")
         )
-        if selected not in ("envoy", "shadi", "openshell"):
+        if selected not in ("envoy", "openshell"):
             raise ValueError("Protected lifecycle adapter is invalid")
         if args.adapter and args.adapter != selected:
             raise ValueError(
@@ -737,8 +730,8 @@ def main():
     if args.adapter:
         env["DEMO_ADAPTER"] = args.adapter
     env.setdefault("DEMO_ADAPTER", "envoy")
-    if env["DEMO_ADAPTER"] not in ("envoy", "shadi", "openshell"):
-        raise ValueError("Minikube adapter must be envoy, shadi or openshell")
+    if env["DEMO_ADAPTER"] not in ("envoy", "openshell"):
+        raise ValueError("Minikube adapter must be envoy or openshell")
     if env.get("DEMO_BOOTSTRAP", "yes") not in ("yes", "no"):
         raise ValueError("bootstrap must be yes or no")
     ids = identity.load(path) if path else None

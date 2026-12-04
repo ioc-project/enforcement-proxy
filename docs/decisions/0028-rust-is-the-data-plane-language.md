@@ -1,5 +1,10 @@
 # 0028 — Rust is the data-plane language; Go is the control plane and the BFF
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** **Superseded by [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md)**
 2026-09-10 on the data-plane language boundary. [0029](0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)
 remains accepted and unchanged. This file remains the record of the Rust option and its costs.

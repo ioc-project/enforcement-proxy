@@ -1,6 +1,10 @@
 # 0041 - SHADi sender verifier replaces the SLIM relay
 
-**Status:** Accepted - 2026-10-07, implementation plan approved by Corentin.
+> **Retired - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) supersedes
+> this SHADi/SLIM implementation commitment. The rationale and dated evidence below
+> are historical, not current support or a postponed release. Envoy and OpenShell remain.
+
+**Status:** Superseded by [0051](0051-retire-shadi-flavor-for-oss.md) on 2026-12-03. Originally accepted - 2026-10-07, implementation plan approved by Corentin.
 **Amends:** [0010](0010-slim-mediation-endpoint-flavor.md),
 [0025](0025-the-agentbridge-mediates-with-slim-alone.md),
 [0026](0026-the-agentbridge-has-two-mediation-modes.md),
@@ -62,7 +66,7 @@ Delete the old relay runtime and its exclusive CI/dependencies only after those
 replacement gates pass. Until then, retained legacy code is a migration fallback,
 not evidence that native MCP remains part of the new sender flavor.
 
-Contract: [SHADi sender authorization](../specs/shadi-verifier.md).
+Contract: [SHADi sender authorization](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/shadi-verifier.md).
 
 **Implementation evidence, 2026-10-08:** Financial, SRE, NOA ingress and NOA
 internal A2A passed real CF/OXP qualification, including denial/outage checks and

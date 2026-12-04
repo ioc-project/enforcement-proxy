@@ -42,8 +42,8 @@ def _identifier(value):
 
 def load_deployment_identity(adapter, path=None, *, project=None, platform="docker", namespace=None):
     """Require exact Compose references; never resolve CFN records or display names."""
-    if adapter not in ("envoy", "shadi", "openshell"):
-        raise ValueError("adapter must be envoy, shadi or openshell")
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("adapter must be envoy or openshell")
     if path is None:
         directory = Path(os.getenv("DEMO_IDENTITY_DIRECTORY", str(DEMO_ROOT / ".local/automatic")))
         path = os.getenv("RUNTIME_IDENTITY_FILE") or directory / "identities.json"
@@ -112,7 +112,7 @@ def load_deployment_identity(adapter, path=None, *, project=None, platform="dock
         aliases["noa-llm"] = _identifier(providers[0].get("agent_id"))
     if len(set(value for alias, value in aliases.items() if alias != "noa-mcp")) != len(aliases) - 1:
         raise ValueError("authoritative identity reuses a canonical ID across distinct demo roles")
-    if platform == "docker" or adapter == "shadi":
+    if platform == "docker":
         aliases["noa-planner"] = aliases["noa-moderator"]
     return DeploymentIdentity(mas_id, aliases)
 

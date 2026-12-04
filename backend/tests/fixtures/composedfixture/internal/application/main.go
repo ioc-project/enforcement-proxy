@@ -46,9 +46,6 @@ func (f *fixture) GetDisposition(_ context.Context, in *cfpb.GetDispositionReque
 	if p.GetMasId() != "fixture-mas" || p.GetSourceAgentId() != "fixture-source" || p.GetTraceId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "unexpected fixture references")
 	}
-	if in.GetExtra()["ioc.adapter"] == "shadi_verifier" && in.GetExtra()["ioc.observe.event_id"] != "event-"+p.GetTraceId() {
-		return nil, status.Error(codes.InvalidArgument, "missing SHADi event reference")
-	}
 	f.mu.Lock()
 	f.cf[p.GetDestinationAgentId()]++
 	f.mu.Unlock()

@@ -14,13 +14,8 @@ SPDX-License-Identifier: Apache-2.0
 {{- end }}
 {{- if empty .Values.operator.workloadNamespaces }}{{ fail "workloadNamespaces must explicitly select adoption namespaces" }}{{ end -}}
 {{- $cf := required "runtime.CF_ENFORCEMENT_ADDRESS is required" .Values.operator.runtime.CF_ENFORCEMENT_ADDRESS -}}
-{{- if eq (toString .Values.operator.runtime.BOUNDARY_ACTIVITY_ENABLED) "true" -}}
-{{- $collector := required "runtime.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT references an existing Collector" .Values.operator.runtime.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT -}}
-{{- end -}}
-{{- if not .Values.operator.development.allowInsecure -}}
-{{- range $key := list "CF_ENFORCEMENT_ALLOW_PLAINTEXT" "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL" -}}
-{{- if ne (toString (index $.Values.operator.runtime $key)) "false" }}{{ fail (printf "%s requires development.allowInsecure" $key) }}{{ end -}}
-{{- end -}}
+{{- if and (not .Values.operator.development.allowInsecure) (ne (toString .Values.operator.runtime.CF_ENFORCEMENT_ALLOW_PLAINTEXT) "false") -}}
+{{- fail "CF_ENFORCEMENT_ALLOW_PLAINTEXT requires development.allowInsecure" -}}
 {{- end -}}
 apiVersion: v1
 kind: ConfigMap
@@ -34,9 +29,15 @@ data:
   OPENSHELL_GATEWAY_SERVICE_ACCOUNT: {{ printf "%s-openshell-gateway" (include "operator.name" .) | quote }}
   OPENSHELL_SANDBOX_SERVICE_ACCOUNT: {{ printf "%s-openshell-sandbox" (include "operator.name" .) | quote }}
   {{- end }}
+  {{- /* Old chart defaults survive --reuse-values even without a SHADi installation. */}}
+  {{- $retiredDefaults := dict "SHADI_IDENTITY_BINARY" "/usr/local/bin/ioc-shadi-identity" "SHADI_HOST_IMAGE" "" "SHADI_MCP_HOST_IMAGE" "" "SHADI_VERIFIER_IMAGE" "" }}
   {{- range $key, $value := .Values.operator.runtime }}
+  {{- if or (hasPrefix "SHADI_" $key) (hasPrefix "SLIM_MCP_" $key) }}
+  {{- if not (and (hasKey $retiredDefaults $key) (kindIs "string" $value) (eq (toString $value) (get $retiredDefaults $key))) }}{{ fail "SHADi and SLIM-MCP runtime settings are no longer supported" }}{{ end }}
+  {{- else }}
   {{- if has $key (list "OPENSHELL_CNI_QUALIFIED" "OPENSHELL_GATEWAY_SERVICE_ACCOUNT" "OPENSHELL_SANDBOX_SERVICE_ACCOUNT") }}{{ fail "OpenShell qualification and ServiceAccounts are chart-owned policy" }}{{ end }}
   {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
   {{- end }}
 
 {{- end }}

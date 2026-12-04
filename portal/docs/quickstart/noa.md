@@ -17,9 +17,8 @@ request carrying sensitive data (card numbers, passport numbers, credential assi
 on a governed path is blocked by a CF decision before it reaches its destination; and with CF
 stopped, governed calls fail closed.
 
-The [coverage table](#coverage-in-this-demo) matters: Docker SHADi governs A2A and
-experimental native MCP, not LLM calls. Native Kubernetes SHADi has a separate provider
-mediator. Neither profile adds an external receiver authorization gate.
+The [coverage table](#coverage-in-this-demo) distinguishes selected HTTP mediation from
+ungated ingress and opaque traffic. Only Envoy and OpenShell are supported.
 
 ## 1. Prerequisites
 
@@ -100,8 +99,8 @@ Re-activate it in a new terminal. This keeps demo dependencies out of the system
     `export GOMODCACHE="$NOA_K8S_GO_MODULE_CACHE"` before `go mod download` and the
     demo commands, so local builds and ABI qualification use the same populated cache.
 
-    **Envoy and SHADi require node-guard preparation before `up`.** Follow the
-    [native preparation steps](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/README.md#prepare-the-native-node-guard-envoyshadi)
+    **Envoy requires node-guard preparation before `up`.** Follow the
+    [native preparation steps](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/README.md)
     to start the cluster, create its signing Secret, and set
     `NOA_K8S_NODE_GUARD_PUBLIC_KEY`, `NOA_K8S_NODE_GUARD_SIGNING_SECRET`,
     `NOA_K8S_NODE_GUARD_CONFLIST` and `NOA_K8S_NODE_GUARD_DNS_IPS` in the same `.env`.
@@ -154,34 +153,6 @@ workloads; `verify` runs the acceptance drivers.
     For Kubernetes use `infra=mini-kube`; `mcp-verify` runs the focused MCP checks
     without a model receiver or outage opt-in, but does not qualify the full profile.
 
-=== "SHADi / AgentBridge"
-
-    ```sh
-    make demo name=noa adapter=shadi infra=docker action=doctor
-    make demo name=noa adapter=shadi infra=docker
-    make demo name=noa adapter=shadi infra=docker action=verify
-    # Optional focused native MCP check:
-    make demo name=noa adapter=shadi infra=docker action=mcp-verify
-    ```
-
-    This experimental profile uses upstream SHADi for A2A and a pinned, unmerged
-    `slim-mcp-rust` fork for native MCP. Both host implementations are in this
-    repository's `main`; no separate branch checkout is needed. See the
-    [flavor page](../flavors/shadi.md) for dependency pins and limits.
-
-    `verify` checks sender decisions and linked replies, independent execution evidence,
-    MCP allow/block cases and fail-closed behavior. It temporarily interrupts CFN/SCOPE
-    and the managed verifier; coordinate with other users of the stack. Docker LLM
-    execution remains outside enforcement coverage.
-
-    For Kubernetes use `infra=mini-kube` with `doctor`, `up` and `verify` after
-    native node-guard preparation. SHADi's native `verify` includes MCP checks;
-    the standalone native `mcp-verify` action currently supports only OpenShell.
-    The native profile adds application isolation and a separate provider mediator;
-    Docker results do not qualify that boundary. Follow the
-    [native guide](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/README.md)
-    and inspect the verification evidence for the deployed revision.
-
 Useful options: `images=pull` uses published enforcement images instead of building them,
 `build=false` reuses images you already built, and `make demo-help` lists every action.
 
@@ -195,7 +166,7 @@ terminal with the same `PYTHON`, `NOA_K8S_PROFILE` and `KUBECONFIG` settings:
 make demo name=noa adapter=envoy infra=mini-kube action=port-forward
 ```
 
-Use `adapter=openshell` or `adapter=shadi` when that is the selected flavor. Ctrl-C stops only the
+Use `adapter=openshell` when that is the selected flavor. Ctrl-C stops only the
 port-forwards, not the workloads. The native `run` action combines startup,
 verification and port-forwarding; explicit `up`, `verify` and `port-forward` keep
 those stages separate.
@@ -211,8 +182,8 @@ those stages separate.
    delegated, sent to the tool or sent to the model on a governed path, the demo CE's content rule returns
    **block** and the call never reaches its destination.
 3. Inspect the decisions in CFN using the canonical MAS, source and destination IDs.
-   SHADi's authorization record carries the decision; its linked host observation
-   reports application/reply evidence separately.
+   OpenShell authorization and linked supervisor response observations are distinct
+   records, neither of which alone establishes receiver execution.
 
 `verify` automates this. For Envoy it checks the UI-to-moderator flow, delegation to all
 three specialists, real MCP and model execution and native telemetry; a sensitive
@@ -238,8 +209,7 @@ make demo name=noa adapter=envoy infra=docker build=false
 ```
 
 `build=false` is a reuse option, not first-time setup: building Envoy does not build
-the OpenShell or SHADi image sets. Use `adapter=shadi` to switch to the experimental
-sender hosts with the same identities. Rebuild after relevant source changes.
+the OpenShell image set. Rebuild after relevant source changes.
 For Kubernetes, keep `infra=mini-kube` on every command and use a profile compatible
 with the selected adapters; omitting `infra` selects Docker, not your active Kubernetes demo.
 The OpenShell verification prerequisites described above still apply after switching.
@@ -271,7 +241,6 @@ unrelated Docker objects.
 |---|---|---|
 | Sidecar (Envoy) | Outbound A2A, MCP and model calls | UI-to-caller HTTP ingress |
 | OpenShell | Selected HTTP/1.x A2A sends, MCP `tools/call` and model requests from five sandboxes (moderator, three specialists, MCP server) | Browser ingress; `noa` is routing-only |
-| SHADi / AgentBridge (experimental) | A2A sender authorization and experimental native MCP `tools/call`; native Kubernetes also has a separate provider mediator | External receiver authorization, MCP discovery, group traffic, browser ingress; Docker LLM calls |
 
 Demo results qualify their recorded revision and local environment. They are not
 production qualification and do not show that an arbitrary MAS works without changes.

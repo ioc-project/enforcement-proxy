@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,7 +35,6 @@ type ReplicaExpansion struct {
 	EnvoyContainment *DockerEnvoyContainment
 	Model            ComposeModel
 	ReplicaSources   map[string]string
-	HostSources      map[string]string
 	Slots            map[string][]ReplicaSlot
 	Startup          map[string]DockerStartupFence
 	Services         map[string]map[string]any
@@ -146,7 +144,7 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 	if opts.Bootstrap != "posix" || !contract.Component(opts.Installation) || opts.Epoch == "" || !contract.ServiceName(opts.GatewayService) {
 		return nil, errors.New("explicit qualified posix bootstrap and installation scope required")
 	}
-	exp := &ReplicaExpansion{Model: ComposeModel{Name: model.Name, Services: map[string]ComposeService{}, Networks: map[string]ComposeNetworkDefinition{}}, ReplicaSources: map[string]string{}, HostSources: map[string]string{}, Slots: map[string][]ReplicaSlot{}, Startup: map[string]DockerStartupFence{}, Services: map[string]map[string]any{}, Files: map[string][]byte{}, Volumes: map[string]any{}}
+	exp := &ReplicaExpansion{Model: ComposeModel{Name: model.Name, Services: map[string]ComposeService{}, Networks: map[string]ComposeNetworkDefinition{}}, ReplicaSources: map[string]string{}, Slots: map[string][]ReplicaSlot{}, Startup: map[string]DockerStartupFence{}, Services: map[string]map[string]any{}, Files: map[string][]byte{}, Volumes: map[string]any{}}
 	for name, service := range model.Services {
 		exp.Model.Services[name] = cloneComposeService(service)
 	}
@@ -154,7 +152,6 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 		exp.Model.Networks[name] = definition
 	}
 	owners := map[string]int{}
-	hostOwners := map[string]string{}
 	for _, identity := range ids.Workloads {
 		platform, project, err := declaration.ParseWorkloadRef(identity.Reference)
 		if err != nil || platform != "docker" || project != model.Name {
@@ -176,20 +173,6 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 			return nil, errors.New("scaled workloads cannot retain fixed IP addresses; independent replica endpoints are required")
 		}
 		owners[name] = count
-		for _, setting := range []string{"SHADI_HOST_SERVICE", "SHADI_RECEIVER_SERVICE", "SHADI_MCP_HOST_SERVICE"} {
-			if host := original.Environment[setting]; host != "" {
-				if !contract.ServiceName(host) || host == name || host == opts.GatewayService {
-					return nil, errors.New("invalid scoped trusted host association")
-				}
-				if prior, exists := hostOwners[host]; exists && prior != name {
-					return nil, errors.New("trusted host belongs to multiple logical workloads")
-				}
-				if _, ok := model.Services[host]; !ok {
-					return nil, errors.New("trusted host service is absent")
-				}
-				hostOwners[host] = name
-			}
-		}
 	}
 	if gateway, exists := model.Services[opts.GatewayService]; exists {
 		count, err := ReplicaCount(gateway)
@@ -197,31 +180,10 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 			return nil, errors.New("one adapter gateway instance is required per MAS")
 		}
 	}
-	for host, owner := range hostOwners {
-		service := model.Services[host]
-		if owners[owner] > 1 && service.NetworkMode != "" && service.NetworkMode != "service:"+owner {
-			return nil, errors.New("scaled trusted hosts require their own replica workload namespace")
-		}
-		if owners[owner] > 1 && replicaStaticAddress(service) {
-			return nil, errors.New("scaled trusted hosts cannot retain fixed IP addresses")
-		}
-
-		if service.Scale != nil || service.Deploy.Replicas != nil {
-			count, err := ReplicaCount(service)
-			if err != nil || count != owners[owner] {
-				return nil, errors.New("trusted host replicas must match their declared application owner")
-			}
-		}
-	}
 	if _, exists := owners[opts.GatewayService]; exists {
 		return nil, errors.New("adapter component cannot independently claim an application identity")
 	}
-	for host := range hostOwners {
-		if _, exists := owners[host]; exists {
-			return nil, errors.New("trusted host cannot claim an independent application identity")
-		}
-	}
-	// Build the complete slot map before rewiring dependencies or shared IPC.
+	// Build the complete slot map before rewiring dependencies.
 	for _, original := range contract.SortedNames(owners) {
 		count := owners[original]
 		for index := 0; index < count; index++ {
@@ -239,46 +201,11 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 			exp.OriginalServices = append(exp.OriginalServices, original)
 		}
 	}
-	for _, host := range contract.SortedNames(hostOwners) {
-		owner := hostOwners[host]
-		for _, appSlot := range exp.Slots[owner] {
-			service := host
-			if len(exp.Slots[owner]) > 1 {
-				service = replicaServiceName(opts.Installation, host, appSlot.Index)
-				if _, collision := model.Services[service]; collision {
-					return nil, errors.New("managed host replica service name collision")
-				}
-				exp.HostSources[service] = host
-			}
-			exp.Slots[host] = append(exp.Slots[host], ReplicaSlot{Service: service, Original: host, Index: appSlot.Index})
-		}
-		if len(exp.Slots[owner]) > 1 {
-			exp.OriginalServices = append(exp.OriginalServices, host)
-		}
-	}
 	all := map[string][]ReplicaSlot{}
 	for name, slots := range exp.Slots {
 		all[name] = slots
 	}
 	all[opts.GatewayService] = []ReplicaSlot{{Service: opts.GatewayService, Original: opts.GatewayService, Index: 0}}
-	ipc := map[string]map[int]map[string]string{}
-	for original, slots := range exp.Slots {
-		if _, app := owners[original]; !app {
-			continue
-		}
-		ipc[original] = map[int]map[string]string{}
-		for _, slot := range slots {
-			ipc[original][slot.Index] = map[string]string{}
-
-			for _, volume := range model.Services[original].Volumes {
-				if volume.Type == "volume" && (volume.Target == "/run/host" || volume.Target == "/run/mcp") {
-					name := "ioc-ipc-" + contract.ShortHash(opts.Installation + "|" + original + "|" + strconv.Itoa(slot.Index) + "|" + volume.Source)[:20]
-					ipc[original][slot.Index][volume.Source] = name
-					exp.Volumes[name] = map[string]any{"driver": "local", "driver_opts": map[string]string{"type": "tmpfs", "device": "tmpfs", "o": "uid=65532,gid=65532,mode=1777"}}
-				}
-			}
-		}
-	}
 	for _, original := range contract.SortedNames(all) {
 		base, exists := model.Services[original]
 		if !exists {
@@ -312,20 +239,6 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 					spec["ports"] = composeReplace{Value: []any{}}
 				}
 			}
-			owner := original
-			if parent, host := hostOwners[original]; host {
-				owner = parent
-			}
-			private := ipc[owner][slot.Index]
-			privateMounts := []VolumeMount{}
-			for i, mount := range next.Volumes {
-				if source := private[mount.Source]; source != "" {
-					mount.Source = source
-					next.Volumes[i] = mount
-					privateMounts = append(privateMounts, mount)
-				}
-			}
-
 			if base.NativePathsResolved {
 				envFiles := base.EnvFiles
 				if envFiles == nil {
@@ -343,49 +256,11 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 					if err := json.Unmarshal(raw, &mount); err != nil {
 						return nil, errors.New("invalid normalized owner mount")
 					}
-					for _, replacement := range privateMounts {
-						if mount["target"] == replacement.Target {
-							mount["source"] = replacement.Source
-						}
-					}
 					mounts = append(mounts, mount)
 				}
 				// Use the full normalized mount list so relative source paths
 				// retain native project-directory semantics and all mount options.
 				spec["volumes"] = mounts
-			} else if len(privateMounts) > 0 {
-				spec["volumes"] = privateMounts
-			}
-
-			controlledEnv := map[string]string{}
-			if _, app := owners[original]; app {
-				for _, setting := range []string{"SHADI_HOST_SERVICE", "SHADI_RECEIVER_SERVICE", "SHADI_MCP_HOST_SERVICE"} {
-					if host := base.Environment[setting]; host != "" {
-						cloned := exp.Slots[host][slot.Index].Service
-						next.Environment[setting] = cloned
-						controlledEnv[setting] = cloned
-					}
-				}
-			} else if hostOwners[original] != "" {
-				// Logical transport aliases/DIDs stay stable across the owning replicas;
-				// physical certificate SANs and startup receipts remain distinct.
-				alias := base.Environment["SHADI_LOCAL_AGENT"]
-				if alias == "" {
-					alias = original
-				}
-				next.Environment["SHADI_LOCAL_AGENT"] = alias
-				controlledEnv["SHADI_LOCAL_AGENT"] = alias
-				if raw := next.Environment["HOST_EXECUTOR_URL"]; raw != "" {
-					rewritten, err := replicaExecutorURL(raw, owner, exp.Slots[owner][slot.Index].Service)
-					if err != nil {
-						return nil, err
-					}
-					next.Environment["HOST_EXECUTOR_URL"] = rewritten
-					controlledEnv["HOST_EXECUTOR_URL"] = rewritten
-				}
-			}
-			if len(controlledEnv) > 0 {
-				spec["environment"] = controlledEnv
 			}
 			dependencies := map[string]ComposeDependency{}
 			for target, dependency := range base.DependsOn {
@@ -480,19 +355,6 @@ func (value composeReplace) MarshalYAML() (any, error) {
 	return node, nil
 }
 
-func replicaExecutorURL(raw, original, physical string) (string, error) {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" || u.Hostname() != original || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return "", errors.New("trusted executor must select its exact declared application owner")
-	}
-	port := u.Port()
-	u.Host = physical
-	if port != "" {
-		u.Host += ":" + port
-	}
-	return u.String(), nil
-}
-
 // MergeReplicaOverride adds only generated component/slot plumbing to the
 // renderer's complete adapter override. Secret environment remains inherited
 // from original Compose/env files, never copied into this artifact.
@@ -585,15 +447,7 @@ func MergeReplicaOverride(plan HTTPPlan, exp *ReplicaExpansion, outputDirectory 
 		// readiness remains the owner's image/Compose probe, validated before apply.
 		var health []string
 		if _, application := plan.Workloads[name]; !application {
-			if plan.SHADi != nil {
-				health = []string{"CMD", "/ioc-shadi-verifier", "--healthcheck"}
-			} else {
-				health = []string{"CMD", "/usr/local/bin/envoy", "--mode", "validate", "-c", "/etc/envoy/envoy.yaml"}
-			}
-		} else if plan.SHADi != nil {
-			if _, host := plan.SHADi.Hosts[name]; host {
-				health = []string{"CMD-SHELL", "test -f /tmp/ready"}
-			}
+			health = []string{"CMD", "/usr/local/bin/envoy", "--mode", "validate", "-c", "/etc/envoy/envoy.yaml"}
 		}
 		if health != nil {
 			service["healthcheck"] = map[string]any{"test": composeReplace{Value: health}, "disable": false, "interval": "1s", "timeout": "3s", "retries": 20, "start_period": "5s"}
@@ -759,12 +613,6 @@ func prepareReplicaInheritance(exp *ReplicaExpansion, sources []string) error {
 				inherited[physical] = true
 			}
 		}
-		for physical, original := range exp.HostSources {
-			if _, exists := document.Services[original]; exists {
-				services[physical] = map[string]any{"extends": map[string]string{"file": source, "service": original}}
-				inherited[physical] = true
-			}
-		}
 		name := fmt.Sprintf("replica-source-%03d.yaml", index)
 		exp.Files[name], err = yaml.Marshal(map[string]any{"services": services})
 		if err != nil {
@@ -775,12 +623,6 @@ func prepareReplicaInheritance(exp *ReplicaExpansion, sources []string) error {
 	for physical := range exp.ReplicaSources {
 		if !inherited[physical] {
 			return errors.New("physical workload lacks an authoritative native Compose source")
-		}
-		delete(exp.Services[physical], "extends")
-	}
-	for physical := range exp.HostSources {
-		if !inherited[physical] {
-			return errors.New("physical host lacks an authoritative native Compose source")
 		}
 		delete(exp.Services[physical], "extends")
 	}

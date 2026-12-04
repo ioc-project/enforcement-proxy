@@ -441,18 +441,18 @@ func TestDockerModelSelectsItsAdapterProfileWithoutExternalComposeFlags(t *testi
 	}
 	directory := t.TempDir()
 	file := filepath.Join(directory, "compose.yaml")
-	raw := []byte("services:\n  application:\n    image: application:selected\n  envoy:\n    image: envoy:selected\n    profiles: [envoy]\n  agentbridge:\n    image: shadi:selected\n    profiles: [shadi]\n  controller:\n    image: controller:selected\n    profiles: [controller]\n")
+	raw := []byte("services:\n  application:\n    image: application:selected\n  envoy:\n    image: envoy:selected\n    profiles: [envoy]\n  middleware:\n    image: openshell:selected\n    profiles: [openshell]\n  controller:\n    image: controller:selected\n    profiles: [controller]\n")
 	if err := os.WriteFile(file, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, adapter := range []string{"envoy", "shadi"} {
+	for _, adapter := range []string{"envoy", "openshell"} {
 		runtime := dockerruntime.DockerRuntime{Setup: configuration.DockerSetup{Adapter: adapter, Project: "profile-check", ProjectDirectory: directory, Files: []string{file}, Environment: map[string]string{"COMPOSE_PROFILES": ""}}}
 		model, _, err := runtime.Model(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
-		target, other := "envoy", "agentbridge"
-		if adapter == "shadi" {
+		target, other := "envoy", "middleware"
+		if adapter == "openshell" {
 			target, other = other, target
 		}
 		if _, ok := model.Services[target]; !ok {
@@ -755,9 +755,9 @@ func TestOwnerImagePolicyMatchesLauncherForEveryComponent(t *testing.T) {
 		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=proxy.registry/team/\nCF_REGISTRY=cf.registry/team\n",
 		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=\nCF_REGISTRY=legacy.registry/team/\n",
 		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=\nCF_REGISTRY=\n",
-		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=proxy.registry/team\nENFORCEMENT_SHADI_HOST_TAG=release\nSIDECAR_IMAGE=private.registry/sidecar@sha256:opaque\n",
+		"RUNTIME_IMAGES=pull\nENFORCEMENT_REGISTRY=proxy.registry/team\nENFORCEMENT_OPENSHELL_TAG=release\nSIDECAR_IMAGE=private.registry/sidecar@sha256:opaque\n",
 		"RUNTIME_IMAGES=local\nENFORCEMENT_REGISTRY=ignored.registry/team\nCF_REGISTRY=ignored.registry/cf\n",
-		"RUNTIME_IMAGES=local\nENFORCEMENT_SHADI_HOST_TAG=owner-one\nSIDECAR_IMAGE=private.registry/sidecar@sha256:opaque\n",
+		"RUNTIME_IMAGES=local\nENFORCEMENT_OPENSHELL_TAG=owner-one\nSIDECAR_IMAGE=private.registry/sidecar@sha256:opaque\n",
 		"RUNTIME_IMAGES=pull\nCF_REGISTRY=private.registry/team/\nENFORCEMENT_SIDECAR_TAG=owner-two\nENFORCEMENT_OPERATOR_TAG=owner-three\nDEMO_SIDECAR_IMAGE=ignored-demo-compatibility:old\n",
 	} {
 		runtime, path := ownerRuntime(t, contents)
@@ -773,7 +773,7 @@ ENFORCEMENT_DISABLE_LEGACY_IMAGES=true
 mode="$(enforcement_dotenv RUNTIME_IMAGES "$2")"
 enforcement_resolve_images "${mode:-local}" || exit
 OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-operator-docker)" || exit
-for key in SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do printf '%s=%s\n' "$key" "${!key}"; done`
+for key in SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do printf '%s=%s\n' "$key" "${!key}"; done`
 		command := exec.Command("bash", "-c", script, "image-policy-parity", helper, path)
 		command.Env = []string{"PATH=" + os.Getenv("PATH")}
 		output, err := command.Output()

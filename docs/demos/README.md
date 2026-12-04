@@ -6,18 +6,24 @@ These are **source** documents, not generated views. A scenario's *shape* is set
 directory holds the form that shape takes on the day. The two are kept apart deliberately: the
 decision survives a change of date or venue, and the runbook does not.
 
+Current runnable profiles use **Envoy or OpenShell**, including AgentBridge applications
+on OpenShell. [ADR 0051](../decisions/0051-retire-shadi-flavor-for-oss.md) removes SHADi
+and its native MCP/SLIM integration from OSS. `adapter=shadi` is rejected without fallback;
+historical scenarios are not supported setup paths or future release commitments.
+
 ## Index
 
-| Scenario | Date | Shape settled by |
+| Scenario | Date | State and provenance |
 |---|---|---|
-| [`scenario_oct_20.md`](scenario_oct_20.md) | 2026-10-20 | [decision 0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) and [0034](../decisions/0034-demo-profiles-and-permitted-claims.md) — scenario plus integration/semantic profiles |
+| [October SRE scenario](scenario_oct_20.md) | 2026-10-20 | Retired historical record with pinned sources; originally governed by [0032](../decisions/0032-the-reference-demo-is-a-purpose-built-slim-mas.md) and [0034](../decisions/0034-demo-profiles-and-permitted-claims.md), now amended/superseded by [0051](../decisions/0051-retire-shadi-flavor-for-oss.md) |
 
 ## The rule every scenario here inherits
 
-[Decision 0023](../decisions/0023-the-agentbridge-is-the-default-flavor.md) requires a demo to name
-its **uncovered legs in the narrative, not a footnote**, and
-[decision 0022](../decisions/0022-an-optional-containment-layer-beside-the-agentbridge.md) forbids
-letting *contained* be heard as *enforced*. Every document in this directory therefore carries a
+[Demo claims](../decisions/0034-demo-profiles-and-permitted-claims.md) and the current
+[coverage contract](../specs/traffic-paths.md) require a demo to name its **uncovered legs
+in the narrative, not a footnote**. Containment is not CF enforcement and adds no mediation
+coverage. The original rationale remains in historical ADRs 0022/0023; their retired
+SHADi/SLIM scope is not a current commitment. Scenario records therefore carry a
 *What must be said out loud* section and a *What this demo does not show* section. They are part of
 the deliverable rather than presenter discretion, and a scenario without them is incomplete.
 
@@ -25,25 +31,24 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 - [Example MAS Docker](../../demos/docker-compose/example-mas/README.md) and
   [Minikube](../../demos/mini-kube/example-mas/README.md): small A2A/MCP application
-  with Envoy, SHADi and OpenShell profiles, independent destination counters and
+  with Envoy and OpenShell profiles, independent destination counters and
   CFN readback. Each directory owns its dated validation evidence.
 
-- [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy, SHADi or OpenShell setup; see its validation guide for measured evidence.
+- [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy or OpenShell setup, as amended by ADR 0051; see its validation guide for measured evidence.
 
 - [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
   Envoy governs configured A2A/MCP/LLM routes emitted by the MAS through a controller-generated outbound
-  gateway. The former SHADi proposal fixture is retired from the NOA demo. See
+  gateway. See
   [current requirements and evidence](../../demos/docker-compose/noa/README.md).
 
 The December release moves AgentBridge enforcement to OpenShell (ADR 0045). Main includes
 the [Docker NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md) and
 the [native Minikube profile](../../demos/mini-kube/noa/README.md), with
 generated authenticated gateway setup, native HTTP A2A/MCP/model clients and explicit real
-CF/OXP verification requirements. The three Docker flavors now share one running backend,
-owner environment, canonical provisioning and controller state rather than per-flavor CF/audit stacks. The
-[LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed;
-SHADi harnesses remain for its later release.
+CF/OXP verification requirements. Both Docker adapters share the CF/SCOPE platform,
+owner environment, canonical provisioning and controller state rather than per-adapter platform stacks. The
+[LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
 The public `make demo name=noa adapter=openshell infra=mini-kube` launcher supports
 `up`, `attach`, `verify`, focused `mcp-verify` and `down`. Its complete six-role
 owner artifact projects to five native sandboxes: moderator, three specialists and
@@ -52,18 +57,17 @@ MCP server. The `noa` caller remains routing-only ingress. The
 passed 14 real CF/OXP cases twice and a subsequent `down` → `attach`/MCP check.
 The earlier generic Kubernetes campaign remains separately recorded. These are local
 results for their named revisions; production and release qualification remain separate.
-The SHADi profile's governed A2A paths use direct trusted SHADi hosts and sender authorization;
-The NOA Envoy profile uses authenticated HTTP routes. Both deliver audit records directly to CFN through bounded volatile queues.
-The native MCP relay is retired. The NOA SHADi profile separately authorizes experimental
-native MCP `tools/call` through its fork-backed sender host; LLM stays direct.
-The NOA Envoy profile covers configured MCP/LLM HTTP routes.
-See the [current local-image CF/OXP qualification](../../demos/mini-kube/noa/docs/validation.md)
+The NOA Envoy profile uses authenticated HTTP routes; OpenShell uses authenticated
+supervisor middleware for selected HTTP/1.x requests. Both cover configured A2A/MCP/model
+HTTP paths within their documented visibility limits, not native SLIM transport. Their
+local model-call evidence does not adopt the Proposed LLM release amendment.
+See the [dated local-image CF/OXP qualification](../../demos/mini-kube/noa/docs/validation.md)
 for Compose and Minikube evidence and remaining limits. It is separate from unit
 tests and does not establish production semantic CE qualification.
 
-The Envoy/SHADi profiles use CFN as the sole audit persistence destination. Their
+The Envoy/OpenShell profiles use CFN as the sole audit persistence destination. Their
 verifiers independently read the run's records from CFN; there is no local debug
-store or destination mode. See the
+store, proxy UI/database or destination mode. The NOA application UI is separate. See the
 [audit persistence spec](../specs/audit-persistence-settings.md#implementation-and-acceptance)
 for receipt and loss semantics. The [dated native campaign results](../../demos/mini-kube/noa/docs/validation.md)
 retain the evidence for their historical topology, including independent `cfn_audit`

@@ -101,8 +101,6 @@ const ownerLabel = kube.OwnerLabel
 
 const hashAnnotation = kube.HashAnnotation
 
-const shadiCredentialEpoch = "ioc.cisco.com/shadi-credential-epoch"
-
 var Object = kube.Object
 
 var BindingName = kube.BindingName

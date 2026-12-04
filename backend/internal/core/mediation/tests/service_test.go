@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	mediation "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
@@ -18,7 +17,6 @@ import (
 	"reflect"
 	"regexp"
 	"testing"
-	"time"
 )
 
 type fakeCF struct {
@@ -119,7 +117,7 @@ func TestLocalValidationNeverFailsOpen(t *testing.T) {
 }
 
 func TestRealClientRejectsMetadataWithoutRPCOrFailOpen(t *testing.T) {
-	for _, extra := range []map[string]string{{"unregistered": "value"}, {cf.KeySLIMSource: "wrong-on-http"}} {
+	for _, extra := range []map[string]string{{"unregistered": "value"}, {"ioc.slim.source": "wrong-on-http"}} {
 		in := input()
 		in.Metadata.Extra = extra
 		// A nil RPC would panic if validation let the request reach the wire.
@@ -195,16 +193,15 @@ func TestAuthorizeDoesNotAssertApplication(t *testing.T) {
 }
 
 // A missing audit envelope would make the evidence API unable to prove which
-// SLIM endpoints the proxy submitted to CF.
+// activity references the proxy submitted to CF.
 func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
 	store := &memoryStore{}
 	client := &fakeCF{action: req.ActionAllow}
 	in := input()
-	in.Metadata.Transport = cf.TransportSLIM
+	in.Metadata.Transport = cf.TransportHTTP
 	in.Metadata.Extra = map[string]string{
-		cf.KeySLIMSource:      "acme/prod/triage",
-		cf.KeySLIMDestination: "acme/prod/remediation",
-		cf.KeySLIMSessionID:   "session-42",
+		cf.KeyObserveMessageID: "message-42",
+		cf.KeyObserveSessionID: "session-42",
 	}
 
 	d, err := (mediation.Service{CF: client, Store: store, Capture: mediation.CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), in)
@@ -212,11 +209,10 @@ func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
 	want := map[string]string{
-		cf.KeyTransport:       cf.TransportSLIM,
-		cf.KeyItemKind:        cf.ItemKindToolCall,
-		cf.KeySLIMSource:      "acme/prod/triage",
-		cf.KeySLIMDestination: "acme/prod/remediation",
-		cf.KeySLIMSessionID:   "session-42",
+		cf.KeyTransport:        cf.TransportHTTP,
+		cf.KeyItemKind:         cf.ItemKindToolCall,
+		cf.KeyObserveMessageID: "message-42",
+		cf.KeyObserveSessionID: "session-42",
 	}
 	if !reflect.DeepEqual(d.Record.Extra, want) {
 		t.Fatalf("record extra=%#v, want %#v", d.Record.Extra, want)
@@ -311,99 +307,5 @@ func TestCaptureObservedDropsPartialBodyWhenTruncated(t *testing.T) {
 	captured := (mediation.CapturePolicy{MaxBytes: 12, Redactors: []*regexp.Regexp{regexp.MustCompile(`"secret":"[^"]+"`)}}).CaptureObserved("application/json", []byte(`{"secret":"partial`), 32, true)
 	if len(captured.Body) != 0 || !captured.Truncated || captured.OriginalBodyBytes != 32 {
 		t.Fatalf("captured=%#v", captured)
-	}
-}
-
-type boundaryPublisher struct {
-	calls    *[]string
-	err      error
-	observed activity.Snapshot
-}
-
-func (p *boundaryPublisher) Publish(ctx context.Context, s activity.Snapshot, parent string) (activity.Reference, error) {
-	*p.calls = append(*p.calls, "export")
-	p.observed = s
-	return activity.Reference{TraceID: "0123456789abcdef0123456789abcdef", SpanID: "3333333333333333"}, p.err
-}
-
-type boundaryCF struct {
-	calls    *[]string
-	received cf.Request
-	err      error
-}
-
-func (c *boundaryCF) GetDisposition(ctx context.Context, r cf.Request) (req.Action, error) {
-	*c.calls = append(*c.calls, "cf")
-	c.received = r
-	return req.ActionAllow, c.err
-}
-
-func TestBoundarySuccessfulExportRemainsAcceptedOnCFFailure(t *testing.T) {
-	calls := []string{}
-	p := &boundaryPublisher{calls: &calls}
-	c := &boundaryCF{calls: &calls, err: errors.New("CF unavailable")}
-	b, _ := mediation.NewBoundary(p, time.Second, 200*time.Millisecond, 200*time.Millisecond, 1)
-	in := mediation.Input{Metadata: mediation.Metadata{MASID: "m", SourceAgentID: "s", DestinationAgentID: "d", Transport: cf.TransportHTTP, ItemKind: cf.ItemKindToolCall}, Body: []byte(`{}`)}
-	d, _ := b.Mediate(context.Background(), mediation.Service{CF: c, Store: &memoryStore{}}, in, activity.Snapshot{MASID: "m", Source: "s", Destination: "d", Body: in.Body}, "")
-	if d.Record.BoundaryEvidence["export_outcome"] != "accepted" {
-		t.Fatalf("CF failure misclassified as export failure: %+v", d.Record)
-	}
-}
-
-func (*boundaryCF) Close() error { return nil }
-
-func TestBoundaryPublishesBeforeReferenceOnlyDecision(t *testing.T) {
-	calls := []string{}
-	publisher := &boundaryPublisher{calls: &calls}
-	client := &boundaryCF{calls: &calls}
-	s := mediation.Service{CF: client, Store: &memoryStore{}}
-	in := mediation.Input{Metadata: mediation.Metadata{MASID: "m", SourceAgentID: "s", DestinationAgentID: "d", Transport: cf.TransportHTTP, ItemKind: cf.ItemKindToolCall}, Body: []byte(`{"ask":"hello"}`), ContentType: "application/json"}
-	boundary, err := mediation.NewBoundary(publisher, time.Second, 200*time.Millisecond, 200*time.Millisecond, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	decision, err := boundary.Mediate(ctx, s, in, activity.Snapshot{Body: in.Body, MASID: "m", Source: "s", Destination: "d"}, "")
-	if err != nil || !decision.Allow || !reflect.DeepEqual(calls, []string{"export", "cf"}) {
-		t.Fatalf("calls=%v decision=%+v err=%v", calls, decision, err)
-	}
-	if client.received.SpanID != "3333333333333333" || len(client.received.Extra) != 2 || publisher.observed.Destination != "d" {
-		t.Fatalf("incorrect reference-only submit: %+v", client.received)
-	}
-}
-
-func TestBoundaryPublicationFailureNeverCallsCF(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		err     error
-		posture mediation.FailurePosture
-		allow   bool
-	}{
-		{"closed outage", activity.ErrUnavailable, mediation.FailClosed, false}, {"open outage", activity.ErrUnavailable, mediation.FailOpen, true},
-		{"open invalid", activity.ErrInvalidEvidence, mediation.FailOpen, false}, {"open canceled", context.Canceled, mediation.FailOpen, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			calls := []string{}
-			p := &boundaryPublisher{calls: &calls, err: tc.err}
-			c := &boundaryCF{calls: &calls}
-			b, _ := mediation.NewBoundary(p, time.Second, 200*time.Millisecond, 200*time.Millisecond, 1)
-			in := mediation.Input{Metadata: mediation.Metadata{MASID: "m", SourceAgentID: "s", DestinationAgentID: "d"}, Body: []byte(`{}`)}
-			decision, err := b.Mediate(context.Background(), mediation.Service{CF: c, Store: &memoryStore{}, FailurePosture: tc.posture}, in, activity.Snapshot{MASID: "m", Source: "s", Destination: "d", Body: in.Body}, "")
-			if decision.Allow != tc.allow || !reflect.DeepEqual(calls, []string{"export"}) || (err == nil) != tc.allow || decision.Record.UpstreamInvocation == req.UpstreamCompleted {
-				t.Fatalf("decision=%+v calls=%v err=%v", decision, calls, err)
-			}
-		})
-	}
-}
-
-func TestBoundaryRejectsTruncatedOrDifferentSnapshot(t *testing.T) {
-	calls := []string{}
-	p := &boundaryPublisher{calls: &calls}
-	b, _ := mediation.NewBoundary(p, time.Second, 200*time.Millisecond, 200*time.Millisecond, 1)
-	in := mediation.Input{Metadata: mediation.Metadata{MASID: "m", SourceAgentID: "s", DestinationAgentID: "d"}, SpanID: "2222222222222222", Body: []byte(`{}`), BodyTruncated: true}
-	d, err := b.Mediate(context.Background(), mediation.Service{Store: &memoryStore{}, FailurePosture: mediation.FailOpen}, in, activity.Snapshot{MASID: "m", Source: "s", Destination: "other", Body: in.Body}, "")
-	if !errors.Is(err, mediation.ErrInvalidInput) || d.Allow || len(calls) != 0 || d.Record.SpanID != "" {
-		t.Fatalf("invalid snapshot admitted: %+v %v", d, err)
 	}
 }

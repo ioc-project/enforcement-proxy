@@ -75,12 +75,12 @@ func auditVariants() []req.Record {
 	auth.ReturnedDisposition = req.ActionAllow
 	auth.AppliedOutcome = req.OutcomeUnspecified
 	auth.UpstreamInvocation = req.UpstreamUnspecified
-	auth.Authorization = &req.AuthorizationContext{EvaluationID: uuid.NewString(), MessageID: "message", SendTraceID: base.TraceID, SendSpanID: base.SpanID, LatencyMs: 5}
+	auth.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: "request", GatewayID: "gateway", SandboxID: "sandbox", Method: "POST", Scheme: "https", Host: "worker", Path: "/a2a", Port: 443}, LatencyMs: 5}
 	reply := auth
 	reply.ID = uuid.NewString()
-	reply.Authorization = nil
+	reply.MiddlewareAuthorization = nil
 	reply.ReturnedDisposition = req.ActionUnspecified
-	reply.ResponseObservation = &req.ResponseObservation{AuthorizationRecordID: auth.ID, Authorization: *auth.Authorization, StartedAt: base.RecordedAt, CompletedAt: base.RecordedAt.Add(time.Second), LatencyMs: 1000, ResponseForm: &req.CapturedForm{}}
+	reply.MiddlewareResponseObservation = &req.MiddlewareResponseObservation{AuthorizationRecordID: auth.ID, Context: auth.MiddlewareAuthorization.Context, StartedAt: base.RecordedAt, CompletedAt: base.RecordedAt.Add(time.Second), LatencyMs: 1000, StatusCode: 200, Terminal: "MIDDLEWARE_SESSION_END_REASON_NORMAL", BodyObserved: true, StreamComplete: true, ResponseForm: &req.CapturedForm{}}
 	modified := base
 	modified.ID = uuid.NewString()
 	modified.ReturnedDisposition = req.ActionModify

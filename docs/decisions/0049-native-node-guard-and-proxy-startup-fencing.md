@@ -1,5 +1,10 @@
 # 0049 — Native node guard and proxy instance startup fencing
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-11-18, by Rafael Silva's instruction to implement node protection.
 **Amends:** [0048](0048-envoy-protected-workloads-deny-network-bypass.md)'s native implementation gap.
 **Amends:** [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md)'s optionality only for the new controller-generated native SHADi contained profile; legacy relay/Docker cooperation is unchanged.

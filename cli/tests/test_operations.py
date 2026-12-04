@@ -37,7 +37,7 @@ class OperationTest(unittest.TestCase):
         return Setup(Config(self.root / 'setup.yaml', value or self.data))
 
     def test_each_combination_has_a_native_plan_without_writes(self):
-        for adapter in ('envoy', 'shadi', 'openshell'):
+        for adapter in ('envoy', 'openshell'):
             for infra in ('docker-compose', 'kubernetes'):
                 value = copy.deepcopy(self.data)
                 value.update(adapter=adapter, infra=infra)

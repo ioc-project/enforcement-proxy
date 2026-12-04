@@ -29,16 +29,6 @@ def driver():
 
 
 class StableAdapterIdentityTest(unittest.TestCase):
-    def test_shadi_applications_use_private_socket_group_without_host_uid(self):
-        values = chart_values.values(env={'DEMO_ADAPTER': 'shadi'})
-        for name in ('noa', 'noa-moderator', 'noa-schedule-agent',
-                     'noa-itinerary-agent', 'noa-concierge-agent'):
-            with self.subTest(workload=name):
-                security = values['workloads'][name]['podSpec']['securityContext']
-                self.assertEqual(security['runAsUser'], 10001)
-                self.assertEqual(security['fsGroup'], 65532)
-                self.assertEqual(security['runAsGroup'], 10001)
-                self.assertTrue(security['runAsNonRoot'])
 
     def setUp(self):
         environment=patch.dict(os.environ,{},clear=False);environment.start();self.addCleanup(environment.stop)
@@ -56,7 +46,7 @@ class StableAdapterIdentityTest(unittest.TestCase):
         expected=importlib.util.module_from_spec(spec);spec.loader.exec_module(expected)
         with tempfile.TemporaryDirectory() as directory:
             path,supplied=self.owner(directory)
-            for adapter in ('envoy','shadi'):
+            for adapter in ('envoy','openshell'):
                 parsed=identity.demo_config(env={'DEMO_ADAPTER':adapter,'ADAPTER_IDENTITY_CONFIG':str(path)})
                 self.assertEqual(parsed,supplied)
                 aliases=expected.load_deployment_identity(adapter,path)
@@ -66,7 +56,7 @@ class StableAdapterIdentityTest(unittest.TestCase):
     def test_native_envoy_caller_is_thin_http_and_ce_policy_is_identical(self):
         with tempfile.TemporaryDirectory() as directory:
             path,_=self.owner(directory)
-            values={adapter:chart_values.values(mas_id='owner-mas',env={'DEMO_ADAPTER':adapter,'ADAPTER_IDENTITY_CONFIG':str(path)}) for adapter in ('envoy','shadi')}
+            values={adapter:chart_values.values(mas_id='owner-mas',env={'DEMO_ADAPTER':adapter,'ADAPTER_IDENTITY_CONFIG':str(path)}) for adapter in ('envoy','openshell')}
         envoy=values['envoy'];caller=envoy['workloads']['noa']['podSpec']['containers'][0]
         moderator=envoy['workloads']['noa-moderator']['podSpec']['containers'][0]
         self.assertEqual(caller['command'],['/app/bin/python','/demo-runtime/noa_demo/ingress.py'])
@@ -74,7 +64,7 @@ class StableAdapterIdentityTest(unittest.TestCase):
         self.assertEqual(caller['readinessProbe']['httpGet']['path'], '/live')
         self.assertEqual(next(x['value'] for x in moderator['env'] if x['name']=='AGENT_ROLE'),'moderator')
         self.assertTrue(envoy['workloads']['noa']['adoptable'])
-        self.assertEqual(values['envoy']['configs']['config.json'],values['shadi']['configs']['config.json'])
+        self.assertEqual(values['envoy']['configs']['config.json'],values['openshell']['configs']['config.json'])
         policy=json.loads(values['envoy']['configs']['config.json'])
         ingress=next(rule for rule in policy['rules'] if rule['id']=='NOA_INGRESS')
         self.assertEqual(ingress['sources'],['member-0']);self.assertEqual(ingress['destinations'],['member-1'])
@@ -114,14 +104,14 @@ class StableAdapterIdentityTest(unittest.TestCase):
         with patch.object(current,'ENV',{}):
             with patch.object(current,'ADAPTER','envoy'):
                 first=(current.selection_file(cluster),current.provisioning_output(cluster))
-            with patch.object(current,'ADAPTER','shadi'):
+            with patch.object(current,'ADAPTER','openshell'):
                 self.assertEqual((current.selection_file(cluster),current.provisioning_output(cluster)),first)
         with tempfile.TemporaryDirectory() as directory:
             path,_=self.owner(directory);selected=Path(directory)/'selection.json'
             with patch.object(current,'selection_file',return_value=selected),patch.object(current,'ENV',{'ADAPTER_IDENTITY_CONFIG':str(path)}),patch.object(current,'ADAPTER','envoy'):
                 current.remember_identity(cluster)
             before=selected.read_bytes()
-            with patch.object(current,'selection_file',return_value=selected),patch.object(current,'ENV',{}),patch.object(current,'ADAPTER','shadi'):
+            with patch.object(current,'selection_file',return_value=selected),patch.object(current,'ENV',{}),patch.object(current,'ADAPTER','openshell'):
                 current.resolve_identity(cluster);self.assertEqual(current.ENV['ADAPTER_IDENTITY_CONFIG'],str(path.resolve()))
             self.assertEqual(selected.read_bytes(),before)
 
@@ -143,11 +133,11 @@ class StableAdapterIdentityTest(unittest.TestCase):
             output=Path(directory);client=Management();origin='kubernetes:ioc-noa-unified/namespace:ioc-noa-demo/service:ioc-scale-cf-mgmt-svc:9000'
             first=provisioner.provision(client,config,'ioc-noa-demo',output,cfn_name='noa-minikube',adapter='envoy',management_origin=origin)
             before={name:(output/name).read_bytes() for name in (*provisioner.ARTIFACT_NAMES,provisioner.RECEIPT_NAME)}
-            second=provisioner.provision(client,config,'ioc-noa-demo',output,cfn_name='noa-minikube',adapter='shadi',management_origin=origin)
+            second=provisioner.provision(client,config,'ioc-noa-demo',output,cfn_name='noa-minikube',adapter='openshell',management_origin=origin)
             self.assertEqual(first,second);self.assertEqual(len(created),1)
             self.assertEqual({name:(output/name).read_bytes() for name in before},before)
             receipt=json.loads(before[provisioner.RECEIPT_NAME]);self.assertEqual(receipt['version'],2);self.assertNotIn('adapter',receipt)
             supplied=json.loads(before['identities.json']);self.assertEqual(len(supplied['workloads']),6)
-            for adapter in ('envoy','shadi'):
+            for adapter in ('envoy','openshell'):
                 actual=provisioner.validate_local_artifacts(config,'ioc-noa-demo',output,cfn_name='noa-minikube',adapter=adapter,ce_template_path=DEMO/'helm/files/provision-policy.json',management_origin=origin)
                 self.assertEqual(actual,supplied)

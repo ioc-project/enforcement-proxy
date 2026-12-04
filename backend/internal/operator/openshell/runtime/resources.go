@@ -25,7 +25,6 @@ import (
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	nativeopenshell "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell"
 	topology "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/topology"
-	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
@@ -103,7 +102,7 @@ func (r *Runtime) EnsureResources(ctx context.Context, b *unstructured.Unstructu
 	ac := &ap.Containers[0]
 	ac.Name = "ioc-openshell-client"
 	ac.Command = []string{"python3", "/usr/local/libexec/ioc-openshell-tunnels.py", "--kubernetes-client", "/run/ioc/receipt.json"}
-	shadiadapter.SetEnvironment(ac, map[string]string{"XDG_CONFIG_HOME": "/tmp/openshell-cli", "HOME": "/tmp"})
+	kube.SetEnvironment(ac, map[string]string{"XDG_CONFIG_HOME": "/tmp/openshell-cli", "HOME": "/tmp"})
 	ac.VolumeMounts = []corev1.VolumeMount{{Name: "trust", MountPath: "/run/openshell-cli", ReadOnly: true}, {Name: "receipt", MountPath: "/run/ioc", ReadOnly: true}, {Name: "tmp", MountPath: "/tmp"}}
 	ac.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"python3", "/usr/local/libexec/ioc-openshell-tunnels.py", "--healthcheck", "/run/ioc/receipt.json"}}}, PeriodSeconds: 2, TimeoutSeconds: 6}
 	ap.Volumes = append(ap.Volumes, nativeopenshell.SecretProjection("trust", m.Trust.Name, map[string]string{"ca.crt": "openshell/gateways/kubernetes/mtls/ca.crt", "client.crt": "openshell/gateways/kubernetes/mtls/tls.crt", "client.key": "openshell/gateways/kubernetes/mtls/tls.key"}), nativeopenshell.SecretProjection("receipt", receiptSecret, map[string]string{"receipt.json": "receipt.json"}))
@@ -122,11 +121,11 @@ func (r *Runtime) EnsureResources(ctx context.Context, b *unstructured.Unstructu
 	for key, value := range map[string]string{"ENFORCEMENT_FAILURE_POSTURE": "fail_closed", "OPENSHELL_MIDDLEWARE_TIMEOUT": "3s", "OPENSHELL_MIDDLEWARE_CONFIG": "/run/ioc/middleware.json", "OPENSHELL_MIDDLEWARE_ADDRESS": ":15090", "OPENSHELL_MIDDLEWARE_TLS_CERT_FILE": "/run/openshell-trust/middleware.crt", "OPENSHELL_MIDDLEWARE_TLS_KEY_FILE": "/run/openshell-trust/middleware.key", "OPENSHELL_MIDDLEWARE_TLS_CA_FILE": "/run/openshell-trust/ca.crt", "OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME": m.Name + "-middleware." + m.Namespace + ".svc"} {
 		values[key] = value
 	}
-	shadiadapter.SetEnvironment(mc, values)
+	kube.SetEnvironment(mc, values)
 	mc.ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{Exec: &corev1.ExecAction{Command: []string{"/ioc-openshell-middleware", "--healthcheck"}}}, PeriodSeconds: 2, TimeoutSeconds: 5}
 	mc.VolumeMounts = []corev1.VolumeMount{{Name: "trust", MountPath: "/run/openshell-trust", ReadOnly: true}, {Name: "config", MountPath: "/run/ioc", ReadOnly: true}, {Name: "ioc-api", MountPath: "/etc/sidecar/api", ReadOnly: true}, {Name: "ioc-pod", MountPath: "/etc/sidecar/pod", ReadOnly: true}, {Name: "tmp", MountPath: "/tmp"}}
 	mp.Volumes = append(mp.Volumes, nativeopenshell.SecretProjection("trust", m.Trust.Name, map[string]string{"ca.crt": "ca.crt", "middleware.crt": "middleware.crt", "middleware.key": "middleware.key", "public.pem": "public.pem"}), nativeopenshell.ConfigMapVolume("config", registryCM))
-	mp.Volumes = append(mp.Volumes, shadiadapter.APIVolumes()...)
+	mp.Volumes = append(mp.Volumes, kube.APIVolumes()...)
 	middleware.Spec.Template.Annotations["ioc.cisco.com/registry-sha256"] = common.Hash(registryRaw)
 	if trust := runtime["OPENSHELL_CF_TLS_SECRET"]; trust != "" {
 		if !kube.SafeName(trust) {

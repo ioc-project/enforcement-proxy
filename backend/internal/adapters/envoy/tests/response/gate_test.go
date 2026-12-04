@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/activity"
 	envoy "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	support "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy/tests/internal/testsupport"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
@@ -28,13 +27,6 @@ type responseCallbacks struct {
 func (c responseCallbacks) ContinueResponse()                    { c.response <- 0 }
 func (c responseCallbacks) SendResponseReply(code int, _ string) { c.response <- code }
 
-type responsePublisher struct{ snapshots chan activity.Snapshot }
-
-func (p responsePublisher) Publish(_ context.Context, s activity.Snapshot, _ string) (activity.Reference, error) {
-	p.snapshots <- s
-	return activity.Reference{TraceID: "0123456789abcdef0123456789abcdef", SpanID: "3333333333333333"}, nil
-}
-
 const sdkRequest = `{"jsonrpc":"2.0","id":1,"message":{"messageId":"message-1","metadata":{"observe":{"traceparent":"00-0123456789abcdef0123456789abcdef-1111111111111111-01","session_id":"session-1","event.id":"sent-1"}}}}`
 
 func policy(hold time.Duration, n int) *envoy.ResponsePolicy {
@@ -48,8 +40,6 @@ func policy(hold time.Duration, n int) *envoy.ResponsePolicy {
 func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 	for _, action := range []req.Action{req.ActionAllow, req.ActionBlock, "revoked"} {
 		t.Run(string(action), func(t *testing.T) {
-			snapshots := make(chan activity.Snapshot, 1)
-			boundary, _ := mediation.NewBoundary(responsePublisher{snapshots}, time.Second, 100*time.Millisecond, 100*time.Millisecond, 1)
 			cb := responseCallbacks{support.Callbacks{Result: make(chan int, 1)}, make(chan int, 1)}
 			audit := &support.Store{}
 			decided := make(chan cf.Request, 1)
@@ -81,8 +71,8 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 			routes.Routes[0].ActivityContext = "a2a_observe"
 			routes.Routes[0].ItemKind = "l9_message"
 			routes.Routes[0].ItemKind = "l9_message"
-			fpolicy := policy(boundary.HoldBudget, 1)
-			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, ActivationGate: gate, Routes: routes, Boundary: boundary, MaxBodyBytes: 1024, DecisionTimeout: time.Second, Mediation: mediation.Service{CF: client, Store: audit}}, cb)
+			fpolicy := policy(time.Second, 1)
+			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, ActivationGate: gate, Routes: routes, MaxBodyBytes: 1024, DecisionTimeout: time.Second, Mediation: mediation.Service{CF: client, Store: audit}}, cb)
 			defer f.OnDestroy()
 			f.DecodeHeaders(support.Headers{":path": "/v1/chat", ":method": "POST", "traceparent": "00-0123456789abcdef0123456789abcdef-1111111111111111-01"}, false)
 			f.DecodeData([]byte(sdkRequest), true)
@@ -108,11 +98,7 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 			if submitted.SourceAgentID != "destination" || submitted.DestinationAgentID != "source" || submitted.SpanID != "1111111111111111" || submitted.Extra[cf.KeyEnforcementPhase] != cf.PhaseA2AResponse || submitted.Extra[cf.KeyObserveEventID] != "sent-1" || submitted.Extra[cf.KeyObserveMessageID] != "message-1" {
 				t.Fatalf("wrong response identity: %+v", submitted)
 			}
-			select {
-			case <-snapshots:
-				t.Fatal("proxy published a response event")
-			default:
-			}
+
 			if _, err := cf.ValidateExtra(submitted.Extra); err != nil {
 				t.Fatal(err)
 			}
@@ -163,15 +149,13 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 }
 
 func TestResponseGateRejectsAmbiguousJSONBeforePublication(t *testing.T) {
-	snapshots := make(chan activity.Snapshot, 1)
-	boundary, _ := mediation.NewBoundary(responsePublisher{snapshots}, time.Second, 100*time.Millisecond, 100*time.Millisecond, 1)
 	cb := responseCallbacks{support.Callbacks{Result: make(chan int, 1)}, make(chan int, 1)}
 	routes := support.RouteConfig()
 	routes.Routes[0].Protocol = "a2a"
 	routes.Routes[0].ActivityContext = "a2a_observe"
 	routes.Routes[0].ItemKind = "l9_message"
-	fpolicy := policy(boundary.HoldBudget, 1)
-	f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, Routes: routes, Boundary: boundary, MaxBodyBytes: 1024, Mediation: mediation.Service{CF: support.CFClient{Action: req.ActionAllow}, Store: &support.Store{}}}, cb)
+	fpolicy := policy(time.Second, 1)
+	f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, Routes: routes, MaxBodyBytes: 1024, Mediation: mediation.Service{CF: support.CFClient{Action: req.ActionAllow}, Store: &support.Store{}}}, cb)
 	defer f.OnDestroy()
 	f.DecodeHeaders(support.Headers{":path": "/v1/chat"}, false)
 	f.DecodeData([]byte(sdkRequest), true)
@@ -186,11 +170,7 @@ func TestResponseGateRejectsAmbiguousJSONBeforePublication(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no denial")
 	}
-	select {
-	case <-snapshots:
-		t.Fatal("ambiguous response published")
-	default:
-	}
+
 }
 
 // The request deadline is intentionally shorter than the upstream execution.
@@ -198,8 +178,6 @@ func TestResponseGateRejectsAmbiguousJSONBeforePublication(t *testing.T) {
 func TestResponseGateBoundsAndCancellation(t *testing.T) {
 	for _, mode := range []string{"late_response", "oversized", "streaming", "compressed", "malformed", "trailer_header", "trailers", "receive_timeout", "cf_failure", "cf_timeout", "unsupported", "destroy"} {
 		t.Run(mode, func(t *testing.T) {
-			snapshots := make(chan activity.Snapshot, 1)
-			boundary, _ := mediation.NewBoundary(responsePublisher{snapshots}, 150*time.Millisecond, 25*time.Millisecond, 25*time.Millisecond, 1)
 			cb := responseCallbacks{support.Callbacks{Result: make(chan int, 1)}, make(chan int, 1)}
 			audit := &support.Store{}
 			started := make(chan struct{}, 1)
@@ -223,8 +201,8 @@ func TestResponseGateBoundsAndCancellation(t *testing.T) {
 			routes.Routes[0].Protocol = "a2a"
 			routes.Routes[0].ActivityContext = "a2a_observe"
 			routes.Routes[0].ItemKind = "l9_message"
-			fpolicy := policy(boundary.HoldBudget, 1)
-			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, Routes: routes, Boundary: boundary, MaxBodyBytes: 512, DecisionTimeout: 10 * time.Millisecond, Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
+			fpolicy := policy(150*time.Millisecond, 1)
+			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, Routes: routes, MaxBodyBytes: 512, DecisionTimeout: 10 * time.Millisecond, Mediation: mediation.Service{CF: client, Store: audit, FailurePosture: mediation.FailOpen}}, cb)
 			defer f.OnDestroy()
 			f.DecodeHeaders(support.Headers{":path": "/v1/chat"}, false)
 			f.DecodeData([]byte(sdkRequest), true)

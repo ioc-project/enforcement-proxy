@@ -69,7 +69,7 @@ func (d DockerDeploymentContext) Compile(stateDirectory string) (DockerSetup, er
 		return DockerSetup{}, environment.ErrInvalid
 	}
 	adapter := values["RUNTIME_ADAPTER"]
-	if adapter != "envoy" && adapter != "shadi" && adapter != "openshell" {
+	if adapter != "envoy" && adapter != "openshell" {
 		return DockerSetup{}, environment.ErrInvalid
 	}
 	installation := d.Installation
@@ -143,9 +143,6 @@ func (d DockerDeploymentContext) Compile(stateDirectory string) (DockerSetup, er
 	}
 	envFiles = append(selected, d.EnvironmentFile)
 	gateway, port := "envoy", 8444
-	if adapter == "shadi" {
-		gateway, port = "agentbridge", 8443
-	}
 	config := DockerSetup{EnvoyTrustedIngressPeers: d.EnvoyTrustedIngressPeers, Version: 1, Bootstrap: "posix", Adapter: adapter, OwnerEnvironmentFile: d.EnvironmentFile, Installation: installation, StateDirectory: stateDirectory, Project: project, ProjectDirectory: d.ProjectDirectory, Files: files, EnvFiles: envFiles, IdentityFile: identity, OutputDirectory: filepath.Join(filepath.Dir(d.OutputDirectory), installation), GatewayService: gateway, GatewayHost: gateway, ListenerPort: port}
 	if value := values["RUNTIME_IDENTITY_RECEIPT"]; value != "" {
 		config.IdentityReceipt = resolveDeploymentPath(filepath.Dir(d.EnvironmentFile), value)
@@ -164,12 +161,6 @@ func (d DockerDeploymentContext) Compile(stateDirectory string) (DockerSetup, er
 		if config.OpenShell.Middleware == "" {
 			config.OpenShell.Middleware = "ioc-mediation"
 		}
-	}
-	if binary := values["SHADI_IDENTITY_BINARY"]; binary != "" {
-		if !contract.DeploymentPath(binary) {
-			return DockerSetup{}, environment.ErrInvalid
-		}
-		config.IdentityBinary = binary
 	}
 	if err := config.Validate(); err != nil {
 		return DockerSetup{}, environment.ErrInvalid

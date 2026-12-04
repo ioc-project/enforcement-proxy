@@ -27,7 +27,7 @@ usage() {
     '' \
     'Configuration: copy demos/mini-kube/noa/config/.env.sample to demos/mini-kube/noa/config/.env and set the LLM settings.' \
     'Overrides: NOA_K8S_LLM_ENV, NOA_K8S_LINUX_DIR, NOA_K8S_PROFILE=ioc-noa-<session>, PYTHON.' \
-    'Adapters: DEMO_ADAPTER=envoy|shadi|openshell; DEMO_BOOTSTRAP=yes|no; attach requires DEMO_IDENTITY_FILE with complete canonical IDs.' \
+    'Adapters: DEMO_ADAPTER=envoy|openshell; DEMO_BOOTSTRAP=yes|no; attach requires DEMO_IDENTITY_FILE with complete canonical IDs.' \
     'Actions also include images, register-ce, attach, cf-stop, cf-start, reset, down, test.' \
     'down stops only NOA workloads; reset reports CFN audit ownership and preserves data.'
 }

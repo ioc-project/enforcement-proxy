@@ -1,6 +1,10 @@
 # 0019 — Agent-to-LLM HTTP(S) is outside the SLIM flavor's coverage boundary
 
-**Status:** Accepted — 2026-08-28. **Draws a coverage boundary around
+> **Retired - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) supersedes
+> this SHADi/SLIM implementation commitment. The rationale and dated evidence below
+> are historical, not current support or a postponed release. Envoy and OpenShell remain.
+
+**Status:** Superseded by [0051](0051-retire-shadi-flavor-for-oss.md) on 2026-12-03. Originally accepted — 2026-08-28. **Draws a coverage boundary around
 [0010](0010-slim-mediation-endpoint-flavor.md)** — its mediation argument is untouched; what changes
 is what a SLIM deployment may be *claimed* to cover. Amends the December demo claim set by
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md). Closes `-02j.6`. ·

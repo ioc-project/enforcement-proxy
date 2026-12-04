@@ -16,12 +16,10 @@ when they differ from a summary here, they win.
 | [Enforcement rules](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-rules.md) | Applying dispositions, failure posture, transport lifecycle |
 | [Traffic paths](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/traffic-paths.md) | What each adapter mediates and excludes |
 | [OpenShell middleware](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/openshell-middleware.md) | Pinned upstream, authentication, selection and qualification |
-| [SHADi sender authorization](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/shadi-verifier.md) | Experimental A2A sender gate, identities, activation and linked responses |
-| [Native MCP host](https://github.com/ioc-project/enforcement-proxy/blob/main/crates/ioc-slim-mcp-host/README.md) | Experimental `tools/call` sender, pinned fork and migration requirements |
 | [Automatic adapter setup](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/adapter-setup.md) | Canonical identities, Docker and Kubernetes reconciliation |
 | [CFN audit persistence](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/audit-persistence-settings.md) | Direct append, volatile queue and loss semantics |
 | [Request log](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/request-log.md) | Audit record fields, capture and privacy |
-| [All specifications](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/README.md) | Full index, including SHADi, SLIM, MCP and tracing |
+| [All specifications](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/README.md) | Full index, including HTTP coverage and tracing |
 
 ## Decisions
 
@@ -35,10 +33,14 @@ preserves the decision history. These shape the documented adapters and release 
 | [0020](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0020-fail-closed-is-the-default-posture.md) | Fail-closed is the default posture |
 | [0021](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) | The mediation adapter is the only per-flavor component |
 | [0036](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0036-cfn-enforcement-contract-v1.md) | CFN enforcement contract v1 |
-| [0041](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0041-shadi-sender-verifier-replaces-slim-relay.md) | SHADi sender verifier replaces the middle SLIM relay; Envoy remains unchanged |
 | [0044](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Automatic adapter discovery and continuous reconciliation |
-| [0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | December releases Sidecar and OpenShell; SHADi follows |
+| [0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | December releases Sidecar and OpenShell (amended by 0051) |
+| [0050](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0050-retire-envoy-boundary-activity-publication.md) | Envoy boundary activity publication retired; existing activity references remain |
 | [0047](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md) | CFN-only audit without proxy persistence |
+
+[ADR 0051](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0051-retire-shadi-flavor-for-oss.md)
+retires SHADi, its sender hosts and SLIM/MCP transport integration from OSS. Only Envoy
+and OpenShell are valid adapter selections; removed selections fail explicitly.
 
 ## Install and operate
 

@@ -9,7 +9,7 @@ The [setup CLI](../../../cli/README.md) bundles a versioned copy of this runtime
 for image-based MAS enrollment. This guide documents direct use from a source
 checkout; application Compose files and canonical identities remain owner inputs.
 
-This folder has one Compose recipe for the controller, generated Envoy, SHADi or OpenShell
+This folder has one Compose recipe for the controller, generated Envoy or OpenShell
 components. Adapters send audit directly to CFN through bounded volatile queues. The recipe
 has no local database, audit server, BFF or frontend. It contains no handwritten routes,
 host lists, mock upstreams or runnable identity defaults.
@@ -18,7 +18,7 @@ host lists, mock upstreams or runnable identity defaults.
    application's existing Compose files. Fill the exact local workload references
    and canonical MAS/agent/MCP/provider IDs in the identity artifact. Workspace is
    always `default`; unchanged identity examples cannot activate.
-2. In the installation env select `RUNTIME_ADAPTER=envoy|shadi|openshell` and
+2. In the installation env select `RUNTIME_ADAPTER=envoy|openshell` and
    `RUNTIME_IDENTITY_FILE=identities.yaml`, then configure CF connection settings and
    image policy. Those control values are literal data; they are never sourced
    or evaluated. `RUNTIME_IMAGES=local|pull` owns image acquisition policy.
@@ -79,27 +79,15 @@ provide a meaningful enabled healthcheck through its image or Compose service;
 missing/disabled checks are rejected rather than remaining Prepared indefinitely.
 The controller generates adapter probes, including receiver staging probes, and
 waits for real application readiness before activation. The controller pins actual
-image IDs and creates internal replica slots, private host IPC and per-slot
-credentials. A protected startup fence holds each new process until its actual
+image IDs and creates internal replica slots and per-slot credentials. A protected startup fence holds each new process until its actual
 Docker ID, private PID namespace, PID 1 start time and fresh process nonce are qualified.
 The backend owns a private nonce tmpfs and rejects conflicting native mounts. Shared network
 namespaces are supported where qualified; host/shared PID namespaces are rejected. Replicas retain their declared
 logical identity. Unsupported shared-namespace or fixed-IP scaling stays inactive.
 
-Startup releases the verifier and MCP backends before their server hosts, then MCP
-client IPC hosts, application receivers and remaining senders. Each stage must become
-healthy with the same qualified process identity before the next stage is released.
-
-Existing SHADi wrappers declare `SHADI_HOST_SERVICE`, optional
-`SHADI_RECEIVER_SERVICE`, `SHADI_MCP_HOST_SERVICE` and source `SHADI_MCP_TOOLS`.
-A2A uses existing `A2A_HTTP_URLS`; MCP uses `MCP_SERVER_URL`. The controller generates
-all trusted host/peer/verifier configuration for the supported application integration. Provider/LLM traffic remains outside the
-native SHADi coverage.
-
 The public Docker launcher runs the existing controller in the qualified
 `docker-runtime` operator image on Linux and Docker Desktop. It needs no host Go
-or Cargo toolchain. The image includes the real pinned SHADi identity helper and
-Docker/Compose tooling. Its image follows `RUNTIME_IMAGES`, registry and operator
+or Cargo toolchain. The image includes Docker/Compose and pinned OpenShell tooling. Its image follows `RUNTIME_IMAGES`, registry and operator
 tag policy; `OPERATOR_DOCKER_IMAGE` supplies an explicit qualified reference.
 
 Authoritative enrollment, supervisor state, signing material, generated artifacts
@@ -138,9 +126,7 @@ This Compose profile uses OpenShell's Docker driver. Native Kubernetes setup is
 documented in the [operator guide](../../helm/ioc-enforcement-proxy/operator.md#experimental-native-openshell).
 The operator image packages upstream CLI v0.1.6 at
 `ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`, with fixed amd64/arm64 archive
-checksums. No Go SDK or host OpenShell/Go/Rust toolchain is needed. The shared
-operator image retains its existing SHADi identity helper; OpenShell starts no
-SHADi host or verifier.
+checksums. No Go SDK or host OpenShell/Go/Rust toolchain is needed.
 
 The installation supplies an HTTPS/mTLS gateway on the same Docker daemon, its
 gateway JWT public key/ID, exact middleware registration and TLS trust. See the
@@ -191,7 +177,5 @@ pending rather than guessing ownership. Unit/packaging checks do not establish
 live OpenShell kernel, gateway, CF or end-to-end qualification.
 
 Custom CF trust/client file references are loaded inside the adapter. They must refer to files
-readable in that workload. The generated SHADi Deployment and reusable Docker recipe do not
-provide a dedicated CF credential projection input; setting host file paths alone does not
-provision those files. Envoy preserves supported owner-mounted CF credentials. Default TLS
+readable in that workload; setting host file paths alone does not provision those files. Envoy preserves supported owner-mounted CF credentials. Default TLS
 uses system trust; production custom-credential packaging requires separate qualification.

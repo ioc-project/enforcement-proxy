@@ -6,7 +6,6 @@ package tests
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -44,25 +43,6 @@ func materializeFixture(t *testing.T) (planmodel.HTTPPlan, planmodel.EnvoyOption
 		t.Fatal(err)
 	}
 	return plan, opts
-}
-
-func shadiFixture(t *testing.T) (declaration.IdentityConfig, planmodel.ComposeModel, planmodel.SHADiOptions) {
-	t.Helper()
-	ids := declaration.IdentityConfig{MASID: "mas-canonical", Workloads: []declaration.WorkloadIdentity{{Reference: "compose:warehouse/service:planner", Kind: declaration.AgentResource, AgentID: "planner-canonical"}, {Reference: "compose:warehouse/service:worker", Kind: declaration.AgentResource, AgentID: "worker-canonical"}, {Reference: "compose:warehouse/service:tools", Kind: declaration.MCPResource, MCPServerID: "tools-canonical"}}}
-	model := planmodel.ComposeModel{Name: "warehouse", Services: map[string]planmodel.ComposeService{
-		"planner":      {Environment: map[string]string{"SHADI_HOST_SERVICE": "planner-host", "SHADI_MCP_HOST_SERVICE": "planner-mcp", "A2A_HTTP_URLS": `{"worker":"http://worker:8000/shadi/execute"}`, "MCP_SERVER_URL": "http://tools:8001/mcp", "SHADI_MCP_TOOLS": `["calculate"]`}},
-		"worker":       {Environment: map[string]string{"SHADI_HOST_SERVICE": "worker-host"}},
-		"tools":        {Environment: map[string]string{"SHADI_MCP_HOST_SERVICE": "tools-host"}},
-		"planner-host": {Environment: map[string]string{"HOST_ROLE": "ingress"}, Volumes: []planmodel.VolumeMount{{Type: "volume", Source: "planner-ipc", Target: "/run/host"}}},
-		"worker-host":  {Environment: map[string]string{"HOST_ROLE": "http-executor", "HOST_EXECUTOR_URL": "http://worker:8000/shadi/execute"}},
-		"planner-mcp":  {Environment: map[string]string{"MCP_ROLE": "client"}, Volumes: []planmodel.VolumeMount{{Type: "volume", Source: "planner-mcp-ipc", Target: "/run/host"}}},
-		"tools-host":   {Environment: map[string]string{"MCP_ROLE": "server"}}, "verifier": {},
-	}}
-	// Application and host must share the existing private IPC volume.
-	app := model.Services["planner"]
-	app.Volumes = []planmodel.VolumeMount{{Type: "volume", Source: "planner-ipc", Target: "/run/host"}, {Type: "volume", Source: "planner-mcp-ipc", Target: "/run/mcp"}}
-	model.Services["planner"] = app
-	return ids, model, planmodel.SHADiOptions{Installation: "warehouse", Epoch: "epoch", OutputDirectory: filepath.Join(t.TempDir(), "installation"), VerifierService: "verifier", VerifierHost: "verifier", ListenerPort: 8443}
 }
 
 func saveIdentity(t *testing.T, path string, ids declaration.IdentityConfig) {

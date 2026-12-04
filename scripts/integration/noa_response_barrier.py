@@ -225,9 +225,7 @@ def main():
             environment = {'CF_ENFORCEMENT_ADDRESS': upstream + ':9003', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true',
                            'CF_ENFORCEMENT_TIMEOUT': '3s', 'AUDIT_QUEUE_CAPACITY': '256', 'AUDIT_RPC_TIMEOUT': '2s',
                            'AUDIT_CAPTURE_MAX_BYTES': '4096', 'AUDIT_REDACT_PATTERNS': '[]', 'MAX_MEDIATED_BODY_BYTES': '4096',
-                           'A2A_RESPONSE_ENABLED': 'true', 'BOUNDARY_ACTIVITY_ENABLED': 'false', 'BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL': 'true',
-                           'A2A_RESPONSE_HOLD_TIMEOUT': '5s', 'BOUNDARY_EXPORT_TIMEOUT': '200ms', 'BOUNDARY_DECISION_RESERVE': '200ms',
-                           'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT': 'http://' + upstream + ':8080/v1/traces', 'OTEL_SERVICE_NAME': 'noa-trip-planner-mas'}
+                           'A2A_RESPONSE_ENABLED': 'true', 'A2A_RESPONSE_HOLD_TIMEOUT': '5s'}
             envoy = prefix + '-envoy'
             containers.append(envoy)
             docker('run', '-d', '--name', envoy, '--network', network, '--entrypoint', '/usr/local/bin/envoy',

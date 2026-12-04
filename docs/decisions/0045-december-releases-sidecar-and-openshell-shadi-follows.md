@@ -1,5 +1,10 @@
 # 0045 — December releases Sidecar and OpenShell; AgentBridge runs on OpenShell and SHADi follows later
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-11-03, by Jean (`jdiaconu`). The release date stays **2026-12-15**.
 This records the selected delivery scope; no OpenShell adapter exists on main and no
 implementation or runtime verification is claimed.

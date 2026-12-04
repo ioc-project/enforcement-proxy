@@ -7,10 +7,8 @@ package reconciler
 import (
 	"context"
 	"io"
-	"time"
 
 	openshellmiddleware "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/openshell"
-	shadiverifier "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/shadi"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/configuration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/docker"
@@ -18,7 +16,6 @@ import (
 	materializer "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/material"
 	planmodel "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/plan"
 	dockerruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/runtime"
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
 type ResourceKind = declaration.ResourceKind
@@ -85,12 +82,6 @@ type WorkloadOverride = planmodel.WorkloadOverride
 
 type HTTPPlan = planmodel.HTTPPlan
 
-type SHADiOptions = planmodel.SHADiOptions
-
-type SHADiHost = planmodel.SHADiHost
-
-type SHADiPlan = planmodel.SHADiPlan
-
 type ReplicaExpansion = planmodel.ReplicaExpansion
 
 type ReplicaSlot = planmodel.ReplicaSlot
@@ -109,14 +100,8 @@ type OpenShellTunnel = planmodel.OpenShellTunnel
 
 type MaterializedPlan = materializer.MaterializedPlan
 
-type SHADiIdentityMaterial = materializer.SHADiIdentityMaterial
-
 func BuildHTTPPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOptions) (HTTPPlan, error) {
 	return planmodel.BuildHTTPPlan(ids, model, opts)
-}
-
-func BuildSHADiPlan(ids IdentityConfig, model ComposeModel, opts SHADiOptions) (HTTPPlan, error) {
-	return planmodel.BuildSHADiPlan(ids, model, opts)
 }
 
 func BuildOpenShellPlan(ids IdentityConfig, model ComposeModel, opts EnvoyOptions, policy OpenShellOptions) (HTTPPlan, error) {
@@ -135,28 +120,8 @@ func MaterializeHTTPPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPlan, er
 	return materializer.MaterializeHTTPPlan(plan, opts)
 }
 
-func MaterializeSHADiPlan(plan HTTPPlan, opts SHADiOptions) (MaterializedPlan, error) {
-	return materializer.MaterializeSHADiPlan(plan, opts)
-}
-
 func MaterializeOpenShellPlan(plan HTTPPlan, opts EnvoyOptions) (MaterializedPlan, error) {
 	return materializer.MaterializeOpenShellPlan(plan, opts)
-}
-
-func RenderSHADiArtifacts(plan HTTPPlan, opts SHADiOptions, hosts map[string]SHADiIdentityMaterial, server SHADiIdentityMaterial, activation *runtimegate.Reference) (map[string][]byte, error) {
-	return materializer.RenderSHADiArtifacts(plan, opts, hosts, server, activation)
-}
-
-func NewSHADiSigner(installation string) ([]byte, []byte, error) {
-	return materializer.NewSHADiSigner(installation)
-}
-
-func IssueSHADiArtifacts(plan HTTPPlan, opts SHADiOptions, caPEM, keyPEM []byte, activation *runtimegate.Reference) (map[string][]byte, time.Time, error) {
-	return materializer.IssueSHADiArtifacts(plan, opts, caPEM, keyPEM, activation)
-}
-
-func IssueSHADiPhysicalHost(host SHADiHost, stableFiles map[string][]byte, opts SHADiOptions, caPEM, keyPEM []byte, podUID string) (map[string][]byte, shadiverifier.Host, time.Time, error) {
-	return materializer.IssueSHADiPhysicalHost(host, stableFiles, opts, caPEM, keyPEM, podUID)
 }
 
 // Docker inventory and subprocess execution share one bounded native boundary.

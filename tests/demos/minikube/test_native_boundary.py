@@ -52,14 +52,3 @@ class NativeBoundaryTest(unittest.TestCase):
         cluster.kubectl.return_value=json.dumps({'metadata':{'generation':2},'status':{'desiredNumberScheduled':1,'numberReady':1,'observedGeneration':2}})
         driver.require_network_policy(cluster)
         self.assertTrue(all('get' in call.args for call in cluster.kubectl.call_args_list))
-
-    def test_shadi_does_not_preinstall_native_transport_or_privileged_guard(self):
-        values=chart_values.values(env={'DEMO_ADAPTER':'shadi'})
-        for name, workload in values['workloads'].items():
-            if name.startswith('noa') and name != 'noa-ui':
-                pod=workload['podSpec']
-                self.assertEqual([c['name'] for c in pod['containers']], ['app'])
-                self.assertFalse(pod.get('initContainers'))
-                self.assertEqual(pod['serviceAccountName'], name)
-                self.assertFalse(pod['automountServiceAccountToken'])
-        self.assertNotIn('enforcement-shadi-verifier',values['workloads'])

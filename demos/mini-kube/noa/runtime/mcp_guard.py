@@ -35,19 +35,13 @@ MCP_LISTENER_PROBE = listener_probe("0100007F:1F41")
 
 
 def protect(values, adapter):
+    if adapter != 'envoy':
+        raise ValueError('MCP ingress guard supports only envoy')
     workloads = values['workloads']
     for name, workload in workloads.items():
         if name.startswith('noa') and name != 'noa-ui':
             for container in workload['podSpec']['containers']:
                 container.setdefault('securityContext', {}).update(deepcopy(SECURITY))
-                if adapter == 'shadi' and name != 'noa-mcp':
-                    for probe_name in ('startupProbe', 'readinessProbe', 'livenessProbe'):
-                        probe = container.get(probe_name)
-                        if probe:
-                            for handler in ('httpGet', 'tcpSocket', 'grpc'):
-                                probe.pop(handler, None)
-                            probe['exec'] = {'command': ['/app/bin/python', '-c', listener_probe("00000000:1F40")]}
-                            probe['timeoutSeconds'] = 5
     workload = workloads['noa-mcp']
     workload['adoptable'] = adapter == 'envoy'
     workload['servicePorts'] = [{'name': 'http-mcp', 'port': 8001, 'targetPort': 8002 if adapter == 'envoy' else 8001}]
@@ -61,13 +55,11 @@ def protect(values, adapter):
         backend['env'].append({'name': 'MCP_INGRESS_PORT', 'value': '8002'})
     backend['ports'] = [{'name': 'http-mcp', 'containerPort': 8002 if adapter == 'envoy' else 8001}]
     probe = {'exec': {'command': ['/app/bin/python', '-c', "import socket; socket.create_connection(('127.0.0.1',8001),timeout=2).close()"]}, 'periodSeconds': 3, 'failureThreshold': 60}
-    if adapter in ('envoy', 'shadi'):
+    if adapter == 'envoy':
         probe['exec']['command'][-1] = MCP_LISTENER_PROBE
         probe['timeoutSeconds'] = 5
     backend['readinessProbe'] = deepcopy(probe)
     backend['livenessProbe'] = dict(deepcopy(probe), initialDelaySeconds=30)
-    if adapter == 'shadi':
-        return values
     guard_image = values['images'].setdefault('mcp-guard', IMAGE)
     pod.setdefault('initContainers', []).insert(0, {
         'name': 'mcp-ingress-guard', 'image': guard_image, 'imagePullPolicy': 'IfNotPresent',

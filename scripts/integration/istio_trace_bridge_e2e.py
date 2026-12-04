@@ -27,16 +27,14 @@ PARENT = "2222222222222222"
 SPOOF_TRACE = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 SPOOF_SPAN = "bbbbbbbbbbbbbbbb"
 CASES = [
-    ("no-header-sampled", 100, "external", [], 200, "01"),
-    ("no-header-unsampled", 0, "external", [], 200, "00"),
-    ("fixed-sampled", 100, "external", [("traceparent", f"00-{TRACE}-{PARENT}-01"), ("tracestate", "fixture=preserved")], 200, "01"),
-    ("fixed-unsampled", 100, "external", [("traceparent", f"00-{TRACE}-{PARENT}-00"), ("tracestate", "fixture=preserved")], 200, "00"),
-    ("malformed-original", 100, "external", [("traceparent", "invalid")], 403, None),
-    ("duplicate-original", 100, "external", [("traceparent", f"00-{TRACE}-{PARENT}-01"), ("traceparent", f"00-{TRACE}-{PARENT}-01")], 403, None),
-    ("empty-original", 100, "external", [("traceparent", "")], 403, None),
-    ("spoofed-bridge", 100, "external", [("x-ioc-active-trace-id", SPOOF_TRACE), ("x-ioc-active-span-id", SPOOF_SPAN)], 200, "01"),
-    ("boundary-sampled", 100, "boundary", [], 200, "01"),
-    ("boundary-unsampled", 0, "boundary", [], 200, "00"),
+    ("no-header-sampled", 100, [], 200, "01"),
+    ("no-header-unsampled", 0, [], 200, "00"),
+    ("fixed-sampled", 100, [("traceparent", f"00-{TRACE}-{PARENT}-01"), ("tracestate", "fixture=preserved")], 200, "01"),
+    ("fixed-unsampled", 100, [("traceparent", f"00-{TRACE}-{PARENT}-00"), ("tracestate", "fixture=preserved")], 200, "00"),
+    ("malformed-original", 100, [("traceparent", "invalid")], 403, None),
+    ("duplicate-original", 100, [("traceparent", f"00-{TRACE}-{PARENT}-01"), ("traceparent", f"00-{TRACE}-{PARENT}-01")], 403, None),
+    ("empty-original", 100, [("traceparent", "")], 403, None),
+    ("spoofed-bridge", 100, [("x-ioc-active-trace-id", SPOOF_TRACE), ("x-ioc-active-span-id", SPOOF_SPAN)], 200, "01"),
 ]
 
 
@@ -93,10 +91,10 @@ def bootstrap(plugin_reference, without_bridge=False):
 
 def profile():
     routes = []
-    for name, _, kind, _, _, _ in CASES:
-        routes.append({"path": "/" + name, "mas_id": "test-mas", "source_agent_id": "source", "destination_agent_id": kind + "-" + name,
-                       "protocol": "http", "item_kind": "tool_call", "operating_model": "blackbox" if kind == "boundary" else "white-box",
-                       "activity_profile": kind, **({"activity_context": "http"} if kind == "external" else {}),
+    for name, _, _, _, _ in CASES:
+        routes.append({"path": "/" + name, "mas_id": "test-mas", "source_agent_id": "source", "destination_agent_id": "external-" + name,
+                       "protocol": "http", "item_kind": "tool_call", "operating_model": "white-box",
+                       "activity_profile": "external", "activity_context": "http",
                        "allow_insecure_local": True, "upstream_cluster": "fixture"})
     return {"mediation": {"inbound": {"routes": routes}, "outbound": {"routes": []}}}
 
@@ -200,9 +198,7 @@ def main():
         environment = {"CF_ENFORCEMENT_ADDRESS": "fixture:50051", "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
                        "AUDIT_QUEUE_CAPACITY": "256", "AUDIT_RPC_TIMEOUT": "2s",
                        "CF_ENFORCEMENT_TIMEOUT": "2s", "AUDIT_CAPTURE_MAX_BYTES": "65536", "AUDIT_REDACT_PATTERNS": "[]",
-                       "MAX_MEDIATED_BODY_BYTES": "65536", "BOUNDARY_ACTIVITY_ENABLED": "true", "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true",
-                       "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://fixture:8080/v1/traces", "BOUNDARY_HOLD_TIMEOUT": "5s",
-                       "OTEL_SERVICE_NAME": "trace-bridge-boundary", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
+                       "MAX_MEDIATED_BODY_BYTES": "65536", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
                        "LOG_FORMAT": "json", "LOG_LEVEL": "info", "NO_COLOR": "1"}
         env_args = [item for key, value in environment.items() for item in ("-e", key + "=" + value)]
         envoy = prefix + "-envoy"
@@ -216,10 +212,10 @@ def main():
         wait_ready(evidence_url, admin)
         save("config-dump.json", get_json(admin + "/config_dump"))
         results = []
-        for name, sampling, kind, headers, expected_status, flags in CASES:
+        for name, sampling, headers, expected_status, flags in CASES:
             body = json.dumps({"qualificationMarker": prefix + "-" + name}, separators=(",", ":")).encode()
             before = get_json(evidence_url)
-            request = {"path": "/" + name, "headers": headers, "body": body.decode(), "samplingPercent": sampling, "activityProfile": kind}
+            request = {"path": "/" + name, "headers": headers, "body": body.decode(), "samplingPercent": sampling}
             save(name + "-request.json", request)
             response = raw_request(addresses[sampling], "/" + name, body, headers)
             save(name + "-response.json", response)
@@ -233,8 +229,8 @@ def main():
             save(name + "-before.json", before)
             save(name + "-after.json", evidence)
             upstream = [u for u in evidence["upstream"] if u["path"] == "/" + name]
-            cf_requests = [c for c in evidence["cfRequests"] if c.get("payload", {}).get("destinationAgentId") == kind + "-" + name]
-            results.append({"name": name, "kind": kind, "sampling": sampling, "expectedStatus": expected_status, "flags": flags,
+            cf_requests = [c for c in evidence["cfRequests"] if c.get("payload", {}).get("destinationAgentId") == "external-" + name]
+            results.append({"name": name, "sampling": sampling, "expectedStatus": expected_status, "flags": flags,
                             "request": request, "response": response, "audit": rows, "upstream": upstream, "cf": cf_requests})
         # Give OTel batching a bounded opportunity to flush and persist raw
         # evidence before evaluating any assertions. No requests are repeated.
@@ -246,10 +242,8 @@ def main():
                     parent = result["upstream"][0]["headers"].get("Traceparent", [""])[0].split("-")
                     if len(parent) == 4:
                         expected_hcm.append((parent[1], parent[2]))
-            exported_hcm = {(s["traceId"], s["spanId"]) for s in evidence["spans"] if s["name"] != "ioc.http.proposed"}
-            boundary_count = len([s for s in evidence["spans"] if s["name"] == "ioc.http.proposed"])
-            expected_boundary_count = 0 if args.without_bridge else 2
-            if boundary_count == expected_boundary_count and all(key in exported_hcm for key in expected_hcm):
+            exported_hcm = {(s["traceId"], s["spanId"]) for s in evidence["spans"]}
+            if all(key in exported_hcm for key in expected_hcm):
                 break
             time.sleep(.1)
         save("final-evidence.json", evidence)
@@ -276,13 +270,11 @@ def main():
         summary["passed"] = all(case["passed"] for case in summary["cases"])
         if args.expect_negative_control:
             failures = {case["name"] for case in summary["cases"] if not case["passed"]}
-            expected_failures = {"no-header-sampled", "no-header-unsampled", "spoofed-bridge", "boundary-sampled", "boundary-unsampled"}
+            expected_failures = {"no-header-sampled", "no-header-unsampled", "spoofed-bridge"}
             negative_passed = failures == expected_failures
             for case in summary["cases"]:
                 if case["name"].startswith("no-header-"):
                     negative_passed &= case["response"]["status"] == 403 and not case["cf"] and not case["upstream"]
-                elif case["kind"] == "boundary":
-                    negative_passed &= case["response"]["status"] == 400 and not case["cf"] and not case["upstream"]
                 elif case["name"] == "spoofed-bridge":
                     negative_passed &= len(case["audit"]) == len(case["cf"]) == len(case["upstream"]) == 1 and case["audit"][0].get("traceId") == SPOOF_TRACE and "split trace IDs" in case.get("failure", "")
             summary["negativeControlPassed"] = bool(negative_passed)
@@ -341,25 +333,18 @@ def validate_result(result, evidence):
     if name.startswith("fixed-"):
         assert trace_id == TRACE and payload["spanId"] == PARENT, (name, "original context replaced")
         assert headers.get("tracestate") == ["fixture=preserved"], (name, "original tracestate replaced", headers)
-    elif result["kind"] == "external":
+    else:
         assert payload["spanId"] == span_id, (name, "active span mismatch", payload, carrier)
     if name == "spoofed-bridge":
         assert trace_id != SPOOF_TRACE and span_id != SPOOF_SPAN, (name, "caller bridge spoof accepted")
     spans = [s for s in evidence["spans"] if s["traceId"] == trace_id]
-    hcm = [s for s in spans if s["name"] != "ioc.http.proposed" and s["spanId"] == span_id]
+    hcm = [s for s in spans if s["spanId"] == span_id]
     if flags == "01":
         assert len(hcm) == 1, (name, "sampled HCM span not exported", hcm)
         if name.startswith("fixed-"):
             assert hcm[0]["parentSpanId"] == PARENT, (name, "original parent link changed")
     else:
         assert not hcm, (name, "unsampled HCM unexpectedly exported", hcm)
-    if result["kind"] == "boundary":
-        proposed = [s for s in spans if s["name"] == "ioc.http.proposed" and s["spanId"] == audit["spanId"]]
-        assert len(proposed) == 1 and proposed[0]["parentSpanId"] == span_id, (name, "boundary parent link", proposed)
-        assert proposed[0]["flags"] & 1 == 1, (name, "boundary inherited transport sampling")
-        assert proposed[0]["attributes"]["demo.activity.message"] == upstream["body"], (name, "boundary snapshot changed")
-        assert audit["boundaryEvidence"].get("transport_traceparent", "") == "", (name, "invented boundary carrier")
-        assert audit["spanId"] != span_id, (name, "boundary used transport span instead of activity")
 
 
 def local_identity_main():
@@ -387,7 +372,7 @@ def local_identity_main():
         (out/'local-workload.json').write_text(json.dumps(value))
     approve(binding)
     local_profile=profile()
-    routes=[r for r in local_profile['mediation']['inbound']['routes'] if r['activity_profile']=='external']
+    routes = local_profile['mediation']['inbound']['routes']
     for route in routes:
         route.pop('allow_insecure_local')
         route.update(source_mode='istio_local_workload',local_workload=identity,upstream_cluster=cluster)
@@ -411,7 +396,7 @@ def local_identity_main():
         fixture=name+'-fixture'; created.append(fixture)
         docker('run','-d','--name',fixture,'--network',name,'--network-alias','fixture','-p','127.0.0.1::8080','-v',str(args.fixture_binary.resolve())+':/fixture:ro','debian:bookworm-slim','/fixture')
         proxy=name+'-envoy';created.append(proxy)
-        env=dict(MAX_MEDIATED_BODY_BYTES='65536',AUDIT_CAPTURE_MAX_BYTES='65536', CF_ENFORCEMENT_TIMEOUT='2s',CF_ENFORCEMENT_ADDRESS='fixture:50051', CF_ENFORCEMENT_ALLOW_PLAINTEXT='true',AUDIT_QUEUE_CAPACITY='256',AUDIT_RPC_TIMEOUT='2s',BOUNDARY_ACTIVITY_ENABLED='false',ENFORCEMENT_FAILURE_POSTURE='fail_closed',AUDIT_REDACT_PATTERNS='[]')
+        env=dict(MAX_MEDIATED_BODY_BYTES='65536',AUDIT_CAPTURE_MAX_BYTES='65536', CF_ENFORCEMENT_TIMEOUT='2s',CF_ENFORCEMENT_ADDRESS='fixture:50051', CF_ENFORCEMENT_ALLOW_PLAINTEXT='true',AUDIT_QUEUE_CAPACITY='256',AUDIT_RPC_TIMEOUT='2s',ENFORCEMENT_FAILURE_POSTURE='fail_closed',AUDIT_REDACT_PATTERNS='[]')
         envargs=[x for k,v in env.items() for x in ('-e',k+'='+v)]
         wasm=args.wasm.resolve()
         docker('run','-d','--name',proxy,'--network',name,'-p','127.0.0.1::9901','--entrypoint','/usr/local/bin/envoy','-v',str(out)+':/config:ro','-v',str(out)+':/etc/sidecar/profile:ro','-v',str(out/'pod')+':/etc/sidecar/pod:ro','-v',str(args.plugin.resolve())+':/plugin.so:ro','-v',str(wasm)+':/wasm.wasm:ro',*envargs,args.envoy_image,'-c','/config/envoy.json','--concurrency','1','--log-level','warn')
@@ -445,8 +430,9 @@ def local_identity_main():
         result=local(); assert result['status'] == 403,result
         results.append(dict(case='approval revoked',result=result))
         approve(binding)
-        for case,sampling,kind,headers,status,flags in CASES:
-            if kind!='external' or case=='no-header-sampled': continue
+        for case, sampling, headers, status, flags in CASES:
+            if case == 'no-header-sampled':
+                continue
             result = local('/' + case, headers, sampling)
             assert result['status'] == status, (case, result)
             if status==200:

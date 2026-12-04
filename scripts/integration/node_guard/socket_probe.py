@@ -3,7 +3,9 @@
 import json, os, socket, subprocess, sys, time, multiprocessing as mp
 
 mode=sys.argv[1]
-trusted=1337 if mode=='envoy' else 65532
+if mode != 'envoy':
+    raise ValueError('node guard qualification supports only envoy')
+trusted=1337
 counts=mp.Array('i',8)
 ports=[15001,8000,15000,15020]
 servers=[]

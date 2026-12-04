@@ -21,12 +21,6 @@ Derived application images require the base image's `noa` user/group. The native
 image loader pulls a missing base image but reuses a cached one; changing the
 default does not force a refresh of an already cached `latest` tag.
 
-The native SHADi wrapper binds the shared `noa_trip_planner.http_clients` model
-factory to the generated Unix provider socket. Both moderator and specialist
-clients retain upstream model configuration and Observe tracing; the wrapper
-restores the original settings and closes its HTTP clients when the application
-lifespan exits, including on startup failure.
-
 The full native stack reserves 8 CPUs and 10 GiB for its Docker-backed Minikube
 node. Docker Desktop needs additional memory outside that node. The launcher
 raises smaller existing profile limits without recreating the node or its data;
@@ -36,10 +30,9 @@ The collector buffers at most 64 ClickHouse export requests with one consumer
 and retries transient failures for up to 60 seconds. This queue is in memory;
 it does not provide durable trace storage across collector restarts.
 
-`DEMO_ADAPTER=envoy|shadi|openshell`, `DEMO_IMAGES=local|pull` and `DEMO_BUILD=true|false`
+`DEMO_ADAPTER=envoy|openshell`, `DEMO_IMAGES=local|pull` and `DEMO_BUILD=true|false`
 select the adapter and image lifecycle. `NOA_K8S_IMAGE_<COMPONENT>` overrides a
-component's full image reference, including `SHADI_HOST`, `SLIM_MCP_HOST`,
-`SHADI_VERIFIER`, `OPERATOR`, `MCP_GUARD`, `PLUGIN`, `WASM`, `OPENSHELL_MIDDLEWARE`
+component's full image reference, including `OPERATOR`, `MCP_GUARD`, `PLUGIN`, `WASM`, `OPENSHELL_MIDDLEWARE`
 and `OPENSHELL_MAS`. The native OpenShell operator image also packages the pinned
 CLI and tunnel helper used by its administrative client. The shared release
 image selector handles published tags and explicit immutable digests. Rendering
@@ -53,11 +46,7 @@ runs an isolated ABI test before enrollment. Its fixture uses only the pinned Go
 container and cached public CF modules (`NOA_K8S_GO_MODULE_CACHE`, otherwise
 `$GOPATH/pkg/mod` or `~/go/pkg/mod`); it is never shipped in application images.
 Activation requires the loaded qualified artifacts under
-immutable digests. Local operator packaging includes the pinned `ioc-shadi-identity`
-helper from the public operator Dockerfile’s `identity-build` target. The helper
-is extracted from that build’s immutable image ID without starting its container;
-the operator retains the cached, network-isolated private Go build. Envoy does not
-build the trusted SHADi transport host.
+immutable digests. Local operator builds retain the cached, network-isolated Go build.
 
 `NOA_K8S_PROFILE` selects an isolated `ioc-noa-*` profile; it never follows the
 current kubectl context. `KUBECONFIG` is inherited by the Kubernetes CLI processes;
@@ -105,18 +94,6 @@ Existing owner files with an explicit `true` retain that override; remove it to
 adopt the current default. Request enforcement is unchanged. The qualified SDK
 output response profile is [NOA Compose](../../../docker-compose/noa/README.md).
 
-`BOUNDARY_ACTIVITY_ENABLED=true` remains available for request boundary publication.
-It is independent of the SDK-based response gate. Publication uses
-`http://otel-collector.ioc-noa-demo.svc.cluster.local:4318/v1/traces`, with the
-explicit local plaintext exception `BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL=true`.
-`OTEL_SERVICE_NAME=noa-trip-planner-mas` matches the existing CE event-service
-selector. If changing that logical service, set `CE_EVENT_SERVICE` consistently.
-The hold/export/reserve/concurrency settings are `BOUNDARY_HOLD_TIMEOUT=5s`,
-`BOUNDARY_EXPORT_TIMEOUT=1s`, `BOUNDARY_DECISION_RESERVE=1s` and
-`BOUNDARY_MAX_CONCURRENT=32`. These values and the Envoy enable flags accept
-explicit environment overrides. SHADi and OpenShell keep both response and
-boundary publication disabled. No SDK or CFN changes are needed for the response
-gate, but its matching Demo CE and output policy are required before enabling it.
 
 The application namespace is `ioc-noa-demo`; the operator/registry namespace is
 `ioc-noa-operator`. Helm owns application resources, accounts, persistent stores
@@ -142,7 +119,7 @@ CFN setup/read access and no CASA CRD dependency.
 
 `DEMO_IDENTITY_FILE` selects a complete canonical artifact for attach. It is
 internally exposed as `ADAPTER_IDENTITY_CONFIG`. Use exact
-`kubernetes:ioc-noa-demo/Deployment:<name>` references. Envoy and SHADi adopt all
+`kubernetes:ioc-noa-demo/Deployment:<name>` references. Envoy adopts all
 six workloads: `noa` is always the caller, `noa-moderator` is always the moderator,
 followed by the three specialists and `noa-mcp`. The same owner YAML remains valid
 through adapter switches; planner execution shares the moderator identity.
@@ -167,27 +144,12 @@ provisioning receipt, every artifact hash and the current protected identity
 ConfigMap match exactly. Foreign, incomplete or changed records require an
 explicit complete owner artifact. Recovery performs no registry lookup and
 publishes no saved selection. The launcher commits that selection only after
-fresh nonrevoked grants cover the current physical participants, including the
-SHADi verifier. Supported Envoy routes can have valid grants while opaque HTTPS
+fresh nonrevoked grants cover the current physical participants. Supported Envoy routes can have valid grants while opaque HTTPS
 remains explicitly unsupported; this does not turn partial coverage into full
 qualification. The thin Envoy caller has no governed routes: it retains full
 proxy/Pod admission, with zero mediated routes and explicit
 `NoSupportedMediatedConnection` coverage. Its HTTP forwarding preserves request
 bytes, trace headers, downstream status and errors without business retries.
-
-SHADi applications run as UID/GID `65532`, matching their trusted hosts so
-they can use the private `0600` Unix sockets. A filesystem group alone does
-not grant access to these owner-only sockets.
-The caller application's readiness is local; the trusted host separately checks
-its transport. It does not probe the moderator over an unmediated HTTP route.
-The launcher allows up to ten minutes per SHADi workload rollout, including
-kubelet restart backoff while downstream receivers start; readiness and current
-physical grants must still pass before activation is reported as successful.
-
-The SHADi verifier propagates a unique trace for each test request and reads
-all matching CFN audit pages. It checks linked authorization/reply records and
-independent application counters without waiting for later span export. The CE
-still requires its configured pre-call context before granting a call.
 
 LLM/database credentials live in Kubernetes Secrets outside Helm values and
 rendered public configuration. Application settings use references to

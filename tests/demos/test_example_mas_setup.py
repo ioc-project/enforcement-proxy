@@ -59,18 +59,13 @@ class ExampleMasSetupTest(unittest.TestCase):
                                        if not line.startswith(('A2A_RESPONSE_', 'BOUNDARY_'))))
         values, _ = setup.context(self.owner, 'envoy')
         self.assertEqual(values['A2A_RESPONSE_ENABLED'], 'false')
-        self.assertEqual(values['BOUNDARY_ACTIVITY_ENABLED'], 'true')
-        self.assertEqual(values['OTEL_SERVICE_NAME'], canonical()['mas_id'])
-        self.assertEqual(values['OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'],
-                         'http://host.docker.internal:4318/v1/traces')
         with self.owner.open('a') as owner:
             owner.write('\nA2A_RESPONSE_ENABLED=true\n')
         values, _ = setup.context(self.owner, 'envoy')
         self.assertEqual(values['A2A_RESPONSE_ENABLED'], 'true')
-        for adapter in ('shadi', 'openshell'):
+        for adapter in ('openshell',):
             values, _ = setup.context(self.owner, adapter)
             self.assertEqual(values['A2A_RESPONSE_ENABLED'], 'false')
-            self.assertEqual(values['BOUNDARY_ACTIVITY_ENABLED'], 'false')
 
     def test_managed_monorepo_uses_deploy_compose_and_root_env(self):
         cf = self.root / 'cognition-fabric'
@@ -246,7 +241,7 @@ class ExampleMasSetupTest(unittest.TestCase):
         self.assertEqual(self.owner.read_bytes(), original)
 
     def test_readonly_default_uses_recorded_adapter_and_public_runtime_owner(self):
-        values, _ = setup.context(self.owner, "shadi")
+        values, _ = setup.context(self.owner, "envoy")
         setup.persist(self.owner, values)
         original = self.owner.read_bytes()
         run, _ = self.invoke("status", RUNTIME_ENV="/foreign/noa/.env")
@@ -261,17 +256,17 @@ class ExampleMasSetupTest(unittest.TestCase):
         self.assertEqual(runtime[0].args[-1], "status")
         env = runtime[0].kwargs["env"]
         self.assertEqual(env["RUNTIME_ENV"], str(self.owner))
-        self.assertEqual(env["RUNTIME_ADAPTER"], "shadi")
+        self.assertEqual(env["RUNTIME_ADAPTER"], "envoy")
         self.assertEqual(env["PYTHON"], sys.executable)
 
     def test_status_and_down_reuse_captured_scope_when_identity_is_missing(self):
-        values, _ = setup.context(self.owner, "shadi")
+        values, _ = setup.context(self.owner, "envoy")
         setup.persist(self.owner, values)
         self.identity.unlink()
         original = self.owner.read_bytes()
         for action in ("status", "down"):
             with self.subTest(action=action):
-                run, _ = self.invoke(action, "shadi")
+                run, _ = self.invoke(action, "envoy")
                 runtime = [
                     call
                     for call in run.call_args_list
@@ -285,9 +280,9 @@ class ExampleMasSetupTest(unittest.TestCase):
                 )
                 self.assertEqual(self.owner.read_bytes(), original)
 
-    def test_three_profiles_keep_same_native_ids_and_independent_context(self):
+    def test_both_profiles_keep_same_native_ids_and_independent_context(self):
         original = self.identity.read_bytes(), self.owner.read_bytes()
-        for adapter in ("envoy", "shadi", "openshell"):
+        for adapter in ("envoy", "openshell"):
             with self.subTest(adapter=adapter):
                 values, ids = setup.context(self.owner, adapter)
                 self.assertEqual(ids, canonical())
@@ -328,8 +323,8 @@ class ExampleMasSetupTest(unittest.TestCase):
     @unittest.skipUnless(
         shutil.which("docker"), "Docker Compose CLI required for offline rendering"
     )
-    def test_three_profiles_render_without_fake_cfn_or_noa_services(self):
-        for adapter in ("envoy", "shadi", "openshell"):
+    def test_both_profiles_render_without_fake_cfn_or_noa_services(self):
+        for adapter in ("envoy", "openshell"):
             with self.subTest(adapter=adapter):
                 values, ids = setup.context(self.owner, adapter)
                 with patch.object(setup, "OWNER", self.owner):
@@ -362,13 +357,6 @@ class ExampleMasSetupTest(unittest.TestCase):
                         "sidecar-installer",
                         "traceparent-wasm-installer",
                         "envoy",
-                    ),
-                    "shadi": (
-                        "agentbridge",
-                        "coordinator-host",
-                        "worker-host",
-                        "worker-mcp",
-                        "mcp-host",
                     ),
                     "openshell": ("openshell-middleware", "openshell-client"),
                 }
@@ -631,7 +619,7 @@ class ExampleMasSetupTest(unittest.TestCase):
                 str(ROOT / "scripts/demos/demo.sh"),
                 "example-mas",
                 "config",
-                "shadi",
+                "envoy",
                 "docker",
             ],
             env={
@@ -650,7 +638,7 @@ class ExampleMasSetupTest(unittest.TestCase):
         )
         self.assertEqual(
             dict(zip(arguments[2::2], arguments[3::2])),
-            {"--adapter": "shadi", "--infra": "docker"},
+            {"--adapter": "envoy", "--infra": "docker"},
         )
 
     @unittest.skipUnless(

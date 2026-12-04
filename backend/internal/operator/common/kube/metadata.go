@@ -125,7 +125,7 @@ func PodReady(pod corev1.Pod) bool {
 	return false
 }
 
-var SupportedSettings = map[string]bool{"OTLP_HTTP_ENDPOINT": true, "NOA_MODERATOR_URL": true, "A2A_HTTP_URLS": true, "MCP_SERVER_URL": true, "MCP_CONTROL_URL": true, "OPENAI_BASE_URL": true, "AI_GATEWAY_BASE_URL": true, "SHADI_HOST_CONFIG": true, "MCP_SERVER_HOST": true, "MCP_SERVER_PORT": true, "MCP_INGRESS_PORT": true}
+var SupportedSettings = map[string]bool{"OTLP_HTTP_ENDPOINT": true, "NOA_MODERATOR_URL": true, "A2A_HTTP_URLS": true, "MCP_SERVER_URL": true, "MCP_CONTROL_URL": true, "OPENAI_BASE_URL": true, "AI_GATEWAY_BASE_URL": true, "MCP_SERVER_HOST": true, "MCP_SERVER_PORT": true, "MCP_INGRESS_PORT": true}
 
 func Keys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))

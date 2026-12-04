@@ -51,8 +51,7 @@ rules:
     verbs: [get, list, watch]
   - apiGroups: [""]
     resources: [pods]
-    # Replace only owner-validated Pods with unacknowledged completed SHADi init.
-    verbs: [get, list, watch, delete]
+    verbs: [get, list, watch]
   - apiGroups: [""]
     resources: [services, serviceaccounts]
     verbs: [get, list, watch, create, update, patch]
@@ -73,7 +72,7 @@ rules:
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [roles, rolebindings]
     verbs: [get, list, watch, create, update, patch, delete]
-  # Fixed native qualification commands and bounded SHADi trusted-init delivery.
+  # Fixed native qualification commands.
   - apiGroups: [""]
     resources: [pods/exec]
     verbs: [create]

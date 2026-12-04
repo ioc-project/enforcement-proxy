@@ -2,38 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 services:
-  agentbridge:
-    profiles:
-    - shadi
-    image: ${SHADI_VERIFIER_IMAGE:-ioc-enforcement-shadi-verifier:dev}
-    pull_policy: never
-    build:
-      context: ../../..
-      dockerfile: deployments/docker/Dockerfile.ioc-shadi-verifier
-    environment:
-      SHADI_VERIFIER_CONFIG: /run/shadi-verifier/config.json
-      LOG_FORMAT: ${LOG_FORMAT:-console}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      NO_COLOR: ${NO_COLOR:-}
-      SHADI_VERIFIER_TLS_CA_FILE: /run/shadi-verifier/ca.crt
-      SHADI_VERIFIER_TLS_CERT_FILE: /run/shadi-verifier/server.crt
-      SHADI_VERIFIER_TLS_KEY_FILE: /run/shadi-verifier/server.key
-      CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address
-        in the local integration env file}
-      CF_ENFORCEMENT_TIMEOUT: ${CF_ENFORCEMENT_TIMEOUT:-2s}
-      CF_ENFORCEMENT_ALLOW_PLAINTEXT: ${CF_ENFORCEMENT_ALLOW_PLAINTEXT:?set explicitly
-        for the configured CF endpoint}
-      ENFORCEMENT_FAILURE_POSTURE: ${ENFORCEMENT_FAILURE_POSTURE:-fail_closed}
-      MAX_MEDIATED_BODY_BYTES: ${MAX_MEDIATED_BODY_BYTES:?set a positive body limit}
-      AUDIT_CAPTURE_MAX_BYTES: ${AUDIT_CAPTURE_MAX_BYTES:?set a positive audit capture
-        limit}
-      AUDIT_REDACT_PATTERNS: ${AUDIT_REDACT_PATTERNS:?set a non-empty JSON array,
-        or []}
-      AUDIT_QUEUE_CAPACITY: ${AUDIT_QUEUE_CAPACITY:-256}
-      AUDIT_RPC_TIMEOUT: ${AUDIT_RPC_TIMEOUT:-2s}
-    ports: []
-    networks:
-    - default
   sidecar-installer:
     profiles:
     - envoy
@@ -68,14 +36,6 @@ services:
       A2A_RESPONSE_ENABLED: ${A2A_RESPONSE_ENABLED:-false}
       A2A_RESPONSE_HOLD_TIMEOUT: ${A2A_RESPONSE_HOLD_TIMEOUT:-5s}
       A2A_RESPONSE_MAX_CONCURRENT: ${A2A_RESPONSE_MAX_CONCURRENT:-32}
-      BOUNDARY_ACTIVITY_ENABLED: ${BOUNDARY_ACTIVITY_ENABLED:-false}
-      BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: ${BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL:-false}
-      BOUNDARY_HOLD_TIMEOUT: ${BOUNDARY_HOLD_TIMEOUT:-5s}
-      BOUNDARY_EXPORT_TIMEOUT: ${BOUNDARY_EXPORT_TIMEOUT:-1s}
-      BOUNDARY_DECISION_RESERVE: ${BOUNDARY_DECISION_RESERVE:-1s}
-      BOUNDARY_MAX_CONCURRENT: ${BOUNDARY_MAX_CONCURRENT:-32}
-      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
-      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-ioc-enforcement-boundary}
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address
         in the local integration env file}
       LOG_FORMAT: ${LOG_FORMAT:-console}
@@ -115,30 +75,6 @@ services:
     volumes:
     - sidecar-plugin:/etc/sidecar/plugins:ro
     - traceparent-wasm:/etc/sidecar/wasm:ro
-  shadi-host-template:
-    profiles:
-    - component-recipe
-    image: ${SHADI_HOST_IMAGE:-ioc-enforcement-shadi-host:dev}
-    pull_policy: never
-    read_only: true
-    cap_drop:
-    - ALL
-    security_opt:
-    - no-new-privileges:true
-    tmpfs:
-    - /tmp
-  shadi-mcp-host-template:
-    profiles:
-    - component-recipe
-    image: ${SLIM_MCP_HOST_IMAGE:-ioc-enforcement-slim-mcp-host:dev}
-    pull_policy: never
-    read_only: true
-    cap_drop:
-    - ALL
-    security_opt:
-    - no-new-privileges:true
-    tmpfs:
-    - /tmp
   openshell-client:
     profiles:
     - openshell

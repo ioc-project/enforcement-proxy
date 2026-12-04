@@ -3,7 +3,7 @@
     {
       "id": "NOA_INGRESS",
       "effect": "ALLOW",
-      "reason": "The demo caller may reach the NOA planner entry point through SHADi",
+      "reason": "The demo caller may reach the NOA planner entry point through the configured adapter",
       "sources": [
         "${noa.caller}"
       ],

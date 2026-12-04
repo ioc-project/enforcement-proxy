@@ -128,16 +128,20 @@ func TestPublishedDeploymentTemplatesRequireOwnerInputAndUseActualSchemas(t *tes
 	if _, legacy := values["RUNTIME_SETUP"]; legacy {
 		t.Fatal("published environment still requires an owner-authored setup descriptor")
 	}
-	if values["RUNTIME_ADAPTER"] != "envoy" && values["RUNTIME_ADAPTER"] != "shadi" {
+	if values["RUNTIME_ADAPTER"] != "envoy" && values["RUNTIME_ADAPTER"] != "openshell" {
 		t.Fatal("published environment does not select an adapter")
 	}
-	for _, adapter := range []string{"envoy", "shadi"} {
+	for _, adapter := range []string{"envoy", "openshell"} {
 		t.Run(adapter, func(t *testing.T) {
 			path, env, manifest := deploymentContextFixture(t)
 			entry := manifest["deployments"].([]any)[0].(map[string]any)
 			entry["project"] = "project"
 			saveDeploymentManifest(t, path, manifest)
-			if err := os.WriteFile(env, append(append([]byte{}, environment...), []byte("\nRUNTIME_ADAPTER="+adapter+"\n")...), 0600); err != nil {
+			settings := string(environment) + "\nRUNTIME_ADAPTER=" + adapter + "\n"
+			if adapter == "openshell" {
+				settings += openShellDeploymentEnvironment
+			}
+			if err := os.WriteFile(env, []byte(settings), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(entry["identity_file"].(string), []byte(filled), 0600); err != nil {
@@ -194,14 +198,16 @@ func TestDockerManifestValidatesIsolationAndExplicitAdapters(t *testing.T) {
 	}
 	second := setup
 	second.Installation = "two"
-	second.Adapter = "shadi"
+	second.Adapter = "openshell"
+	_, _, _, policy := openShellFixture(t)
+	second.OpenShell = &policy
 	second.Project = "two"
 	second.OutputDirectory = filepath.Join(opts.OutputDirectory, "state-two")
 	write(map[string]any{"version": 1, "installations": []reconciler.DockerSetup{setup, second}})
 	if configs, err = reconciler.LoadDockerInstallations(path); err != nil || len(configs) != 2 {
 		t.Fatalf("multi MAS: %v", err)
 	}
-	for _, change := range []string{"id", "project", "state", "nested", "adapter", "version"} {
+	for _, change := range []string{"id", "project", "state", "nested", "adapter", "retired-adapter", "version"} {
 		t.Run(change, func(t *testing.T) {
 			bad := second
 			switch change {
@@ -215,6 +221,9 @@ func TestDockerManifestValidatesIsolationAndExplicitAdapters(t *testing.T) {
 				bad.OutputDirectory = filepath.Join(setup.OutputDirectory, "child")
 			case "adapter":
 				bad.Adapter = "automatic-magic"
+			case "retired-adapter":
+				bad.Adapter = "shadi"
+				bad.OpenShell = nil
 			case "version":
 				bad.Version = 2
 			}
@@ -256,7 +265,7 @@ func TestDeploymentContextReloadsLiteralOwnerEnvironment(t *testing.T) {
 	if err := os.WriteFile(idsPath, []byte(opaque), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(env, []byte("RUNTIME_ADAPTER=shadi\nMAS_ID=unrelated-env-value\nRUNTIME_IDENTITY_FILE='identities.yaml'\n"), 0600); err != nil {
+	if err := os.WriteFile(env, []byte("RUNTIME_ADAPTER=openshell\nMAS_ID=unrelated-env-value\nRUNTIME_IDENTITY_FILE='identities.yaml'\n"+openShellDeploymentEnvironment), 0600); err != nil {
 		t.Fatal(err)
 	}
 	configs, nextState, err := reconciler.DockerSetupSnapshot(path)
@@ -264,7 +273,7 @@ func TestDeploymentContextReloadsLiteralOwnerEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := configs[0]
-	if next.Adapter != "shadi" || next.GatewayService != "agentbridge" || next.ListenerPort != 8443 || next.Installation != first.Installation || next.OutputDirectory != first.OutputDirectory || nextState != state {
+	if next.Adapter != "openshell" || next.GatewayService != "openshell-middleware" || next.ListenerPort != 15090 || next.Installation != first.Installation || next.OutputDirectory != first.OutputDirectory || nextState != state {
 		t.Fatal("environment reload changed scope or did not switch adapter")
 	}
 	file, err := os.Open(next.IdentityFile)
@@ -280,7 +289,7 @@ func TestDeploymentContextReloadsLiteralOwnerEnvironment(t *testing.T) {
 
 func TestDeploymentContextRejectsPartialOrUnknownInputsWithoutSecretDiagnostics(t *testing.T) {
 	path, env, manifest := deploymentContextFixture(t)
-	for _, raw := range []string{"RUNTIME_ADAPTER=\n", "RUNTIME_ADAPTER='secret-not-an-adapter'\n", "RUNTIME_ADAPTER=\"unterminated-secret\n"} {
+	for _, raw := range []string{"RUNTIME_ADAPTER=\n", "RUNTIME_ADAPTER=shadi\n", "RUNTIME_ADAPTER='secret-not-an-adapter'\n", "RUNTIME_ADAPTER=\"unterminated-secret\n"} {
 		if err := os.WriteFile(env, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -447,6 +456,14 @@ func TestDeploymentObservationRejectsStructurallyInvalidParent(t *testing.T) {
 		t.Fatal("invalid parent authority was treated as a leaf failure")
 	}
 }
+
+const openShellDeploymentEnvironment = `OPENSHELL_GATEWAY=test
+OPENSHELL_GATEWAY_ENDPOINT=https://host.docker.internal:18820
+OPENSHELL_GATEWAY_ID=gateway
+OPENSHELL_CLI_CONFIG_DIRECTORY=/trust/cli
+OPENSHELL_GATEWAY_PUBLIC_KEY_FILE=/trust/public.pem
+OPENSHELL_MIDDLEWARE_TLS_DIRECTORY=/trust/tls
+`
 
 func TestDeploymentCompilesCanonicalSourceProjectionAndOwnedReceipt(t *testing.T) {
 	path, owner, _ := deploymentContextFixture(t)

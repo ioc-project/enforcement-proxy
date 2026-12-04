@@ -46,8 +46,8 @@ def _identifier(value):
 
 def load_deployment_identity(adapter, path=None, *, namespace='ioc-noa-demo'):
     """Require exact native workload references; never infer CFN associations."""
-    if adapter not in ('envoy', 'shadi'):
-        raise ValueError('adapter must be envoy or shadi')
+    if adapter not in ('envoy', 'openshell'):
+        raise ValueError('adapter must be envoy or openshell')
     path = path or os.getenv('DEMO_IDENTITY_FILE') or os.getenv('ADAPTER_IDENTITY_CONFIG')
     if not path or not Path(path).is_absolute():
         raise ValueError('an absolute canonical owner identity artifact is required')

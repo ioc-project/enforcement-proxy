@@ -20,7 +20,7 @@ class ExampleOpenShell(unittest.TestCase):
     def test_all_adapters_keep_the_same_complete_canonical_input(self):
         ids = canonical(self.driver)
         original = deepcopy(ids)
-        for adapter in ("envoy", "shadi", "openshell"):
+        for adapter in ("envoy", "openshell"):
             entry = self.driver.identity.entry(ids, adapter)
             self.assertEqual(json.loads(entry["identity"]), original)
         self.assertEqual(ids, original)
@@ -447,100 +447,43 @@ class ExampleOpenShell(unittest.TestCase):
             },
             "data": {
                 "namespace": driver.NAMESPACE,
-                "adapter": "shadi",
+                "adapter": "envoy",
                 "identity.yaml": json.dumps(ids),
             },
         }
-        binding = {
-            "kind": "MediationBinding",
-            "metadata": {"name": "current", "uid": "current-uid", "generation": 1},
-            "spec": {
-                "masUID": "source",
-                "deploymentUID": "source",
-                "workloadName": driver.SOURCE,
-                "configurationHash": "generation",
-                "masID": ids["mas_id"],
-                "identityRevision": driver.activation.identity_revision(ids),
-            },
-            "status": {
-                "observedGeneration": 1,
-                "desiredGeneration": "generation",
-                "runtimeGate": {
-                    "generation": "generation",
-                    "epoch": "example-mas-minikube:current-uid",
-                    "revision": 1,
-                    "revoked": False,
-                    "expires_at": (
-                        datetime.now(timezone.utc) + timedelta(seconds=30)
-                    ).isoformat(),
-                    "pods": {},
-                },
-            },
-        }
-        rows = [binding]
-        for index, name in enumerate(
-            [driver.names.deployment(role) for role in driver.names.ROLES]
-            + ["current-verifier"]
-        ):
+        rows = []
+        for index, member in enumerate(ids["workloads"]):
+            name = member["workload_ref"].split("/Deployment:", 1)[1]
             uid = name + "-uid"
-            labels = {driver.activation.OWNER: "current"}
+            labels = {driver.activation.OWNER: name}
             annotations = {driver.activation.GENERATION: "generation"}
-            rows.append(
-                {
-                    "kind": "Deployment",
-                    "metadata": {"name": name, "uid": uid},
-                    "spec": {
-                        "replicas": 1,
-                        "template": {
-                            "metadata": {"labels": labels, "annotations": annotations}
-                        },
-                    },
-                }
-            )
-            rows.append(
-                {
-                    "kind": "ReplicaSet",
-                    "metadata": {
-                        "uid": name + "-rs",
-                        "ownerReferences": [
-                            {"kind": "Deployment", "uid": uid, "controller": True}
-                        ],
-                    },
-                }
-            )
-            rows.append(
-                {
-                    "kind": "Pod",
-                    "metadata": {
-                        "uid": name + "-pod",
-                        "labels": labels,
-                        "annotations": annotations,
-                        "ownerReferences": [
-                            {
-                                "kind": "ReplicaSet",
-                                "uid": name + "-rs",
-                                "controller": True,
-                            }
-                        ],
-                    },
-                    "spec": {"containers": [{"name": "app"}]},
-                    "status": {
-                        "phase": "Running",
-                        "podIPs": [{"ip": "10.0.0." + str(index + 1)}],
-                        "conditions": [{"type": "Ready", "status": "True"}],
-                        "containerStatuses": [{"name": "app", "ready": True}],
-                    },
-                }
-            )
-            binding["status"]["runtimeGate"]["pods"][name + "-pod"] = [
-                "10.0.0." + str(index + 1)
-            ]
-        self.assertTrue(driver.activation.grants_ready(source, rows, ids, "shadi"))
+            rows.extend([
+                {"kind": "MediationBinding", "metadata": {"name": name, "uid": uid, "generation": 1},
+                 "spec": {"masUID": "source", "deploymentUID": uid, "workloadName": name,
+                          "configurationHash": "generation", "masID": ids["mas_id"],
+                          "identityRevision": driver.activation.identity_revision(ids)},
+                 "status": {"observedGeneration": 1, "desiredGeneration": "generation",
+                            "runtimeGate": {"generation": "generation", "epoch": "example-mas-minikube:" + uid,
+                                            "revision": 1, "revoked": False,
+                                            "expires_at": (datetime.now(timezone.utc) + timedelta(seconds=30)).isoformat(),
+                                            "pods": {name + "-pod": ["10.0.0." + str(index + 1)]}}}},
+                {"kind": "Deployment", "metadata": {"name": name, "uid": uid},
+                 "spec": {"replicas": 1, "template": {"metadata": {"labels": labels, "annotations": annotations}}}},
+                {"kind": "ReplicaSet", "metadata": {"uid": name + "-rs", "ownerReferences": [
+                    {"kind": "Deployment", "uid": uid, "controller": True}]}},
+                {"kind": "Pod", "metadata": {"uid": name + "-pod", "labels": labels, "annotations": annotations,
+                    "ownerReferences": [{"kind": "ReplicaSet", "uid": name + "-rs", "controller": True}]},
+                 "spec": {"containers": [{"name": "app"}]},
+                 "status": {"phase": "Running", "podIPs": [{"ip": "10.0.0." + str(index + 1)}],
+                            "conditions": [{"type": "Ready", "status": "True"}],
+                            "containerStatuses": [{"name": "app", "ready": True}]}}
+            ])
+        self.assertTrue(driver.activation.grants_ready(source, rows, ids, "envoy"))
         for field in ("masID", "identityRevision"):
             stale_identity = deepcopy(rows)
             stale_identity[0]["spec"][field] = "stale"
             self.assertFalse(
-                driver.activation.grants_ready(source, stale_identity, ids, "shadi")
+                driver.activation.grants_ready(source, stale_identity, ids, "envoy")
             )
         retired = {
             "kind": "MediationBinding",
@@ -555,7 +498,7 @@ class ExampleOpenShell(unittest.TestCase):
             },
         }
         self.assertTrue(
-            driver.activation.grants_ready(source, rows + [retired], ids, "shadi")
+            driver.activation.grants_ready(source, rows + [retired], ids, "envoy")
         )
         for change in ("phase", "revoked", "pods"):
             stale = deepcopy(retired)
@@ -566,7 +509,7 @@ class ExampleOpenShell(unittest.TestCase):
                     False if change == "revoked" else {"old-pod": ["old-slot"]}
                 )
             self.assertFalse(
-                driver.activation.grants_ready(source, rows + [stale], ids, "shadi")
+                driver.activation.grants_ready(source, rows + [stale], ids, "envoy")
             )
 
     def test_native_readback_requires_real_variants_and_linked_responses(self):

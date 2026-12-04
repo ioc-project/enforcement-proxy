@@ -13,7 +13,7 @@ import uuid
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--guard-image", default="ioc-mcp-ingress-guard:dev")
-    parser.add_argument("--python-image", default="ioc-enforcement-shadi-host:dev")
+    parser.add_argument("--python-image", default="python:3.12-slim")
     args = parser.parse_args()
     prefix = "ioc-mcp-guard-qualification-" + uuid.uuid4().hex[:10]
     containers = []

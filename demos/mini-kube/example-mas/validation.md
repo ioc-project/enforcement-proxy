@@ -37,14 +37,13 @@ exact MAS, trace and canonical source/destination IDs.
 | Adapter | Bootstrap | External YAML | Local evidence directories under `integration-results/` |
 |---|---|---|---|
 | Envoy | PASS | PASS | `example-mas-minikube-0a8f28fc282f487b8f022eb22da97e1f`, `example-mas-minikube-f304baf03ccf4592832366e6333157b5` |
-| SHADi | PASS | PASS | `example-mas-minikube-630076f9365845c5be633f85da24c3f0`, `example-mas-minikube-197f8771ecce42398d86cdc629bfe8fc` |
 | OpenShell | PASS | PASS | `example-mas-minikube-37d3b9cc5dc8477187a561ea76668fa6`, `example-mas-minikube-5826d1e3c3d74079b78ffe8f8d66c5a3` |
 
 OpenShell acceptance additionally required current native leases, exact physical
 sandbox/Pod identities, stopped source Deployments, nonroot/capability/volume
 checks, committed middleware authorization variants and linked response observations.
 The two allowed edges produced four committed rows; the blocked A2A request
-produced one. SHADi used native SLIM/IPC. Envoy used controller-generated Istio
+produced one. Envoy used controller-generated Istio
 routes and qualified its actual Go/Wasm/proxy artifacts, including node checksums
 through containerd. Its ABI campaign is separate from the full CFN acceptance above.
 
@@ -66,8 +65,8 @@ and Pod identities. The recovered ALLOW/BLOCK run is
 
 A real operator image update exercised administrative-client rotation, old native
 sandbox retirement and new physical instance qualification. Canonical identity
-revisions remain required during activation. Adapter transitions OpenShell → SHADi
-→ Envoy drained prior execution before admitting the target adapter. Completed
+revisions remain required during activation. The campaign's adapter transitions
+drained prior execution before admitting the target adapter. Completed
 OpenShell bindings remain revoked state-ownership records and cannot authorize a
 new adapter.
 
@@ -83,39 +82,6 @@ The profile was stopped after the campaign to run Docker Compose separately.
 Its PVCs, CFN/OXP data, provisioning receipt and protected inputs were retained.
 The NOA profile was also preserved. Generated identities, private environments,
 receipts and live evidence remain ignored and are excluded from the PR.
-
-## SHADi authorization audit regression — 2026-11-18
-
-The existing `ioc-example-mas-live-20261113` profile was recovered without
-removing PVCs or changing canonical identities. A stale RabbitMQ Pod in Unknown
-state was recreated. Optional OXP analysis workers were disabled through
-`EXAMPLE_K8S_ANALYSIS_WORKERS=false`; CFN/OXP, demo CE and the complete example
-application remained real services. The public launcher activated SHADi using
-the corrected `ioc-rgv5-verifier:20261118` image. Run
-`example-mas-minikube-35e48d6a53b04336927639316c215212` passed native SHADi
-ALLOW/BLOCK, current Pod execution counters and independent committed CFN readback.
-
-The opt-in `TestLiveActivationRetirementAfterCFAllow` ran as isolated Kubernetes
-Jobs against that native CFN. A previously stored activity was first rejected
-as a test input because CF now returned BLOCK; it was not counted as a regression
-result. With a fresh ALLOW activity from the successful MAS run:
-
-- The original handler, compiled through a Go source overlay, denied authorization
-  but failed append validation with `InvalidArgument: authorization alone cannot
-  assert application`; the real delivery worker classified and dropped the record.
-- The corrected handler received ALLOW for the same activity, detected the revoked
-  file lease, returned HTTP 503/deny without an activation proof, and committed
-  record `cd7cbd39-e995-4afe-8fa1-c402e0d37411`. Independent CFN HTTP readback
-  confirmed ALLOW, `activation_expired_or_replaced`, the authorization link and
-  unspecified application/upstream fields.
-
-Ignored manifests, test logs, source/image provenance and actual stored record
-are under `integration-results/rgv5-live-20261118/`, including `k8s-readback.json`.
-This fault harness uses authenticated-host test input and a controlled file lease
-inside a Job. It does not inject a controller/ConfigMap retirement race into the
-native SLIM sender or qualify Kubernetes gate-watch timing. The normal MAS run
-separately qualifies native SHADi transport without the injected fault. These
-local observations are not production or release acceptance.
 
 ## Envoy request and JSON response gates — 2026-11-27
 
@@ -196,13 +162,11 @@ the directory retains the campaign's original start date. Generated credentials,
 canonical IDs and runtime evidence remain ignored, not committed.
 
 The same combined tree passed `make build`, full Go race tests, 871 repository
-Python tests (four skips), 90 CLI tests, Docs/Beads checks, native ARM64 SHADi Rust
-workspace tests/Clippy, and the standalone MCP crate's tests/Clippy/build. The
+Python tests (four skips), 90 CLI tests and Docs/Beads checks. The
 actual Envoy Go ABI/mTLS test and real Istio Go/Wasm positive, negative-control
 and local-workload regressions passed separately using protocol fixtures. They
-do not claim live Kubernetes Envoy or SHADi application qualification in this run.
+do not claim live Kubernetes Envoy application qualification in this run.
 
-An initial Rust build exceeded its 4GiB limit; the single-job 8GiB rerun passed.
 An initial image-staging attempt found incomplete local CF image content;
 re-pulling those configured images repaired the cache without deleting data.
 Earlier interrupted Go timing checks were rerun successfully. Neither failure

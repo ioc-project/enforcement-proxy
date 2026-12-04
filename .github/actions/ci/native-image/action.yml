@@ -35,7 +35,7 @@ runs:
     run: bash scripts/ci/go-build-cache.sh restore "$RUNNER_TEMP/go-build-cache"
     shell: bash
   - name: Race-test authorization adapter image
-    if: (fromJSON(inputs.image).name == 'shadi-verifier' || fromJSON(inputs.image).name == 'openshell-middleware') && fromJSON(inputs.arch).name == 'amd64'
+    if: (fromJSON(inputs.image).name == 'openshell-middleware') && fromJSON(inputs.arch).name == 'amd64'
     uses: docker/build-push-action@v6
     with:
       platforms: ${{ fromJSON(inputs.arch).platform }}
@@ -46,7 +46,7 @@ runs:
       cache-from: type=gha,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
       cache-to: type=gha,mode=max,scope=${{ fromJSON(inputs.image).name }}-${{ fromJSON(inputs.arch).name }}
   - name: Test authorization adapter image
-    if: fromJSON(inputs.image).name == 'shadi-verifier' || fromJSON(inputs.image).name == 'openshell-middleware'
+    if: fromJSON(inputs.image).name == 'openshell-middleware'
     uses: docker/build-push-action@v6
     with:
       platforms: ${{ fromJSON(inputs.arch).platform }}
@@ -60,9 +60,9 @@ runs:
     uses: docker/build-push-action@v6
     with:
       platforms: ${{ fromJSON(inputs.arch).platform }}
-      provenance: ${{ fromJSON(inputs.image).name != 'mcp-ingress-guard' && !(fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","openshell-middleware"]'),
+      provenance: ${{ fromJSON(inputs.image).name != 'mcp-ingress-guard' && !(fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","openshell-middleware"]'),
         fromJSON(inputs.image).name)) }}
-      sbom: ${{ fromJSON(inputs.image).name != 'mcp-ingress-guard' && !(fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","openshell-middleware"]'),
+      sbom: ${{ fromJSON(inputs.image).name != 'mcp-ingress-guard' && !(fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","openshell-middleware"]'),
         fromJSON(inputs.image).name)) }}
       context: ${{ fromJSON(inputs.image).context }}
       file: ${{ fromJSON(inputs.image).file }}
@@ -71,7 +71,7 @@ runs:
         org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
         org.opencontainers.image.revision=${{ github.sha }}
       push: false
-      load: ${{ fromJSON(inputs.image).name == 'mcp-ingress-guard' || (fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","openshell-middleware"]'),
+      load: ${{ fromJSON(inputs.image).name == 'mcp-ingress-guard' || (fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","openshell-middleware"]'),
         fromJSON(inputs.image).name)) }}
       tags: ${{ fromJSON(inputs.image).tag }}:ci-${{ github.sha }}
       cache-from: |
@@ -116,38 +116,8 @@ runs:
       file: deployments/docker/Dockerfile.ioc-operator
       target: docker-runtime
       arch: ${{ fromJSON(inputs.arch).name }}
-  - name: Build SHADi host from the shared native build
-    if: fromJSON(inputs.image).name == 'operator'
-    uses: docker/build-push-action@v6
-    with:
-      platforms: ${{ fromJSON(inputs.arch).platform }}
-      context: .
-      file: deployments/docker/Dockerfile.ioc-operator
-      target: shadi-runtime
-      provenance: ${{ fromJSON(inputs.arch).name != 'amd64' }}
-      sbom: ${{ fromJSON(inputs.arch).name != 'amd64' }}
-      load: ${{ fromJSON(inputs.arch).name == 'amd64' }}
-      labels: |
-        org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-        org.opencontainers.image.revision=${{ github.sha }}
-      push: false
-      tags: ${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}
-      cache-from: |
-        type=gha,scope=operator-${{ fromJSON(inputs.arch).name }}
-        type=gha,scope=operator-runtime-${{ fromJSON(inputs.arch).name }}
-      cache-to: type=gha,mode=max,scope=operator-${{ fromJSON(inputs.arch).name }}
-  - name: Export native SHADi host release image
-    if: inputs.export-images == 'true' && fromJSON(inputs.image).name == 'operator'
-    uses: ./.github/actions/export-native-image
-    with:
-      name: shadi-host
-      image: ${{ env.SHADI_HOST_IMAGE }}
-      context: .
-      file: deployments/docker/Dockerfile.ioc-operator
-      target: shadi-runtime
-      arch: ${{ fromJSON(inputs.arch).name }}
   - name: Archive current-run integration image
-    if: fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator","openshell-middleware"]'), fromJSON(inputs.image).name)
+    if: fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","operator","openshell-middleware"]'), fromJSON(inputs.image).name)
     env:
       IMAGE: ${{ fromJSON(inputs.image).name == 'operator' && env.OPERATOR_DOCKER_IMAGE || fromJSON(inputs.image).tag }}:ci-${{ github.sha }}
     run: |
@@ -155,12 +125,9 @@ runs:
       mkdir -p "$RUNNER_TEMP/integration-images"
       docker image inspect "$IMAGE"
       docker save "$IMAGE" | gzip -1 > "$RUNNER_TEMP/integration-images/${{ fromJSON(inputs.image).name }}.tar.gz"
-      if [[ '${{ fromJSON(inputs.image).name }}' == operator ]]; then
-        docker save '${{ env.SHADI_HOST_IMAGE }}:ci-${{ github.sha }}' | gzip -1 > "$RUNNER_TEMP/integration-images/shadi-host.tar.gz"
-      fi
     shell: bash
   - name: Share current-run integration image
-    if: fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","shadi-verifier","shadi-host","slim-mcp-host","operator","openshell-middleware"]'), fromJSON(inputs.image).name)
+    if: fromJSON(inputs.arch).name == 'amd64' && contains(fromJSON('["sidecar","wasm","operator","openshell-middleware"]'), fromJSON(inputs.image).name)
     uses: actions/upload-artifact@v4
     with:
       name: integration-image-${{ fromJSON(inputs.image).name }}-${{ github.sha }}

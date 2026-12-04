@@ -103,6 +103,8 @@ def demo_config(mas_id=None, env=None):
 
 
 def projection(supplied, adapter, env=None):
+    if adapter not in ('envoy', 'openshell'):
+        raise ValueError('adapter must be envoy or openshell')
     from copy import deepcopy
     result = deepcopy(supplied)
     if adapter == 'openshell':

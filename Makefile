@@ -52,29 +52,14 @@ help: demo-help
 	@echo "Minikube: make minikube-run images=local|pull build=true|false | make minikube-image-refs"
 	@echo "Development: make check | make build | make test | make docs-beads-check"
 	@echo "Applications: make demo-test"
-	@echo "Images: make sidecar-build | make shadi-verifier-image | make shadi-host-image"
+	@echo "Images: make sidecar-build | make openshell-middleware-image"
 	@echo "Deployment checks: make helm-lint helm-template"
-	@echo "Qualification: make integration-test | make shadi-integration (requires Docker)"
+	@echo "Qualification: make integration-test (requires Docker)"
 
 .PHONY: build test proto-generate proto-lint sidecar-build docs-beads-check cf-stack-up cf-stack-down
-.PHONY: check lint python-test backend-test demo-unit-test
-.PHONY: shadi-tools shadi-test shadi-verifier-image license-headers
-.PHONY: shadi-integration
-
-shadi-integration:
-	python3 scripts/integration/shadi_verifier_e2e.py
-
-shadi-tools:
-	docker build -f deployments/docker/Dockerfile.shadi-tools -t ioc-enforcement-shadi-tools:dev .
-
-# Cargo registry, checkouts and target directory: named volumes locally; CI passes host directories it caches.
-SHADI_CACHE_MOUNTS ?= -v ioc-agentverifier-cargo:/usr/local/cargo/registry -v ioc-agentverifier-git:/usr/local/cargo/git -v ioc-enforcement-shadi-rust-target:/workspace/target
-
-shadi-test: shadi-tools
-	docker run --rm -v "$(CURDIR):/workspace" $(SHADI_CACHE_MOUNTS) ioc-enforcement-shadi-tools:dev sh -c 'cargo fmt --all --check && cargo test --locked --workspace && cargo clippy --locked --workspace --all-targets -- -D warnings'
-
+.PHONY: check lint python-test backend-test demo-unit-test license-headers
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-shadi-verifier ./cmd/ioc-openshell-middleware ./cmd/ioc-operator ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-openshell-middleware ./cmd/ioc-operator ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint
 
 backend-test:
 	cd $(BACKEND) && go test ./...
@@ -115,9 +100,6 @@ cf-stack-down:
 	@test -f ../cognition-fabric/.env || { echo "missing CF configuration: ../cognition-fabric/.env" >&2; exit 2; }
 	docker compose --project-directory ../cognition-fabric/deploy --env-file ../cognition-fabric/.env -f ../cognition-fabric/deploy/docker-compose.yml down
 
-# The Go adapter authorizes senders; the reusable Rust host owns SLIM transport.
-SHADI_VERIFIER_IMAGE ?= ioc-enforcement-shadi-verifier:$(if $(ENFORCEMENT_SHADI_TAG),$(ENFORCEMENT_SHADI_TAG),dev)
-SHADI_HOST_IMAGE ?= ioc-enforcement-shadi-host:$(if $(ENFORCEMENT_SHADI_HOST_TAG),$(ENFORCEMENT_SHADI_HOST_TAG),dev)
 OPENSHELL_MIDDLEWARE_IMAGE ?= ioc-enforcement-openshell-middleware:$(if $(ENFORCEMENT_OPENSHELL_TAG),$(ENFORCEMENT_OPENSHELL_TAG),dev)
 .PHONY: openshell-middleware-image openshell-middleware-image-test
 openshell-middleware-image:
@@ -125,17 +107,6 @@ openshell-middleware-image:
 
 openshell-middleware-image-test:
 	docker build --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-openshell-middleware .
-.PHONY: shadi-verifier-image shadi-verifier-image-test shadi-host-image
-shadi-verifier-image:
-	docker build --build-arg GO_VERSION=$(GO_VERSION) -f deployments/docker/Dockerfile.ioc-shadi-verifier -t $(SHADI_VERIFIER_IMAGE) .
-
-shadi-verifier-image-test:
-	docker build --build-arg GO_VERSION=$(GO_VERSION) --target test -f deployments/docker/Dockerfile.ioc-shadi-verifier .
-
-# The trusted host owns SLIM transport.
-shadi-host-image:
-	docker build -f deployments/docker/Dockerfile.ioc-shadi-host -t $(SHADI_HOST_IMAGE) .
-
 NODE_GUARD_IMAGE ?= ioc-node-guard:$(if $(ENFORCEMENT_NODE_GUARD_TAG),$(ENFORCEMENT_NODE_GUARD_TAG),dev)
 ENVOY_RUNTIME_IMAGE ?= ioc-enforcement-envoy-runtime:$(if $(ENFORCEMENT_ENVOY_RUNTIME_TAG),$(ENFORCEMENT_ENVOY_RUNTIME_TAG),dev)
 .PHONY: node-guard-image envoy-runtime-image
@@ -147,11 +118,11 @@ envoy-runtime-image:
 # Requires Docker; no required suite may skip.
 # CI may explicitly reuse images loaded from its current-source build artifacts.
 INTEGRATION_IMAGES_PREBUILT ?= 0
-.PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-shadi integration-controller-image integration-mcp-image
+.PHONY: integration-images integration-test integration-cf integration-services integration-envoy integration-controller-image
 integration-images:
 	docker build -f deployments/docker/Dockerfile.enforcement-proxy-runtime-sidecar -t ioc-integration-sidecar:dev .
 
-integration-test: integration-services integration-envoy integration-shadi integration-openshell
+integration-test: integration-services integration-envoy integration-openshell
 
 integration-services:
 	python3 scripts/integration/run_integration.py all
@@ -166,14 +137,6 @@ else
 integration-controller-image:
 	docker build --target docker-runtime -f deployments/docker/Dockerfile.ioc-operator -t $(CONTROLLER_OPERATOR_DOCKER_IMAGE) .
 	docker build --target posix-runtime -f scripts/integration/Dockerfile.fixture -t $(CONTROLLER_APPLICATION_IMAGE) .
-endif
-
-SLIM_MCP_HOST_IMAGE ?= ioc-enforcement-slim-mcp-host:dev
-integration-mcp-image:
-ifeq ($(INTEGRATION_IMAGES_PREBUILT),1)
-	docker image inspect $(SLIM_MCP_HOST_IMAGE)
-else
-	docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host -t $(SLIM_MCP_HOST_IMAGE) .
 endif
 
 integration-envoy:
@@ -194,13 +157,6 @@ integration-response:
 	arch="$$(docker image inspect --format '{{.Architecture}}' "$(ENVOY_RUNTIME_IMAGE)")"; cd backend && CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -o ../integration-results/response-barrier/fixture ./tests/fixtures/responsebarrier
 	$(RESPONSE_TEST_PYTHON) scripts/integration/noa_response_barrier.py $(RESPONSE_TEST_ARGS)
 	$(RESPONSE_TEST_PYTHON) scripts/integration/noa_response_barrier.py $(RESPONSE_TEST_ARGS) --proxy-100-continue --expect-leak
-
-integration-shadi:
-	python3 scripts/integration/shadi_verifier_e2e.py$(if $(filter 1,$(INTEGRATION_IMAGES_PREBUILT)), --skip-build)
-	$(MAKE) integration-controller-image
-	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter shadi
-	$(MAKE) integration-mcp-image
-	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) SLIM_MCP_HOST_IMAGE=$(SLIM_MCP_HOST_IMAGE) python3 scripts/integration/canonical_mcp_e2e.py --adapter shadi
 
 # Native OpenShell qualification uses isolated Docker resources and protocol fixtures.
 OPENSHELL_APPLICATION_IMAGE ?= ioc-openshell-application:integration

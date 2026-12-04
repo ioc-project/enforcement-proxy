@@ -38,12 +38,12 @@ def native_events(session):
     return {row['event']: int(row['count']) for line in output.splitlines() if line for row in [json.loads(line)]}
 
 def main():
+    adapter = os.getenv('NOA_ADAPTER', 'envoy')
+    if adapter != 'envoy':
+        raise ValueError('This verifier requires Envoy; use verify_openshell.py for OpenShell')
     run = 'noa-clean-' + str(uuid.uuid4())
     out = ROOT / 'integration-results/noa' / run
     out.mkdir(parents=True, exist_ok=True)
-    adapter = os.getenv('NOA_ADAPTER', 'envoy')
-    if adapter not in ('envoy', 'none'):
-        raise ValueError('NOA supports only the native Envoy or ungoverned baseline profile')
     required_events = NATIVE_EVENTS
     evidence = {'run_id': run, 'passed': False, 'profile': 'upstream MAS + AGNTCY Observe', 'adapter': adapter}
     evidence['positive_execution'] = {'passed': False}
@@ -71,7 +71,7 @@ def main():
             events = native_events(result['session_id'])
             services = {s['ServiceName'] for s in spans}
             graph_ended = any((s['SpanName'].endswith('.graph') for s in spans))
-            executions_ready = adapter != 'envoy' or native_execution_ready(spans)
+            executions_ready = native_execution_ready(spans)
             if {'noa-trip-planner-mas', 'noa-trip-planner-mcp'} <= services and required_events <= events.keys() and graph_ended and executions_ready:
                 break
             time.sleep(1)
@@ -83,7 +83,7 @@ def main():
             evidence['enforcement'].update(required=False, qualification='real native flow; content-policy BLOCK requires separate native evidence')
         assert {'noa-trip-planner-mas', 'noa-trip-planner-mcp'} <= {s['ServiceName'] for s in spans}, 'MAS/MCP telemetry missing from ClickHouse'
         span_names = {s['SpanName'] for s in spans}
-        send_span = {'envoy': 'a2a_http_send', 'none': 'a2a_slimrpc_send'}[adapter]
+        send_span = 'a2a_http_send'
         assert any((send_span in n for n in span_names)), 'A2A spans missing'
         assert any(('ChatOpenAI' in n or 'chat ' in n for n in span_names)), 'LLM spans missing'
         assert any(('tools/call' in n or (n.endswith('.tool') and 'document' in n) for n in span_names)), 'MCP execution spans missing'
@@ -91,8 +91,7 @@ def main():
         assert not any((s['SpanName'].startswith('noa.') for s in spans)), 'Custom call extension is still active'
         assert not any((name.endswith(('CallStart', 'CallEnd')) for s in spans for name in s.get('event_names', []))), 'Custom call events are still emitted'
         evidence['telemetry']['passed'] = True
-        if adapter != 'none':
-            assert evidence['positive_execution']['passed'], evidence['positive_execution'].get('error')
+        assert evidence['positive_execution']['passed'], evidence['positive_execution'].get('error')
         evidence['passed'] = True
         print(f'PASS: UI -> moderator -> three specialists -> MCP/LLM; {len(spans)} Observe spans in ClickHouse.', flush=True)
         print('Native Observe events:', json.dumps(events, sort_keys=True), flush=True)

@@ -10,7 +10,7 @@ an independent MAS: coordinator → worker → MCP `normalize_text`. The applica
 collapses whitespace, needs no LLM, and uses the genuine `ioa-observe-sdk==1.1.1`,
 as NOA does. The application contains no policy decision or simulated CFN.
 
-Envoy, SHADi and OpenShell are alternative adapters for **the same MAS and canonical
+Envoy and OpenShell are alternative adapters for **the same MAS and canonical
 identity file**. The shared controller generates their configuration and injects
 `MAS_ID`, `WORKSPACE` and agent/MCP IDs into workloads. CFN owns durable audit records;
 the proxy has no database, UI or local audit fallback.
@@ -110,10 +110,9 @@ complete identity file plus actual CFN/OTLP endpoints in `.env`. In that explici
 mode the launcher manages only the application/adapters; platform and CE onboarding
 remain external. The default `managed` mode above starts the whole stack.
 
-## Use the three adapters
+## Use the two adapters
 
 ```sh
-make demo name=example-mas adapter=shadi action=up
 make demo name=example-mas action=verify
 make demo name=example-mas adapter=openshell action=up
 curl --fail-with-body http://127.0.0.1:18100/ask \
@@ -125,9 +124,7 @@ Retain the same owner `.env` and canonical identity file. Switching retires the
 previous generation and qualifies the new one; it is not zero downtime.
 
 Envoy discovers the application HTTP connections and creates routes/clusters.
-SHADi uses the native trusted sender hosts and experimental native MCP `tools/call`;
-its socket and executor declarations describe application connections, not a manual
-adapter registry. OpenShell creates three real native sandboxes and automatically
+OpenShell creates three real native sandboxes and automatically
 prepares scoped gateway trust. The gateway belongs to the same Compose project
 `ioc-scale-demo-example-mas`, with container name
 `ioc-scale-demo-example-mas-openshell-gateway`; it does not create a separate
@@ -147,7 +144,7 @@ The HTTP entry point is outside this example's mediated outbound edges.
 
 ## What verification proves
 
-For all three adapters, `verify` sends one ALLOW and one BLOCK request, checks independent
+For both adapters, `verify` sends one ALLOW and one BLOCK request, checks independent
 worker/MCP execution counters, and independently reads exact MAS/trace/edge decisions
 from CFN's committed audit API. A transport failure, an old record, bare HTTP403 or
 a restarted counter cannot pass. Ignored evidence is written under
@@ -208,7 +205,7 @@ owner inputs, never committed samples or generated adapter configuration.
 
 The small application HTTP endpoints carry an A2A message envelope; this example
 does not implement a complete A2A AgentCard/server or replace the upstream A2A SDK.
-Its SLIM mode selects the native SHADi IPC path explicitly and refuses HTTP fallback.
+Only the HTTP transport is supported; retired transport selections fail explicitly.
 
 See [Docker validation](validation.md) for the dated local evidence and limitations.
 

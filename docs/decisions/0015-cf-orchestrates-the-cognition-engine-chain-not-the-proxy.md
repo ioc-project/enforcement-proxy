@@ -117,7 +117,7 @@ from our side.
   may be a deliberate exception worth keeping under the interceptor-SDK flavor.
 - **`docs/specs/enforcement-contract.md` loses its "chain orchestration remains proxy-side" line**, which
   was the spec-level restatement of 0004's claim and the sharpest single contradiction with 0011.
-- **Latency framing shifts.** [`../specs/slim-mediation.md`](../specs/slim-mediation.md) budgets the SLIM
+- **Latency framing shifts.** [`../specs/slim-mediation.md`](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md) budgets the SLIM
   live path as "the CE round trip alone"; it is the **CF** round trip, and CF's internal fan-out to
   however many CEs sits inside a budget we do not control. That makes the CASA-derived timeout in
   `-2my.6` a CF-side aggregate, not a single-CE measurement. *(Carried through 2026-08-14 to the four

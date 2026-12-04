@@ -31,7 +31,7 @@ type Policy struct {
 }
 
 func (p Policy) Validate() error {
-	if p.Mode != "envoy" && p.Mode != "shadi-ipc" {
+	if p.Mode != "envoy" {
 		return fmt.Errorf("unsupported node guard mode")
 	}
 	if len(p.DNS) > 32 || len(p.Inbound) > 32 {
@@ -45,14 +45,7 @@ func (p Policy) Validate() error {
 		}
 		seen[ip] = true
 	}
-	ports := map[uint16]bool{}
-	for _, port := range p.Inbound {
-		if port < 1024 || port >= 15000 && port <= 15090 || ports[port] {
-			return fmt.Errorf("unsafe transport listener")
-		}
-		ports[port] = true
-	}
-	if p.Mode == "envoy" && len(p.Inbound) > 0 {
+	if len(p.Inbound) > 0 {
 		return fmt.Errorf("Envoy inbound listeners are fixed")
 	}
 	return nil
@@ -75,47 +68,33 @@ func (p Policy) Rules(ipv6 bool) (string, error) {
 			fmt.Fprintf(&b, "-A IOC_GUARD_OUT -p ipv6-icmp -m icmp6 --icmpv6-type %d -m hl --hl-eq 255 -j ACCEPT\n", kind)
 		}
 	}
-	uid := 1337
-	if p.Mode == "shadi-ipc" {
-		uid = 65532
-	}
-	fmt.Fprintf(&b, "-A IOC_GUARD_OUT -m owner --uid-owner %d -j ACCEPT\n", uid)
+	b.WriteString("-A IOC_GUARD_OUT -m owner --uid-owner 1337 -j ACCEPT\n")
 	// The local admin endpoint is not authenticated HTTP. An application may
 	// bind an unprivileged reserved port before the proxy starts; never let its
 	// SYN-ACK/replies counterfeit a qualified transport listener. Trusted socket
 	// owners were accepted above, before this rule, in both IP families.
-	if p.Mode == "envoy" {
-		b.WriteString("-A IOC_GUARD_OUT -p tcp -m tcp --sport 15000:15090 -j DROP\n")
-	} else {
-		ports := slices.Clone(p.Inbound)
-		slices.Sort(ports)
-		for _, port := range ports {
-			fmt.Fprintf(&b, "-A IOC_GUARD_OUT -p tcp -m tcp --sport %d -j DROP\n", port)
-		}
-	}
+	b.WriteString("-A IOC_GUARD_OUT -p tcp -m tcp --sport 15000:15090 -j DROP\n")
 	// Only reply-direction traffic is allowed to applications. An established
 	// connection mark alone would also admit new application-originated exits.
 	b.WriteString("-A IOC_GUARD_OUT -m conntrack --ctstate ESTABLISHED --ctdir REPLY -j ACCEPT\n")
-	if p.Mode == "envoy" {
-		// OUTPUT-NAT changes the destination before this filter hook, while
-		// the output interface can still be the original route's interface.
-		// Pin the actual loopback destination, never any remote port 15001.
-		loopback := "127.0.0.1/32"
-		if ipv6 {
-			loopback = "::1/128"
-		}
-		fmt.Fprintf(&b, "-A IOC_GUARD_OUT -d %s -p tcp -m tcp --dport 15001 -j IOC_GUARD_READY\n", loopback)
-		ips := slices.Clone(p.DNS)
-		slices.Sort(ips)
-		for _, ip := range ips {
-			addr := netip.MustParseAddr(ip)
-			if addr.Is6() == ipv6 {
-				bits := 32
-				if ipv6 {
-					bits = 128
-				}
-				fmt.Fprintf(&b, "-A IOC_GUARD_OUT -d %s/%d -p udp -m udp --dport 53 -j ACCEPT\n", addr.String(), bits)
+	// OUTPUT-NAT changes the destination before this filter hook, while
+	// the output interface can still be the original route's interface.
+	// Pin the actual loopback destination, never any remote port 15001.
+	loopback := "127.0.0.1/32"
+	if ipv6 {
+		loopback = "::1/128"
+	}
+	fmt.Fprintf(&b, "-A IOC_GUARD_OUT -d %s -p tcp -m tcp --dport 15001 -j IOC_GUARD_READY\n", loopback)
+	ips := slices.Clone(p.DNS)
+	slices.Sort(ips)
+	for _, ip := range ips {
+		addr := netip.MustParseAddr(ip)
+		if addr.Is6() == ipv6 {
+			bits := 32
+			if ipv6 {
+				bits = 128
 			}
+			fmt.Fprintf(&b, "-A IOC_GUARD_OUT -d %s/%d -p udp -m udp --dport 53 -j ACCEPT\n", addr.String(), bits)
 		}
 	}
 	b.WriteString("-A IOC_GUARD_OUT -j DROP\n-A IOC_GUARD_IN -i lo -j ACCEPT\n-A IOC_GUARD_IN -m conntrack --ctstate ESTABLISHED --ctdir REPLY -j ACCEPT\n")
@@ -124,18 +103,10 @@ func (p Policy) Rules(ipv6 bool) (string, error) {
 			fmt.Fprintf(&b, "-A IOC_GUARD_IN -p ipv6-icmp -m icmp6 --icmpv6-type %d -m hl --hl-eq 255 -j ACCEPT\n", kind)
 		}
 	}
-	if p.Mode == "envoy" {
-		// Istio rewrites kubelet application probes to pilot-agent on 15020.
-		// This inbound exception leaves application OUTPUT and reserved-port
-		// reply ownership checks intact, including the probe server's identity.
-		b.WriteString("-A IOC_GUARD_IN -p tcp -m tcp --dport 15006 -j IOC_GUARD_READY\n-A IOC_GUARD_IN -p tcp -m tcp --dport 15020 -j ACCEPT\n-A IOC_GUARD_IN -p tcp -m tcp --dport 15021 -j ACCEPT\n")
-	} else {
-		ports := slices.Clone(p.Inbound)
-		slices.Sort(ports)
-		for _, port := range ports {
-			fmt.Fprintf(&b, "-A IOC_GUARD_IN -p tcp -m tcp --dport %d -j ACCEPT\n", port)
-		}
-	}
+	// Istio rewrites kubelet application probes to pilot-agent on 15020.
+	// This inbound exception leaves application OUTPUT and reserved-port
+	// reply ownership checks intact, including the probe server's identity.
+	b.WriteString("-A IOC_GUARD_IN -p tcp -m tcp --dport 15006 -j IOC_GUARD_READY\n-A IOC_GUARD_IN -p tcp -m tcp --dport 15020 -j ACCEPT\n-A IOC_GUARD_IN -p tcp -m tcp --dport 15021 -j ACCEPT\n")
 	b.WriteString("-A IOC_GUARD_IN -j DROP\n-I OUTPUT 1 -j IOC_GUARD_OUT\n-I INPUT 1 -j IOC_GUARD_IN\n-I FORWARD 1 -j IOC_GUARD_FORWARD\nCOMMIT\n")
 	return b.String(), nil
 }

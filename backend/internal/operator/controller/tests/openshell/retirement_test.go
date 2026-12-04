@@ -136,7 +136,7 @@ func TestDeletingOpenShellBindingFinalizesWithoutValidSource(t *testing.T) {
 				r, c, _, _ := fixture.Fixture(t)
 				r.Config.Installation, r.Config.WorkloadNamespaces = "installation", []string{"team"}
 				if sourceExists {
-					source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}}
+					source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "source", Namespace: r.Config.Namespace, Labels: map[string]string{fixture.IdentityConfigLabel: "true"}, Annotations: map[string]string{"ioc.cisco.com/installation-owner": "operator/installation"}}, Data: map[string]string{"adapter": "openshell", "identity.yaml": "[invalid"}}
 					if err := c.Create(ctx, source); err != nil {
 						t.Fatal(err)
 					}

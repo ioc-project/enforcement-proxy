@@ -138,6 +138,8 @@ def url(value):
 
 
 def context(owner, adapter, selected=None, *, require_identity=True):
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("adapter must be envoy or openshell")
     values = load([owner])
     mode = values.get("EXAMPLE_PLATFORM", "managed")
     if mode not in ("managed", "external"):
@@ -255,23 +257,7 @@ def context(owner, adapter, selected=None, *, require_identity=True):
             else "linux/amd64"
         ),
     }
-    if adapter == "envoy":
-        publication = {
-            "A2A_RESPONSE_ENABLED": "false",
-            "BOUNDARY_ACTIVITY_ENABLED": "true",
-            "BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL": "true",
-            "BOUNDARY_HOLD_TIMEOUT": "5s",
-            "BOUNDARY_EXPORT_TIMEOUT": "1s",
-            "BOUNDARY_DECISION_RESERVE": "1s",
-            "BOUNDARY_MAX_CONCURRENT": "32",
-            "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT":
-                values["OTLP_HTTP_ENDPOINT"].rstrip("/") + "/v1/traces",
-        }
-        settings.update({key: values.get(key) or value for key, value in publication.items()})
-        # Match the exact MAS-scoped event exporter and CE, including adopted IDs.
-        settings["OTEL_SERVICE_NAME"] = settings["EXAMPLE_EVENT_SERVICE"]
-    else:
-        settings.update(A2A_RESPONSE_ENABLED="false", BOUNDARY_ACTIVITY_ENABLED="false")
+    settings["A2A_RESPONSE_ENABLED"] = (values.get("A2A_RESPONSE_ENABLED") or "false") if adapter == "envoy" else "false"
     if adapter == "openshell":
         native = module("example_native_installation", DEMO / "openshell/setup.py")
         settings.update(native.installation_settings(values, DEMO / ".local/openshell"))
@@ -539,7 +525,7 @@ def main():
             "runtime-test",
         ),
     )
-    parser.add_argument("--adapter", choices=("envoy", "shadi", "openshell"))
+    parser.add_argument("--adapter", choices=("envoy", "openshell"))
     parser.add_argument("--infra", default="docker")
     args = parser.parse_args()
     if args.infra != "docker":
@@ -559,7 +545,7 @@ def main():
         raise ValueError("build must be true or false")
     stored = load([OWNER])
     adapter = args.adapter or stored.get("RUNTIME_ADAPTER") or "envoy"
-    if adapter not in ("envoy", "shadi", "openshell"):
+    if adapter not in ("envoy", "openshell"):
         raise ValueError("Invalid stored adapter")
     if (os.environ.get("DEMO_IMAGES") or "pull") not in ("pull", "local"):
         raise ValueError("images must be pull or local")

@@ -11,7 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 )
 
 const ownerLabel = "ioc.cisco.com/binding"
@@ -48,7 +48,7 @@ func Deployment(b *unstructured.Unstructured, role, image, generation string) *a
 						FSGroup:        &group,
 						SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 					},
-					Containers: []corev1.Container{{Name: role, Image: image, ImagePullPolicy: corev1.PullIfNotPresent, SecurityContext: shadi.ContainerSecurity()}},
+					Containers: []corev1.Container{{Name: role, Image: image, ImagePullPolicy: corev1.PullIfNotPresent, SecurityContext: kube.ContainerSecurity()}},
 					Volumes: []corev1.Volume{{Name: "tmp", VolumeSource: corev1.VolumeSource{
 						EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory},
 					}}},

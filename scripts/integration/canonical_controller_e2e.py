@@ -108,6 +108,16 @@ def stop_test_controller(root, output):
         shutil.copyfile(root / 'controller/controller.log', output / 'controller.log')
 
 
+def remove_test_networks(project):
+    if not project.startswith(('ioc-controller-test-', 'ioc-mcp-')):
+        raise ValueError('network cleanup requires a disposable qualification project')
+    networks = docker('network', 'ls', '-q', '--filter', 'label=com.docker.compose.project=' + project).split()
+    for network in networks:
+        value = json.loads(docker('network', 'inspect', '--format', '{{json .}}', network))
+        if value.get('Labels', {}).get('com.docker.compose.project') == project and not value.get('Containers'):
+            docker('network', 'rm', network)
+
+
 def atomic_environment(path, values):
     pending = path.with_suffix('.pending.env')
     with open(pending, 'w', opener=lambda name, flags: os.open(name, flags, 0o600)) as output:
@@ -121,25 +131,20 @@ def atomic_environment(path, values):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--adapter', choices=('envoy', 'shadi'), default='envoy')
+    parser.add_argument('--adapter', choices=('envoy',), default='envoy')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    output = (args.output or ROOT / 'integration-results' / ('canonical-controller' if args.adapter == 'envoy' else 'canonical-controller-shadi')).resolve()
+    output = (args.output or ROOT / 'integration-results' / ('canonical-controller')).resolve()
     output.mkdir(parents=True, exist_ok=True)
     (output / 'evidence.json').unlink(missing_ok=True)
     project = 'ioc-controller-test-' + secrets.token_hex(5)
     base = ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml'
     images = {'app': os.environ.get('CONTROLLER_APPLICATION_IMAGE', 'ioc-controller-application:integration'),
               'operator': os.environ.get('CONTROLLER_OPERATOR_DOCKER_IMAGE', 'ioc-operator-docker:dev')}
-    if args.adapter == 'envoy':
-        images.update(sidecar=os.environ.get('COMPOSED_SIDECAR_IMAGE', 'ioc-composed-sidecar:integration'),
-                      wasm=os.environ.get('COMPOSED_WASM_IMAGE', 'ioc-composed-wasm:integration'))
-    else:
-        images.update(host=os.environ.get('SHADI_TEST_HOST_IMAGE', 'ioc-enforcement-shadi-host:dev'),
-                      verifier=os.environ.get('SHADI_TEST_VERIFIER_IMAGE', 'ioc-enforcement-shadi-verifier:dev'))
+    images.update(sidecar=os.environ.get('COMPOSED_SIDECAR_IMAGE', 'ioc-composed-sidecar:integration'),
+                  wasm=os.environ.get('COMPOSED_WASM_IMAGE', 'ioc-composed-wasm:integration'))
     required_images = list(images.values())
-    if args.adapter == 'envoy':
-        required_images.append('envoyproxy/envoy:contrib-v1.38.0')
+    required_images.append('envoyproxy/envoy:contrib-v1.38.0')
     for image in required_images:
         docker('image', 'inspect', image)
     report = {'passed': False, 'scope': 'public env + canonical identity + native Compose launcher, actual Docker controller/applier and native ' + args.adapter + '; explicit test IDs; no CFN registry; no demos'}
@@ -162,20 +167,8 @@ def main():
         app = {'services': {'caller': {'image': images['app'], 'environment': {'A2A_HTTP_URLS': json.dumps({'peer': 'http://peer:8080'})}},
             'peer': {'image': images['app']}, 'fixture': {'image': images['app']}}}
         gateway = 'envoy'
-        if args.adapter == 'envoy':
-            environment.update(SIDECAR_IMAGE=images['sidecar'], TRACEPARENT_WASM_IMAGE=images['wasm'])
-            app['services']['envoy'] = {'depends_on': {'fixture': {'condition': 'service_started'}}}
-        else:
-            gateway = 'agentbridge'
-            environment.update(SHADI_VERIFIER_IMAGE=images['verifier'], SHADI_HOST_IMAGE=images['host'])
-            app['services']['agentbridge'] = {'depends_on': {'fixture': {'condition': 'service_started'}}}
-            app['volumes'] = {'caller-ipc': {}}
-            app['services']['caller']['environment'] = {'A2A_HTTP_URLS': json.dumps({'peer': 'http://peer:8080/agent-execute'}), 'SHADI_HOST_SERVICE': 'caller-host'}
-            app['services']['caller']['volumes'] = ['caller-ipc:/run/host']
-            app['services']['caller']['depends_on'] = {'caller-host': {'condition': 'service_started'}}
-            app['services']['peer']['environment'] = {'SHADI_HOST_SERVICE': 'peer-host'}
-            app['services']['caller-host'] = {'image': images['host'], 'environment': {'HOST_ROLE': 'ingress'}, 'volumes': ['caller-ipc:/run/host']}
-            app['services']['peer-host'] = {'image': images['host'], 'environment': {'HOST_ROLE': 'http-executor', 'HOST_EXECUTOR_URL': 'http://peer:8080/agent-execute'}}
+        environment.update(SIDECAR_IMAGE=images['sidecar'], TRACEPARENT_WASM_IMAGE=images['wasm'])
+        app['services']['envoy'] = {'depends_on': {'fixture': {'condition': 'service_started'}}}
         atomic_json(application, app)
         identities = {'workspace': 'default', 'mas_id': 'fixture-mas', 'workloads': [
             {'workload_ref': 'compose:' + project + '/service:caller', 'kind': 'agent', 'agent_id': 'fixture-source'},
@@ -184,7 +177,7 @@ def main():
         atomic_environment(env_path, environment)
         launcher = ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'
         launch_environment = os.environ | {'RUNTIME_ENV': str(env_path), 'DEV_INFRA': 'docker', 'DEV_BUILD': 'false',
-            'RUNTIME_WAIT_TIMEOUT': '240', 'SIDECAR_IMAGE': 'must-not-use-inherited:old', 'SHADI_HOST_IMAGE': 'must-not-use-inherited:old'}
+            'RUNTIME_WAIT_TIMEOUT': '240', 'SIDECAR_IMAGE': 'must-not-use-inherited:old', 'TRACEPARENT_WASM_IMAGE': 'must-not-use-inherited:old'}
         compose = ['docker', 'compose', '--project-name', project, '--project-directory', str(app_directory),
             '--env-file', str(env_path), '-f', str(application), '-f', str(base), '--profile', args.adapter]
         attempted = False
@@ -288,6 +281,7 @@ def main():
                     (output / (cid + '.log')).write_text(docker('logs', cid, check=False))
                 subprocess.run([*compose, 'down', '--remove-orphans', '--volumes'], cwd=ROOT,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+                remove_test_networks(project)
                 (output / 'evidence.json').write_text(json.dumps(report, indent=2) + '\n')
     print('Public canonical controller Docker lifecycle passed:', output)
 

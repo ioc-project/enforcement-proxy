@@ -8,8 +8,8 @@ than semantically parsing these interaction classes.
 ## What is mediated
 
 Each adapter identifies an item and its peer, holds it, calls the shared core, and applies the
-result before upstream execution. HTTP requests and SLIMRPC A2A messages are different transport
-units. A successful test of one does not establish semantic or protocol coverage of another.
+result before upstream execution. Envoy HTTP requests and OpenShell middleware invocations have distinct transport
+lifecycles. A successful test of one does not establish semantic or protocol coverage of another.
 
 ## In-scope HTTP paths
 
@@ -38,8 +38,7 @@ before forwarding, including when CF failure posture is fail-open. See the
 
 ## Interception modes
 
-Envoy supplies inbound/outbound listeners and the explicit route table. SHADi's demonstrated
-steering form is caller repointing. ADR 0045 replaces the proxy-owned supervisor with
+Envoy supplies inbound/outbound listeners and the explicit route table. ADR 0045 replaces the proxy-owned supervisor with
 OpenShell. Its supervisor terminates and selects configured HTTP/1.x egress, invokes authenticated
 middleware before forwarding and owns the denial response. See the
 [OpenShell contract](openshell-middleware.md) for its separate identity, visibility and scope limits.
@@ -48,25 +47,25 @@ middleware before forwarding and owns the denial response. See the
 
 [ADR 0045](../decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) commits
 Kubernetes/Envoy and OpenShell, including AgentBridge A2A/MCP on OpenShell, for December.
-SHADi remains implemented for a later release. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
+[ADR 0051](../decisions/0051-retire-shadi-flavor-for-oss.md) removes SHADi from OSS;
+selecting `shadi` must fail explicitly without fallback. [ADR 0021](../decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
 keeps the Go mediation core shared in process. [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md)
 removes the dedicated mediation-core service and local audit database; adapters deliver directly to CFN.
 The [local Compose workflow](../../deployments/compose/enforcement-proxy-runtime/README.md)
 contains controller and adapter component recipes. The installation environment
-selects `RUNTIME_ADAPTER=envoy|shadi|openshell` and the canonical identity file. Native Compose inputs supply
+selects `RUNTIME_ADAPTER=envoy|openshell` and the canonical identity file. Native Compose inputs supply
 the application context; the backend descriptor is internal generated state. The controller
 generates routes, credentials and application/host settings, and reloads authoritative inputs.
-The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec or SHADi registry.
+The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec.
 The [generic setup CLI](../../cli/README.md) wraps native Compose enrollment and Kubernetes Helm
 installation with bundled assets and published images, optional CF/SCOPE provisioning and optional
 CE management. It needs no source checkout for image-based setup. Application workloads,
 transport integration and adapter prerequisites remain owner inputs; the CLI ships no demo profiles.
 
 The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
-`ADAPTER=shadi|envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
+`ADAPTER=envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
 its launcher replaces the previous NOA workload path on `up`, retaining
-the shared CF/SCOPE infrastructure. CFN owns stored audit history. SHADi
-uses trusted SLIM hosts; Envoy uses ordinary HTTP A2A agents and authenticated
+the shared CF/SCOPE infrastructure. CFN owns stored audit history. Envoy uses ordinary HTTP A2A agents and authenticated
 routes. OpenShell keeps native HTTP clients in supervised sandboxes and uses the shared middleware.
 These are alternative paths, not filters stacked on the same request.
 
@@ -83,11 +82,11 @@ an unsupported or unidentified destination cannot acquire a fallback identity.
 The controller recreates selected workloads to apply identity and connection settings. It qualifies
 actual image IDs, per-instance startup receipts, healthy containers, protected mounts, generated
 identity values and topology before renewing its bounded generation gate. One manifest can manage
-multiple independent MAS installations; each owns a separate Compose project and gateway/verifier.
+multiple independent MAS installations; each owns a separate Compose project and gateway or middleware.
 Scaled instances share their declared logical ID and receive distinct physical credential bindings.
 
 The automatic Kubernetes deployment uses native per-workload Istio Envoy
-injection for supported HTTP paths, generated SHADi hosts and a per-MAS verifier, or experimental
+injection for supported HTTP paths or experimental
 native OpenShell sandboxes with authenticated middleware. Protected
 identity ConfigMaps select exact owners. The controller creates the adapter profiles, credentials
 and bindings; manual approvals and Compose-derived Kubernetes gateways are removed.
@@ -96,7 +95,7 @@ The [NOA Docker](../../demos/docker-compose/noa/README.md) and
 [NOA Minikube](../../demos/mini-kube/noa/README.md) demos use this automatic workflow
 with independent native topology. Explicit onboarding captures canonical IDs, while
 existing-MAS adoption requires the complete owner artifact. Historical qualification
-retains its original scope; named Envoy/SHADi/OpenShell campaigns are recorded in those guides.
+retains its original revision and scope, including any retired-adapter results; current Envoy/OpenShell campaigns are recorded in those guides.
 Independent [example-mas Docker](../../demos/docker-compose/example-mas/validation.md) and
 [Minikube](../../demos/mini-kube/example-mas/validation.md) runs add external-onboarding and scoped
 lifecycle evidence, including Docker adapter switching. They do not complete the full live
@@ -121,11 +120,8 @@ ingestion; propagation is not export and does not provide CF the held message bo
 
 The Go adapters do not intercept opaque TLS or CONNECT. OpenShell owns TLS termination for its
 selected inspected HTTP/1.x routes; that profile does not cover arbitrary encrypted egress.
-SLIM is handled as an endpoint rather than network ciphertext interception. The trusted SHADi
-sender host authorizes A2A before transport; that profile has no external receiver gate or
-governed agent-to-LLM HTTPS.
-The [native MCP/SLIM relay](mcp-mediation.md) is retired. NOA SHADi separately authorizes
-experimental native MCP `tools/call`; initialization/discovery and LLM remain ungoverned.
+SLIM transport and the native MCP/SLIM sender are removed under ADR 0051; neither
+HTTP adapter provides that transport or an external receiver authorization gate.
 NOA Envoy mediates configured MCP/LLM HTTP requests. L9 group traffic remains deferred.
 Cilium is an unproven mediation target; eBPF is not an implemented mediation adapter.
 Containment can restrict where bypassed traffic goes but does not create mediation coverage.

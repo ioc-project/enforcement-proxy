@@ -52,9 +52,6 @@ func ImagePolicies() []ImagePolicy {
 	return []ImagePolicy{
 		{"SIDECAR_IMAGE", "ENFORCEMENT_SIDECAR_TAG", "ioc-enforcement-sidecar", "ioc-sidecar"},
 		{"TRACEPARENT_WASM_IMAGE", "ENFORCEMENT_WASM_TAG", "ioc-enforcement-traceparent", "ioc-wasm"},
-		{"SHADI_VERIFIER_IMAGE", "ENFORCEMENT_SHADI_TAG", "ioc-enforcement-shadi-verifier", "ioc-shadi-verifier"},
-		{"SHADI_HOST_IMAGE", "ENFORCEMENT_SHADI_HOST_TAG", "ioc-enforcement-shadi-host", "ioc-shadi-host"},
-		{"SLIM_MCP_HOST_IMAGE", "ENFORCEMENT_SLIM_MCP_HOST_TAG", "ioc-enforcement-slim-mcp-host", "ioc-slim-mcp-host"},
 		{"OPERATOR_IMAGE", "ENFORCEMENT_OPERATOR_TAG", "ioc-operator", "ioc-operator"},
 		{"OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_OPERATOR_TAG", "ioc-operator-docker", "ioc-operator-docker"},
 		{"MCP_GUARD_IMAGE", "ENFORCEMENT_MCP_GUARD_TAG", "ioc-mcp-ingress-guard", "ioc-mcp-ingress-guard"},
@@ -85,7 +82,7 @@ func ApplyOwnerEnvironment(environment map[string]string, path string) error {
 		delete(environment, policy.Reference)
 		delete(environment, policy.Tag)
 	}
-	for _, key := range []string{"RUNTIME_IMAGES", "ENFORCEMENT_REGISTRY", "CF_REGISTRY", "OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_IMAGE_MODE", "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE", "DEMO_SHADI_VERIFIER_IMAGE", "DEMO_SHADI_HOST_IMAGE"} {
+	for _, key := range []string{"RUNTIME_IMAGES", "ENFORCEMENT_REGISTRY", "CF_REGISTRY", "OPERATOR_DOCKER_IMAGE", "ENFORCEMENT_IMAGE_MODE", "DEMO_SIDECAR_IMAGE", "DEMO_WASM_IMAGE"} {
 		delete(environment, key)
 	}
 	for key, value := range values {

@@ -22,8 +22,6 @@ class Cluster:
         for name in ('noa','noa-moderator'):
             binding='binding-'+name if adapter=='envoy' else 'binding-noa-identities'
             self.deployments[name]={'metadata':{'name':name,'namespace':'ioc-noa-demo','uid':name+'-uid','resourceVersion':'1','labels':{'app.kubernetes.io/managed-by':'Helm','ioc.cisco.com/demo':'noa-minikube'},'annotations':{'meta.helm.sh/release-name':'noa-demo','meta.helm.sh/release-namespace':'ioc-noa-demo'}},'spec':{'replicas':1,'template':{'metadata':{'labels':{'ioc.cisco.com/binding':binding}},'spec':{}}}}
-        if adapter=='shadi':
-            name='binding-noa-identities-verifier';self.deployments[name]={'metadata':{'name':name,'namespace':'ioc-noa-demo','uid':name+'-uid','resourceVersion':'1','labels':{'ioc.cisco.com/binding':'binding-noa-identities','ioc.cisco.com/shadi-role':'verifier'}},'spec':{'replicas':1,'template':{'metadata':{'labels':{'ioc.cisco.com/binding':'binding-noa-identities'}},'spec':{}}}}
     def kubectl(self,*argv,data=None,**kwargs):
         args=list(argv);payload=json.loads(args[args.index('--patch')+1]) if '--patch' in args else (json.loads(data) if data else None);self.events.append((args,payload))
         if 'patch' in args:
@@ -66,24 +64,21 @@ class AdapterTransitionTest(unittest.TestCase):
                 result=transition.prepare(cluster,cluster.identity,target,path,timeout=timeout)
             return result,json.loads(path.read_text()) if path.exists() else None
     def test_envoy_retires_and_drains_before_exact_deployment_and_binding_deletion(self):
-        c=Cluster();result,journal=self.run_transition(c,'shadi')
+        c=Cluster();result,journal=self.run_transition(c,'openshell')
         self.assertTrue(result);self.assertEqual(journal['phase'],'retired');self.assertEqual(c.source['metadata']['uid'],'source-uid');self.assertEqual(c.source['data']['adapter'],'envoy');self.assertEqual(json.loads(c.source['data']['identity.yaml'])['workloads'],[])
         self.assertFalse(c.deployments);self.assertFalse(c.bindings)
         self.assertTrue(all('/deployments/' in e[0][e[0].index('--raw')+1] or '/mediationbindings/' in e[0][e[0].index('--raw')+1] for e in c.events if '--raw' in e[0]))
-    def test_shadi_also_drains_only_its_generated_verifier(self):
-        c=Cluster('shadi');self.run_transition(c,'envoy');self.assertFalse(c.deployments)
-        self.assertTrue(any('/deployments/binding-noa-identities-verifier' in str(e[0]) for e in c.events))
     def test_foreign_helm_owner_stops_before_retirement_mutation(self):
         c=Cluster();c.deployments['noa']['metadata']['annotations']['meta.helm.sh/release-name']='foreign'
-        with self.assertRaisesRegex(ValueError,'ownership'):self.run_transition(c,'shadi')
+        with self.assertRaisesRegex(ValueError,'ownership'):self.run_transition(c,'openshell')
         self.assertFalse(any('patch' in args for args,_ in c.events))
     def test_unrevoked_admission_cannot_scale_or_delete(self):
         c=Cluster();c.retire=False
-        with self.assertRaisesRegex(RuntimeError,'retirement'):self.run_transition(c,'shadi',timeout=2)
+        with self.assertRaisesRegex(RuntimeError,'retirement'):self.run_transition(c,'openshell',timeout=2)
         self.assertFalse(any('--raw' in args or ('patch' in args and 'deployment/' in str(args)) for args,_ in c.events))
     def test_unlabelled_old_rs_owned_pod_blocks_deletion_and_preserves_guard(self):
         c=Cluster();c.keep_pods=True
-        with self.assertRaisesRegex(RuntimeError,'Pods'):self.run_transition(c,'shadi',timeout=2)
+        with self.assertRaisesRegex(RuntimeError,'Pods'):self.run_transition(c,'openshell',timeout=2)
         self.assertFalse(any('--raw' in args for args,_ in c.events));self.assertEqual(c.deployments['noa']['spec']['template']['metadata']['labels']['ioc.cisco.com/binding'],'binding-noa')
     def test_failed_retirement_publication_resumes_only_same_source_and_identity(self):
         c=Cluster();original=c.kubectl;fail=[True]
@@ -94,32 +89,32 @@ class AdapterTransitionTest(unittest.TestCase):
         c.kubectl=kubectl
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'transition.json'
-            with self.assertRaisesRegex(RuntimeError,'conflict'):transition.prepare(c,c.identity,'shadi',path)
+            with self.assertRaisesRegex(RuntimeError,'conflict'):transition.prepare(c,c.identity,'openshell',path)
             self.assertEqual(json.loads(c.source['data']['identity.yaml']),c.identity)
-            self.assertTrue(transition.prepare(c,c.identity,'shadi',path));self.assertEqual(json.loads(path.read_text())['phase'],'retired')
+            self.assertTrue(transition.prepare(c,c.identity,'openshell',path));self.assertEqual(json.loads(path.read_text())['phase'],'retired')
 
     def test_target_publication_resumes_barrier_without_deleting_target_generation(self):
         c=Cluster()
         with tempfile.TemporaryDirectory() as directory:
-            path=Path(directory)/'transition.json';transition.prepare(c,c.identity,'shadi',path)
-            c.source['data'].update(adapter='shadi',**{'identity.yaml':json.dumps(c.identity)})
+            path=Path(directory)/'transition.json';transition.prepare(c,c.identity,'openshell',path)
+            c.source['data'].update(adapter='openshell',**{'identity.yaml':json.dumps(transition.identity.projection(c.identity,'openshell'))})
             c.deployments['noa']={'metadata':{'uid':'replacement-uid'}};c.events.clear()
-            self.assertFalse(transition.prepare(c,c.identity,'shadi',path))
+            self.assertFalse(transition.prepare(c,c.identity,'openshell',path))
             self.assertFalse(any('patch' in args or '--raw' in args for args,_ in c.events))
             self.assertEqual(c.deployments['noa']['metadata']['uid'],'replacement-uid')
-            transition.complete(c,c.identity,'shadi',path);self.assertEqual(json.loads(path.read_text())['phase'],'complete')
+            transition.complete(c,c.identity,'openshell',path);self.assertEqual(json.loads(path.read_text())['phase'],'complete')
 
     def test_pending_transition_cannot_recreate_a_missing_source(self):
         c=Cluster()
         with tempfile.TemporaryDirectory() as directory:
-            path=Path(directory)/'transition.json';transition.prepare(c,c.identity,'shadi',path)
+            path=Path(directory)/'transition.json';transition.prepare(c,c.identity,'openshell',path)
             c.source=None;c.events.clear()
-            with self.assertRaisesRegex(ValueError,'source UID'):transition.prepare(c,c.identity,'shadi',path)
+            with self.assertRaisesRegex(ValueError,'source UID'):transition.prepare(c,c.identity,'openshell',path)
             self.assertFalse(any('patch' in args or '--raw' in args for args,_ in c.events))
 
     def test_removed_replicaset_cannot_hide_its_unlabelled_old_pod(self):
         c=Cluster();c.keep_pods=True;c.orphan=True
-        with self.assertRaisesRegex(RuntimeError,'Pods'):self.run_transition(c,'shadi',timeout=2)
+        with self.assertRaisesRegex(RuntimeError,'Pods'):self.run_transition(c,'openshell',timeout=2)
         self.assertFalse(any('--raw' in args for args,_ in c.events))
 
     def test_same_adapter_is_read_only(self):

@@ -33,10 +33,7 @@ env:
   OPERATOR_IMAGE: ghcr.io/ioc-project/ioc-operator
   SIDECAR_IMAGE: ghcr.io/ioc-project/ioc-sidecar
   WASM_IMAGE: ghcr.io/ioc-project/ioc-wasm
-  SHADI_VERIFIER_IMAGE: ghcr.io/ioc-project/ioc-shadi-verifier
-  SHADI_HOST_IMAGE: ghcr.io/ioc-project/ioc-shadi-host
   OPENSHELL_MIDDLEWARE_IMAGE: ghcr.io/ioc-project/ioc-openshell-middleware
-  SLIM_MCP_HOST_IMAGE: ghcr.io/ioc-project/ioc-slim-mcp-host
   NODE_GUARD_IMAGE: ghcr.io/ioc-project/ioc-node-guard
   ENVOY_RUNTIME_IMAGE: ghcr.io/ioc-project/ioc-envoy-runtime
   MCP_GUARD_IMAGE: ghcr.io/ioc-project/ioc-mcp-ingress-guard
@@ -147,35 +144,10 @@ jobs:
       - name: Build Proxy-Wasm artefact
         run: cargo +1.91.1 build --manifest-path wasm/Cargo.toml --locked --release --target wasm32-unknown-unknown
 
-  # The Rust workspace of the SHADi host and verifier crates. It was the slowest step of the wasm job (a full compile in
-  # a fresh container), so it runs on its own and keeps the Cargo registry and target directory between runs.
-  shadi-rust:
-    name: SHADi Rust workspace
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - name: Cargo and target cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/shadi-cargo
-          key: shadi-cargo-v1-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'deployments/docker/Dockerfile.shadi-tools') }}
-          restore-keys: |
-            shadi-cargo-v1-${{ runner.os }}-
-      - name: Test pinned upstream SHADi sender workspace
-        run: |
-          cache="$RUNNER_TEMP/shadi-cargo"
-          mkdir -p "$cache/registry" "$cache/checkouts" "$cache/target"
-          make shadi-test SHADI_CACHE_MOUNTS="-v $cache/registry:/usr/local/cargo/registry -v $cache/checkouts:/usr/local/cargo/git -v $cache/target:/workspace/target"
-      # The container runs as root, so its files are not readable by the runner and actions/cache would fail to save them.
-      - name: Hand the cache back to the runner user
-        if: always()
-        run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/shadi-cargo"
-
   container-images:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
     runs-on: ${{ matrix.arch.runner }}
-    # The operator builds helper, both operator variants and host on a cold runner.
+    # Both operator variants share the same native Go build.
     timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
     strategy:
       fail-fast: false
@@ -197,13 +169,6 @@ jobs:
             target: ''
             go: false
             tag: ghcr.io/ioc-project/ioc-wasm
-          - &image-shadi-verifier
-            name: shadi-verifier
-            context: .
-            file: deployments/docker/Dockerfile.ioc-shadi-verifier
-            target: runtime
-            go: true
-            tag: ghcr.io/ioc-project/ioc-shadi-verifier
           - &image-operator
             name: operator
             context: .
@@ -218,13 +183,6 @@ jobs:
             target: runtime
             go: true
             tag: ghcr.io/ioc-project/ioc-openshell-middleware
-          - &image-slim-mcp-host
-            name: slim-mcp-host
-            context: .
-            file: deployments/docker/Dockerfile.ioc-slim-mcp-host
-            target: ''
-            go: false
-            tag: ghcr.io/ioc-project/ioc-slim-mcp-host
     steps: &native-image-steps
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ci/native-image
@@ -269,7 +227,7 @@ jobs:
   container-images-arm64:
     name: Container image (${{ matrix.image.name }}, ${{ matrix.arch.name }})
     runs-on: ${{ matrix.arch.runner }}
-    # The operator builds helper, both operator variants and host on a cold runner.
+    # Both operator variants share the same native Go build.
     timeout-minutes: ${{ matrix.image.name == 'operator' && 60 || 40 }}
     strategy:
       fail-fast: false
@@ -279,10 +237,8 @@ jobs:
         image:
           - *image-sidecar
           - *image-wasm
-          - *image-shadi-verifier
           - *image-operator
           - *image-openshell-middleware
-          - *image-slim-mcp-host
           - *image-node-guard
           - *image-envoy-runtime
           - *image-mcp-ingress-guard
@@ -350,10 +306,6 @@ jobs:
       - name: Validate secure chart and canonical adapter rendering
         run: |
           make helm-lint helm-template KUBERNETES_VALUES=deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml
-          helm template shadi deployments/helm/ioc-enforcement-proxy \
-            -f deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml \
-            -f deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml \
-            --set operator.identities.travel-prod-identity.adapter=shadi
       - name: Validate both NOA Minikube adapters and platform closure
         run: |
           python3 -m venv "$RUNNER_TEMP/noa-minikube-tests"
@@ -376,7 +328,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [services, envoy, shadi, openshell]
+        suite: [services, envoy, openshell]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ci/integration-suite
@@ -384,7 +336,7 @@ jobs:
           suite: ${{ matrix.suite }}
 
   integration:
-    name: CFN audit, Envoy and SHADi integration
+    name: CFN audit, Envoy and OpenShell integration
     if: always()
     needs: [integration-suites]
     runs-on: ubuntu-latest
@@ -427,7 +379,7 @@ jobs:
   publish:
     name: Publish GHCR images and Helm chart
     if: always() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_images))
-    needs: [cli-package-gate, tooling, lint, test, proto, wasm, shadi-rust, demo-applications, helm, platform-validation, docker-build, integration]
+    needs: [cli-package-gate, tooling, lint, test, proto, wasm, demo-applications, helm, platform-validation, docker-build, integration]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:

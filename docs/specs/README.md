@@ -8,18 +8,15 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 | Specification                                   | Owns                                                                                             |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [Traffic paths](traffic-paths.md)               | Supported visibility, routing and protocol boundaries                                            |
-| [Proxy workflows](proxy-workflows.md)           | Mermaid sequences, activity selection, decision application and log narration for Envoy and SHADi |
+| [Proxy workflows](proxy-workflows.md)           | Mermaid sequences, activity selection, decision application and log narration for Envoy and OpenShell |
 | [Enforcement contract](enforcement-contract.md) | Published CF request/response, metadata registry and proposed extensions                         |
 | [Enforcement rules](enforcement-rules.md)       | Apply, failure posture and transport lifecycle                                                   |
 | [OpenShell middleware](openshell-middleware.md) | Pinned upstream authentication, native Docker/Kubernetes setup, HTTP mediation and qualification |
 | [Request log](request-log.md)                   | Audit fields, capture/privacy, availability and loss semantics                                   |
 | [CFN audit persistence](audit-persistence-settings.md) | Direct CF-owned append, shared CF transport, volatile queue/loss and adopted OpenShell audit variants |
-| [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, Envoy/SHADi/OpenShell on Docker and Kubernetes, reconciliation and runtime qualification boundaries |
+| [Automatic adapter setup](adapter-setup.md) | Deployment-supplied IDs, Envoy/OpenShell on Docker and Kubernetes, reconciliation and runtime qualification boundaries |
 | [Helm adapter selection](helm-adapter-selection.md) | Identity controller, generated adapters, image preparation and deployment boundaries |
-| [SHADi sender verifier](shadi-verifier.md)      | Sender-only adapter postponed from the December release (ADR 0045), mTLS identity binding, activity/send correlation and linked replies |
-| [SLIM mediation](slim-mediation.md)             | Current sender scope, identity, correlation and retired relay history                            |
-| [MCP mediation](mcp-mediation.md)               | Experimental tools-only sender, Envoy HTTP coverage and retired relay history                                  |
-| [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and its distinction from application/boundary OTLP publication |
+| [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and application-owned SCOPE evidence |
 
 The [generic setup CLI](../../cli/README.md) enrolls owner-supplied native Compose or Kubernetes
 workloads using bundled resources and published images. It can also provision CF/SCOPE and manage
@@ -40,13 +37,17 @@ arbitrary-MAS compatibility and production release qualification remain separate
 [Documentation ownership](../README.md) separates implementation and named runtime evidence
 from the complete ADR 0044 acceptance requirements.
 
+[ADR 0051](../decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi/SLIM and its
+native MCP sender. Only `envoy` and `openshell` are valid adapter selections; `shadi`
+is rejected without fallback. MCP over configured HTTP remains supported by both adapters.
+
 ## Fabric contracts
 
 <a id="the-two-contracts"></a>
 
 Enforcement is published by CF and consumed on main. Tracing is a deferred target whose historical draft PR #294 was closed without merge;
 see the [tracing contract](tracing-contract.md) for its adoption status. Current traceparent propagation is not CF export. CFN audit-record ingestion
-uses the published CF-owned contract and generated client. Earlier Envoy/SHADi delivery/readback
+uses the published CF-owned contract and generated client. Historical pre-retirement delivery/readback
 campaigns (`hck.3`) used the historical journal path; direct delivery has separate verification. OpenShell audit variants from CFN PR #78 are adopted; `hck.2` retains release qualification beyond the named native campaigns;
 production CFN/CE and packaging qualification remain separate. See
 [CFN audit persistence](audit-persistence-settings.md).

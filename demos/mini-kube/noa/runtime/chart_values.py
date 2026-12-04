@@ -25,8 +25,8 @@ def merge(target, patch):
 def values(images=None, mas_id='', registry=True, stack=True, env=None, activate=True, ce_active=False):
     env = settings.environment() if env is None else env
     adapter = env.get('DEMO_ADAPTER', 'envoy')
-    if adapter not in ('envoy', 'shadi', 'openshell'):
-        raise ValueError('adapter must be envoy, shadi or openshell')
+    if adapter not in ('envoy', 'openshell'):
+        raise ValueError('adapter must be envoy or openshell')
     result = settings.expand(yaml.safe_load((DEMO / 'helm/values.yaml').read_text()), env)
     import names
     result.update(adapter=adapter, deploymentPrefix=names.prefix(env))
@@ -36,9 +36,6 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     result['images'] = settings.images(result['images'], env)
     from cf_platform import values as platform_values
     merge(result, platform_values(images=images, env=env))
-    if adapter == 'shadi':
-        from shadi import values_overlay
-        result = values_overlay(result, result['images'])
     if adapter == 'openshell':
         from openshell_runtime import values_overlay
         result = values_overlay(result, result['images'])
@@ -74,11 +71,6 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     runtime = settings.runtime(env, adapter)
     result['environment'].update({key: value for key, value in runtime.items() if key.startswith('CF_ENFORCEMENT_')})
     for name, workload in result['workloads'].items():
-        for container in workload.get('podSpec', {}).get('containers', []):
-            entries = {e['name']: e for e in container.get('env', [])}
-            if adapter == 'shadi' and name.startswith('noa') and container['name'] == 'app':
-                entries['NOA_DECISION_TIMEOUT'] = {'name': 'NOA_DECISION_TIMEOUT', 'value': runtime['CF_ENFORCEMENT_TIMEOUT']}
-                container['env'] = list(entries.values())
         if adapter == 'openshell' and name in ('noa-moderator','noa-schedule-agent','noa-itinerary-agent','noa-concierge-agent','noa-mcp'):
             workload['replicas'] = 0
         elif (not mas_id or not activate) and name.startswith('noa'):

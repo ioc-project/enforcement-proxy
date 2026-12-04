@@ -30,7 +30,7 @@ func Startup(image, public, mode string) (corev1.Container, corev1.Volume, error
 	if err := ValidateConfig(image, public); err != nil {
 		return corev1.Container{}, corev1.Volume{}, err
 	}
-	if mode != "envoy" && mode != "shadi-ipc" {
+	if mode != "envoy" {
 		return corev1.Container{}, corev1.Volume{}, fmt.Errorf("invalid guard startup mode")
 	}
 	yes, no, uid := true, false, int64(65534)

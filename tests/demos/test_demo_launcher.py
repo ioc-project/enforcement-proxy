@@ -35,7 +35,7 @@ class MinikubeLauncherTest(unittest.TestCase):
             entry = scripts / 'run-noa-mini-kube.sh'
             entry.write_text('#!/usr/bin/env bash\nset -eu\n' +
                 'printf "%s|%s|%s|%s|%s" "$1" "$DEMO_ADAPTER" "$DEMO_BOOTSTRAP" "$DEMO_BUILD" "$DEMO_IDENTITY_FILE"\n')
-            for adapter in ('envoy', 'shadi', 'openshell'):
+            for adapter in ('envoy', 'openshell'):
                 for action in ('doctor', 'config', 'up', 'verify', 'mcp-verify', 'down', 'attach', 'images', 'build'):
                     with self.subTest(adapter=adapter, action=action):
                         env = dict(os.environ, DEMO_IDENTITY_FILE='/owner/existing.json')
@@ -104,7 +104,7 @@ if args[0] == 'compose':
     if args[-3:] == ['ps', '--all', '--services']:
         print(os.getenv('EXISTING_SERVICES', ''))
     if args[-2:] == ['config', '--services']:
-        print('envoy\\nagentbridge\\nmediation-core\\npostgres')
+        print('envoy\\nopenshell-middleware\\nmediation-core\\npostgres')
 ''')
         docker.chmod(0o755)
         runtime = self.repo / "scripts/runtime/run-enforcement-proxy-runtime.sh"
@@ -192,7 +192,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         return path
 
     def test_readonly_default_uses_owner_adapter_without_changing_live_desired_policy(self):
-        self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=shadi\nRUNTIME_IMAGES=local\n")
+        self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=envoy\nRUNTIME_IMAGES=local\n")
         original = self.owner.read_bytes()
         for action in ('config', 'doctor', 'status', 'logs'):
             with self.subTest(action=action):
@@ -200,11 +200,11 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 result = self.run_demo(action, adapter='')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.owner.read_bytes(), original)
-                self.assertTrue(all(str(self.demo / 'compose/compose.shadi.yaml') in call for call in self.calls() if call[0] == 'compose'))
+                self.assertTrue(all(str(self.demo / 'compose/compose.envoy.yaml') in call for call in self.calls() if call[0] == 'compose'))
         self.assertFalse((self.demo / '.local').exists())
 
     def test_explicit_live_adapter_mismatch_fails_before_observation_or_retirement(self):
-        self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=shadi\n")
+        self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=openshell\n")
         original = self.owner.read_bytes()
         for action in ('status', 'verify', 'down'):
             with self.subTest(action=action):
@@ -265,7 +265,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         self.assertEqual(self.runtime_calls()[0]['build'], 'true')
 
     def test_public_config_selects_native_context_and_one_canonical_recipe_for_both_adapters(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             with self.subTest(adapter=adapter):
                 self.log.unlink(missing_ok=True)
                 result = self.run_demo(adapter=adapter, make=True)
@@ -308,7 +308,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         self.assertEqual(self.runtime_calls(), [])
 
     def test_cf_restart_does_not_manually_restart_an_adapter(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             self.log.unlink(missing_ok=True)
             result = self.run_demo('cf-start', adapter)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -317,7 +317,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
             self.assertEqual(self.runtime_calls(), [])
 
     def test_down_retires_only_the_selected_runtime_and_preserves_data(self):
-        result = self.run_demo('down', 'shadi', EXISTING_SERVICES='noa\nnoa-moderator\nmcp-network\nioc-scale-db\nother-app')
+        result = self.run_demo('down', 'envoy', EXISTING_SERVICES='noa\nnoa-moderator\nmcp-network\nioc-scale-db\nother-app')
         self.assertEqual(result.returncode, 0, result.stderr)
         runtime = self.runtime_calls()
         self.assertEqual([(call['action'], call['env']) for call in runtime], [('down', str(self.owner))])
@@ -342,11 +342,12 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         self.assertFalse(any('rm' in call for call in self.calls()))
         self.assertFalse(any('up' in call and any(name in call for name in ('noa', 'noa-mcp', 'demo-noa-ui', 'ioc-scale-cf-demo-ce')) for call in self.calls()))
 
-    def test_fresh_provisioning_captures_one_mas_before_enrollment_and_reuses_it_across_adapter_switches(self):
+    def test_fresh_provisioning_captures_one_mas_before_enrollment_and_reuses_it_on_retry(self):
         fixture, url = self.management()
         canonical = None
-        for adapter in ('envoy', 'shadi', 'envoy'):
-            with self.subTest(adapter=adapter):
+        adapter = 'envoy'
+        for attempt in range(2):
+            with self.subTest(attempt=attempt):
                 self.log.unlink(missing_ok=True)
                 self.runtime_log.unlink(missing_ok=True)
                 result = self.run_demo('up', adapter, DEMO_MGMT_URL=url)
@@ -389,7 +390,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 artifact_agents = {item['agent_id'] for item in artifact['workloads'] if item['kind'] == 'agent'} | {artifact['external_destinations'][0]['agent_id']}
                 self.assertEqual(artifact_agents, returned_agents)
                 legacy = {'enforcement-envoy', 'enforcement-mediation-core', 'enforcement-postgres',
-                          'enforcement-shadi-verifier', 'demo-credentials'}
+                          'demo-credentials'}
                 self.assertFalse(any(legacy.intersection(call) for call in self.calls()))
                 self.assertFalse(any('/multi-agentic-systems' in path and path.endswith('systems') and method == 'GET' for method, path, _ in fixture.calls))
 
@@ -404,11 +405,12 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         self.assertEqual(self.runtime_calls(), [])
         self.assertEqual(self.owner.read_bytes(), original)
 
-    def test_attach_uses_same_owner_canonical_ids_with_no_management_access(self):
+    def test_repeated_attach_uses_same_owner_canonical_ids_with_no_management_access(self):
         identity = self.owner_identity()
         original = identity.read_bytes()
-        for adapter in ('envoy', 'shadi', 'envoy'):
-            with self.subTest(adapter=adapter):
+        adapter = 'envoy'
+        for attempt in range(2):
+            with self.subTest(attempt=attempt):
                 self.runtime_log.unlink(missing_ok=True)
                 result = self.run_demo('attach', adapter, DEMO_IDENTITY_FILE=str(identity))
                 self.assertEqual(identity.read_bytes(), original)
@@ -428,7 +430,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         self.assertNotEqual(result.returncode, 0)
 
     def test_build_prepares_selected_canonical_images_without_token_or_identity(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             with self.subTest(adapter=adapter):
                 self.runtime_log.unlink(missing_ok=True)
                 self.log.unlink(missing_ok=True)
@@ -442,20 +444,20 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 operator = next(call for call in builds if any(arg.endswith('/Dockerfile.ioc-operator') for arg in call))
                 self.assertEqual(operator[operator.index('--target') + 1], 'docker-runtime')
                 expected = ('Dockerfile.enforcement-proxy-runtime-sidecar', 'Dockerfile.traceparent-wasm') if adapter == 'envoy' else (
-                    'Dockerfile.ioc-shadi-verifier', 'Dockerfile.ioc-shadi-host', 'Dockerfile.ioc-slim-mcp-host')
+                    'Dockerfile.ioc-openshell-middleware',)
                 for name in expected:
                     self.assertTrue(any(any(arg.endswith('/' + name) for arg in call) for call in builds))
-                self.assertFalse(any(any('envoy-setup' in arg or 'shadi-credentials' in arg for arg in call) for call in builds))
+                self.assertFalse(any(any('envoy-setup' in arg for arg in call) for call in builds))
                 self.assertNotIn('RUNTIME_IDENTITY_FILE', self.values())
                 self.assertFalse((self.demo / '.local').exists())
 
     def test_status_and_bounded_logs_keep_the_public_runtime_inspection_path(self):
-        result = self.run_demo('status', 'shadi')
+        result = self.run_demo('status', 'envoy')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.runtime_calls()[0]['action'], 'status')
         self.assertEqual(self.calls()[-1][-2:], ['ps', '--all'])
         self.log.unlink()
-        result = self.run_demo('logs', 'shadi')
+        result = self.run_demo('logs', 'envoy')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls()[-1][-4:], ['logs', '--follow', '--tail', '100'])
         self.assertEqual(len(self.runtime_calls()), 1)
@@ -467,24 +469,24 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         self.assertNotIn('secret-fixture', result.stdout + result.stderr)
         self.assertEqual(self.runtime_calls(), [])
 
-    def test_both_verification_profiles_keep_all_existing_coverage_and_propagate_failure(self):
+    def test_supported_verification_profiles_keep_coverage_and_propagate_failure(self):
         checks = self.fixture / 'checks.jsonl'
-        for name in ('verify.py', 'verify_shadi.py', 'enforcement.py', 'sdk_events.py', 'mcp_shadi.py'):
+        for name in ('verify.py', 'verify_openshell.py', 'enforcement.py', 'sdk_events.py'):
             (self.demo / 'verification' / name).write_text(
                 "import os,sys\nfrom pathlib import Path\n"
                 "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write(Path(__file__).name+'\\n')\n"
-                "sys.exit(7 if Path(__file__).name == 'enforcement.py' else 0)\n")
+                "sys.exit(7 if Path(__file__).name in ('enforcement.py','verify_openshell.py') else 0)\n")
         for adapter, expected in (('envoy', ['verify.py', 'enforcement.py', 'sdk_events.py']),
-                                  ('shadi', ['verify_shadi.py', 'enforcement.py', 'mcp_shadi.py'])):
+                                  ('openshell', ['verify_openshell.py'])):
             checks.unlink(missing_ok=True)
             result = self.run_demo('verify', adapter, TEST_CHECK_LOG=str(checks))
             self.assertEqual(result.returncode, 7, result.stderr)
             self.assertEqual(checks.read_text().splitlines(), expected)
         self.assertEqual(self.calls(), [])
 
-    def test_successful_profiles_and_standalone_mcp_also_require_cfn_readback(self):
+    def test_successful_profiles_also_require_cfn_readback(self):
         checks = self.fixture / 'checks.jsonl'
-        for name in ('verify.py', 'verify_shadi.py', 'enforcement.py', 'sdk_events.py', 'mcp_shadi.py'):
+        for name in ('verify.py', 'verify_openshell.py', 'enforcement.py', 'sdk_events.py'):
             (self.demo / 'verification' / name).write_text(
                 "import os\nfrom pathlib import Path\n"
                 "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write(Path(__file__).name+'\\n')\n")
@@ -494,7 +496,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
             "assert sys.argv[-2:] == ['--cfn-url','http://127.0.0.1:49002']\n"
             "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write('cfn-readback\\n')\n"
             "sys.exit(int(os.getenv('TEST_CFN_EXIT','0')))\n")
-        for action, adapter in (('verify', 'envoy'), ('verify', 'shadi'), ('mcp-verify', 'shadi')):
+        for action, adapter in (('verify', 'envoy'), ('verify', 'openshell')):
             checks.unlink(missing_ok=True)
             result = self.run_demo(action, adapter, TEST_CHECK_LOG=str(checks), TEST_CFN_EXIT='9')
             self.assertEqual(result.returncode, 9, result.stderr)
@@ -516,14 +518,14 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
             self.assertEqual(checks.read_text().splitlines(), ['verify.py', 'enforcement.py', 'sdk_events.py', 'responses.py'])
 
     def test_execution_receipts_select_real_application_services(self):
-        result = self.run_demo('execution-containers', 'shadi')
+        result = self.run_demo('execution-containers', 'envoy')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls()[0][-7:], ['ps', '-q', 'noa-moderator', 'noa-schedule-agent',
                                                'noa-itinerary-agent', 'noa-concierge-agent', 'noa-mcp'])
         self.assertEqual(self.runtime_calls(), [])
 
     def test_invalid_public_selections_fail_before_docker(self):
-        for adapter, options in (('typo', {}), ('envoy', {'DEMO_BOOTSTRAP': 'maybe'}), ('shadi', {'DEMO_BUILD': 'maybe'})):
+        for adapter, options in (('typo', {}), ('envoy', {'DEMO_BOOTSTRAP': 'maybe'}), ('envoy', {'DEMO_BUILD': 'maybe'})):
             result = self.run_demo('up', adapter, **options)
             self.assertEqual(result.returncode, 2)
         self.assertEqual(self.calls(), [])
@@ -559,7 +561,7 @@ with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
         override = self.demo.fixture / 'shared-backend.yaml'
         override.write_text('volumes: {postgres: {name: existing-audit-data}}\n')
         stable = None
-        for adapter in ('envoy', 'openshell', 'shadi', 'openshell'):
+        for adapter in ('envoy', 'openshell', 'envoy', 'openshell'):
             with self.subTest(adapter=adapter):
                 self.demo.runtime_log.unlink(missing_ok=True)
                 self.demo.log.unlink(missing_ok=True)
@@ -646,7 +648,7 @@ with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
         identity = self.demo.owner_identity()
         identity.write_text(yaml.safe_dump(json.loads(identity.read_text())))
         original = identity.read_bytes()
-        for adapter in ('envoy', 'openshell', 'shadi', 'openshell'):
+        for adapter in ('envoy', 'openshell', 'envoy', 'openshell'):
             with self.subTest(adapter=adapter):
                 result = self.demo.run_demo('attach', adapter, DEMO_IDENTITY_FILE=str(identity))
                 self.assertEqual(result.returncode, 0, result.stderr)

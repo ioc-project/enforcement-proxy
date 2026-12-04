@@ -13,7 +13,7 @@ Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcem
 [Get started →](guide/installation.md){ .md-button .md-button--primary }
 [Explore the CLI](reference/cli.md){ .md-button }
 
-<div class="ioc-pills"><span>Python 3.10+</span><span>Envoy + SHADi + OpenShell</span><span>Compose + Kubernetes</span></div>
+<div class="ioc-pills"><span>Python 3.10+</span><span>Envoy + OpenShell</span><span>Compose + Kubernetes</span></div>
 </div>
 
 ## Start with your MAS
@@ -82,7 +82,7 @@ Keep your native application files, workload mappings and credentials ready.
 | Your decision | Setup inputs |
 | :--- | :--- |
 | **Existing MAS or registration** | Complete canonical identities or a registration manifest with exact workload references. |
-| **Envoy, SHADi or OpenShell** | Qualified images and the adapter's runtime, transport and cluster prerequisites. |
+| **Envoy or OpenShell** | Qualified images and the adapter's runtime, transport and cluster prerequisites. |
 | **Compose or Kubernetes** | Your native Compose files or deployed Kubernetes workloads and proxy values. Minikube is optional. |
 | **External or managed CF/SCOPE** | Reachable endpoints and credentials, or the bundled managed platform resources. |
 | **Optional CE management** | An existing CE, published managed CE image and policy, custom deployment, or owner-managed association. |

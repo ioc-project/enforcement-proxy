@@ -30,10 +30,6 @@ images:
     repository: ghcr.io/ioc-project/ioc-wasm
     tag: latest
     pullPolicy: Always
-  shadi:
-    repository: ghcr.io/ioc-project/ioc-shadi-verifier
-    tag: latest
-    pullPolicy: Always
   mcpGuard:
     repository: ghcr.io/ioc-project/ioc-mcp-ingress-guard
     tag: latest
@@ -64,12 +60,6 @@ operator:
     # Optional existing same-namespace Secret; projected only into middleware.
     # Keys ca.crt/tls.crt/tls.key, mounted read-only at /run/cfn-tls.
     OPENSHELL_CF_TLS_SECRET: ''
-    IOC_NODE_GUARD_IMAGE: ''
-    IOC_NODE_GUARD_PUBLIC_KEY: ''
-    SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
-    SHADI_HOST_IMAGE: ''
-    SHADI_MCP_HOST_IMAGE: ''
-    SHADI_VERIFIER_IMAGE: ''
     CF_ENFORCEMENT_ADDRESS: ''
     CF_ENFORCEMENT_TIMEOUT: 2s
     CF_ENFORCEMENT_ALLOW_PLAINTEXT: 'false'
@@ -77,14 +67,6 @@ operator:
     MAX_MEDIATED_BODY_BYTES: '1048576'
     AUDIT_CAPTURE_MAX_BYTES: '65536'
     AUDIT_REDACT_PATTERNS: '[]'
-    BOUNDARY_ACTIVITY_ENABLED: 'false'
-    BOUNDARY_HOLD_TIMEOUT: 5s
-    BOUNDARY_EXPORT_TIMEOUT: 1s
-    BOUNDARY_DECISION_RESERVE: 1s
-    BOUNDARY_MAX_CONCURRENT: '32'
-    BOUNDARY_OTLP_ALLOW_INSECURE_LOCAL: 'false'
-    OTEL_SERVICE_NAME: ioc-enforcement-boundary
-    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ''
     AUDIT_QUEUE_CAPACITY: '256'
     AUDIT_RPC_TIMEOUT: 2s
   identities: {}

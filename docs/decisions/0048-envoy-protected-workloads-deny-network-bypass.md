@@ -1,5 +1,10 @@
 # 0048 — Envoy protected workloads deny network bypass
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific scope below. Its dated rationale/evidence remains
+> historical; the supported adapters are Envoy and OpenShell. Other decisions in this
+> record are unchanged except where separately amended.
+
 **Status:** Accepted — 2026-11-18, by Rafael Silva.
 **Amends:** [0044](0044-automatic-adapter-discovery-and-continuous-reconciliation.md)'s generated
 Envoy deployment boundary. Automatic discovery and canonical identity ownership remain unchanged.

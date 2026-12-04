@@ -14,7 +14,7 @@ import (
 // dataplane evidence; live kernel qualification uses a separate isolated fixture.
 func SignGuardReceipt(t *testing.T, pod *corev1.Pod) {
 	t.Helper()
-	if pod.Annotations["ioc.cisco.com/node-guard"] != "shadi-ipc" && len(pod.Spec.Containers) > 2 {
+	if len(pod.Spec.Containers) > 2 {
 		for i, c := range pod.Spec.Containers {
 			if c.Name == "istio-proxy" && i != 1 {
 				pod.Spec.Containers[1], pod.Spec.Containers[i] = pod.Spec.Containers[i], pod.Spec.Containers[1]

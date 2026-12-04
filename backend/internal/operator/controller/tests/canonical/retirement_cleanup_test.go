@@ -51,11 +51,6 @@ func TestRetirementWithoutOptionalIstioAPIs(t *testing.T) {
 			if err := c.Get(ctx, client.ObjectKeyFromObject(binding), binding); err != nil {
 				t.Fatal(err)
 			}
-			// Cleanup is shared with SHADi, which does not require these optional APIs.
-			binding.SetAnnotations(map[string]string{"ioc.cisco.com/installation-owner": "operator/installation", fixture.CanonicalSourceAnnotation: source.Name, fixture.ShadiCredentialEpoch: "1"})
-			if err := c.Update(ctx, binding); err != nil {
-				t.Fatal(err)
-			}
 			for _, object := range []client.Object{binding, source, dep} {
 				if err := c.Delete(ctx, object); err != nil {
 					t.Fatal(err)

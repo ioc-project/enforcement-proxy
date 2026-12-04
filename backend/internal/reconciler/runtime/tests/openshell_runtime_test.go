@@ -529,7 +529,7 @@ func TestOpenShellModelDecodesOnlyComposeBeforeImageInheritance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, adapter := range []string{"openshell", "envoy", "shadi"} {
+	for _, adapter := range []string{"openshell", "envoy"} {
 		t.Run(adapter, func(t *testing.T) {
 			runtime := dockerruntime.DockerRuntime{Setup: configuration.DockerSetup{Adapter: adapter, Project: model.Name, ProjectDirectory: t.TempDir(), Files: []string{"compose.yaml"}, GatewayService: opts.GatewayService}}
 			runtime.Executor = func(_ context.Context, command docker.Command) ([]byte, error) {

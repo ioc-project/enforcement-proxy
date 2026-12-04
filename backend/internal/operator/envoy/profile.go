@@ -48,8 +48,8 @@ func parseProfileRoutes(raw, mas string, development, allowEmpty bool) (envoy.Si
 			if route.AllowInsecureLocal && !development {
 				return spec, common.DiagnosticError("plaintext peer binding requires explicit development mode")
 			}
-			if route.ActivityProfile != "boundary" && route.ActivityProfile != "external" {
-				return spec, common.DiagnosticError("operator routes must explicitly select boundary or external activity")
+			if route.ActivityProfile != "external" {
+				return spec, common.DiagnosticError("operator routes must explicitly select external activity")
 			}
 		}
 	}
@@ -89,18 +89,11 @@ func ValidateProfileRuntime(spec envoy.SidecarSpec, values map[string]string, de
 	if err != nil {
 		return err
 	}
-	if !development && (cfg.CF.AllowPlaintext || (cfg.Boundary != nil && cfg.Boundary.Publisher.AllowInsecure)) {
+	if !development && cfg.CF.AllowPlaintext {
 		return fmt.Errorf("plaintext transports require explicit development mode")
 	}
 	if spec.Mediation == nil || spec.Mediation.Inbound == nil || spec.Mediation.Outbound == nil {
 		return fmt.Errorf("missing mediation directions")
-	}
-	for _, direction := range []*envoy.DirectionSpec{spec.Mediation.Inbound, spec.Mediation.Outbound} {
-		for _, route := range direction.Routes {
-			if route.ActivityProfile == "boundary" && cfg.Boundary == nil {
-				return fmt.Errorf("boundary profile requires an enabled publisher runtime")
-			}
-		}
 	}
 	return nil
 }

@@ -41,7 +41,6 @@ runs:
   - name: Run required integration suites (skips fail)
     env:
       INTEGRATION_IMAGES_PREBUILT: ${{ inputs.suite != 'services' && '1' || '' }}
-      SLIM_MCP_HOST_IMAGE: ioc-enforcement-slim-mcp-host:dev
     run: make integration-${{ inputs.suite }}
     shell: bash
   - name: Upload integration evidence

@@ -35,8 +35,8 @@ def values(
 ):
     env = settings.environment() if env is None else env
     adapter = env.get("DEMO_ADAPTER", "envoy")
-    if adapter not in ("envoy", "shadi", "openshell"):
-        raise ValueError("Kubernetes adapter must be envoy, shadi or openshell")
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("Kubernetes adapter must be envoy or openshell")
     result = settings.expand(
         yaml.safe_load((DEMO / "helm/values.yaml").read_text()), env
     )

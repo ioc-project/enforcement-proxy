@@ -69,28 +69,6 @@ func TestRuntimeConfigUsesCFConnectionForAudit(t *testing.T) {
 	}
 }
 
-func TestBoundaryConfigurationRejectsMissingEndpointAndInvalidBudgets(t *testing.T) {
-	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100", "AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]", "BOUNDARY_ACTIVITY_ENABLED": "true"}
-	get := func(k string) string { return env[k] }
-	if _, err := runtimeconfig.FromEnv(get); err == nil {
-		t.Fatal("missing collector accepted")
-	}
-	env["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"] = "https://collector/v1/traces"
-	cfg, err := runtimeconfig.FromEnv(get)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Boundary == nil || cfg.Boundary.Publisher.ServiceName != "ioc-enforcement-boundary" {
-		t.Fatal("boundary producer not configured")
-	}
-	env["BOUNDARY_HOLD_TIMEOUT"] = "1s"
-	env["BOUNDARY_EXPORT_TIMEOUT"] = "1s"
-	env["BOUNDARY_DECISION_RESERVE"] = "1s"
-	if _, err := runtimeconfig.FromEnv(get); err == nil {
-		t.Fatal("budgets exceed total hold")
-	}
-}
-
 func TestCaptureCannotExceedPublishedCFNBound(t *testing.T) {
 	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:9003", "MAX_MEDIATED_BODY_BYTES": "2097152", "AUDIT_REDACT_PATTERNS": "[]"}
 	env["AUDIT_CAPTURE_MAX_BYTES"] = strconv.Itoa(cf.MaxAuditCaptureBytes)
@@ -106,18 +84,17 @@ func TestCaptureCannotExceedPublishedCFNBound(t *testing.T) {
 func TestA2AResponseGateDoesNotRequirePublisher(t *testing.T) {
 	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100", "AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]", "A2A_RESPONSE_ENABLED": "true"}
 	cfg, err := runtimeconfig.FromEnv(func(k string) string { return env[k] })
-	if err != nil || !cfg.A2AResponseEnabled || cfg.Boundary != nil {
+	if err != nil || !cfg.A2AResponseEnabled {
 		t.Fatalf("reference-only response gate must work without publisher: %+v %v", cfg, err)
 	}
 }
 
-func TestConnectionSettingsDoNotConsumeCaptureOrBoundaryConfiguration(t *testing.T) {
+func TestConnectionSettingsDoNotConsumeCaptureConfiguration(t *testing.T) {
 	env := map[string]string{
-		"CF_ENFORCEMENT_ADDRESS":    "cf.example:443",
-		"MAX_MEDIATED_BODY_BYTES":   "invalid",
-		"AUDIT_CAPTURE_MAX_BYTES":   "invalid",
-		"AUDIT_REDACT_PATTERNS":     "invalid",
-		"BOUNDARY_ACTIVITY_ENABLED": "true",
+		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
+		"MAX_MEDIATED_BODY_BYTES": "invalid",
+		"AUDIT_CAPTURE_MAX_BYTES": "invalid",
+		"AUDIT_REDACT_PATTERNS":   "invalid",
 	}
 	c, err := runtimeconfig.ConnectionFromEnv(func(k string) string { return env[k] })
 	if err != nil || c.CF.Address != "cf.example:443" || c.AuditQueueCapacity != 256 || c.AuditRPCTimeout != 2*time.Second {
@@ -166,7 +143,7 @@ func TestResponseBudgetsAreIndependentOfBoundaryPublication(t *testing.T) {
 	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100", "AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]", "A2A_RESPONSE_ENABLED": "true", "A2A_RESPONSE_HOLD_TIMEOUT": "17s", "A2A_RESPONSE_MAX_CONCURRENT": "3"}
 	get := func(k string) string { return env[k] }
 	cfg, err := runtimeconfig.FromEnv(get)
-	if err != nil || cfg.ResponseHoldTimeout != 17*time.Second || cfg.ResponseMaxConcurrent != 3 || cfg.Boundary != nil {
+	if err != nil || cfg.ResponseHoldTimeout != 17*time.Second || cfg.ResponseMaxConcurrent != 3 {
 		t.Fatalf("%+v %v", cfg, err)
 	}
 	for _, key := range []string{"A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"} {

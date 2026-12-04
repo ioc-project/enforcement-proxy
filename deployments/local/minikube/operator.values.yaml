@@ -19,5 +19,4 @@ operator:
   runtime:
     CF_ENFORCEMENT_ADDRESS: host.minikube.internal:9003
     CF_ENFORCEMENT_ALLOW_PLAINTEXT: 'true'
-    BOUNDARY_ACTIVITY_ENABLED: 'false'
   identities: {}

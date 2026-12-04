@@ -13,7 +13,7 @@ packaging boundary; no host loader, trace propagator or DaemonSet is installed.
 in the trusted receiver's network namespace. It rejects inbound TCP/8001, all IPv6,
 VLAN-tagged frames, IPv4 fragments and IPv4 options. The demo supports ordinary
 IPv4 traffic. Other IPv4 ports and ARP continue to work. MCP binds loopback and
-shares only the trusted SHADi receiver or Envoy gateway namespace. Untrusted
+shares the trusted Envoy gateway namespace in the guarded Envoy profile. Untrusted
 application pods/containers cannot directly reach this HTTP backend.
 
 `loader.c` loads the ELF classifier through `BPF_PROG_LOAD`, then passes its
@@ -54,7 +54,7 @@ The wildcard-backend baseline was reachable before attachment. After attachment,
 direct TCP/8001 failed, loopback and receiver access passed, unprivileged detach
 failed and application restart retained the filter. The loader also failed without
 its required capabilities. The artifact records the image ID and tc program ID/tag.
-This qualifies the isolated packet boundary, not either live NOA adapter or CF behavior.
+This qualifies the isolated packet boundary, not live Envoy/OpenShell mediation or CF behavior.
 
 The provided `ioc-proxy/backend/bpf` reference was inspected read-only. Its useful
 organization is retained here: one feature directory owns its kernel code, loader

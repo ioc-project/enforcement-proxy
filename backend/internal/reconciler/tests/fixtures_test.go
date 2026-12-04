@@ -112,22 +112,3 @@ func materializeFixture(t *testing.T) (reconciler.HTTPPlan, reconciler.EnvoyOpti
 	}
 	return plan, opts
 }
-
-func shadiFixture(t *testing.T) (reconciler.IdentityConfig, reconciler.ComposeModel, reconciler.SHADiOptions) {
-	t.Helper()
-	ids := reconciler.IdentityConfig{MASID: "mas-canonical", Workloads: []reconciler.WorkloadIdentity{{Reference: "compose:warehouse/service:planner", Kind: reconciler.AgentResource, AgentID: "planner-canonical"}, {Reference: "compose:warehouse/service:worker", Kind: reconciler.AgentResource, AgentID: "worker-canonical"}, {Reference: "compose:warehouse/service:tools", Kind: reconciler.MCPResource, MCPServerID: "tools-canonical"}}}
-	model := reconciler.ComposeModel{Name: "warehouse", Services: map[string]reconciler.ComposeService{
-		"planner":      {Environment: map[string]string{"SHADI_HOST_SERVICE": "planner-host", "SHADI_MCP_HOST_SERVICE": "planner-mcp", "A2A_HTTP_URLS": `{"worker":"http://worker:8000/shadi/execute"}`, "MCP_SERVER_URL": "http://tools:8001/mcp", "SHADI_MCP_TOOLS": `["calculate"]`}},
-		"worker":       {Environment: map[string]string{"SHADI_HOST_SERVICE": "worker-host"}},
-		"tools":        {Environment: map[string]string{"SHADI_MCP_HOST_SERVICE": "tools-host"}},
-		"planner-host": {Environment: map[string]string{"HOST_ROLE": "ingress"}, Volumes: []reconciler.VolumeMount{{Type: "volume", Source: "planner-ipc", Target: "/run/host"}}},
-		"worker-host":  {Environment: map[string]string{"HOST_ROLE": "http-executor", "HOST_EXECUTOR_URL": "http://worker:8000/shadi/execute"}},
-		"planner-mcp":  {Environment: map[string]string{"MCP_ROLE": "client"}, Volumes: []reconciler.VolumeMount{{Type: "volume", Source: "planner-mcp-ipc", Target: "/run/host"}}},
-		"tools-host":   {Environment: map[string]string{"MCP_ROLE": "server"}}, "verifier": {},
-	}}
-	// Application and host must share the existing private IPC volume.
-	app := model.Services["planner"]
-	app.Volumes = []reconciler.VolumeMount{{Type: "volume", Source: "planner-ipc", Target: "/run/host"}, {Type: "volume", Source: "planner-mcp-ipc", Target: "/run/mcp"}}
-	model.Services["planner"] = app
-	return ids, model, reconciler.SHADiOptions{Installation: "warehouse", Epoch: "epoch", OutputDirectory: filepath.Join(t.TempDir(), "installation"), VerifierService: "verifier", VerifierHost: "verifier", ListenerPort: 8443}
-}

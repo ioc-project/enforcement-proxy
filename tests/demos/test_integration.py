@@ -14,7 +14,6 @@ import json
 import asyncio
 import base64
 import hashlib
-import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -242,7 +241,8 @@ class DemoEvidenceTest(unittest.TestCase):
         self.assertEqual(contract.audit_since(request, 'http://audit', '2026-11-05T00:00:00Z'), [])
         self.assertEqual(request.call_count, 1)
 
-    def test_shadi_blocks_require_independent_ingress_and_a2a_evidence(self):
+
+    def test_blocks_require_independent_ingress_and_a2a_evidence(self):
         enforcement = load("enforcement")
         snapshot = {role: {"instance_id": role, "count": 1} for role in
                     ("moderator", "schedule-agent", "itinerary-agent", "concierge-agent")}
@@ -268,7 +268,7 @@ class DemoEvidenceTest(unittest.TestCase):
             enforcement.assert_specialists_not_executed({"moderator": 1}, {"moderator": 1})
 
     def test_positive_execution_needs_every_agent_to_have_run(self):
-        audit = load("shadi_audit")
+        audit = load("audit")
         before = {role: {"instance_id": role, "count": 1} for role in audit.COUNTERS}
         after = {role: {"instance_id": role, "count": 2} for role in audit.COUNTERS}
         self.assertEqual(audit.validate_execution(before, after), {role: 1 for role in audit.COUNTERS})
@@ -276,48 +276,23 @@ class DemoEvidenceTest(unittest.TestCase):
             with self.subTest(role=role), self.assertRaises(AssertionError):
                 audit.validate_execution(before, dict(after, **{role: before[role]}))
 
-    def test_every_governed_route_needs_an_allow_authorization_and_a_linked_reply(self):
-        audit = load("shadi_audit")
-
-        def record(route, **fields):
-            return canonical_record({"sourceAgentId": route[0], "destinationAgentId": route[1],
-                    "returnedDisposition": "DISPOSITION_ACTION_ALLOW", **fields})
-
-        complete = []
-        for route in audit.ROUTES:
-            complete += [record(route, authorization={"x": 1}), record(route, responseObservation={"x": 1})]
-        with patch.object(audit, "audit_records", return_value=complete):
-            evidence = audit.qualify_shadi_audits(["a" * 32], {}, self.identities)
-        self.assertEqual(evidence["pairs"], [list(route) for route in audit.ROUTES])
-        for missing in audit.ROUTES:
-            without_authorization = [r for r in complete if not (r.get("authorization") and
-                                     (r["sourceAgentId"], r["destinationAgentId"]) == self.identities.route(*missing))]
-            without_reply = [r for r in complete if not (r.get("responseObservation") and
-                             (r["sourceAgentId"], r["destinationAgentId"]) == self.identities.route(*missing))]
-            blocked = [dict(r, returnedDisposition="DISPOSITION_ACTION_BLOCK") if r.get("authorization") and
-                       (r["sourceAgentId"], r["destinationAgentId"]) == self.identities.route(*missing) else r for r in complete]
-            for name, records in (("no authorization", without_authorization), ("no reply", without_reply), ("blocked", blocked)):
-                with self.subTest(route=missing, case=name), patch.object(audit, "audit_records", return_value=records):
-                    with self.assertRaises(AssertionError):
-                        audit.qualify_shadi_audits(["a" * 32], {}, self.identities)
-
 
 class DockerVerificationScopeTest(unittest.TestCase):
     def test_exact_project_service_container_is_selected_without_global_name_fallback(self):
         context = load("docker_context")
         with patch.dict(os.environ, {"COMPOSE_PROJECT_NAME": "owned-project"}, clear=True), \
                 patch.object(context.subprocess, "check_output", return_value="owned-id\n") as command:
-            self.assertEqual(context.container_for_service("agentbridge"), "owned-id")
+            self.assertEqual(context.container_for_service("envoy"), "owned-id")
         argv = command.call_args.args[0]
         self.assertIn("label=com.docker.compose.project=owned-project", argv)
-        self.assertIn("label=com.docker.compose.service=agentbridge", argv)
+        self.assertIn("label=com.docker.compose.service=envoy", argv)
         self.assertIn("label=com.docker.compose.oneoff=False", argv)
         for observed in ("", "one\ntwo\n"):
             with patch.dict(os.environ, {"COMPOSE_PROJECT_NAME": "owned-project"}, clear=True), \
                     patch.object(context.subprocess, "check_output", return_value=observed), self.assertRaises(ValueError):
-                context.container_for_service("agentbridge")
+                context.container_for_service("envoy")
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
-            context.container_for_service("agentbridge")
+            context.container_for_service("envoy")
 
 
 class DeploymentRecoveryReadinessTest(unittest.TestCase):
@@ -413,8 +388,8 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
             module.wait_deployment_ready(timeout=timeout)
         return attempts, calls
 
-    def test_canonical_physical_slots_pass_with_batch_inspections_and_shadi_logical_slots_still_pass(self):
-        for adapter in ('envoy', 'shadi'):
+    def test_canonical_physical_slots_pass_with_batch_inspections(self):
+        for adapter in ('envoy',):
             with self.subTest(adapter=adapter):
                 attempts, calls = self.exercise([{}], adapter=adapter)
                 self.assertEqual(len(attempts), 1)
@@ -536,16 +511,16 @@ class IndependentApplicationExecutionTest(unittest.TestCase):
             self.assertNotIn("clickhouse-client", invocation.args[0])
 
 
-class ManagedDependencyFaultTest(unittest.TestCase):
-    def test_managed_process_is_resumed_after_a_failed_request_without_restarting_its_container(self):
+class ExternalDependencyFaultTest(unittest.TestCase):
+    def test_external_dependency_is_restored_after_a_failed_request(self):
         module = load('outage')
         with patch.object(module.subprocess, 'run') as run:
             with self.assertRaisesRegex(RuntimeError, 'probe failed'):
-                with module.temporarily_unavailable('verifier-id', managed=True):
+                with module.temporarily_unavailable('cfn-id'):
                     raise RuntimeError('probe failed')
         self.assertEqual([call.args[0] for call in run.call_args_list], [
-            ['docker', 'kill', '--signal', 'STOP', 'verifier-id'],
-            ['docker', 'kill', '--signal', 'CONT', 'verifier-id'],
+            ['docker', 'stop', 'cfn-id'],
+            ['docker', 'start', 'cfn-id'],
         ])
 
     def test_external_dependency_stops_and_restores_without_touching_managed_components(self):
@@ -556,60 +531,6 @@ class ManagedDependencyFaultTest(unittest.TestCase):
         self.assertEqual([call.args[0] for call in run.call_args_list], [
             ['docker', 'stop', 'cfn-id'], ['docker', 'start', 'cfn-id'],
         ])
-
-
-class ShadiOutageCorrelationTest(unittest.TestCase):
-    def setUp(self):
-        source = ROOT / "demos/mini-kube/noa/verification/shadi.py"
-        spec = importlib.util.spec_from_file_location("mini_shadi_outage", source)
-        self.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.module)
-        self.identities = test_identity()
-        self.traceparent = "00-" + "a" * 32 + "-" + "b" * 16 + "-01"
-        self.record = {"auditRecordId": "cf-unavailable-authorization", "traceId": "a" * 32,
-                       "spanId": "b" * 16, "sourceAgentId": "noa-caller", "destinationAgentId": "noa-planner",
-                       "authorization": {"evaluationId": "request-1", "messageId": "message-1",
-                                         "sendTraceId": "a" * 32, "sendSpanId": "c" * 16},
-                       "degradationReason": "posture=fail_closed trigger=cf_unreachable"}
-        self.record = canonical_record(self.record)
-        self.snapshot = {role: {"instance_id": role, "count": 2} for role in self.module.COUNTERS}
-
-    def test_outage_requires_request_correlated_cf_failure_authorization(self):
-        self.module.assert_outage(503, [self.record], self.traceparent, self.snapshot, self.snapshot, self.identities)
-        for replacement in ({"traceId": "c" * 32}, {"spanId": "c" * 16}, {"authorization": None},
-                            {"sourceAgentId": "unrelated"}, {"destinationAgentId": "unrelated"},
-                            {"degradationReason": "posture=fail_closed trigger=authorization_deadline"},
-                            {"degradationReason": ""}):
-            with self.subTest(replacement=replacement), self.assertRaises(AssertionError):
-                self.module.assert_outage(500, [{**self.record, **replacement}], self.traceparent, self.snapshot, self.snapshot, self.identities)
-        with self.assertRaises(AssertionError):
-            self.module.assert_outage(500, [], self.traceparent, self.snapshot, self.snapshot, self.identities)
-        with self.assertRaises(AssertionError):
-            self.module.assert_outage(200, [self.record], self.traceparent, self.snapshot, self.snapshot, self.identities)
-
-    def test_authorization_keeps_proposed_activity_separate_from_trusted_host_send(self):
-        # Host::dispatch_with_deadline uses the input as the parent of its send
-        # span. The journal keeps the proposal in record.spanId and the real
-        # child send span in authorization.sendSpanId.
-        self.module.assert_outage(503, [self.record], self.traceparent, self.snapshot, self.snapshot, self.identities)
-        for authorization in (
-            {"evaluationId": "request-1"},
-            {**self.record["authorization"], "sendTraceId": "d" * 32},
-            {**self.record["authorization"], "sendSpanId": "b" * 16},
-            {**self.record["authorization"], "sendSpanId": "0" * 16},
-            {**self.record["authorization"], "sendSpanId": "invalid"},
-        ):
-            with self.subTest(authorization=authorization), self.assertRaises(AssertionError):
-                self.module.assert_outage(503, [{**self.record, "authorization": authorization}],
-                                          self.traceparent, self.snapshot, self.snapshot, self.identities)
-
-    def test_outage_rejects_unrelated_application_errors_and_counter_resets(self):
-        # HTTP failure plus unchanged counters is insufficient without the matching authorization.
-        with self.assertRaises(AssertionError):
-            self.module.assert_outage(500, [], self.traceparent, self.snapshot, self.snapshot, self.identities)
-        after = {**self.snapshot, "schedule-agent": {"instance_id": "new-process", "count": 2}}
-        with self.assertRaises(AssertionError):
-            self.module.assert_outage(503, [self.record], self.traceparent, self.snapshot, after, self.identities)
 
 
 class ComposeOutageEvidenceTest(unittest.TestCase):
@@ -640,82 +561,19 @@ class ComposeOutageEvidenceTest(unittest.TestCase):
 
     def test_context_dependency_failure_requires_a_correlated_held_request(self):
         enforcement = load("enforcement")
-        record = {"sourceAgentId": "noa-moderator", "destinationAgentId": "noa-schedule-agent",
-                  "authorization": {"evaluationId": "outage-request"},
-                  "extra": {"ioc.observe.session_id": "native-outage-session"},
-                  "returnedDisposition": "DISPOSITION_ACTION_BLOCK"}
-        record = canonical_record(record)
-        self.assertEqual(enforcement.assert_context_outage([record], "shadi", session="native-outage-session", identities=self.identities), [record])
-        for data, session in (([], "native-outage-session"), ([record], "unrelated-session"), ([record], None),
-                              ([{**record, "returnedDisposition": "DISPOSITION_ACTION_ALLOW"}], "native-outage-session")):
-            with self.subTest(data=data, session=session, identities=self.identities), self.assertRaises(AssertionError):
-                enforcement.assert_context_outage(data, "shadi", session=session, identities=self.identities)
-
-
-    def context_ingress_records(self):
-        authorization = {"evaluationId": "outage-eval", "messageId": "outage-msg",
-                         "sendTraceId": "a" * 32, "sendSpanId": "c" * 16}
-        auth = {"auditRecordId": "context-auth", "traceId": "a" * 32, "spanId": "b" * 16,
-                "sourceAgentId": "noa-caller", "destinationAgentId": "noa-planner", "authorization": authorization,
-                "returnedDisposition": "DISPOSITION_ACTION_UNSPECIFIED", "degradationReason": "posture=fail_closed trigger=cf_error"}
-        reply = {"auditRecordId": "context-reply", "traceId": "a" * 32, "spanId": "b" * 16,
-                 "sourceAgentId": "noa-caller", "destinationAgentId": "noa-planner", "degradationReason": "posture=fail_closed trigger=cf_error",
-                 "responseObservation": {"authorizationRecordId": "context-auth", "authorization": dict(authorization),
-                                         "errorCode": "authorization_unavailable"}}
-        return [canonical_record(auth), canonical_record(reply)]
-
-    def test_context_outage_ingress_needs_exact_authorization_and_classified_linked_reply(self):
-        enforcement = load("enforcement")
-        records = self.context_ingress_records()
-        parent = "00-" + "a" * 32 + "-" + "b" * 16 + "-01"
-        self.assertEqual(enforcement.assert_context_outage(records, "shadi", traceparent=parent, identities=self.identities), records)
-        auth, reply = records
-        for invalid in (
-            [], [auth], [reply],
-            [{**auth, "spanId": "d" * 16}, reply],
-            [{**auth, "authorization": None}, reply],
-            [{**auth, "degradationReason": "posture=fail_closed trigger=cf_unreachable"}, reply],
-            [auth, {**reply, "spanId": "d" * 16}],
-            [auth, {**reply, "responseObservation": {**reply["responseObservation"], "authorizationRecordId": "unrelated"}}],
-            [auth, {**reply, "responseObservation": {**reply["responseObservation"], "errorCode": "transport_error"}}],
-            [auth, {**reply, "responseObservation": {**reply["responseObservation"], "authorization": {**auth["authorization"], "messageId": "unrelated"}}}],
-        ):
-            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
-                enforcement.assert_context_outage(invalid, "shadi", traceparent=parent, identities=self.identities)
-
-    def test_context_ingress_without_session_queries_exact_trace_and_forbids_moderator_execution(self):
-        enforcement = load("enforcement")
-        records = self.context_ingress_records()
-        parent = "00-" + "a" * 32 + "-" + "b" * 16 + "-01"
-        with patch.object(enforcement, "ADAPTER", "shadi"), \
-                patch.object(enforcement, "audit_records", return_value=records) as audit, \
-                patch.object(enforcement, "recent_records", side_effect=AssertionError("unrelated fallback")), \
-                patch.object(enforcement, "session_trace_ids", side_effect=AssertionError("no native session exists")):
-            self.assertEqual(enforcement.wait_context_outage({}, "noa-outage-" + "e" * 32, parent, self.identities), records)
-        audit.assert_called_once_with("a" * 32)
-        before = {role: {"instance_id": role, "count": 1} for role in ("moderator", *enforcement.SPECIALISTS)}
-        enforcement.assert_context_not_executed(before, before, records, self.identities)
-        with self.assertRaises(AssertionError):
-            enforcement.assert_context_not_executed(before, {**before, "moderator": {"instance_id": "moderator", "count": 2}}, records, self.identities)
-
-    def test_stopped_verifier_requires_a_request_bound_trusted_host_failure_receipt(self):
-        enforcement = load("enforcement")
-        request = {"destination": "planner-transport", "body": json.dumps({"question": "safe", "thread_id": "probe", "debugging": False}),
-                   "activity": {"trace_id": "a" * 32, "span_id": "b" * 16}, "decision_deadline_ms": 1800000000000}
-        control = {"request": request, "reply": {"response": json.dumps({"session_id": "native-control", "final_answer": "safe answer"})}}
-        failed = {"request": {**request, "activity": {"trace_id": "c" * 32, "span_id": "d" * 16}},
-                  "reply": {"error": "authorization_unavailable"}}
-        enforcement.assert_sender_unavailable(control, failed)
-        for bad in ({**failed, "reply": {"error": "transport_error"}},
-                    {**failed, "reply": {"error": "HTTP 500"}},
-                    {**failed, "reply": {"response": "generic application error"}},
-                    {**failed, "request": {**failed["request"], "destination": "wrong-peer"}},
-                    {**failed, "request": {**failed["request"], "activity": request["activity"]}},
-                    {**failed, "request": {**failed["request"], "activity": {"trace_id": "0" * 32, "span_id": "0" * 16}}}):
-            with self.subTest(bad=bad), self.assertRaises(AssertionError):
-                enforcement.assert_sender_unavailable(control, bad)
-        with self.assertRaises(AssertionError):
-            enforcement.assert_sender_unavailable({**control, "reply": {"error": "authorization_unavailable"}}, failed)
+        marker = "noa-outage-" + "a" * 32
+        record = canonical_record({
+            "sourceAgentId": "noa-moderator", "destinationAgentId": "noa-schedule-agent",
+            "traceId": "a" * 32, "spanId": "b" * 16,
+            "submittedForm": {"body": base64.b64encode(marker.encode()).decode()},
+            "appliedOutcome": "APPLIED_OUTCOME_BLOCKED",
+            "upstreamInvocation": "UPSTREAM_INVOCATION_STATE_NOT_CALLED",
+        })
+        self.assertEqual(enforcement.assert_context_outage([record], "envoy", marker=marker, identities=self.identities), [record])
+        for data, value in (([], marker), ([record], "noa-outage-" + "c" * 32),
+                            ([dict(record, appliedOutcome="APPLIED_OUTCOME_ALLOWED")], marker)):
+            with self.subTest(data=data, marker=value), self.assertRaises(AssertionError):
+                enforcement.assert_context_outage(data, "envoy", marker=value, identities=self.identities)
 
 
 def load_e2e_module():
@@ -838,29 +696,6 @@ class CredentialCleanupTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(credentials.exists())
-
-
-class MCPDependencyTest(unittest.TestCase):
-    def test_fork_revision_matches_the_lockfile_and_dependency_contract(self):
-        crate = ROOT / "crates/ioc-slim-mcp-host"
-        manifest = tomllib.loads((crate / "Cargo.toml").read_text())
-        dependency = manifest["dependencies"]["agntcy-slim-mcp-transport"]
-        self.assertEqual(dependency["git"], "https://github.com/copasseron/slim-mcp-rust.git")
-        self.assertRegex(dependency["rev"], r"^[0-9a-f]{40}$")
-        self.assertNotIn("branch", dependency)
-        self.assertFalse(manifest["package"]["publish"])
-        lock = tomllib.loads((crate / "Cargo.lock").read_text())
-        transport = next(package for package in lock["package"]
-                         if package["name"] == "agntcy-slim-mcp-transport")
-        self.assertEqual(transport["source"],
-                         f'git+{dependency["git"]}?rev={dependency["rev"]}#{dependency["rev"]}')
-        contract = (crate / "README.md").read_text()
-        self.assertIn(dependency["rev"], contract)
-        self.assertIn("https://github.com/agntcy/slim-mcp-rust/pull/48", contract)
-        self.assertIn("closed and unmerged", contract)
-        self.assertIn("experimental fork", contract)
-        self.assertIn("No upstream acceptance or release date is claimed", contract)
-        self.assertIn("real CF/OXP", contract)
 
 
 if __name__ == "__main__":

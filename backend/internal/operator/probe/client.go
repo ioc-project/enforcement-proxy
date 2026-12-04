@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -27,7 +26,6 @@ import (
 	envoyadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/contract"
 	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
-	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
@@ -141,28 +139,6 @@ func (p PodProbe) admin(ctx context.Context, pod corev1.Pod, path string) ([]byt
 		return nil, fmt.Errorf("proxy admin probe failed")
 	}
 	return output.Bytes(), nil
-}
-
-func (p PodProbe) InstallSHADiCredentials(ctx context.Context, pod corev1.Pod, container string, files map[string][]byte) error {
-	if p.Config == nil || p.Client == nil || !strings.HasPrefix(container, "ioc-shadi-init-") {
-		return fmt.Errorf("trusted credential installer unavailable")
-	}
-	archive, err := shadiadapter.CredentialArchive(files)
-	if err != nil {
-		return err
-	}
-	request := p.Client.CoreV1().RESTClient().Post().Resource("pods").Namespace(pod.Namespace).Name(pod.Name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{Container: container, Command: []string{"python3", "-c", shadiadapter.CredentialInstallScript}, Stdin: true, Stdout: true, Stderr: true}, scheme.ParameterCodec)
-	executor, err := remotecommand.NewSPDYExecutor(p.Config, "POST", request.URL())
-	if err != nil {
-		return fmt.Errorf("credential installer connection unavailable")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	output := &boundedBuffer{limit: 32}
-	if executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: archive, Stdout: output, Stderr: io.Discard}) != nil || strings.TrimSpace(output.String()) != "ready" {
-		return fmt.Errorf("trusted credential installation failed")
-	}
-	return nil
 }
 
 func (p PodProbe) OpenShellCommand(ctx context.Context, pod corev1.Pod, input []byte, args []string) ([]byte, error) {

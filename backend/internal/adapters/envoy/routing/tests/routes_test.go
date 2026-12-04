@@ -34,6 +34,7 @@ func TestRouteBindingConfiguration(t *testing.T) {
 		valid  bool
 	}{
 		{"authenticated", func(r *routing.Route) {}, true},
+		{"retired boundary profile", func(r *routing.Route) { r.ActivityProfile = "boundary" }, false},
 		{"missing cluster", func(r *routing.Route) { r.UpstreamCluster = "" }, false},
 		{"missing identity", func(r *routing.Route) { r.SourceURISAN = "" }, false},
 		{"relative identity", func(r *routing.Route) { r.SourceURISAN = "source" }, false},

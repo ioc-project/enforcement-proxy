@@ -330,14 +330,13 @@ class RuntimeSetupCommandsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(c['args'][1:2] == ['enroll'] for c in self.log()))
 
-    def test_a2a_only_shadi_does_not_require_unused_native_mcp_image(self):
+    def test_removed_shadi_adapter_is_rejected_before_any_runtime_action(self):
         self.environment.write_text(self.environment.read_text().replace('RUNTIME_ADAPTER=envoy', 'RUNTIME_ADAPTER=shadi'))
         result = self.run_command('up')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        images = [call['args'][-1] for call in self.log() if call['tool'] == 'docker' and call['args'][:2] == ['image', 'inspect']]
-        self.assertIn('ioc-enforcement-shadi-host:dev', images)
-        self.assertIn('ioc-enforcement-shadi-verifier:dev', images)
-        self.assertNotIn('ioc-enforcement-slim-mcp-host:dev', images)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('envoy or openshell', result.stderr)
+        self.assertFalse(any(call['tool'] == 'docker' or 'adapter_controller.py' in ' '.join(call['args'])
+                             for call in self.log()))
 
     def test_build_without_token_passes_a_target_only_to_the_docker_operator(self):
         result = subprocess.run(

@@ -19,11 +19,11 @@ class ImageLoaderTest(unittest.TestCase):
             docker = path / 'docker'
             docker.write_text('#!/bin/sh\necho "$*" >> "$CALLS"\nif [ "$1" = load ]; then cat >/dev/null; fi\n')
             docker.chmod(0o755)
-            for name in ('operator', 'sidecar', 'wasm', 'shadi-verifier', 'shadi-host', 'slim-mcp-host', 'openshell-middleware', 'fixtures'):
+            for name in ('operator', 'sidecar', 'wasm', 'openshell-middleware', 'fixtures'):
                 if name != missing:
                     (path / (name + '.tar.gz')).write_bytes(gzip.compress(b'fixture archive'))
             env = dict(os.environ, PATH=str(path)+os.pathsep+os.environ['PATH'], CALLS=str(calls), CI_IMAGE_SHA=sha, REGISTRY='registry')
-            for name in ('OPERATOR_DOCKER', 'SIDECAR', 'WASM', 'SHADI_VERIFIER', 'SHADI_HOST', 'SLIM_MCP_HOST', 'OPENSHELL_MIDDLEWARE'):
+            for name in ('OPERATOR_DOCKER', 'SIDECAR', 'WASM', 'OPENSHELL_MIDDLEWARE'):
                 env[name+'_IMAGE'] = 'registry/'+name.lower()
             result = subprocess.run(['bash', str(ROOT/'scripts/ci/load-integration-images.sh'), str(path)], env=env, capture_output=True, text=True)
             return result, calls.read_text().splitlines() if calls.exists() else []
@@ -31,11 +31,11 @@ class ImageLoaderTest(unittest.TestCase):
     def test_loads_and_checks_exact_commit_before_tagging(self):
         result, calls = self.run_loader()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(calls.count('load'), 8)
+        self.assertEqual(calls.count('load'), 5)
         checks = [x for x in calls if x.startswith('image inspect ')]
-        self.assertEqual(len(checks), 10)
+        self.assertEqual(len(checks), 7)
         self.assertTrue(all(x.endswith(':ci-'+'a'*40) for x in checks))
-        self.assertEqual(len([x for x in calls if x.startswith('tag ')]), 10)
+        self.assertEqual(len([x for x in calls if x.startswith('tag ')]), 7)
 
     def test_missing_artifact_fails_without_fallback_or_tagging(self):
         result, calls = self.run_loader(missing='operator')

@@ -26,14 +26,9 @@ type Config struct {
 	MaxMediatedBodyBytes  int
 	Capture               mediation.CapturePolicy
 	FailurePosture        mediation.FailurePosture
-	Boundary              *Boundary
 }
 
 func FromEnv(getenv func(string) string) (Config, error) {
-	boundary, err := boundaryConfig(getenv)
-	if err != nil {
-		return Config{}, err
-	}
 	responseEnabled, err := strconv.ParseBool(defaultValue(getenv("A2A_RESPONSE_ENABLED"), "false"))
 	if err != nil {
 		return Config{}, fmt.Errorf("invalid A2A_RESPONSE_ENABLED")
@@ -72,7 +67,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{A2AResponseEnabled: responseEnabled, ResponseHoldTimeout: responseHold, ResponseMaxConcurrent: responseConcurrent, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture, Boundary: boundary}, nil
+	return Config{A2AResponseEnabled: responseEnabled, ResponseHoldTimeout: responseHold, ResponseMaxConcurrent: responseConcurrent, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

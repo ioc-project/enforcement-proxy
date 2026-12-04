@@ -1,5 +1,10 @@
 # 0031 — SLIM addressing travels as registered `extra` keys, not as typed fields
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-09-15. Settles `ioc-scaling-enforcement-proxy-02j.5` on the first of the
 two routes that bead records, and completes the half of
 `ioc-scaling-enforcement-proxy-2my.7` that shipped without its governance — the key registry.

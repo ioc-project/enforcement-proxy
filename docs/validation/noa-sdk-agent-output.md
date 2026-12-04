@@ -1,7 +1,7 @@
 # NOA Compose — SDK agent.output response authorization
 
 Validation date: 2026-11-27. This qualifies the local working-tree implementation of
-[ADR 0051](../decisions/0051-sdk-agent-output-response-authorization.md), not a pushed
+[ADR 0053](../decisions/0053-sdk-agent-output-response-authorization.md), not a pushed
 release, Minikube, Sample MAS or production deployment.
 
 ## Result

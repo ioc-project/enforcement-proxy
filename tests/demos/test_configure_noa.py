@@ -47,10 +47,10 @@ class ConfigureNoaTest(unittest.TestCase):
         override.write_text("services: {}\n")
         shared = self.root / "shared-controller-state"
         native = os.pathsep.join(str(path) for path in (self.cf / "docker-compose.yml", self.demo / "compose/compose.yaml",
-                                      self.demo / "compose/compose.shadi.yaml", override))
-        self.owner.write_text("RUNTIME_ADAPTER=shadi\nRUNTIME_STATE_DIRECTORY='" + str(shared) + "'\nCOMPOSE_FILE='" + native.replace("'", "\\'") + "'\n")
+                                      self.demo / "compose/compose.envoy.yaml", override))
+        self.owner.write_text("RUNTIME_ADAPTER=envoy\nRUNTIME_STATE_DIRECTORY='" + str(shared) + "'\nCOMPOSE_FILE='" + native.replace("'", "\\'") + "'\n")
         with patch.dict(os.environ, {}, clear=True):
-            context = configure.configure(self.owner, self.repo, self.cf, "shadi", preview=True)
+            context = configure.configure(self.owner, self.repo, self.cf, "envoy", preview=True)
         self.assertEqual(context["RUNTIME_STATE_DIRECTORY"], str(shared))
         self.assertEqual(context["COMPOSE_FILE"].split(os.pathsep)[-1], str(override))
         self.assertFalse(shared.exists())
@@ -65,8 +65,8 @@ class ConfigureNoaTest(unittest.TestCase):
     def test_preview_computes_native_context_without_changing_owner_or_creating_state(self):
         original = self.owner.read_bytes()
         with patch.dict(os.environ, {}, clear=True):
-            context = configure.configure(self.owner, self.repo, self.cf, "shadi", images="pull", preview=True)
-        self.assertEqual(context["RUNTIME_ADAPTER"], "shadi")
+            context = configure.configure(self.owner, self.repo, self.cf, "envoy", images="pull", preview=True)
+        self.assertEqual(context["RUNTIME_ADAPTER"], "envoy")
         self.assertEqual(context["RUNTIME_IMAGES"], "pull")
         self.assertEqual(context["RUNTIME_CONTROLLER_NAME"], "ioc-scale-demo-noa-enforcement-operator")
         self.assertEqual(context["RUNTIME_CONTROLLER_PROJECT"], "owned-noa-project")
@@ -105,7 +105,7 @@ class ConfigureNoaTest(unittest.TestCase):
         replacement = generated / "replacement.json"
         replacement.write_bytes(policy.read_bytes())
         replacement.replace(policy)
-        self.assertEqual(context("shadi")["DEMO_CE_INPUT_DIGEST"], original)
+        self.assertEqual(context("envoy")["DEMO_CE_INPUT_DIGEST"], original)
         policy.write_text('{"rules": [{"id": "changed"}]}\n')
         changed_policy = context()["DEMO_CE_INPUT_DIGEST"]
         self.assertNotEqual(changed_policy, original)
@@ -114,11 +114,11 @@ class ConfigureNoaTest(unittest.TestCase):
         self.assertNotEqual(changed_identity, changed_policy)
         self.owner.write_text("DEMO_CE_INPUT_DIGEST=stale-export\n")
         self.assertEqual(context()["DEMO_CE_INPUT_DIGEST"], changed_identity)
-        self.run_configure("shadi")
+        self.run_configure("envoy")
         persisted = configure.load([self.owner])
         self.assertEqual(persisted["DEMO_CE_INPUT_DIGEST"], changed_identity)
         (self.cf / ".env").write_text("")
-        environment = configure.execution_environment(self.owner, self.cf, context("shadi"),
+        environment = configure.execution_environment(self.owner, self.cf, context("envoy"),
                                                         {"DEMO_CE_INPUT_DIGEST": "stale-process-export"})
         self.assertEqual(environment["DEMO_CE_INPUT_DIGEST"], changed_identity)
         compose = (ROOT / "demos/docker-compose/noa/compose/compose.yaml").read_text()
@@ -150,13 +150,13 @@ class ConfigureNoaTest(unittest.TestCase):
 
     def test_repeated_adapter_updates_preserve_one_authoritative_assignment(self):
         self.owner.write_text("# policy\nRUNTIME_IMAGES='pull'\nDEMO_MAS_IMAGE='registry.example/noa:owned'\n"
-                              "OWNER_DATA_DIRECTORY='/owned/data'\nRUNTIME_ADAPTER='shadi'\nRUNTIME_ADAPTER='envoy'\n")
-        self.run_configure("shadi")
+                              "OWNER_DATA_DIRECTORY='/owned/data'\nRUNTIME_ADAPTER='envoy'\nRUNTIME_ADAPTER='envoy'\n")
+        self.run_configure("envoy")
         first = self.owner.read_bytes()
-        self.run_configure("shadi")
+        self.run_configure("envoy")
         self.assertEqual(self.owner.read_bytes(), first)
         values = configure.load([self.owner])
-        self.assertEqual(values["RUNTIME_ADAPTER"], "shadi")
+        self.assertEqual(values["RUNTIME_ADAPTER"], "envoy")
         self.assertEqual(values["RUNTIME_IMAGES"], "pull")
         self.assertEqual(values["DEMO_MAS_IMAGE"], "registry.example/noa:owned")
         self.assertEqual(values["OWNER_DATA_DIRECTORY"], "/owned/data")
@@ -173,12 +173,12 @@ class ConfigureNoaTest(unittest.TestCase):
         override = self.root / "owner override.yaml"
         override.write_text("services: {}\n")
         with patch.dict(os.environ, {"DEMO_COMPOSE_OVERRIDE": str(override)}, clear=True):
-            configure.configure(self.owner, self.repo, self.cf, "shadi", identity=identity)
+            configure.configure(self.owner, self.repo, self.cf, "envoy", identity=identity)
         values = configure.load([self.owner])
         self.assertEqual(values["RUNTIME_IDENTITY_FILE"], str(identity))
         self.assertEqual(values["COMPOSE_PROJECT_NAME"], "owned-noa-project")
         self.assertEqual(values["COMPOSE_FILE"].split(os.pathsep), [str(self.cf / "docker-compose.yml"),
-                         str(self.demo / "compose/compose.yaml"), str(self.demo / "compose/compose.shadi.yaml"), str(override)])
+                         str(self.demo / "compose/compose.yaml"), str(self.demo / "compose/compose.envoy.yaml"), str(override)])
         self.assertEqual(values["COMPOSE_ENV_FILES"], str(self.cf / ".env"))
         self.assertEqual(values["DEMO_CE_CONFIG_FILE"], str(self.demo / ".local/external/ce-config.json"))
         self.assertEqual(values["RUNTIME_IDENTITY_RECEIPT"], "")
@@ -191,7 +191,7 @@ class ConfigureNoaTest(unittest.TestCase):
         identity = self.root / "existing owner.yaml"
         identity.write_text("workspace: default\nmas_id: owned\n")
         self.run_configure("envoy", identity=identity)
-        for adapter in ("shadi", "envoy"):
+        for adapter in ("envoy", "envoy"):
             self.run_configure(adapter)
             values = configure.load([self.owner])
             self.assertEqual(values["RUNTIME_IDENTITY_FILE"], str(identity))

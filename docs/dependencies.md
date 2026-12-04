@@ -135,39 +135,14 @@ alerts after the manifests reach the default branch and GitHub rescans them.
 | [GHSA-7xgj-8392-5q4r](https://github.com/advisories/GHSA-7xgj-8392-5q4r) | Both Example MAS requirements; #421, #423 | FastMCP 4.1.2 fixes authorization after transforms |
 | [GHSA-vqqp-x5qm-5qp4](https://github.com/advisories/GHSA-vqqp-x5qm-5qp4) | Both Example MAS requirements; #420, #422 | FastMCP 4.1.2 fixes OAuth issuer binding |
 | [GHSA-q7gw-24fr-5p69](https://github.com/advisories/GHSA-q7gw-24fr-5p69) | `backend/go.mod`; #418, #419 | OpenTelemetry SDK/trace 1.47.0 fixes U+FFFD attribute-limit bypass |
-| [GHSA-2mjx-qc3c-rqvc](https://github.com/advisories/GHSA-2mjx-qc3c-rqvc) | Both Cargo locks; #361, #365 | Potentially applicable TLS 1.3 handshake boundary issue; upgrade blocked by the MLS constraint below |
-| [GHSA-c8m5-c952-6cm4](https://github.com/advisories/GHSA-c8m5-c952-6cm4) | Both Cargo locks; #384, #394 | Requires Debug formatting of secret-bearing session values in a custom store. No such implementation was found in first-party or pinned SHADi/SLIM sources; built-in caches redact diagnostics. Reassess if session storage/logging changes |
-| [GHSA-h2v8-394m-p7vv](https://github.com/advisories/GHSA-h2v8-394m-p7vv) | Both Cargo locks; #383, #393 | The vulnerable certificate decoder requires the rustls `brotli` feature, absent from both resolved feature graphs. Reassess if TLS features change |
-| [GHSA-w44r-93j7-qv28](https://github.com/advisories/GHSA-w44r-93j7-qv28) | Both Cargo locks; #385, #395 | Potentially applicable with TLS resumption and server key-share selection. Do not claim a post-quantum guarantee or dismiss this based on mTLS alone |
-
-The Rust updates cannot be applied independently of the qualified transport:
-
-- SHADi A2A uses `agntcy-slim-bindings 2.3.0` → `agntcy-slim-auth 0.15.4`.
-- The separate native MCP workspace uses `agntcy-slim-config 0.14.5` →
-  `agntcy-slim-auth 0.14.6`.
-- Both resolve `mls-rs-crypto-awslc 0.23.0`, which requires **exactly**
-  `aws-lc-rs 1.16.2`. There is no compatible 0.23.x patch release.
-- rustls 0.23.44 and newer require `aws-lc-rs ^1.18`. Cargo rejects targeted
-  updates to the fixed 0.23.46 in both workspaces with this version conflict.
-
-The existing rustls locks (0.23.43 for A2A and 0.23.37 for MCP), SHADi revision,
-MCP fork revision and SLIM transport/image pins are therefore retained. The eight
-rustls alerts remain open; this is a documented compatibility constraint, not a
-claim that all eight are harmless. Do not force resolution with a crypto fork,
-remove MLS, or silently change SLIM wire versions. The follow-up in Beads
-`ioc-scaling-enforcement-proxy-myg2` requires a compatible upstream MLS/SLIM
-release, both native architecture builds, and renewed TLS/A2A/MCP qualification
-against the selected SLIM images before replacing these pins.
-
-Reproduce the feature review and constrained update in the repository Rust tools
-image (`make shadi-tools`), running each workspace independently:
-
-```sh
-cargo tree --locked -e features -i rustls
-cargo tree --locked --manifest-path crates/ioc-slim-mcp-host/Cargo.toml -e features -i rustls
-cargo update -p rustls --precise 0.23.46
-cargo update --manifest-path crates/ioc-slim-mcp-host/Cargo.toml -p rustls --precise 0.23.46
-```
+The same dated review also investigated rustls alerts in the now-removed SHADi and
+native MCP/SLIM workspaces. Their MLS dependency prevented a compatible rustls upgrade;
+that finding was not a claim that the alerts were harmless. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md)
+removes those workspaces and transport dependencies rather than retaining or upgrading them.
+The [pre-retirement dependency review](https://github.com/ioc-project/enforcement-proxy/blob/caec868f/docs/dependencies.md#security-updates-and-transport-compatibility)
+preserves the exact constraints, advisory analysis and reproduction commands as history.
+The independent Envoy Wasm workspace remains. Removal is not a claim that GitHub has
+rescanned the default branch or closed any alert.
 
 ## Relationship taxonomy
 
@@ -180,16 +155,13 @@ cargo update --manifest-path crates/ioc-slim-mcp-host/Cargo.toml -p rustls --pre
 ```mermaid
 flowchart LR
     CF[CF: contract and decision service] --> EP[Enforcement Proxy]
-    SLIM[AGNTCY SLIM: transport and bindings] --> EP
     L9[L9: semantic schemas] --> EP
     EP --> CE[Enforcing-tier consumers]
     OPENSHELL[NVIDIA OpenShell: supervisor middleware] --> EP
-    SHADI[SHADi: trusted sender hosts, later release] -.-> EP
     LAB[MAS-Lab: KPI validation venue] -.-> EP
 ```
 
-Arrows point from provider to dependent. CF is the only fabric counterparty; SLIM is a mediated
-transport dependency. Adapters use CFN-owned audit append directly; the proxy has no internal audit service. No direct SCOPE/store reads.
+Arrows point from provider to dependent. CF is the only fabric counterparty. Adapters use CFN-owned audit append directly; the proxy has no internal audit service. No direct SCOPE/store reads.
 
 ## Project-level dependencies
 
@@ -197,63 +169,35 @@ transport dependency. Adapters use CFN-owned audit append directly; the proxy ha
 |---|---|---|---|
 | P1 | L9 schemas → proxy | Jean | Reference-only CF submit limits body-schema coupling; unknown L9 fields are not copied into `extra`. New metadata requires registry review. A real schema-change qualification remains `ses`; generic HTTP mediation does not prove semantic compatibility |
 | P2 | CF tracing → proxy | Jean/Rafael | Deferred with no date; historical PR #294 closed without merge (verified 2026-10-28); future adoption or continued-hold communication remains `-rn7` |
-| P3 | CF enforcement → proxy | Jean/Rafael | GetDisposition and CFN audit are published/consumed by Envoy, SHADi and OpenShell. Named local native campaigns establish scoped delivery/readback evidence; `hck.2` retains release-profile OpenShell audit qualification, with production CFN/CE compatibility and transport/packaging under `hck.1` and `vpf.2`. Configurable timeout/NOA measurements were accepted (`2my.6` closed). The proxy has no UI/DB/BFF or local debug persistence (ADR 0047) |
+| P3 | CF enforcement → proxy | Jean/Rafael | GetDisposition and CFN audit are published/consumed by Envoy and OpenShell. Named local native campaigns establish scoped delivery/readback evidence; `hck.2` retains release-profile OpenShell audit qualification, with production CFN/CE compatibility and transport/packaging under `hck.1` and `vpf.2`. Configurable timeout/NOA measurements were accepted (`2my.6` closed). The proxy has no UI/DB/BFF or local debug persistence (ADR 0047) |
 | P4 | Proxy → production CE enforcement | Jean | Production CE integration is a December target; Demo CE exercises configured identity/content rules without production semantic qualification |
 | P5 | Proxy → Detective Investigations enforcement | Jean | Target consumer; no new integration proof recorded |
 | P6 | Security Detections ↔ proxy | Rafael | Analytics relationship; not gated on mediation |
 | P7 | MAS-Lab ↔ proxy | Jean | KPI venue under ADR 0040; engagement and hosting capacity reported by the owner on 2026-10-08, no run there yet; Mycelium has no December role |
 | P8 | Proxy → IoC | Jean | Enforcement component of the IoC Cognition Fabric, ADR 0005 |
-| P9 | AGNTCY SLIM → AgentBridge | Corentin (Jean: architecture sponsor) | Rust SHADi hosts and the shared Go verifier run direct SLIM sender authorization; bounded real CF/OXP demo evidence exists; production MLS and steering/ACL validation remain. Postponed from December by ADR 0045: A2A is done; MCP support is in progress with the SHADi maintainers and extends past December |
-| P10 | SHADI → optional containment | Corentin (Jean: architecture sponsor) | Upstream SHADi supplies the A2A sender verifier hook; optional worker containment adds no mediation coverage. Follows SHADi's later release |
-| P11 | AGNTCY agentbridge seam → hosted mode | Corentin (Jean: architecture sponsor) | Deferred feature request; the historical Go relay did not prove a supported hosted seam |
 | P12 | NVIDIA OpenShell → OpenShell flavor and AgentBridge | Corentin (Jean: architecture sponsor) | December runtime and AgentBridge host under ADR 0045 through RFC 0009 supervisor middleware. Research-preview, HTTP/1.x-only contract pinned to official v0.1.6 (`ac7f615cd12d5cc49cb16eb1f5f10ffeb1e90f47`); Go adapter, Docker planner and native Kubernetes operator are on main with scoped local CF/OXP evidence. The [contract](specs/openshell-middleware.md) records TLS/JWT authentication, fail-closed behavior and limits. No upstream engagement or production/release qualification recorded |
 
-Corentin owns technical follow-through with the AGNTCY SLIM/SHADI core team across P9–P11
-and with the OpenShell maintainers for P12.
+Corentin owns technical follow-through with the OpenShell maintainers for P12.
+P9-P11 are retired transport/hosted-mode dependencies under ADR 0051; their historical
+IDs and rationale remain in the pinned source and ADRs.
 Jean retains architecture/security review and escalation; Rafael owns API and audit interfaces.
 See [team collaboration boundaries](team-assignments.md#agentbridge-collaboration-with-the-core-team).
 This assigns responsibility without asserting upstream contact or support has been confirmed.
 
-P9 uses upstream SHADi's existing sender verifier hook for point-to-point A2A authorization;
-see the [current sender contract](specs/shadi-verifier.md). The September relay investigation
-is historical evidence. Neither establishes production ACL capability, transparent steering
-or universal non-bypassability. Existing engagement tasks do not prove contact has occurred.
+<a id="experimental-native-mcp-dependency"></a>
 
-## Experimental Native MCP Dependency
+## Retired native MCP dependency
 
-**Status — 2026-11-03:** the team is working with the SHADi maintainers to unlock supported MCP
-sender authorization. Work is progressing but extends past December, so SHADi follows in a later
-release under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md).
-
-The native MCP sender host depends on the optional verifier extension in a
-commit-pinned `copasseron/slim-mcp-rust` fork. This is separate from the unmodified
-upstream SHADi A2A integration, and is not a claim that AGNTCY has released or
-accepted the MCP extension. Upstream PR #48 is closed without merge as of 2026-10-21.
-
-The [native host dependency contract](../crates/ioc-slim-mcp-host/README.md)
-owns the tested revision and intended upstream review/release path. Official
-acceptance and a compatible release remain external prerequisites. A versioned
-host image makes this experiment deployable; it does not remove the fork risk.
-Switching dependency requires an updated Cargo lockfile, both architecture checks
-and renewed live CF/OXP qualification, with no silent unverified fallback.
-
-This is a **temporary PoC choice**, not a permanent commitment to the fork or its
-`McpVerifier` API. [Follow-up #356](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/issues/356)
-tracks replacement assessment and removal and remains open as verified on 2026-10-28.
-The local upstream-support risk is `8gt`; the earlier `opy` reference has no record in the local
-Beads export and is not used as a task link. Corentin is the technical contact under P9. Revisit it
-when maintainers identify a supported extension and before production qualification.
-An official compatible MCP verifier release or another validated supported approach
-may replace the fork. Merging PR #353 or publishing an image does not satisfy the
-follow-up's exit criteria. The closed upstream PR is historical context, not an
-active merge dependency.
+The SHADi sender host, native MCP transport fork and SLIM dependencies are removed,
+not postponed install options. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md)
+links the pre-retirement contracts. Historical upstream investigations, fork risks and
+local campaigns do not establish current support or a continuing upstream merge dependency.
+MCP over configured HTTP remains supported by Envoy and OpenShell.
 
 ## Retired dependencies
 
 The original full OXP tracing path was replaced by the deferred CF tracing target (ADR 0009).
-Current optional Envoy boundary publication sends proposed-activity spans through OTLP;
-it does not implement that CF tracing RPC or query SCOPE. Direct Cognition Store reads were
-removed from proxy responsibilities; CEs/CF own context. The proxy-owned eBPF tracing loader
+Envoy uses external activity references. CF and CEs own Cognition Store reads. The proxy-owned eBPF tracing loader
 is retired (0018); the scoped NOA MCP ingress guard is a separate packet-isolation feature.
 Native Rust data-plane hosting was superseded by Go (0030). Historical ADRs retain those decisions.
 
@@ -269,6 +213,6 @@ contract logic. Do not describe schema evolution as six independent rewrites.
 
 [ADR 0033](decisions/0033-content-availability-and-item-identity-before-enforcement.md)'s CF content/item
 alternatives are superseded by ADR 0036 (recorded 2026-10-29). Remaining topics include KPI targets (`j5d`),
-MLS trust, protocol coverage and metadata validation. Future modify/inject fields do not block basic adapter integration. The Enforcement
+identity trust, protocol coverage and metadata validation. Future modify/inject fields do not block basic adapter integration. The Enforcement
 GetInfo proposal was withdrawn as unnecessary on 2026-10-28 (`4t7`). Full tracing stays deferred; input needed for an actual policy
 decision cannot simply be assumed to arrive from that deferred workstream.

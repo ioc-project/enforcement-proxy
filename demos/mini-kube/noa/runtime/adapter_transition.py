@@ -56,8 +56,7 @@ def _assert_retirement_source(cluster,journal):
 def _owned_deployments(cluster,supplied,bindings,previous):
     live={d['metadata']['name']:d for d in json.loads(cluster.kubectl('-n',NAMESPACE,'get','deployments','-o','json','--request-timeout=5s'))['items']}
     expected={x['workload_ref'].split('/Deployment:',1)[1] for x in supplied['workloads']}
-    if (previous=='envoy' and {b['spec'].get('workloadName') for b in bindings.values()}!=expected
-            or previous=='shadi' and (len(bindings)!=1 or next(iter(bindings.values()))['spec'].get('workloadName')!=SOURCE)):
+    if (previous=='envoy' and {b['spec'].get('workloadName') for b in bindings.values()}!=expected):
         raise ValueError('adapter transition binding scope does not match the canonical owner')
     result={}
     for name in sorted(expected):
@@ -72,13 +71,6 @@ def _owned_deployments(cluster,supplied,bindings,previous):
                     and ann.get('ioc.cisco.com/openshell-binding') not in bindings)):
             raise ValueError('adapter transition requires exact native Helm and binding ownership')
         result[name]=meta['uid']
-    if previous=='shadi':
-        binding=next(iter(bindings));name=binding+'-verifier';dep=live.get(name)
-        if (not dep or dep['metadata'].get('namespace')!=NAMESPACE or not dep['metadata'].get('uid')
-                or dep['metadata'].get('labels',{}).get(OWNER)!=binding or dep['metadata'].get('labels',{}).get('ioc.cisco.com/shadi-role')!='verifier'
-                or dep['spec']['template']['metadata'].get('labels',{}).get(OWNER)!=binding):
-            raise ValueError('adapter transition generated verifier ownership unavailable')
-        result[name]=dep['metadata']['uid']
     return result
 
 
@@ -151,7 +143,7 @@ def prepare(cluster,supplied,target,journal_path,*,timeout=180):
     adapter stays old and members stay empty until the normal target enrollment.
     Services, PVCs, canonical owner YAML and the source ConfigMap are retained.
     """
-    if target not in ('envoy','shadi','openshell'):raise ValueError('unsupported adapter transition target')
+    if target not in ('envoy','openshell'):raise ValueError('unsupported adapter transition target')
     path=Path(journal_path);journal=json.loads(path.read_text()) if path.exists() else None
     pending=journal and journal.get('phase')!='complete'
     source=_source(cluster)
@@ -178,7 +170,7 @@ def prepare(cluster,supplied,target,journal_path,*,timeout=180):
         projected=identity.projection(supplied,previous)
         retired=copy.deepcopy(projected);retired['workloads']=[]
         completed_source=previous=='openshell' and observed==retired
-        if previous not in ('envoy','shadi','openshell') or (observed!=projected and not completed_source) or not supplied.get('workloads'):
+        if previous not in ('envoy','openshell') or (observed!=projected and not completed_source) or not supplied.get('workloads'):
             raise ValueError('adapter transition requires the same complete canonical identity')
         bindings=_bindings(cluster,source['metadata']['uid'])
         if previous=='openshell':
@@ -267,9 +259,6 @@ def _service_owner(meta):
 def restore_openshell_services(cluster, bindings, journal=None, journal_path=None):
     """Restore exact recorded NOA Services after native UUID retirement completes."""
     ledger_key='ioc.cisco.com/openshell-service-ledger'
-    source_uid = (journal or {}).get('source_uid')
-    shadi_owner = ('ioc-shadi-' + hashlib.sha256(f'noa-minikube|{NAMESPACE}|{source_uid}'.encode()).hexdigest()[:20]
-                   if source_uid else None)
     services=json.loads(cluster.kubectl('-n',NAMESPACE,'get','services','-o','json'))['items']
     patches=[]
     for service in services:
@@ -280,8 +269,7 @@ def restore_openshell_services(cluster, bindings, journal=None, journal_path=Non
         record=json.loads(cluster.kubectl('-n',NAMESPACE,'get','configmap/'+ledger,'-o','json'))
         rm=record['metadata'];original=json.loads(record['data']['service.json'])
         owner = _service_owner(meta)
-        demo_owner = owner[:3] == ['Helm', 'noa-demo', NAMESPACE] or (
-            shadi_owner is not None and owner == [None, None, None, shadi_owner])
+        demo_owner = owner[:3] == ['Helm', 'noa-demo', NAMESPACE]
         if (record.get('immutable') is not True or rm.get('labels',{}).get(OWNER)!=binding
                 or rm.get('annotations',{}).get('ioc.cisco.com/binding-uid')!=bindings[binding]
                 or rm.get('deletionTimestamp') or meta.get('deletionTimestamp')

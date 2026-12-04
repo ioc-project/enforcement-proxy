@@ -15,8 +15,7 @@ class IntegrationImagesTest(unittest.TestCase):
     def dry_run(self, target, *variables):
         env = os.environ.copy()
         for key in ("INTEGRATION_IMAGES_PREBUILT", "MAKEFLAGS", "MFLAGS",
-                    "CONTROLLER_OPERATOR_DOCKER_IMAGE", "CONTROLLER_APPLICATION_IMAGE",
-                    "SLIM_MCP_HOST_IMAGE"):
+                    "CONTROLLER_OPERATOR_DOCKER_IMAGE", "CONTROLLER_APPLICATION_IMAGE"):
             env.pop(key, None)
         result = subprocess.run(
             ["make", "--no-print-directory", "-n", target, *variables],
@@ -27,7 +26,6 @@ class IntegrationImagesTest(unittest.TestCase):
     def test_prebuilt_suites_keep_all_qualification_drivers_without_builds(self):
         for adapter, first_driver in (
             ("envoy", "composed_envoy_e2e.py"),
-            ("shadi", "shadi_verifier_e2e.py"),
         ):
             with self.subTest(adapter=adapter):
                 commands = self.dry_run(
@@ -40,13 +38,10 @@ class IntegrationImagesTest(unittest.TestCase):
                 self.assertNotIn("GITHUB_TOKEN", commands)
                 self.assertIn("docker image inspect ioc-operator-docker:integration", commands)
                 self.assertIn("docker image inspect ioc-controller-application:integration", commands)
-                if adapter == "shadi":
-                    self.assertIn("docker image inspect ioc-enforcement-slim-mcp-host:dev", commands)
 
     def test_default_suites_still_build_current_sources(self):
         for adapter, first_driver in (
             ("envoy", "composed_envoy_e2e.py"),
-            ("shadi", "shadi_verifier_e2e.py"),
         ):
             for variables in ((), ("INTEGRATION_IMAGES_PREBUILT=0",)):
                 with self.subTest(adapter=adapter, variables=variables):
@@ -57,8 +52,6 @@ class IntegrationImagesTest(unittest.TestCase):
                     self.assertIn("--target posix-runtime", commands)
                     self.assertNotIn("GITHUB_TOKEN", commands)
                     self.assertNotIn("--secret", commands)
-                    if adapter == "shadi":
-                        self.assertIn("docker build -f deployments/docker/Dockerfile.ioc-slim-mcp-host", commands)
 
     def test_prebuilt_image_checks_honor_selected_tags(self):
         controller = self.dry_run(
@@ -70,8 +63,3 @@ class IntegrationImagesTest(unittest.TestCase):
             "docker image inspect local/operator:prepared",
             "docker image inspect local/application:prepared",
         ])
-        mcp = self.dry_run(
-            "integration-mcp-image", "INTEGRATION_IMAGES_PREBUILT=1",
-            "SLIM_MCP_HOST_IMAGE=local/mcp:prepared",
-        )
-        self.assertEqual(mcp.splitlines(), ["docker image inspect local/mcp:prepared"])

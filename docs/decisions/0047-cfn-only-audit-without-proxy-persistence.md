@@ -1,5 +1,10 @@
 # 0047 — CFN-only audit without proxy persistence
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-11-09, by Rafael Silva.
 **Supersedes:** [0043](0043-audit-persistence-destinations-and-backend-settings.md)'s destination
 modes, settings API and internal audit storage; [0029](0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)'s

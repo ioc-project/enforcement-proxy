@@ -251,7 +251,6 @@ class ExamplePlatform:
             DEMO_IDENTITY_DIRECTORY=str(directory),
             DEMO_CE_INPUT_DIGEST=provisioning.digest(policy + mas + events),
             EXAMPLE_EVENT_SERVICE=ids["mas_id"],
-            OTEL_SERVICE_NAME=ids["mas_id"],
             EXAMPLE_EVENT_RULES_FILE=str(directory / "event-rules.yaml"),
         )
         self.ids = ids

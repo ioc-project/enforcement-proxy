@@ -11,6 +11,14 @@ Generic image-based MAS installation uses the [setup CLI](../cli/README.md);
 its Python package and bundled resources live in `cli/`. Demo launchers below
 retain their application-specific native runtimes.
 
+Envoy and OpenShell are the supported adapters. [ADR 0051](../docs/decisions/0051-retire-shadi-flavor-for-oss.md)
+retires SHADi and its native MCP/SLIM tooling; removed adapter selections fail explicitly
+without fallback. Historical sender-host tests are not current build or qualification gates.
+
+[ADR 0050](../docs/decisions/0050-retire-envoy-boundary-activity-publication.md)
+separately retires Envoy boundary activity publication. The Istio span-bridge gate below
+tests transport correlation and native tracing, not proxy-owned activity evidence publication.
+
 | Helper | Purpose |
 |---|---|
 | [docs/](docs/) | Generate/check Beads and ADR views; publish Markdown to Confluence |
@@ -32,7 +40,7 @@ dispatches through `demos/demo.sh`. Use `make demo-help` for available actions,
 or read the [demo launcher guide](../demos/README.md).
 The script validates supported combinations and provides `doctor`, `status`,
 bounded `logs`, readiness waits and `build=false` image reuse. NOA Kubernetes
-uses [demos/run-noa-mini-kube.sh](demos/run-noa-mini-kube.sh) through `infra=mini-kube adapter=envoy|shadi|openshell`; see
+uses [demos/run-noa-mini-kube.sh](demos/run-noa-mini-kube.sh) through `infra=mini-kube adapter=envoy|openshell`; see
 the [runbook](../demos/mini-kube/noa/README.md). Unsupported combinations fail without a Docker fallback.
 
 ## Following proxy decisions
@@ -42,12 +50,14 @@ nonempty `NO_COLOR` to disable console colors in the selected Compose environmen
 Use `make demo name=noa adapter=envoy action=logs` for the existing demo stack.
 `make dev action=logs` follows the automatic setup controller; generated adapter containers
 retain their per-request Docker logs. The [workflow guide](../docs/specs/proxy-workflows.md)
-connects `headers.received`, CFN request/response and final application/cancellation
-logs to the implemented Envoy and SHADi paths.
+connects Envoy's `headers.received`, CFN request/response and final application/cancellation
+logs to its HTTP lifecycle. OpenShell's authorization and linked supervisor response
+observations have separate evidence semantics; they do not prove receiver execution.
+
 ## Automatic adapter runtime
 
 Use `make dev action=up|doctor|config|build|status|logs|down` with `RUNTIME_ENV`
-selecting the protected installation env. That file owns `RUNTIME_ADAPTER`,
+selecting the protected installation env. That file owns `RUNTIME_ADAPTER=envoy|openshell`,
 `RUNTIME_IDENTITY_FILE` and `RUNTIME_IMAGES`; this native launcher has no parallel adapter/image
 selectors. The generic `ioc-scaling init` command separately records its selections
 in installation YAML and supplies the native inputs. The owner supplies one canonical identity YAML and existing native
@@ -107,7 +117,7 @@ runtime is the digest-pinned Istio proxy; `--envoy-image` is an explicit overrid
 Evidence includes artifact hashes, bootstrap/config dump, exact submitted bodies,
 filter logs, CF requests, audit records, counted upstream headers/bodies and decoded
 OTLP spans. Cases cover sampled/unsampled roots, fixed carriers and tracestate,
-malformed/duplicate/empty carriers, spoofed internal headers and boundary child links.
+malformed/duplicate/empty carriers and spoofed internal headers.
 Provider-default exporter batching is retained; only the fixture listeners' sampling
 percentages differ to exercise both decisions.
 
@@ -115,22 +125,6 @@ The native ABI CI lane runs this on AMD64 and ARM64. It also runs
 `--without-bridge --expect-negative-control` into a separate directory: success in
 that mode requires the precise expected missing-bridge failures and passing original-
 carrier controls. Setup errors or unrelated test failures do not satisfy the control.
-
-## SHADi sender E2E
-
-`make shadi-integration` creates isolated real SHADi/SLIM hosts, mTLS Go
-verifier and direct CFN audit fixture resources. Its test-only setup command uses the
-production planner/materializer and real DID implementation. The protocol CF
-test double remains confined to this harness; no demo credential generator or
-active NOA installation is required. The test checks canonical IDs, concurrent
-allow/block/CF-error calls, linked records, peer restart recovery and activation
-revocation, then removes its own resources.
-
-`make shadi-test` exercises the Rust sender/verification code. Offline checks cover
-real cryptographic issuance, unique physical mTLS bindings, immutable startup
-artifacts and independent file/Kubernetes generation gates. Held allows are rejected
-on revocation, replacement or expiry. These checks do not establish live runtime
-qualification, receiver authorization, universal containment or governed model traffic.
 
 ## Documentation generation
 
@@ -161,9 +155,10 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
 - Envoy contrib 1.38.0: the freshly built Go filter installer, real TLS peer binding,
   route/cluster binding and independent CF/upstream counters. Its CF is a controlled
   implementation of the published contract, not a production CF deployment.
-- SHADi and composed Envoy: isolated protocol fixtures exercise real transport adapters,
-  direct CFN append/readback and independent upstream effects. Real CF/CE qualification
-  remains separate from these fixture gates.
+- Composed Envoy: isolated Go/Wasm and protocol fixtures exercise the HTTP adapter,
+  direct CFN append/readback and independent upstream effects. `make integration-envoy`
+  also runs the canonical controller and MCP lifecycle drivers with `--adapter envoy`.
+  Real CF/CE qualification remains separate from these fixture gates.
 
 - Native OpenShell: `make integration-openshell` starts an authenticated pinned
   NVIDIA gateway, bootstraps the middleware and migrates three original Compose
@@ -187,7 +182,8 @@ including the OpenShell middleware and probe, with no release-tag fallback.
 
 For a focused run use `python3 scripts/integration/run_integration.py services` or `envoy`.
 Envoy requires the image built by `make integration-images` (override:
-`ENVOY_PEER_BINDING_IMAGE`). Use `make shadi-integration` for the sender gate.
+`ENVOY_PEER_BINDING_IMAGE`). Use `make integration-envoy` for composition and controller
+lifecycle checks, or `make integration-openshell` for the native sandbox/middleware gate.
 
 ### CI availability
 
@@ -257,8 +253,8 @@ workflow GitHub discovers for a tag event.
 Create a version tag such as `0.0.1-alpha` (optional `v` prefix is preserved in the
 image tag). The tagged commit must be an ancestor of main and have a successful
 main-push CI run whose GHCR publication job completed successfully. Promotion
-waits up to 40 minutes for that publication, then copies the nine exact
-`sha-<commit>` image indexes to the version tag and verifies all digests. It does
+waits up to 40 minutes for that publication, then copies the exact image indexes
+recorded in that run's release manifest to the version tag and verifies all digests. It does
 not rebuild images, change `latest`, or version the Helm chart. An existing
 version tag pointing to different content fails before promotion begins.
 
