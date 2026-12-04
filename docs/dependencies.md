@@ -86,8 +86,12 @@ The CF integration image enables the Cognition Store and realtime endpoints;
 the manifests explicitly set `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true` and
 `SCOPE_API_RELOAD=false`. Generic SCOPE API images are not substitutes. The API
 still listens on 8000, uses PostgreSQL's internal port 5432 and ClickHouse's
-`default` database, and disables caching. CE's upstream environment key remains
-`OXP_API_URL`, with value `http://ioc-analytics-api:8000` on the managed network.
+`default` database, and disables caching. Demo CE reads `SCOPE_API_URL` since
+[CF #179](https://github.com/ioc-project/cognition-fabric/pull/179). Its managed-network
+default is `http://ioc-analytics-api:8000`. The Docker and Minikube demos and
+the CLI-managed CE also pass the same value as `OXP_API_URL` because the supported
+`2026-11-24-a5d8370` image reads only that name. Use `SCOPE_API_URL` for overrides.
+If both names are configured, the canonical name wins.
 Docker uses `SCOPE_WORKER_PLATFORM` (default amd64) and `SCOPE_INFRA_PLATFORM`;
 `SCOPE_ANALYTICS_API_PLATFORM` and `DEMO_EVENT_EXPORTER_PLATFORM` can override
 individual demo images. Native charts retain their existing architecture policy.

@@ -36,6 +36,26 @@ class ScopeDeploymentTest(unittest.TestCase):
                 self.assertEqual(env['OXP_API_RELOAD'], 'false')
                 self.assertEqual(container['ports'][0]['containerPort'], 8000)
 
+    def test_demo_charts_forward_one_scope_endpoint_to_both_ce_versions(self):
+        for demo in ('noa', 'example-mas'):
+            chart = ROOT / 'demos/mini-kube' / demo / 'helm'
+            for overrides, expected in (
+                ({}, 'http://ioc-analytics-api:8000'),
+                ({'OXP_API_URL': 'http://old'}, 'http://old'),
+                ({'OXP_API_URL': 'http://old', 'SCOPE_API_URL': 'http://new'}, 'http://new'),
+            ):
+                with self.subTest(demo=demo, overrides=overrides):
+                    args = ['helm', 'template', 'test', str(chart), '--show-only',
+                            'templates/infra-ioc-scale-cf-demo-ce.yaml']
+                    for key, value in overrides.items():
+                        args.extend(['--set-string', f'ceEnvironment.{key}={value}'])
+                    objects = yaml.safe_load_all(subprocess.check_output(args, text=True))
+                    deployment = next(obj for obj in objects if obj['kind'] == 'Deployment')
+                    container = deployment['spec']['template']['spec']['containers'][0]
+                    env = {item['name']: item.get('value') for item in container['env']}
+                    self.assertEqual(env['SCOPE_API_URL'], expected)
+                    self.assertEqual(env['OXP_API_URL'], expected)
+
     def test_example_mas_compose_disables_scope_and_legacy_reload(self):
         root = ROOT / 'demos/docker-compose/example-mas'
         with tempfile.TemporaryDirectory() as directory:
@@ -47,10 +67,15 @@ class ScopeDeploymentTest(unittest.TestCase):
             result = subprocess.run(
                 ['docker', 'compose', '--project-name', 'scope-test', '--env-file', '/dev/null',
                  '-f', str(base), '-f', str(root / 'compose/compose.platform.yaml'),
-                 'config', '--format', 'json'], capture_output=True, text=True, check=True,
+                 '--profile', 'demo-ce', 'config', '--format', 'json'], capture_output=True, text=True, check=True,
                 env={'PATH': os.environ['PATH'], 'DEMO_ROOT': str(root),
-                     'SCOPE_API_IMAGE': API_IMAGE, 'SCOPE_ANALYTICS_API_IMAGE': 'legacy:ignored'})
-            api = json.loads(result.stdout)['services']['ioc-analytics-api']
+                     'SCOPE_API_IMAGE': API_IMAGE, 'SCOPE_ANALYTICS_API_IMAGE': 'legacy:ignored',
+                     'SCOPE_API_URL': 'http://external:8000', 'OXP_API_URL': 'http://ignored:8000'})
+            services = json.loads(result.stdout)['services']
+            ce = services['ioc-scale-cf-demo-ce']['environment']
+            self.assertEqual(ce['SCOPE_API_URL'], 'http://external:8000')
+            self.assertEqual(ce['OXP_API_URL'], ce['SCOPE_API_URL'])
+            api = services['ioc-analytics-api']
             self.assertEqual(api['image'], API_IMAGE)
             self.assertEqual(api['environment']['SCOPE_API_RELOAD'], 'false')
             self.assertEqual(api['environment']['OXP_API_RELOAD'], 'false')
@@ -112,6 +137,7 @@ class ScopeCF139ContractTest(unittest.TestCase):
         self.assertEqual([v['target'] for v in mounts], ['/config.yaml'])
         self.assertTrue(mounts[0]['source'].endswith('/config/telemetry/event-rules.yaml'))
         self.assertEqual(services['event-exporter']['environment']['CONFIG_FILE'], '/config.yaml')
-        self.assertEqual(services['ioc-scale-cf-demo-ce']['environment']['OXP_API_URL'],
-                         'http://ioc-analytics-api:8000')
+        ce = services['ioc-scale-cf-demo-ce']['environment']
+        self.assertEqual(ce['SCOPE_API_URL'], 'http://ioc-analytics-api:8000')
+        self.assertEqual(ce['OXP_API_URL'], ce['SCOPE_API_URL'])
         self.assertIn('oxp_clickhouse_data', config['volumes'])
