@@ -46,6 +46,8 @@ and OpenShell are valid adapter selections; removed selections fail explicitly.
 
 | Guide | Use it for |
 |---|---|
+| [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/) | First platform startup, NOA onboarding and audit walkthrough |
+| [Continue with the proxy](quickstart/noa.md) | Proxy configuration and qualification |
 | [Setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md) | `ioc-scaling init`, `doctor`, `plan`, `up` for your own MAS |
 | [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) | Kubernetes installation controller and identity values |
 | [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md) | Docker Compose enrollment of a native application |
@@ -56,7 +58,7 @@ and OpenShell are valid adapter selections; removed selections fail explicitly.
 
 | Project | Relationship |
 |---|---|
-| [Cognition Fabric](https://github.com/ioc-project/cognition-fabric) | Owns the enforcement and audit contracts, CFN, management plane and Demo CE |
+| [Cognition Fabric](https://ioc-project.github.io/cognition-fabric/) | Owns platform onboarding, CE association/selection and the enforcement/audit contracts; [enforcement behavior](https://ioc-project.github.io/cognition-fabric/enforcement/) |
 | [SCOPE](https://ioc-project.github.io/scope/) | Observability and trajectories that CEs read for context |
 | [Internet of Cognition](https://ioc-project.github.io/) | Project home and architecture overview |
 

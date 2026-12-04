@@ -34,6 +34,19 @@ event exporter preserves demo callbacks while the standalone CLI defaults to non
 | [portal/](portal/README.md) | Public documentation portal published to GitHub Pages |
 | [sdk/](sdk/README.md) | Reserved SDK work; no implemented interceptor SDK |
 
+## Get started
+
+For a first end-to-end run, follow the
+[Cognition Fabric quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
+It owns CF/SCOPE startup, NOA onboarding and the audit UI walkthrough, and already
+uses the Envoy enforcement runtime. No proxy checkout is required for that sample.
+
+Then [continue with proxy configuration and qualification](portal/docs/quickstart/noa.md).
+This repository retains the generic setup CLI, Docker/Kubernetes deployment guides
+and stronger adapter-specific demo tests. Its `make demo` harness is a separate
+workflow, not the next command to run against CF's sample; follow the
+[developer demo guide](demos/docker-compose/noa/README.md) before switching.
+
 ## Setup CLI
 
 Install the CLI from this checkout and create an installation:
@@ -107,7 +120,8 @@ Controlled fixtures do not establish live CF or production qualification.
 ## Documentation
 
 The [documentation portal](https://ioc-project.github.io/enforcement-proxy/) ([source](portal/README.md))
-summarizes the IoC integration, the Sidecar and OpenShell flavors and the NOA quick start.
+summarizes the IoC integration and the Sidecar and OpenShell flavors, and links the
+canonical CF quickstart to proxy-specific configuration and qualification.
 For detail, start with [documentation ownership](docs/README.md), [architecture](docs/architecture.md)
 and the [specification index](docs/specs/README.md). The
 [ADR index](docs/decisions/README.md) preserves decision history.
