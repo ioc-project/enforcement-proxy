@@ -79,7 +79,7 @@ def prepare(config):
     # Only non-secret, fixed-recipe options may enter Helm's persisted values.
     public = ('CFN_DEV_MODE', 'CFN_NAME', 'CFN_IP', 'CFN_SVC_URL', 'MGMT_URL', 'LOG_LEVEL',
               'HEARTBEAT_INTERVAL_SECONDS', 'CE_MONITOR_CHECK_INTERVAL_SECONDS', 'CE_PROBE_INTERVAL_SECONDS', 'CE_PROBE_TIMEOUT_SECONDS',
-              'CE_OFFLINE_THRESHOLD_SECONDS', 'SCOPE_POSTGRES_DB', 'CACHE_ENABLED', 'NEO4J_USERNAME', 'NEO4J_DATABASE',
+              'CE_OFFLINE_THRESHOLD_SECONDS', 'SCOPE_POSTGRES_DB', 'NEO4J_USERNAME', 'NEO4J_DATABASE',
               'CLICKHOUSE_DATABASE', 'NEO4J_server_memory_heap_initial__size',
               'NEO4J_server_memory_heap_max__size', 'NEO4J_server_memory_pagecache_size')
     values['environment'] = {key: supplied[key] for key in public if key in supplied}

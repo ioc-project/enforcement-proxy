@@ -74,6 +74,8 @@ def values(
             {"rules": [], "content_rules": []}
         )
     result["environment"] = {"CFN_NAME": env.get("CFN_NAME") or "example-mas-minikube"}
+    if env.get("SCOPE_POSTGRES_DB"):
+        result["environment"]["SCOPE_POSTGRES_DB"] = env["SCOPE_POSTGRES_DB"]
     result["ceEnvironment"] = {
         "CE_EVENT_SERVICE": mas_id or "example-mas",
         "CE_NAME": "example-mas-demo-ce",

@@ -43,7 +43,7 @@ spec:
         - name: CLICKHOUSE_DATABASE
           value: {{ include "example.env" (dict "root" . "name" "CLICKHOUSE_DATABASE" "default" "default") | quote }}
         - name: CACHE_ENABLED
-          value: {{ include "example.env" (dict "root" . "name" "CACHE_ENABLED" "default" "false") | quote }}
+          value: "false"
         - name: NEO4J_HOST
           value: {{ include "example.env" (dict "root" . "name" "NEO4J_HOST" "default" "neo4j") | quote }}
         - name: NEO4J_PORT
@@ -72,7 +72,7 @@ spec:
         - name: POSTGRES_PORT
           value: {{ include "example.env" (dict "root" . "name" "POSTGRES_PORT" "default" "5432") | quote }}
         - name: POSTGRES_DB
-          value: {{ include "example.env" (dict "root" . "name" "POSTGRES_DB" "default" "cognition_store") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "SCOPE_POSTGRES_DB" "default" (default "cognition_store" .Values.environment.POSTGRES_DB)) | quote }}
         - name: CLARIS_API_RELOAD
           value: {{ include "example.env" (dict "root" . "name" "CLARIS_API_RELOAD" "default" "false") | quote }}
         - name: OXP_API_RELOAD

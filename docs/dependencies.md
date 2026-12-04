@@ -92,7 +92,10 @@ default is `http://ioc-analytics-api:8000`. The Docker and Minikube demos and
 the CLI-managed CE also pass the same value as `OXP_API_URL` because the supported
 `2026-11-24-a5d8370` image reads only that name. Use `SCOPE_API_URL` for overrides.
 If both names are configured, the canonical name wins.
-The managed SCOPE API waits for the PostgreSQL databases to be initialized.
+The managed SCOPE API waits for PostgreSQL initialization. Helm initialization and
+readiness checks connect to the maintenance database `postgres`, including on
+existing volumes. Set `SCOPE_POSTGRES_DB` to select a separately provisioned
+Cognition Store database. Management continues to use `cfn_mgmt`.
 Redis is no longer deployed by the managed recipes. Existing CLI Helm releases
 mark their Redis PVC for retention on upgrade. Before upgrading an existing CLI Helm
 installation, check the Management Deployment's `POSTGRES_DB`. Earlier CLI versions

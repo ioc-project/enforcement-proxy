@@ -44,7 +44,7 @@ spec:
         - name: CLICKHOUSE_DATABASE
           value: {{ include "platform.env" (dict "root" . "name" "CLICKHOUSE_DATABASE" "default" "default") | quote }}
         - name: CACHE_ENABLED
-          value: {{ include "platform.env" (dict "root" . "name" "CACHE_ENABLED" "default" "false") | quote }}
+          value: "false"
         - name: NEO4J_HOST
           value: {{ include "platform.env" (dict "root" . "name" "NEO4J_HOST" "default" "neo4j") | quote }}
         - name: NEO4J_PORT

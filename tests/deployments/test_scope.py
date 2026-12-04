@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -82,6 +83,48 @@ class ScopeDeploymentTest(unittest.TestCase):
 
 
 class ScopeCF139ContractTest(unittest.TestCase):
+    def test_retired_cache_settings_cannot_reenable_redis(self):
+        for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
+                      'cli/src/ioc_scaling/assets/platform/helm'):
+            with self.subTest(chart=chart):
+                rendered = subprocess.check_output([
+                    'helm', 'template', 'upgrade', str(ROOT / chart),
+                    '--set-string', 'environment.CACHE_ENABLED=true',
+                    '--set-string', 'environment.CACHE_REDIS_URL=redis://redis:6379/0',
+                ], text=True)
+                objects = [obj for obj in yaml.safe_load_all(rendered) if obj]
+                self.assertFalse(any(obj['kind'] == 'Service' and obj['metadata']['name'] == 'redis'
+                                     for obj in objects))
+                deployments = {obj['spec']['template']['metadata']['labels']['app']: obj
+                               for obj in objects if obj['kind'] == 'Deployment'}
+                self.assertNotIn('redis', deployments)
+                container = deployments['ioc-analytics-api']['spec']['template']['spec']['containers'][0]
+                env = {item['name']: item.get('value') for item in container['env']}
+                self.assertEqual(env['CACHE_ENABLED'], 'false')
+
+    def test_demo_launcher_scope_db_override_is_scoped_to_analytics(self):
+        for demo, modules in (('noa', 'runtime'), ('example-mas', 'scripts')):
+            with self.subTest(demo=demo):
+                root = ROOT / 'demos/mini-kube' / demo
+                # Each launcher has its own modules named settings and chart_values.
+                values = subprocess.check_output([
+                    sys.executable, '-c',
+                    'import chart_values, json; print(json.dumps(chart_values.values('
+                    'env={"SCOPE_POSTGRES_DB": "custom_store"})))',
+                ], cwd=root / modules, text=True)
+                rendered = subprocess.check_output(
+                    ['helm', 'template', 'review', str(root / 'helm'), '-f', '-'], input=values, text=True)
+                databases = {}
+                for obj in yaml.safe_load_all(rendered):
+                    if obj and obj['kind'] == 'Deployment':
+                        pod = obj['spec']['template']
+                        for item in pod['spec']['containers'][0].get('env', []):
+                            if item['name'] == 'POSTGRES_DB':
+                                databases[pod['metadata']['labels']['app']] = item['value']
+                self.assertEqual(databases, {'ioc-scale-db': 'ioc-scale-db',
+                                             'ioc-scale-cf-mgmt-svc': 'cfn_mgmt',
+                                             'ioc-analytics-api': 'custom_store'})
+
     def test_platform_charts_run_only_norm_and_export_events(self):
         for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
                       'cli/src/ioc_scaling/assets/platform/helm'):
