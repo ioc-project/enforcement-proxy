@@ -124,6 +124,18 @@ blanket orphan removal: demos share this project with other services. Stop the
 old API first so its host port does not conflict with the replacement. The demo
 launcher intentionally does not silently remove workloads from the shared CF stack.
 
+When upgrading a CLI-managed Compose platform, `docker compose up -d` can leave
+the retired `redis` container running. Use the platform's original Compose project
+name to find it:
+
+```sh
+docker ps -a --filter 'label=com.docker.compose.project=<original-project-name>' \
+  --filter 'label=com.docker.compose.service=redis'
+```
+
+Once you confirm the container belongs to the old CLI platform and no workload
+still uses it, stop and remove only that container by ID.
+
 Keep the project/network `ioc-scale-cf-deployment`, existing `oxp_*` volume keys,
 PVC names and original credentials. Kubernetes Helm upgrades remove retired
 release-owned resources; the API uses a new Deployment name because its selector

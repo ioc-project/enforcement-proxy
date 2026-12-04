@@ -1,6 +1,6 @@
 {
   "files": {
-    "platform/.env.example": "b8f3b7557adf484282e875da2318a65d86c28857421c209224c9d5b4af5a41ed",
+    "platform/.env.example": "284d9445e6edeaff75880e3dcf5c63bfa6fdde340a91d5c1515f8177ef9e0500",
     "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
     "platform/docker-compose.yml": "94374d217fcf009515e0bd10310402ba9519d99ccd8d407b2b30fd135d02e056",
     "platform/event-exporter-config.yaml": "06f4cbd0b9da1e30a0a3cc515af7926442de0d021628d75bf817baebe112ba66",
