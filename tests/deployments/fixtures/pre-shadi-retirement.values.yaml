@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Obsolete runtime defaults from the chart at 59399cce. Helm --reuse-values
+# retains these on existing Envoy and OpenShell releases, not only SHADi.
+operator:
+  runtime:
+    SHADI_IDENTITY_BINARY: /usr/local/bin/ioc-shadi-identity
+    SHADI_HOST_IMAGE: ''
+    SHADI_MCP_HOST_IMAGE: ''
+    SHADI_VERIFIER_IMAGE: ''

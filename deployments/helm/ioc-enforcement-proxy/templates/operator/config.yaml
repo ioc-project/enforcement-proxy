@@ -29,10 +29,15 @@ data:
   OPENSHELL_GATEWAY_SERVICE_ACCOUNT: {{ printf "%s-openshell-gateway" (include "operator.name" .) | quote }}
   OPENSHELL_SANDBOX_SERVICE_ACCOUNT: {{ printf "%s-openshell-sandbox" (include "operator.name" .) | quote }}
   {{- end }}
+  {{- /* Old chart defaults survive --reuse-values even without a SHADi installation. */}}
+  {{- $retiredDefaults := dict "SHADI_IDENTITY_BINARY" "/usr/local/bin/ioc-shadi-identity" "SHADI_HOST_IMAGE" "" "SHADI_MCP_HOST_IMAGE" "" "SHADI_VERIFIER_IMAGE" "" }}
   {{- range $key, $value := .Values.operator.runtime }}
-  {{- if or (hasPrefix "SHADI_" $key) (hasPrefix "SLIM_MCP_" $key) }}{{ fail "SHADi and SLIM-MCP runtime settings are no longer supported" }}{{ end }}
+  {{- if or (hasPrefix "SHADI_" $key) (hasPrefix "SLIM_MCP_" $key) }}
+  {{- if not (and (hasKey $retiredDefaults $key) (kindIs "string" $value) (eq (toString $value) (get $retiredDefaults $key))) }}{{ fail "SHADi and SLIM-MCP runtime settings are no longer supported" }}{{ end }}
+  {{- else }}
   {{- if has $key (list "OPENSHELL_CNI_QUALIFIED" "OPENSHELL_GATEWAY_SERVICE_ACCOUNT" "OPENSHELL_SANDBOX_SERVICE_ACCOUNT") }}{{ fail "OpenShell qualification and ServiceAccounts are chart-owned policy" }}{{ end }}
   {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
   {{- end }}
 
 {{- end }}

@@ -9,6 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CHART = ROOT / 'deployments/helm/ioc-enforcement-proxy'
+PRE_RETIREMENT_VALUES = Path(__file__).parent / 'fixtures/pre-shadi-retirement.values.yaml'
 
 class KubernetesChartTests(unittest.TestCase):
     def test_operator_upgrade_replaces_even_an_unchanged_latest_image(self):
@@ -154,16 +155,48 @@ class KubernetesChartTests(unittest.TestCase):
             self.assertFalse(any('delete' in rule['verbs'] and 'pods' in rule['resources']
                                  for rule in role['rules']))
 
+    def test_inherited_retired_defaults_do_not_change_supported_adapter_manifests(self):
+        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+            for adapter in ('envoy', 'openshell'):
+                with self.subTest(chart=chart, adapter=adapter):
+                    command = ['helm', 'template', 'test', str(chart),
+                               '-f', str(chart / 'tests/operator-values.yaml'),
+                               '-f', str(chart / 'examples/automatic-identities.values.yaml'),
+                               '--set-string', 'operator.identities.travel-prod-identity.adapter=' + adapter]
+                    if adapter == 'openshell':
+                        command += ['--set', 'openshell.enabled=true,openshell.cniQualified=true,openshell.agentSandboxInstalled=true']
+                        for key in ('OPENSHELL_CLIENT_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE'):
+                            command += ['--set-string', 'operator.runtime.' + key + '=registry.example/test@sha256:' + 'a' * 64]
+                    fresh = subprocess.run(command, text=True, capture_output=True)
+                    inherited = subprocess.run(command + ['-f', str(PRE_RETIREMENT_VALUES)], text=True, capture_output=True)
+                    self.assertEqual(fresh.returncode, 0, fresh.stderr)
+                    self.assertEqual(inherited.returncode, 0, inherited.stderr)
+                    docs = [obj for obj in yaml.safe_load_all(inherited.stdout) if obj]
+                    self.assertEqual(docs, [obj for obj in yaml.safe_load_all(fresh.stdout) if obj])
+                    runtime = next(obj['data'] for obj in docs if obj['kind'] == 'ConfigMap'
+                                   and obj['metadata']['name'].endswith('-runtime'))
+                    self.assertFalse(any(key.startswith(('SHADI_', 'SLIM_MCP_')) for key in runtime))
+                    identity = next(obj for obj in docs if obj['kind'] == 'ConfigMap'
+                                    and obj['metadata']['name'] == 'travel-prod-identity')
+                    self.assertEqual(identity['data']['adapter'], adapter)
+
     def test_removed_adapter_and_runtime_settings_fail_explicitly(self):
         for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
             for setting in ('operator.identities.travel-prod-identity.adapter=shadi',
-                            'operator.runtime.SHADI_HOST_IMAGE=removed:dev'):
+                            'operator.runtime.SHADI_IDENTITY_BINARY=/custom/identity',
+                            'operator.runtime.SHADI_HOST_IMAGE=removed:dev',
+                            'operator.runtime.SHADI_MCP_HOST_IMAGE=removed:dev',
+                            'operator.runtime.SHADI_VERIFIER_IMAGE=removed:dev',
+                            'operator.runtime.SHADI_UNKNOWN=',
+                            'operator.runtime.SLIM_MCP_HOST_IMAGE='):
                 with self.subTest(chart=chart, setting=setting):
                     result = subprocess.run(['helm', 'template', 'test', str(chart),
                                              '-f', str(chart / 'tests/operator-values.yaml'),
                                              '-f', str(chart / 'examples/automatic-identities.values.yaml'),
-                                             '--set', setting], text=True, capture_output=True)
+                                             '-f', str(PRE_RETIREMENT_VALUES),
+                                             '--set-string', setting], text=True, capture_output=True)
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertRegex(result.stderr, 'envoy or openshell|no longer supported')
+                    message = 'identity adapter must be envoy or openshell' if setting.endswith('adapter=shadi') else 'no longer supported'
+                    self.assertIn(message, result.stderr)
 
 if __name__=='__main__':unittest.main()

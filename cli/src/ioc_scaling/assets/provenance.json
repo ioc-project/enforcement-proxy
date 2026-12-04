@@ -47,7 +47,7 @@
     "proxy/deployments/helm/ioc-enforcement-proxy/operator.md": "308df6448261a5780626a982e30379a244810fd0bd3bec9a415ee3df981b7b2f",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/_helpers.tpl": "d8fcc505f2e988b34375b4a8a6b95cdc3772f3c3d11fa5b0477fb8080697c3f2",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_helpers.tpl": "ab8776b207a15120523ce6785b9ab3deaa4e3d411d7e68b0a79eb3effd1faae3",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/config.yaml": "0178f867dfe9f209b2b6dfbf0637c90ae62a11c434336b0c49dfb6a934a806c6",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/config.yaml": "ce7dce28fc97c4095c1cfa746ade9c096de3b836e569e825139db90f43eafac2",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/deployment.yaml": "23dcc10ef80c63152dd4bdb8e091f8042bdb0abcf3ff5dc9a72a52ad91777ba0",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/identities.yaml": "bd50d3a3049904e9d4661fd431ea06f4d5b530dac1a3d4dcbb1ff0a4f211f14c",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/mediationbindings-crd.yaml": "330e9e94fdaacbd7edb3b0dd8e99550ee716580c0a29bc1b68a040f12000759c",

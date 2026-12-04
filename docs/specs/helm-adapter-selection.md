@@ -14,7 +14,11 @@ Beads `lqyw` tracks live acceptance of the rebuilt integrations separately from 
 Provide protected identity ConfigMaps through `operator.identities` or create them separately
 with the required label and schema. Each identity configuration selects its adapter with
 `adapter: envoy|openshell`, canonical MAS/member IDs and exact Kubernetes workload references.
-There is no global adapter selector or manual `envoyConfig` or `sidecarSpec` input. Removed `adapter: shadi` and SHADi-specific settings must fail explicitly, without fallback.
+There is no global adapter selector or manual `envoyConfig` or `sidecarSpec` input. Removed `adapter: shadi` and non-default SHADi-specific settings fail explicitly, without fallback.
+For upgrades using `--reuse-values`, the chart discards only the previous defaults:
+`SHADI_IDENTITY_BINARY=/usr/local/bin/ioc-shadi-identity` and empty `SHADI_HOST_IMAGE`,
+`SHADI_MCP_HOST_IMAGE`, and `SHADI_VERIFIER_IMAGE`. These keys are not emitted into
+the runtime ConfigMap; ignoring inherited defaults does not restore SHADi support.
 The [identity example](../../deployments/helm/ioc-enforcement-proxy/examples/automatic-identities.values.yaml)
 and [operator guide](../../deployments/helm/ioc-enforcement-proxy/operator.md) define the inputs.
 The [generic setup CLI](../../cli/README.md) can merge canonical identities and owner-provided
