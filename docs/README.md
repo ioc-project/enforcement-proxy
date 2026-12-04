@@ -132,7 +132,8 @@ when the authorized Git commit reaches main.
 The [documentation portal](../portal/README.md) is the public entry point. It summarizes
 the IoC integration, the Envoy and OpenShell adapters and AgentBridge on OpenShell.
 CF owns the [canonical platform/NOA quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/);
-the portal links it to proxy-specific configuration, qualification and workflow switching.
+the portal links it to proxy-specific configuration and qualification.
+The developer demo guides own workflow-switching instructions.
 Detailed deployment and acceptance guides remain in this repository. Build the portal locally with `make portal`; the
 `docs-portal` workflow publishes it to GitHub Pages from `main`.
 

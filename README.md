@@ -45,7 +45,7 @@ Then [continue with proxy configuration and qualification](portal/docs/quickstar
 This repository retains the generic setup CLI, Docker/Kubernetes deployment guides
 and stronger adapter-specific demo tests. Its `make demo` harness is a separate
 workflow, not the next command to run against CF's sample; follow the
-[workflow handoff](portal/docs/quickstart/noa.md#switch-demo-workflows) before switching.
+[developer demo guide](demos/docker-compose/noa/README.md) before switching.
 
 ## Setup CLI
 

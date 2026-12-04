@@ -36,7 +36,7 @@ If port 8000 is occupied, use `make portal-serve PORTAL_ADDR=127.0.0.1:8001`.
 | `docs/index.md` | Overview and entry points |
 | `docs/integration.md` | CF/CFN contract, identity, failure posture, audit and trace context |
 | `docs/flavors/` | Flavor comparison and Sidecar and OpenShell technical summaries |
-| `docs/quickstart/noa.md` | CF quickstart link, proxy configuration/qualification and workflow handoff |
+| `docs/quickstart/noa.md` | CF quickstart link and proxy configuration/qualification |
 | `docs/reference.md` | Links to specifications, ADRs and install guides |
 | `docs/assets/`, `overrides/` | Shared IoC/Outshift template and enforcement-specific styles |
 
