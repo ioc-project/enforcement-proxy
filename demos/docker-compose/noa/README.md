@@ -5,6 +5,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA A2A MAS
 
+This is the proxy's **developer qualification harness**. For first-time platform
+setup and a mediated request, start with the
+[CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
+Its NOA runtime, identities and Template CE are separate from this harness.
+Follow the [workflow handoff](../../../portal/docs/quickstart/noa.md#switch-demo-workflows)
+before switching; the platform container names and ports overlap.
+
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
 Both adapters use the same running CF/SCOPE services and their external storage,

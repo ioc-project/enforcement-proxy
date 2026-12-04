@@ -17,9 +17,15 @@ and the [architecture](https://github.com/ioc-project/enforcement-proxy/blob/mai
 |---|---|---|
 | **Cognition Fabric (CF)** | Policy, context, Cognition Engine selection and orchestration | Publishes the `ioc.cf.enforcement.v1` contract the proxy consumes |
 | **CFN** | The CF node service: `GetDisposition`, `AppendAuditRecord`, audit storage and readback | The synchronous decision RPC peer and asynchronous audit destination |
-| **Cognition Engines (CE)** | Decisions over the submitted activity and the context they retrieve | Never called by the proxy; CF selects, orders and aggregates them |
+| **Cognition Engines (CE)** | Decisions over the submitted activity and the context they retrieve | Never called by the proxy; CFN selects an eligible associated CE |
 | **SCOPE** (formerly OXP) | Observability, trajectories and session context | Supplies decision context through CF; applications publish evidence through telemetry ingestion. The proxy has no SCOPE read client |
 | **Enforcement Proxy** | Holding the item, calling CF, applying the disposition, sending evidence | This project |
+
+CF's [authoritative enforcement behavior](https://ioc-project.github.io/cognition-fabric/enforcement/#ask-for-a-disposition)
+currently selects **one associated, enabled, online CASA CE with an enforcing endpoint**
+for each evaluation. This is not a chain of all registered CEs or an aggregation of
+their verdicts. CF owns selection and eligibility; the proxy consumes the returned
+disposition without implementing that orchestration itself.
 
 The fabric exposes three tiers. **Analytics** reads, **Active** interacts without
 enforcement, and **Enforcing** can change execution, which requires an in-path
@@ -34,7 +40,7 @@ sequenceDiagram
     participant A as Adapter (Envoy / OpenShell)
     participant M as Go mediation core
     participant C as CFN
-    participant E as Cognition Engine(s)
+    participant E as Selected Cognition Engine
     participant D as Destination
     S->>A: A2A message, MCP tools/call or model request
     A->>M: Hold item, resolve configured identities
