@@ -16,7 +16,7 @@ make demo name=noa adapter=envoy infra=mini-kube action=up
 make demo name=noa adapter=envoy infra=mini-kube action=verify
 ```
 
-Use `adapter=shadi` or `adapter=openshell` for the other native integrations. `images=local|pull` selects
+Use `adapter=openshell` for the other native integrations. `images=local|pull` selects
 current-checkout or published enforcement images; `build=false` reuses application
 helpers while pull mode still acquires the selected enforcement images. Install
 Python dependencies in the environment selected by `PYTHON`:
@@ -51,7 +51,7 @@ stay in the qualification directory and never enter application images or the
 controller. Native admission separately qualifies each actual workload. Published
 amd64 application/worker images need emulation on ARM.
 
-## Prepare the native node guard (Envoy/SHADi)
+## Prepare the native node guard (Envoy)
 
 Before the first `up`, provision the administrator-owned inputs in the
 [node guard installation guide](../../../deployments/node-guard/README.md#installation-inputs).
@@ -187,33 +187,15 @@ hooks. The operator validates each actual admitted Pod, owner, ServiceAccount,
 endpoints, configuration, credentials and grant; replacement Pods inherit no
 approval.
 
-SHADi applications expose native connection/integration facts. The controller
-creates private IPC sidecars, loopback HTTP executors, per-MAS verifier,
-credentials, peer membership and NetworkPolicy. MCP retains its separate supplied
-MCP-server identity. Host and verifier images must be immutable qualified digests.
 This demo owns its application wrappers, UI, onboarding client, verification,
 environment and Helm assets. It builds reusable backend/operator components from
 the repository and consumes published NOA, Observe SDK and CE dependencies.
 It does not load files from the Docker demo.
 
 Envoy supports qualified A2A, MCP tool-call and explicitly configured provider
-routes. Native SHADi adapts NOA model clients to the trusted provider Unix socket.
-Opaque HTTPS and UI ingress have separate coverage boundaries. Native SHADi MCP
-remains experimental. The local HTTP model qualification establishes functional
-ALLOW/BLOCK and CE event correlation. The trusted provider publishes the retained
-model body to the local collector, creates a fresh authorization span and submits
-that reference to CF. Each repeated request gets a new event and decision. The
-SHADi verifier can additionally run substitution/replay probes from the application
-UID when `NOA_SHADI_PROVIDER_RECEIPT_URL` explicitly names an independent model
-receiver endpoint returning JSON with an integer `count`. These probes use the
-model configured in the deployed application and check independent effects,
-persisted audit and exact CE/SCOPE input. Standard verification requires no model
-fixture or receiver counter.
+routes. Opaque HTTPS and UI ingress have separate coverage boundaries. Functional
+ALLOW/BLOCK requires independent execution evidence and exact CE/SCOPE references.
 
-The Python exporter shim, private Observe APIs and LangChain callback integration
-are demo-specific. The 2026-11-24 isolated campaign tested Observe SDK 1.1.2 over
-the existing NOA images and dependencies. The published NOA base and Example MAS
-requirements currently use 1.1.1. A newer tag alone does not establish compatibility.
 Tests must execute against the actual application images and dependency versions.
 
 Inspect discovered, mediated, unsupported and blocked coverage on bindings. A rendered chart or ready Deployment is not proof
@@ -247,7 +229,7 @@ authentication as enforcement. `AUDIT_QUEUE_CAPACITY` (256) and `AUDIT_RPC_TIMEO
 (2s) bound best-effort delivery. CF/SCOPE databases remain external; the demo installs
 no proxy PostgreSQL or journal service. Existing data and volumes are retained.
 
-Envoy, SHADi A2A/MCP and OpenShell verifiers independently read selected records
+Envoy and OpenShell verifiers independently read selected records
 from CFN after restoring outage dependencies. Evidence includes `cfn_audit` with
 exact IDs; missing, duplicate or changed records fail verification. Historical
 validation remains dated evidence for its prior architecture.
@@ -280,8 +262,7 @@ container name.
 
 Kubernetes adds ReplicaSet and Pod suffixes. Services, ServiceAccounts and application labels use logical role aliases
 without the physical Pod prefix; PVC and credential names stay
-stable. Istio proxies and SHADi hosts remain sidecars of their application Pods.
-Generated per-MAS verifier names remain controller-owned and binding-scoped.
+stable. Istio proxies remain sidecars of their application Pods.
 OpenShell's physical sandbox/supervisor Pods use upstream UUID names; the table
 describes its stopped source Deployments and routing/UI workloads.
 
@@ -294,7 +275,7 @@ workload refs. This does not change the database schema.
 
 ### New contained native profiles
 
-For new Envoy/SHADi enrollment, select `NODE_GUARD_IMAGE` and configure
+For new Envoy enrollment, select `NODE_GUARD_IMAGE` and configure
 `NOA_K8S_NODE_GUARD_PUBLIC_KEY`, `NOA_K8S_NODE_GUARD_SIGNING_SECRET`,
 `NOA_K8S_NODE_GUARD_CONFLIST` and JSON `NOA_K8S_NODE_GUARD_DNS_IPS`.
 Envoy also requires the measured derivative `ENVOY_RUNTIME_IMAGE`. NOA-specific
@@ -303,21 +284,14 @@ The public key must match the existing operator-namespace signing Secret (`seed`
 See the [node guard guide](../../../deployments/node-guard/README.md). Older ABI-only bundles
 cannot authorize this startup contract. The launcher does not infer these platform facts.
 
-The SHADi application uses UID 10001 and the trusted host uses UID 65532.
-The UI sends questions to the trusted ingress for the NOA caller. The moderator
-and specialists use the operator-generated Unix socket for configured model calls.
-Observe SDK exporters send OTLP on a separate socket connected to the trusted collector relay.
-Full live qualification of this native profile is tracked separately from historical demo evidence.
-
 ## Native image preparation
 
 Image recipes and selectors follow the shared [image catalogue](../../../deployments/images.md).
 Envoy prepares `node-guard` and `envoy-runtime` with its filter/Wasm/operator images;
-SHADi prepares `node-guard` with the existing verifier and host images. Provider
-mediation uses the verifier image. OpenShell retains its middleware and native sandbox
+OpenShell retains its middleware and native sandbox
 images. The native guard is not installed in Docker Compose.
 
-For Envoy/SHADi, fill the node guard public key, existing signing Secret, exact CNI
+For Envoy, fill the node guard public key, existing signing Secret, exact CNI
 conflist and DNS IPs in [the environment sample](config/.env.sample). No signing keys
 are generated by image preparation. Source builds/pulls and loading use the selected
 image policy; activation still requires the immutable installation artifacts and

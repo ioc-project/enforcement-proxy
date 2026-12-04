@@ -1,5 +1,10 @@
 # 0021 — The mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-08-31. **Names the per-deployment component the six flavors in
 [0007](0007-deployment-flavors.md) have always had but never named**, and renames the SLIM one.
 **Retires the name "SLIM mediation endpoint" in place** in
@@ -89,7 +94,7 @@ adapters together with their deployment stories, **not** a count of architecture
 
 **3. The SLIM mediation adapter is the AgentBridge.** "SLIM mediation endpoint" is retired as a
 component name and kept in the record: [0010](0010-slim-mediation-endpoint-flavor.md) keeps its
-filename, its title and its argument, and [`../specs/slim-mediation.md`](../specs/slim-mediation.md)
+filename, its title and its argument, and [`../specs/slim-mediation.md`](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md)
 keeps its path.
 
 **4. The name is not extended to the other two adapters.** Extending it would give the set a single
@@ -145,7 +150,7 @@ distinction as a definition rather than as a footnote.
   [0030](0030-go-is-the-data-plane-language-rust-is-an-envoy-extension.md). The tree question now
   has a Go answer; the existing Go Envoy binding remains the supported adapter.)*
 - **The AgentBridge's SLIM application name is not decided here.**
-  [`../specs/slim-mediation.md`](../specs/slim-mediation.md) registers the proxy as
+  [`../specs/slim-mediation.md`](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md) registers the proxy as
   `<org>/<namespace>/ioc-enforcement-proxy`. That is the name a peer resolves to, so it is now the
   AgentBridge's identity in SLIM's namespace; whether it should be renamed to match is left to
   implementation, and the spec is unchanged until then.

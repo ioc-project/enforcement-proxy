@@ -45,15 +45,12 @@ enforcement_resolve_images() {
   case "$ENFORCEMENT_IMAGE_MODE" in local|pull) ;; *) echo "images must be local or pull" >&2; return 2 ;; esac
   SIDECAR_IMAGE="$(enforcement_image SIDECAR_IMAGE ENFORCEMENT_SIDECAR_TAG ioc-enforcement-sidecar ioc-sidecar DEMO_SIDECAR_IMAGE)" || return
   TRACEPARENT_WASM_IMAGE="$(enforcement_image TRACEPARENT_WASM_IMAGE ENFORCEMENT_WASM_TAG ioc-enforcement-traceparent ioc-wasm DEMO_WASM_IMAGE)" || return
-  SHADI_VERIFIER_IMAGE="$(enforcement_image SHADI_VERIFIER_IMAGE ENFORCEMENT_SHADI_TAG ioc-enforcement-shadi-verifier ioc-shadi-verifier DEMO_SHADI_VERIFIER_IMAGE)" || return
-  SHADI_HOST_IMAGE="$(enforcement_image SHADI_HOST_IMAGE ENFORCEMENT_SHADI_HOST_TAG ioc-enforcement-shadi-host ioc-shadi-host DEMO_SHADI_HOST_IMAGE)" || return
   OPENSHELL_MIDDLEWARE_IMAGE="$(enforcement_image OPENSHELL_MIDDLEWARE_IMAGE ENFORCEMENT_OPENSHELL_TAG ioc-enforcement-openshell-middleware ioc-openshell-middleware)" || return
-  SLIM_MCP_HOST_IMAGE="$(enforcement_image SLIM_MCP_HOST_IMAGE ENFORCEMENT_SLIM_MCP_HOST_TAG ioc-enforcement-slim-mcp-host ioc-slim-mcp-host)" || return
   OPERATOR_IMAGE="$(enforcement_image OPERATOR_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator ioc-operator)" || return
   MCP_GUARD_IMAGE="$(enforcement_image MCP_GUARD_IMAGE ENFORCEMENT_MCP_GUARD_TAG ioc-mcp-ingress-guard ioc-mcp-ingress-guard)" || return
   NODE_GUARD_IMAGE="$(enforcement_image NODE_GUARD_IMAGE ENFORCEMENT_NODE_GUARD_TAG ioc-node-guard ioc-node-guard)" || return
   ENVOY_RUNTIME_IMAGE="$(enforcement_image ENVOY_RUNTIME_IMAGE ENFORCEMENT_ENVOY_RUNTIME_TAG ioc-enforcement-envoy-runtime ioc-envoy-runtime)" || return
-  export NODE_GUARD_IMAGE ENVOY_RUNTIME_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
+  export NODE_GUARD_IMAGE ENVOY_RUNTIME_IMAGE SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE OPERATOR_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE
 }
 
 enforcement_require_buildable() {

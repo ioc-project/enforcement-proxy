@@ -44,7 +44,6 @@ def main():
         reports = []
         for label, script, extra, arguments in (
             ('envoy', 'socket_probe.py', [], ['envoy']),
-            ('shadi-ipc', 'socket_probe.py', [], ['shadi-ipc']),
             ('admin-spoof', 'spoof_probe.py', [], []),
             ('ipc-permissions', 'ipc_probe.py', [], []),
             ('cni-startup', 'cni_probe.py', ['--cap-add', 'SYS_ADMIN', '--security-opt', 'seccomp=unconfined'], []),

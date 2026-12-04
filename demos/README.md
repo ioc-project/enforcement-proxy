@@ -13,8 +13,8 @@ no built-in NOA or Example MAS profile. Its optional managed CF/SCOPE and CE set
 is separate from the demo-owned platform lifecycle below.
 
 - [Example MAS developer guide](docker-compose/example-mas/README.md): independent agents, MCP and real Observe SDK.
-- [Docker Compose](docker-compose/README.md): NOA Envoy, SHADi and OpenShell deployments.
-- [Example MAS on Minikube](mini-kube/example-mas/README.md): native full stack with Envoy, SHADi or OpenShell.
+- [Docker Compose](docker-compose/README.md): NOA Envoy and OpenShell deployments.
+- [Example MAS on Minikube](mini-kube/example-mas/README.md): native full stack with Envoy or OpenShell.
 - [Minikube](mini-kube/README.md): independent Kubernetes application and installation values.
 - [NOA guide](docker-compose/noa/README.md): onboarding, canonical identities and verification.
 
@@ -45,7 +45,7 @@ make demo name=noa adapter=envoy infra=docker action=down
 make demo-help
 ```
 
-Use `adapter=shadi`, `adapter=openshell` or `infra=mini-kube` for the other profiles. Defaults are
+Use `adapter=openshell` or `infra=mini-kube` for the other profiles. Defaults are
 `adapter=envoy`, `infra=docker`, `action=up` and `build=true`. NOA defaults to
 `images=local`; Example MAS defaults to published images. Existing protected
 installation selections can override defaults; consult the selected demo guide.
@@ -68,8 +68,7 @@ The runtime does not choose records by names or URLs.
 `doctor` and `config` validate inputs without printing secrets; they are not live
 enforcement qualification. `verify` retains native Observe/CE checks and compares
 canonical MAS/member IDs in audit records. Envoy governs outbound A2A/MCP/LLM;
-SHADi governs ingress/A2A and experimental native MCP `tools/call`, while LLM stays
-direct. OpenShell selects configured inspected HTTP/1.x A2A, MCP `tools/call` and
+OpenShell selects configured inspected HTTP/1.x A2A, MCP `tools/call` and
 model requests; browser ingress and opaque TLS remain outside that scope. See each
 guide for dated evidence and explicit coverage limits.
 

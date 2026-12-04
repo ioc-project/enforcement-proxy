@@ -55,7 +55,6 @@ type HTTPPlan struct {
 	EnvoyContainment *DockerEnvoyContainment
 	OpenShell        *OpenShellPlan
 	Replicas         *ReplicaExpansion
-	SHADi            *SHADiPlan
 	InputFingerprint string
 	Generation       string
 	Routes           []HTTPRoute

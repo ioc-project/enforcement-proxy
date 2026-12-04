@@ -34,8 +34,8 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     owner, repo, cf = (Path(path).resolve() for path in (owner, repo, cf))
     values = load([owner])
     mode = images or values.get('RUNTIME_IMAGES', 'local')
-    if adapter not in ('envoy', 'shadi', 'openshell') or mode not in ('local', 'pull'):
-        raise ValueError('adapter must be envoy, shadi or openshell; images must be local or pull')
+    if adapter not in ('envoy', 'openshell') or mode not in ('local', 'pull'):
+        raise ValueError('adapter must be envoy or openshell; images must be local or pull')
     demo = repo / 'demos/docker-compose/noa'
     directory = demo / '.local/automatic'
     if identity:
@@ -56,7 +56,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
         files.append(Path(os.environ['DEMO_COMPOSE_OVERRIDE']).resolve(strict=True))
     elif values.get('COMPOSE_FILE'):
         captured = values['COMPOSE_FILE'].split(os.pathsep)
-        native = {str(demo / f'compose/compose.{name}.yaml') for name in ('envoy', 'shadi', 'openshell')}
+        native = {str(demo / f'compose/compose.{name}.yaml') for name in ('envoy', 'openshell')}
         if captured[:2] == [str(path) for path in files[:2]] and len(captured) >= 3 and captured[2] in native:
             files.extend(Path(path) for path in captured[3:])
     state = Path(values.get('RUNTIME_STATE_DIRECTORY') or demo / '.local/runtime')
@@ -158,7 +158,7 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
 
 
 _IMAGE_KEYS = ('SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
-               'SHADI_VERIFIER_IMAGE', 'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'OPERATOR_IMAGE',
+               'OPERATOR_IMAGE',
                'OPERATOR_DOCKER_IMAGE', 'MCP_GUARD_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE')
 
 

@@ -27,13 +27,8 @@ import (
 const (
 	KeyTransport               = "ioc.transport"
 	KeyItemKind                = "ioc.item.kind"
-	KeySLIMSource              = "ioc.slim.source"
-	KeySLIMDestination         = "ioc.slim.destination"
-	KeySLIMSessionID           = "ioc.slim.session_id"
-	KeySLIMChannel             = "ioc.slim.channel"
 	KeyL9EpisodeURN            = "ioc.l9.episode_urn"
 	KeyAdapter                 = "ioc.adapter"
-	AdapterSHADIVerifier       = "shadi_verifier"
 	AdapterOpenShellMiddleware = "openshell_middleware"
 	// Observe SDK correlation IDs: provenance for pairing send/receive activity
 	// and grouping fan-out, never content (ADR 0042).
@@ -58,18 +53,12 @@ func ValidCorrelationID(value string) bool {
 	return value != "" && len(value) <= MaxCorrelationIDLen && utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
-// Registered values for KeyTransport. It is required on every submit from every
-// flavor: a discriminator sent only when it is "slim" does not discriminate,
-// because a CE cannot then tell HTTP from a SLIM adapter that forgot to set it.
-const (
-	TransportHTTP = "http"
-	TransportSLIM = "slim"
-)
+// TransportHTTP is required on every submit from either HTTP adapter.
+const TransportHTTP = "http"
 
 // Registered values for KeyItemKind.
 //
-// Envoy route item_kind uses this vocabulary and the shared core derives the
-// registered key. SLIM adapters map their protocol-specific audit labels to it.
+// Both adapters use this vocabulary and the shared core derives the registered key.
 const (
 	ItemKindL9Message = "l9_message"
 	ItemKindToolCall  = "tool_call"
@@ -78,10 +67,6 @@ const (
 var registeredKeys = map[string]struct{}{
 	KeyTransport:        {},
 	KeyItemKind:         {},
-	KeySLIMSource:       {},
-	KeySLIMDestination:  {},
-	KeySLIMSessionID:    {},
-	KeySLIMChannel:      {},
 	KeyL9EpisodeURN:     {},
 	KeyAdapter:          {},
 	KeyObserveMessageID: {},
@@ -101,7 +86,7 @@ func IsRegisteredKey(key string) bool {
 var ErrInvalidExtra = errors.New("cf enforcement: invalid extra metadata")
 
 // ValidateExtra checks the registry grammar before any request reaches CF.
-// Authentication and matching names to actual sessions remain adapter duties.
+// Authentication and binding workload identities remain adapter duties.
 func ValidateExtra(extra map[string]string) (map[string]string, error) {
 	for key := range extra {
 		if !IsRegisteredKey(key) {
@@ -112,25 +97,17 @@ func ValidateExtra(extra map[string]string) (map[string]string, error) {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidExtra, key)
 	}
 	transport := extra[KeyTransport]
-	if transport != TransportHTTP && transport != TransportSLIM {
+	if transport != TransportHTTP {
 		return invalid(KeyTransport)
 	}
 	for key, value := range extra {
 		switch key {
 		case KeyAdapter:
-			if (value != AdapterSHADIVerifier || transport != TransportSLIM) && (value != AdapterOpenShellMiddleware || transport != TransportHTTP) {
+			if value != AdapterOpenShellMiddleware {
 				return invalid(key)
 			}
 		case KeyItemKind:
 			if value != ItemKindL9Message && value != ItemKindToolCall {
-				return invalid(key)
-			}
-		case KeySLIMSource, KeySLIMDestination, KeySLIMChannel:
-			if transport != TransportSLIM || !validSLIMName(value) {
-				return invalid(key)
-			}
-		case KeySLIMSessionID:
-			if transport != TransportSLIM || strings.TrimSpace(value) == "" || strings.ContainsFunc(value, unicode.IsControl) {
 				return invalid(key)
 			}
 		case KeyObserveMessageID, KeyObserveForkID, KeyObserveSessionID, KeyObserveEventID:
@@ -144,29 +121,5 @@ func ValidateExtra(extra map[string]string) (map[string]string, error) {
 			}
 		}
 	}
-	if transport == TransportSLIM {
-		required := []string{KeySLIMSource, KeySLIMDestination}
-		if extra[KeyAdapter] != AdapterSHADIVerifier {
-			required = append(required, KeySLIMSessionID)
-		}
-		for _, key := range required {
-			if extra[key] == "" {
-				return invalid(key)
-			}
-		}
-	}
 	return extra, nil
-}
-
-func validSLIMName(value string) bool {
-	parts := strings.Split(value, "/")
-	if len(parts) != 3 {
-		return false
-	}
-	for _, part := range parts {
-		if part == "" || strings.ContainsAny(part, "*?#") || strings.ContainsFunc(part, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
-			return false
-		}
-	}
-	return true
 }

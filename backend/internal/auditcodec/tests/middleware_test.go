@@ -17,8 +17,7 @@ import (
 )
 
 func middlewareAuthorizationRecord() req.Record {
-	r := authorizationRecord()
-	r.Authorization = nil
+	r := req.Record{ID: uuid.NewString(), RecordedAt: time.Now().UTC(), TraceID: "0123456789abcdef0123456789abcdef", SpanID: "0123456789abcdef", MASID: "mas", SourceAgentID: "a", DestinationAgentID: "b", MediationItemID: "item", EpisodeURN: "urn:episode:one", DispositionReason: "CF reason", DecidingCFIdentity: "CF", Extra: map[string]string{"ioc.transport": "http"}, ReturnedDisposition: req.ActionAllow, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified}
 	r.Protocol, r.Route = "http", "/rpc"
 	r.SubmittedForm = req.CapturedForm{ContentType: "application/json", Body: []byte(`{"token":"[REDACTED]"}`), OriginalBodyBytes: 30, Redacted: true}
 	r.MiddlewareAuthorization = &req.MiddlewareAuthorization{Context: req.MiddlewareContext{EvaluationID: uuid.NewString(), RequestID: "request-1", GatewayID: "gateway-1", SandboxID: "sandbox-1", Method: "POST", Scheme: "http", Host: "tool.example", Path: "/rpc", Port: 8080}, LatencyMs: 9}

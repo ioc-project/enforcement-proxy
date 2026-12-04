@@ -40,7 +40,7 @@ func (f *fixture) controlledDisposition(in *cfpb.GetDispositionRequest) (*cfpb.G
 	if !ok {
 		return nil, false, nil
 	}
-	if p.GetTraceId() == "" || p.GetSpanId() == "" || p.GetMasId() != expected.MASID || p.GetSourceAgentId() != expected.Source || p.GetDestinationAgentId() != expected.Destination || in.GetExtra()["ioc.adapter"] == "shadi_verifier" && in.GetExtra()["ioc.observe.event_id"] != "event-"+p.GetTraceId() {
+	if p.GetTraceId() == "" || p.GetSpanId() == "" || p.GetMasId() != expected.MASID || p.GetSourceAgentId() != expected.Source || p.GetDestinationAgentId() != expected.Destination {
 		return nil, true, status.Error(codes.InvalidArgument, "controlled canonical references differ")
 	}
 	f.cf[p.GetDestinationAgentId()]++

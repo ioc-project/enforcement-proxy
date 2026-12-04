@@ -52,8 +52,8 @@ Every release runtime includes the project Apache-2.0 license at
 declare Apache-2.0 consistently; the classifier uses no GPL-only helpers and its
 load/packet-policy qualification runs on both native Linux kernels.
 
-Native amd64 and arm64 runners build every release image; the Docker operator and
-SHADi host share their architecture's operator build. Integration suites consume
+Native amd64 and arm64 runners build every release image; the Docker and Kubernetes
+operator targets share their architecture's Go build. Integration suites consume
 artifacts from their own run and reject skipped required tests. Container and
 integration aggregate jobs fail unless their dependencies succeed. Publication
 also explicitly requires success from every qualification prerequisite, including

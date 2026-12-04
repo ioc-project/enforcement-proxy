@@ -34,7 +34,7 @@ def attach(adapter, identity, project, output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--adapter', choices=('envoy', 'shadi', 'openshell'), required=True)
+    parser.add_argument('--adapter', choices=('envoy', 'openshell'), required=True)
     for key in ('identity', 'project', 'output'):
         parser.add_argument('--' + key, required=True)
     try:

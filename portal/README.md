@@ -8,9 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 The public documentation site for IoC Enforcement Proxy, published to GitHub Pages at
 <https://ioc-project.github.io/enforcement-proxy/>. It is a short, reader-facing summary:
 how the proxy integrates with IoC, technical summaries for the Sidecar (Envoy/Kubernetes),
-OpenShell and experimental SHADi/AgentBridge flavors, and a quick start for the NOA demo.
-SHADi's page distinguishes upstream A2A support from the native MCP fork dependency;
-documenting it does not change the December release scope.
+and OpenShell flavors, and a quick start for the NOA demo.
 
 The portal does not replace the repository documentation. Specifications, ADRs and component
 READMEs remain the sources of truth, and portal pages link to them instead of restating detail.
@@ -35,7 +33,7 @@ If port 8000 is occupied, use `make portal-serve PORTAL_ADDR=127.0.0.1:8001`.
 | `zensical.toml` | Site configuration and navigation |
 | `docs/index.md` | Overview and entry points |
 | `docs/integration.md` | CF/CFN contract, identity, failure posture, audit and trace context |
-| `docs/flavors/` | Flavor comparison and Sidecar, OpenShell and experimental SHADi/AgentBridge technical summaries |
+| `docs/flavors/` | Flavor comparison and Sidecar and OpenShell technical summaries |
 | `docs/quickstart/noa.md` | NOA demo quick start for Docker Compose and Minikube |
 | `docs/reference.md` | Links to specifications, ADRs and install guides |
 | `docs/assets/`, `overrides/` | Shared IoC/Outshift template and enforcement-specific styles |

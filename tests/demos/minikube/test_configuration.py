@@ -266,17 +266,14 @@ class NoaSettingsTest(unittest.TestCase):
         refs = settings.images({}, {'DEMO_IMAGES': 'local'})
         for key in settings.ENFORCEMENT_IMAGES:
             self.assertEqual(refs[key], 'ioc-noa-mini-kube-' + key + ':dev', key)
-        spec = importlib.util.spec_from_file_location('native_image_facts', DEMO / 'runtime/shadi.py')
-        facts = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(facts)
-        self.assertEqual(facts.IMAGES['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')
+        self.assertFalse(any('shadi' in key or 'slim' in key for key in refs))
 
     def test_native_local_defaults_preserve_tags_explicit_owners_and_pull_references(self):
         refs = settings.images({}, {'DEMO_IMAGES': 'local', 'ENFORCEMENT_OPERATOR_TAG': 'current',
-                                    'SHADI_HOST_IMAGE': 'owner/host:qualified',
+                                    'OPENSHELL_MIDDLEWARE_IMAGE': 'owner/host:qualified',
                                     'NOA_K8S_IMAGE_PLUGIN': 'owner/plugin:native'})
         self.assertEqual(refs['operator'], 'ioc-noa-mini-kube-operator:current')
-        self.assertEqual(refs['shadi-host'], 'owner/host:qualified')
+        self.assertEqual(refs['openshell-middleware'], 'owner/host:qualified')
         self.assertEqual(refs['plugin'], 'owner/plugin:native')
         refs = settings.images({}, {'DEMO_IMAGES': 'pull', 'CF_REGISTRY': 'registry.example/team',
                                     'ENFORCEMENT_OPERATOR_TAG': 'published'})
@@ -290,15 +287,15 @@ class NoaSettingsTest(unittest.TestCase):
 
 
     def test_explicit_environment_does_not_inherit_process_image_overrides(self):
-        with patch.dict(settings.os.environ, {'SHADI_VERIFIER_IMAGE': 'registry.invalid/ambient:latest'}):
+        with patch.dict(settings.os.environ, {'OPERATOR_IMAGE': 'registry.invalid/ambient:latest'}):
             mode, refs = settings.enforcement_selection({'DEMO_IMAGES': 'pull', 'CF_REGISTRY': 'registry.example/team'})
         self.assertEqual(mode, 'pull')
-        self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-shadi-verifier:latest')
+        self.assertEqual(refs['operator'], 'registry.example/team/ioc-operator:latest')
 
     def test_legacy_enforcement_image_aliases_are_ignored_in_shell_and_files(self):
         legacy = {name: 'registry.invalid/legacy:must-not-select' for name in (
             'DEMO_SIDECAR_IMAGE',
-            'DEMO_WASM_IMAGE', 'DEMO_SHADI_VERIFIER_IMAGE', 'DEMO_SHADI_HOST_IMAGE')}
+            'DEMO_WASM_IMAGE', 'DEMO_OPERATOR_IMAGE', 'DEMO_OPENSHELL_MIDDLEWARE_IMAGE')}
         canonical = {name: 'registry.example/current-' + key + ':selected'
                      for key, name in settings.ENFORCEMENT_IMAGES.items()}
         with tempfile.TemporaryDirectory() as directory:
@@ -328,13 +325,13 @@ class NoaSettingsTest(unittest.TestCase):
     def test_native_owner_file_controls_published_and_local_image_selection(self):
         with tempfile.TemporaryDirectory() as temporary:
             owner = Path(temporary) / 'native.env'
-            owner.write_text('DEMO_IMAGES="pull" # native published images\nCF_REGISTRY=registry.example/team\nENFORCEMENT_SHADI_TAG=native-release\nENFORCEMENT_SLIM_MCP_HOST_TAG=mcp-release\n')
+            owner.write_text('DEMO_IMAGES="pull" # native published images\nCF_REGISTRY=registry.example/team\nENFORCEMENT_OPERATOR_TAG=native-release\nENFORCEMENT_MCP_GUARD_TAG=mcp-release\n')
             env = settings.environment(owner, {})
             refs = settings.images({}, env)
-            self.assertEqual(refs['shadi-verifier'], 'registry.example/team/ioc-shadi-verifier:native-release')
-            self.assertEqual(refs['slim-mcp-host'], 'registry.example/team/ioc-slim-mcp-host:mcp-release')
+            self.assertEqual(refs['operator'], 'registry.example/team/ioc-operator:native-release')
+            self.assertEqual(refs['mcp-guard'], 'registry.example/team/ioc-mcp-ingress-guard:mcp-release')
             env = settings.environment(owner, {'DEMO_IMAGES': 'local'})
-            self.assertEqual(settings.images({}, env)['shadi-verifier'], 'ioc-noa-mini-kube-shadi-verifier:native-release')
+            self.assertEqual(settings.images({}, env)['operator'], 'ioc-noa-mini-kube-operator:native-release')
 
     def test_native_file_and_shell_precedence_is_data_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -356,7 +353,7 @@ class NoaSettingsTest(unittest.TestCase):
         self.assertTrue(refs['demo-ce'].endswith(':latest'))
         self.assertEqual(refs['noa'], 'repo/mas@sha256:' + 'a' * 64)
         self.assertEqual(settings.images(base, {})['noa'], settings.DEFAULTS['mas_image'])
-        self.assertEqual(settings.runtime({}, 'shadi')['AUDIT_CAPTURE_MAX_BYTES'], '4096')
+        self.assertEqual(settings.runtime({}, 'envoy')['AUDIT_CAPTURE_MAX_BYTES'], '65536')
         self.assertEqual(settings.runtime({'CF_ENFORCEMENT_TIMEOUT': '3s'})['CF_ENFORCEMENT_TIMEOUT'], '3s')
 
     def test_compose_expressions_expand_defaults_and_preserve_runtime_secrets(self):
@@ -396,8 +393,8 @@ class NoaSettingsTest(unittest.TestCase):
 class MinikubeDemoDispatchTest(unittest.TestCase):
     def setUp(self):
         image_keys = {'SIDECAR_IMAGE',
-                      'TRACEPARENT_WASM_IMAGE', 'OPERATOR_IMAGE', 'SHADI_VERIFIER_IMAGE',
-                      'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'MCP_GUARD_IMAGE'}
+                      'TRACEPARENT_WASM_IMAGE', 'OPERATOR_IMAGE', 'OPERATOR_IMAGE',
+                      'OPENSHELL_MIDDLEWARE_IMAGE', 'MCP_GUARD_IMAGE', 'MCP_GUARD_IMAGE'}
         self.env = {key: value for key, value in os.environ.items()
                     if key not in image_keys and not key.startswith(('DEMO_', 'NOA_K8S_', 'ENFORCEMENT_', 'CF_', 'OXP_'))}
         self.env.update(PYTHON=sys.executable, DEMO_ENV_FILE='/dev/null', NOA_K8S_LLM_ENV='/dev/null',
@@ -416,7 +413,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
     def test_both_adapters_render_the_complete_native_stack_and_shared_configuration(self):
         workers = {'norm'}
         specialists = {'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'}
-        for adapter, receiver in (('envoy', 'noa-mcp'), ('shadi', 'noa-mcp')):
+        for adapter, receiver in (('envoy', 'noa-mcp'),):
             with self.subTest(adapter=adapter):
                 objects = self.render(adapter, LOG_FORMAT='json', LOG_LEVEL='debug',
                                       NO_COLOR='1', DEMO_CE_LOG_FORMAT='console', CF_ENFORCEMENT_TIMEOUT='750ms')
@@ -438,14 +435,8 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     self.assertEqual(entries['RABBITMQ_PASSWORD']['valueFrom']['secretKeyRef']['key'], 'rabbitmq-password')
                 receiver_containers = deployments[receiver]['spec']['template']['spec']['containers']
                 mcp = next(c for c in receiver_containers if c['name'] == 'app')
-                if adapter == 'shadi':
-                    self.assertEqual(mcp['image'], images['shadi-mas'])
-                    self.assertEqual(mcp['command'], ['/app/bin/python', '-m', 'noa_demo.shadi_mcp'])
-                    caller = next(o for o in objects if o['kind'] == 'Service' and o['metadata']['name'] == 'noa')
-                    self.assertEqual(caller['spec']['ports'][0]['targetPort'], 18080)
-                else:
-                    self.assertEqual(mcp['image'], images['noa'])
-                    self.assertEqual(mcp['command'], ['/app/bin/mcp-server'])
+                self.assertEqual(mcp['image'], images['noa'])
+                self.assertEqual(mcp['command'], ['/app/bin/mcp-server'])
                 clickhouse = deployments['clickhouse-server']['spec']['template']['spec']['containers'][0]
                 self.assertTrue(any(e['name'] == 'RABBITMQ_PASSWORD' for e in clickhouse['env']))
                 self.assertTrue(any(m.get('subPath') == 'clickhouse-rabbitmq-config.xml' for m in clickhouse['volumeMounts']))
@@ -467,7 +458,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 for name in specialists|{'noa'}:
                     self.assertNotIn('CF_ENFORCEMENT_ADDRESS',environment(name))
                 self.assertNotIn('envoy',deployments)
-                self.assertNotIn('enforcement-shadi-verifier',deployments)
+                self.assertNotIn('enforcement-operator',deployments)
                 self.assertEqual({k: ce.get(k) for k in ('LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')},
                                  {'LOG_FORMAT': 'console', 'LOG_LEVEL': 'debug', 'NO_COLOR': '1'})
                 self.assertFalse({'CE_EVIDENCE', 'CE_TOOL_PREFIX', 'CE_POLICY_FILE'} & ce.keys())
@@ -487,19 +478,13 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
         for adapter, component, overrides, expected in (
                 ('envoy', 'operator', {'ENFORCEMENT_OPERATOR_TAG': 'operator-test'}, 'registry.example/team/ioc-operator:operator-test'),
                 ('envoy', 'operator', {'OPERATOR_IMAGE': pinned}, pinned),
-                ('shadi', 'slim-mcp-host', {'ENFORCEMENT_SLIM_MCP_HOST_TAG': 'release-test'}, 'registry.example/team/ioc-slim-mcp-host:release-test'),
-                ('shadi', 'slim-mcp-host', {'SLIM_MCP_HOST_IMAGE': pinned}, pinned)):
+                ('envoy', 'mcp-guard', {'ENFORCEMENT_MCP_GUARD_TAG': 'release-test'}, 'registry.example/team/ioc-mcp-ingress-guard:release-test'),
+                ('envoy', 'mcp-guard', {'MCP_GUARD_IMAGE': pinned}, pinned)):
             with self.subTest(adapter=adapter, component=component, overrides=overrides):
                 objects = self.render(adapter, 'pull', CF_REGISTRY='registry.example/team', **overrides)
                 images = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-images')
                 self.assertEqual(images[component], expected)
                 self.assertNotIn('mediation-core', images)
-                if adapter == 'shadi':
-                    self.assertEqual(images['shadi-host'], 'registry.example/team/ioc-shadi-host:latest')
-                    self.assertEqual(images['shadi-mas'], 'ioc-noa-mini-kube-shadi-mas:dev')
-                    destination = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'noa-mcp')
-                    self.assertEqual(destination['spec']['template']['spec']['containers'][0]['image'], images['shadi-mas'])
-                    self.assertEqual(next(e['value'] for e in destination['spec']['template']['spec']['containers'][0]['env'] if e['name']=='SHADI_MCP_HOST_SERVICE'),'noa-mcp-host')
 
 
 class PlatformTest(unittest.TestCase):

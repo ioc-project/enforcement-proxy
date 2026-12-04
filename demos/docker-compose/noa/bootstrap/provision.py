@@ -61,7 +61,7 @@ def render_ce(value, identity_map):
 
 def render_demo_ce(template, identity_map, adapter, *, platform="docker"):
     """Bind logical role policy; Docker adapters share the same policy bytes."""
-    if adapter not in ("envoy", "shadi", "openshell") or not isinstance(template, dict):
+    if adapter not in ("envoy", "openshell") or not isinstance(template, dict):
         raise ProvisioningError("a supported adapter and CE policy object are required")
     selected = dict(template)
     if platform == "kubernetes" and adapter == "envoy" and isinstance(selected.get("rules"), list):
@@ -155,7 +155,7 @@ def _verify_owned_records(detail, receipt):
 
 
 def _local_agents(adapter, platform="docker"):
-    if platform == "docker" or adapter == "shadi":
+    if platform == "docker":
         return (("noa-caller", "noa", "NOA ingress caller"),
                 ("noa-moderator", "noa-moderator", "NOA moderator"), *LOCAL_AGENTS[1:])
     return LOCAL_AGENTS
@@ -230,8 +230,8 @@ def provision(management, config, project, output, timeout=90, cfn_name="", defe
         raise ProvisioningError("timeout must be finite and nonnegative")
     if not isinstance(config, dict) or config.get("workspace") != "default" or set(config) != set(bootstrap.REQUIRED) or any(not _valid_id(config.get(key)) for key in bootstrap.REQUIRED):
         raise ProvisioningError("bootstrap configuration is incomplete")
-    if adapter not in ("envoy", "shadi", "openshell") or platform != "docker" and adapter == "openshell":
-        raise ProvisioningError("adapter must be envoy, shadi or Docker openshell")
+    if adapter not in ("envoy", "openshell") or platform != "docker" and adapter == "openshell":
+        raise ProvisioningError("adapter must be envoy or Docker openshell")
     agents = _agents(adapter, platform)
     management_url = management.base.rstrip("/")
     url = urlsplit(management_url)
@@ -335,7 +335,7 @@ def provision(management, config, project, output, timeout=90, cfn_name="", defe
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--adapter", choices=("envoy", "shadi", "openshell"), default="envoy")
+    parser.add_argument("--adapter", choices=("envoy", "openshell"), default="envoy")
     parser.add_argument("--mgmt", default=os.getenv("DEMO_MGMT_URL", "http://localhost:9000"))
     parser.add_argument("--config", required=True)
     parser.add_argument("--ce-template", type=Path)

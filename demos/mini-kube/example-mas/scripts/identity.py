@@ -99,8 +99,8 @@ def load(path):
 
 
 def entry(ids, adapter):
-    if adapter not in ("envoy", "shadi", "openshell"):
-        raise ValueError("Kubernetes example adapter must be envoy, shadi or openshell")
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("Kubernetes example adapter must be envoy or openshell")
     return {
         "namespace": NAMESPACE,
         "adapter": adapter,
@@ -146,6 +146,6 @@ def policy(raw, ids):
 
 
 def projection(supplied, adapter, env=None):
-    """All three adapters select the same complete owner declarations."""
+    """Both adapters select the same complete owner declarations."""
     entry(supplied, adapter)
     return deepcopy(supplied)

@@ -11,7 +11,7 @@ chart contract; a separately managed CF/OXP stack and CE can also be selected
 through the CLI. Neither path deploys your application workloads for you.
 
 This chart deploys the installation controller. The controller owns complete per-MAS Envoy/Istio
-or SHADi configuration, plus an opt-in experimental native OpenShell adapter,
+configuration, plus an opt-in experimental native OpenShell adapter,
 from protected canonical identities and supported application settings.
 CFN, its database, OXP and Istio are external. No proxy database, audit service, BFF or frontend
 is deployed.
@@ -20,14 +20,12 @@ Set `operator.installationID`, explicitly select `operator.workloadNamespaces`, 
 `operator.runtime.CF_ENFORCEMENT_*` connection settings. Direct CFN audit uses the same connection,
 with `AUDIT_QUEUE_CAPACITY` and `AUDIT_RPC_TIMEOUT` bounding its volatile queue. Audit delivery
 is best effort and does not gate workload activation. `AuditCFNReachable` reports Envoy's
-observed availability separately; SHADi and OpenShell report `Unknown` after qualification
-because their controllers do not probe CFN audit reachability. See the
+observed availability separately; OpenShell reports `Unknown` after qualification
+because its controller does not probe CFN audit reachability. See the
 [audit contract](../../../docs/specs/audit-persistence-settings.md).
 
 Envoy additionally requires a qualified `operator.release.bundleConfigMap` and existing
-`operator.istio.telemetryProvider`; native SHADi does not. For SHADi, supply qualified immutable
-`SHADI_HOST_IMAGE`, `SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE` references in
-`operator.runtime`. Empty or mutable image inputs keep SHADi bindings inactive.
+`operator.istio.telemetryProvider`.
 OpenShell additionally requires `openshell.enabled`, explicit CNI qualification
 and an installed official Agent Sandbox controller/CRDs. Supply digest-pinned
 `OPENSHELL_CLIENT_IMAGE` and `OPENSHELL_MIDDLEWARE_IMAGE`; official gateway,
@@ -67,7 +65,5 @@ OpenShell variants. Named local native campaigns provide scoped evidence; `hck.2
 release-profile audit qualification with the supported production CFN/CE and transport.
 
 Custom CF trust/client file references are loaded inside the adapter. They must refer to files
-readable in that workload. The generated SHADi Deployment and reusable Docker recipe do not
-provide a dedicated CF credential projection input; setting host file paths alone does not
-provision those files. Envoy preserves supported owner-mounted CF credentials. Default TLS
+readable in that workload; setting host file paths alone does not provision those files. Envoy preserves supported owner-mounted CF credentials. Default TLS
 uses system trust; production custom-credential packaging requires separate qualification.

@@ -86,7 +86,7 @@ class NativePublicationTest(unittest.TestCase):
                     archive(root / f'{name}-{arch}.tar', arch=arch)
             with patch.dict(os.environ, GITHUB_SHA=SHA), patch('sys.argv', ['publish', '--directory', temp, '--check']):
                 self.module.main()
-                (root / 'shadi-host-arm64.tar').unlink()
+                (root / 'operator-docker-arm64.tar').unlink()
                 with self.assertRaises(FileNotFoundError):
                     self.module.main()
 

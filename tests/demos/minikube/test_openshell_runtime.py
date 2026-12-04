@@ -31,7 +31,7 @@ class OpenShellRuntimeTests(unittest.TestCase):
         self.assertEqual(len(selected['workloads']), 5)
         self.assertFalse(any(w['agent_id'] == 'noa' for w in selected['workloads'] if w['kind'] == 'agent'))
         self.assertEqual(original, before)
-        self.assertEqual(identity.projection(original, 'shadi'), before)
+        self.assertEqual(identity.projection(original, 'envoy'), before)
 
     def test_chart_publishes_supported_native_templates_and_ungated_ingress(self):
         values = chart_values.values(env={'DEMO_ADAPTER': 'openshell'}, mas_id='mas', activate=False)
@@ -403,9 +403,9 @@ class RetiredSourceTransitionTests(unittest.TestCase):
         cluster.kubectl=kubectl
         return cluster
 
-    def test_completed_down_can_switch_to_envoy_or_shadi_without_republishing_source(self):
+    def test_completed_down_can_switch_to_envoy_without_republishing_source(self):
         import adapter_transition
-        for target in ('envoy','shadi'):
+        for target in ('envoy',):
             cluster=self.cluster()
             with tempfile.TemporaryDirectory() as directory:
                 path=Path(directory)/'transition.json'

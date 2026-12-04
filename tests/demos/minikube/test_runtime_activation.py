@@ -123,10 +123,15 @@ class RuntimeGrantTest(unittest.TestCase):
         reader = Mock(return_value='{invalid')
         self.assertFalse(activation.local_projections_ready(objects, supplied, reader))
 
-    def test_valid_partial_coverage_grants_allow_selection_for_both_adapters(self):
-        for adapter in ('envoy', 'shadi'):
+    def test_valid_partial_coverage_grants_allow_envoy_selection(self):
+        for adapter in ('envoy',):
             source, objects, supplied, now = self.snapshot(adapter)
             self.assertTrue(activation.grants_ready(source, objects, supplied, adapter, now))
+
+    def test_retired_adapter_cannot_reuse_current_envoy_grants(self):
+        source, objects, supplied, now = self.snapshot('envoy')
+        source['data']['adapter'] = 'shadi'
+        self.assertFalse(activation.grants_ready(source, objects, supplied, 'shadi', now))
 
     def test_identity_revision_matches_go_declaration_contract(self):
         # Measured with declaration.DecodeIdentity(...).Revision(), including
@@ -143,7 +148,7 @@ class RuntimeGrantTest(unittest.TestCase):
         self.assertEqual(activation.identity_revision(supplied), expected)
 
     def test_owner_identity_change_rejects_previous_physical_grants(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             for change in ('mas', 'member', 'provider', 'missing-revision', 'wrong-binding-mas'):
                 with self.subTest(adapter=adapter, change=change):
                     source, objects, supplied, now = self.snapshot(adapter)
@@ -169,7 +174,7 @@ class RuntimeGrantTest(unittest.TestCase):
         self.assertFalse(activation.grants_ready(source, changed, supplied, 'envoy', now))
 
     def test_missing_unready_or_replaced_physical_participants_do_not_commit(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy',):
             source, objects, supplied, now = self.snapshot(adapter)
             for mutation in ('missing', 'unready', 'replaced-owner', 'wrong-ip', 'stale-generation'):
                 changed = copy.deepcopy(objects)
@@ -181,11 +186,3 @@ class RuntimeGrantTest(unittest.TestCase):
                 else: pod['metadata']['annotations'][activation.GENERATION] = 'old-generation'
                 with self.subTest(adapter=adapter, mutation=mutation):
                     self.assertFalse(activation.grants_ready(source, changed, supplied, adapter, now))
-
-    def test_shadi_verifier_and_exact_live_identity_are_required(self):
-        source, objects, supplied, now = self.snapshot('shadi')
-        changed = [o for o in objects if not (o['kind'] == 'Deployment' and o['metadata']['name'].endswith('-verifier'))]
-        self.assertFalse(activation.grants_ready(source, changed, supplied, 'shadi', now))
-        source['data']['identity.yaml'] = json.dumps(dict(supplied, mas_id='foreign'))
-        self.assertFalse(activation.grants_ready(source, objects, supplied, 'shadi', now))
-        self.assertFalse(activation.grants_ready(source, objects, {'workloads': []}, 'shadi', now))

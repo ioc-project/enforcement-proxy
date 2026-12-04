@@ -55,7 +55,7 @@ func (d *DockerRuntime) verifyEnvoyContainment(ctx context.Context, plan planmod
 	if boundary == nil {
 		return nil
 	} // Legacy/manual planner tests do not claim physical containment.
-	if plan.SHADi != nil || plan.OpenShell != nil || plan.Replicas == nil || boundary.Revision != planmodel.DockerEnvoyContainmentRevision || len(boundary.Applications) != len(plan.Workloads) {
+	if plan.OpenShell != nil || plan.Replicas == nil || boundary.Revision != planmodel.DockerEnvoyContainmentRevision || len(boundary.Applications) != len(plan.Workloads) {
 		return errors.New("incomplete Docker Envoy containment plan")
 	}
 	owner, exists := candidates[boundary.GatewayOwner]

@@ -104,11 +104,6 @@ services:
     extra_hosts:
     - host.docker.internal:host-gateway
     container_name: ioc-scale-demo-example-mas-enforcement-envoy
-  agentbridge:
-    platform: ${DEMO_PLATFORM}
-    extra_hosts:
-    - host.docker.internal:host-gateway
-    container_name: ioc-scale-demo-example-mas-enforcement-shadi-verifier
   openshell-middleware:
     platform: ${DEMO_PLATFORM}
     extra_hosts:

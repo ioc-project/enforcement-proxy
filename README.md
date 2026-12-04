@@ -23,10 +23,9 @@ event exporter preserves demo callbacks while the standalone CLI defaults to non
 
 | Folder | Purpose |
 | --- | --- |
-| [backend/](backend/README.md) | Shared Go mediation core, Envoy/SHADi/OpenShell adapters, installation controllers and CF clients |
+| [backend/](backend/README.md) | Shared Go mediation core, Envoy/OpenShell adapters, installation controllers and CF clients |
 | [cli/](cli/README.md) | Generic `ioc-scaling` setup CLI, Python API and bundled deployment resources |
 | [deployments/](deployments/README.md) | Container images, native Compose runtime and Kubernetes Helm chart |
-| [crates/](crates/ioc-shadi-verifier/README.md) | Rust SHADi verifier/hosts and experimental native MCP transport |
 | [wasm/](wasm/README.md) | Envoy Proxy-Wasm traceparent extension |
 | [demos/](demos/README.md) | NOA and Example MAS applications, launchers and dated qualification evidence |
 | [tests/](tests/README.md) | Python tooling and deployment tests |
@@ -45,7 +44,7 @@ cli/.venv/bin/ioc-scaling init
 ```
 
 Supply your MAS's native Compose files or existing Kubernetes workloads, endpoint
-configuration and existing identities or registration inputs. Choose Envoy, SHADi or
+configuration and existing identities or registration inputs. Choose Envoy or
 OpenShell, connect to an existing CF analytics platform or provision one, and optionally manage
 a CE. Run `doctor` and `plan` before `up`.
 
@@ -56,7 +55,7 @@ remain with their owners. CLI package and CLI documentation-site publication rem
 
 ## Current implementation
 
-Envoy, SHADi and OpenShell share the Go mediation core and reference-only CF contract.
+Envoy and OpenShell share the Go mediation core and reference-only CF contract.
 Installation controllers configure supported workloads on Docker Compose and Kubernetes.
 CF failure is fail-closed by default; unsupported dispositions fail explicitly.
 
@@ -74,8 +73,9 @@ The [demo guides](demos/README.md) identify supported topologies and dated resul
 
 [ADR 0045](docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
 sets the December 15, 2026 delivery scope to Sidecar (Envoy/Kubernetes) and OpenShell,
-including AgentBridge A2A/MCP over HTTP/1.x on OpenShell. SHADi sender authorization
-remains implemented for a later release. Full tracing and modify/inject are deferred;
+including AgentBridge A2A/MCP over HTTP/1.x on OpenShell.
+[ADR 0051](docs/decisions/0051-retire-shadi-flavor-for-oss.md) retires the SHADi flavor
+from OSS. Selecting `shadi` is an error, never a fallback to another adapter. Full tracing and modify/inject are deferred;
 Envoy traceparent propagation remains supported. LLM release scope remains
 [proposed](docs/decisions/0046-proposed-december-llm-http-coverage.md).
 
@@ -100,7 +100,7 @@ make docs-beads-check
 See [tests](tests/README.md) and [CI availability](scripts/README.md#ci-availability)
 for prerequisites, organization fork policy and opt-in live checks. The workflow
 requires build and controlled integration gates for all PRs, including forks. Main publishes images and Helm after these
-gates pass. The 11 owned images use `ghcr.io/ioc-project/ioc-<component>`; see the
+gates pass. The owned images use `ghcr.io/ioc-project/ioc-<component>`; see the
 [image catalogue and migration instructions](deployments/images.md#published-repository-migration).
 Controlled fixtures do not establish live CF or production qualification.
 

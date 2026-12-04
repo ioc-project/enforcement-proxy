@@ -195,21 +195,21 @@ class ControllerProcessTests(unittest.TestCase):
         self.assertEqual(environment['DOCKER_CONTEXT'], 'selected-context')
         self.assertNotIn('GITHUB_TOKEN', environment)
 
-    def test_envoy_restart_is_not_blocked_by_unrelated_shadi_tool(self):
+    def test_envoy_restart_preserves_unrelated_installations(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             _, environment = self.capture_fixture(root)
-            other = root / 'shadi.env'
-            other.write_text('RUNTIME_ADAPTER=shadi\nSHADI_IDENTITY_BINARY=/missing/trusted-host\n')
+            other = root / 'openshell.env'
+            other.write_text('RUNTIME_ADAPTER=openshell\n')
             entries = [{'installation': name, 'environment_file': str(path),
                         'output_directory': str(root / 'installations' / name / name)}
-                       for name, path in (('envoy', environment), ('shadi', other))]
+                       for name, path in (('envoy', environment), ('openshell', other))]
             manifest = root / 'deployments.json'
             manifest.write_text(json.dumps({'version': 1, 'state_directory': str(root / 'supervisor'), 'deployments': entries}))
             process = Mock(pid=123)
             process.poll.return_value = None
-            with patch.object(controller, 'build_controller', return_value='sha'), patch.object(controller, 'docker_engine_id', return_value='engine'), patch.object(controller, 'controller_environment', return_value={}), patch.object(controller, 'prepare_identity_tool', side_effect=AssertionError('unrelated tool')), patch.object(controller.subprocess, 'Popen', return_value=process):
-                controller.start(root, root / 'controller', manifest, 1, readiness=lambda: True, preserve_on_failure=True, selected=entries[0])
+            with patch.object(controller, 'build_controller', return_value='sha'), patch.object(controller, 'docker_engine_id', return_value='engine'), patch.object(controller, 'controller_environment', return_value={}), patch.object(controller.subprocess, 'Popen', return_value=process):
+                controller.start(root, root / 'controller', manifest, 1, readiness=lambda: True, preserve_on_failure=True)
             process.terminate.assert_not_called()
 
     def test_status_uses_last_known_journal_when_owner_env_disappears(self):

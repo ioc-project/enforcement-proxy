@@ -24,7 +24,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from docker_context import container_for_service
-from shadi_audit import recent_records
+from audit import recent_records
 from deployment_identity import load_envoy_identity
 
 STATE = "UPSTREAM_INVOCATION_STATE_"

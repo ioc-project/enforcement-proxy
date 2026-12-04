@@ -34,8 +34,8 @@ var ErrUnregisteredExtraKey = errors.New("cf enforcement: unregistered extra key
 type Request struct {
 	MASID, SourceAgentID, DestinationAgentID, TraceID, SpanID string
 	// Extra carries registered keys from the Enforcement contract's key
-	// registry (ADR 0031): the transport discriminator, the item kind, SLIM
-	// addressing, and the L9 episode URN. See registry.go.
+	// registry (ADR 0031): transport, item kind, adapter and Observe/L9
+	// correlation. See registry.go.
 	Extra map[string]string
 }
 type Client interface {

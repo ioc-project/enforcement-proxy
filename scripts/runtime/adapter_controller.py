@@ -13,7 +13,6 @@ import os
 from pathlib import Path
 import signal
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -22,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from literal_dotenv import load as load_environment
 
 IMAGE_VARIABLES = ('SIDECAR_IMAGE', 'TRACEPARENT_WASM_IMAGE',
-                   'SHADI_VERIFIER_IMAGE', 'SHADI_HOST_IMAGE', 'SLIM_MCP_HOST_IMAGE', 'OPERATOR_IMAGE', 'MCP_GUARD_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE')
+                   'OPERATOR_IMAGE', 'MCP_GUARD_IMAGE', 'OPENSHELL_MIDDLEWARE_IMAGE')
 
 
 def image_policy_environment(repo, environment_file):
@@ -89,14 +88,14 @@ def envoy_ingress_peers(owner):
     return peers
 
 
-def capture_context(repo, environment_file, invocation_directory, state_directory=None, components=None):
+def capture_context(repo, environment_file, invocation_directory, state_directory=None):
     """Capture native Compose provenance; do not publish rendered environments."""
     repo, environment_file = repo.resolve(), environment_file.resolve(strict=True)
     invocation_directory = invocation_directory.resolve(strict=True)
     owner = load_environment([environment_file])
     adapter = owner.get('RUNTIME_ADAPTER', '')
-    if adapter not in ('envoy', 'shadi', 'openshell'):
-        raise ValueError('RUNTIME_ADAPTER must explicitly select envoy, shadi or openshell in the installation env')
+    if adapter not in ('envoy', 'openshell'):
+        raise ValueError('RUNTIME_ADAPTER must explicitly select envoy or openshell in the installation env')
     settings = load_environment([invocation_directory / '.env', environment_file])
     def native(key, default=''):
         return owner.get(key, os.environ.get(key, settings.get(key, default)))
@@ -166,10 +165,6 @@ def capture_context(repo, environment_file, invocation_directory, state_director
         raise ValueError('Compose did not resolve an authoritative project') from None
     if not isinstance(project, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
         raise ValueError('Compose resolved an invalid project')
-    if components is not None:
-        components['native_mcp'] = any(bool(service.get('environment', {}).get('SHADI_MCP_HOST_SERVICE'))
-            or service.get('environment', {}).get('HOST_ROLE') in ('client', 'server')
-            for service in model.get('services', {}).values())
     key = 'compose-' + hashlib.sha256((str(project_directory) + '\0' + str(environment_file)).encode()).hexdigest()[:20]
     installation = owner.get('RUNTIME_INSTALLATION_ID') or key
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', installation) or installation in ('.', '..'):
@@ -278,7 +273,6 @@ def installations(setup):
                 # backend from resuming unrelated healthy contexts.
                 owner, installation = {}, captured['installation']
             result.append({'installation': installation, 'adapter': owner.get('RUNTIME_ADAPTER'),
-                'identity_binary': owner.get('SHADI_IDENTITY_BINARY'),
                 'output_directory': str(Path(captured['output_directory']).parent / installation)})
         return result
     if "installations" in setup:
@@ -313,18 +307,6 @@ def active(setup, minimum_revision=0, read_json=None):
         return False
 
 
-def prepare_identity_tool(repo, directory):
-    installed = shutil.which('ioc-shadi-identity')
-    if installed:
-        return installed
-    target = directory / 'shadi-tools'
-    identity = target / 'release/ioc-shadi-identity'
-    if not identity.is_file():
-        subprocess.run(['cargo', 'build', '--locked', '--release', '-p', 'ioc-shadi-identity',
-                        '--target-dir', str(target)], cwd=repo, check=True)
-    return str(identity)
-
-
 def build_controller(repo, directory):
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(directory, 0o700)
@@ -350,7 +332,7 @@ def docker_engine_id():
 
 
 def controller_environment(directory):
-    environment = os.environ | {'PATH': str(directory / 'shadi-tools' / 'release') + os.pathsep + os.environ.get('PATH', '')}
+    environment = os.environ.copy()
     environment.pop('GITHUB_TOKEN', None)
     if not environment.get('DOCKER_CONTEXT') and not environment.get('DOCKER_HOST'):
         selected = subprocess.run(['docker', 'context', 'show'], capture_output=True, text=True, check=True, timeout=15).stdout.strip()
@@ -360,7 +342,7 @@ def controller_environment(directory):
     return environment
 
 
-def start(repo, directory, setup_path, timeout, readiness=None, success_label=None, preserve_on_failure=False, binary_sha=None, engine_id=None, selected=None, prepare_identity=True):
+def start(repo, directory, setup_path, timeout, readiness=None, success_label=None, preserve_on_failure=False, binary_sha=None, engine_id=None):
     directory.mkdir(parents=True, exist_ok=True)
     os.chmod(directory, 0o700)
     setup = json.loads(setup_path.read_text())
@@ -373,24 +355,6 @@ def start(repo, directory, setup_path, timeout, readiness=None, success_label=No
             previous_revision[item["installation"]] = 0
     binary = directory / "ioc-operator"
     binary_sha = binary_sha or build_controller(repo, directory)
-    relevant = configs if selected is None else [item for item in configs if Path(item['output_directory']).parent == Path(selected['output_directory']).parent]
-    tool_error = None
-    if prepare_identity:
-        try:
-            missing_identity = [item for item in relevant if item.get('adapter') == 'shadi' and not item.get('identity_binary')]
-            if missing_identity:
-                identity = prepare_identity_tool(repo, directory)
-                for item in missing_identity:
-                    item['identity_binary'] = identity
-                if 'deployments' not in setup:
-                    atomic_document(setup_path, setup)
-            for item in relevant:
-                if item.get('adapter') == 'shadi' and not Path(item['identity_binary']).is_file():
-                    raise ValueError('trusted host identity helper is unavailable')
-        except (OSError, ValueError, subprocess.SubprocessError):
-            if not preserve_on_failure:
-                raise
-            tool_error = 'Selected trusted identity helper is unavailable; shared controller continues reconciling healthy installations'
     engine_id = engine_id or docker_engine_id()
     environment = controller_environment(directory)
     stop(directory)
@@ -407,8 +371,6 @@ def start(repo, directory, setup_path, timeout, readiness=None, success_label=No
     os.chmod(receipt_path, 0o600)
     deadline = time.monotonic() + timeout
     try:
-        if tool_error is not None:
-            raise RuntimeError(tool_error)
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError(f"controller exited; see {log_path}")
@@ -479,7 +441,7 @@ def enrollment_ready(root, entry, minimum, read_json=None):
         owner = load_environment([entry['environment_file']])
         current = installations({'version': 1, 'deployments': [entry]})[0]
         adapter = owner.get('RUNTIME_ADAPTER')
-        if adapter not in ('envoy', 'shadi', 'openshell'):
+        if adapter not in ('envoy', 'openshell'):
             return False
         invocation = Path(entry.get('invocation_directory', entry['project_directory']))
         def resolve(value, base):
@@ -528,13 +490,10 @@ def enroll(repo, root, entry, timeout):
         manifest, _ = update_enrollment(root, entry)
         condition = lambda: enrollment_ready(root, entry, minimum)
         if not running or receipt.get('binary_sha256') != digest or receipt.get('docker_engine_id') != engine:
-            start(repo, directory, manifest, timeout, readiness=condition, preserve_on_failure=True, binary_sha=digest, engine_id=engine, selected=entry)
+            start(repo, directory, manifest, timeout, readiness=condition, preserve_on_failure=True, binary_sha=digest, engine_id=engine)
             return
         # Existing supervisors watch the atomic inventory. Do not interrupt
         # healthy, unrelated MAS workers simply to enroll another deployment.
-        if load_environment([entry['environment_file']]).get('RUNTIME_ADAPTER') == 'shadi':
-            if not load_environment([entry['environment_file']]).get('SHADI_IDENTITY_BINARY'):
-                prepare_identity_tool(repo, directory)
     await_condition(directory, manifest, condition, timeout)
     print('Adapter setup Active; existing installation workers retained')
 
@@ -593,7 +552,7 @@ def unenroll(repo, root, environment_file, invocation_directory, timeout):
         anchors = {Path(entry['output_directory']).parent for entry in removed}
         condition = lambda: contexts_retired(root, anchors)
         if not process_running(directory, manifest):
-            start(repo, directory, manifest, timeout, readiness=condition, success_label='Retired', preserve_on_failure=True, prepare_identity=False)
+            start(repo, directory, manifest, timeout, readiness=condition, success_label='Retired', preserve_on_failure=True)
             return
     await_condition(directory, manifest, condition, timeout)
     print('Deployment retired; unrelated installations and application data retained')
@@ -614,7 +573,7 @@ def status_records(root, read_json=None, manifest=None):
         observed = next((record for record in known if Path(record['output_directory']).parent == anchor), None)
         try:
             owner = load_environment([entry['environment_file']])
-            valid = Path(entry['environment_file']).is_file() and owner.get('RUNTIME_ADAPTER') in ('envoy', 'shadi', 'openshell')
+            valid = Path(entry['environment_file']).is_file() and owner.get('RUNTIME_ADAPTER') in ('envoy', 'openshell')
         except (OSError, ValueError):
             owner, valid = {}, False
         current = observed or entry
@@ -643,9 +602,8 @@ def main():
         if args.action == 'capture':
             if args.environment is None:
                 raise ValueError('installation environment is required')
-            components = {}
-            root, entry = capture_context(args.repo, args.environment, args.invocation_directory, args.state_directory, components)
-            print(json.dumps({'state_directory': str(root), 'deployment': entry, 'components': components}))
+            root, entry = capture_context(args.repo, args.environment, args.invocation_directory, args.state_directory)
+            print(json.dumps({'state_directory': str(root), 'deployment': entry}))
         elif args.action == 'enroll':
             if args.context is None:
                 raise ValueError('private captured context is required')

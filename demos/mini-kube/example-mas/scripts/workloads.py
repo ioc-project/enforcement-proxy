@@ -37,8 +37,8 @@ assert listeners & owned, 'Expected listening socket owned by the application pr
 def configure(values, env, images=None, activate=False):
     result = deepcopy(values)
     adapter = env.get("DEMO_ADAPTER", result.get("adapter", "envoy"))
-    if adapter not in ("envoy", "shadi", "openshell"):
-        raise ValueError("the native application supports envoy, shadi or openshell")
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("the native application supports envoy or openshell")
     result["adapter"] = adapter
     resolved = result.setdefault("images", {})
     resolved.update(images or {})
@@ -65,43 +65,25 @@ def configure(values, env, images=None, activate=False):
         }
         facts = {
             "EXAMPLE_ROLE": role,
-            "EXAMPLE_TRANSPORT": "slim" if adapter == "shadi" else "http",
+            "EXAMPLE_TRANSPORT": "http",
             "OTLP_HTTP_ENDPOINT": "http://otel-collector:4318",
         }
         port = 8001 if role == "mcp" else 8000
         ingress = 8002 if role == "mcp" and adapter == "envoy" else port
-        if role == "coordinator" and adapter == "shadi":
-            ingress = 18080
         if role == "coordinator":
-            facts["A2A_HTTP_URLS"] = (
-                '{"worker":"http://worker:8000'
-                + ("/message:send" if adapter == "shadi" else "")
-                + '"}'
-            )
+            facts["A2A_HTTP_URLS"] = '{"worker":"http://worker:8000"}'
         elif role == "worker":
             facts["MCP_SERVER_URL"] = "http://mcp:8001/mcp"
         else:
             facts.update(MCP_SERVER_HOST="127.0.0.1", MCP_SERVER_PORT="8001")
             if adapter == "envoy":
                 facts["MCP_INGRESS_PORT"] = "8002"
-        if adapter == "shadi":
-            if role != "mcp":
-                facts["SHADI_HOST_SERVICE"] = role + "-host"
-            if role == "coordinator":
-                facts["SHADI_PUBLIC_INGRESS_PORT"] = "8000"
-            elif role == "worker":
-                facts.update(
-                    SHADI_MCP_HOST_SERVICE="worker-mcp",
-                    SHADI_MCP_TOOLS='["normalize_text"]',
-                )
-            else:
-                facts["SHADI_MCP_HOST_SERVICE"] = "mcp-host"
         check = (
             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:"
             + str(port)
             + "/ready',timeout=2)"
         )
-        if adapter in ("envoy", "shadi"):
+        if adapter == "envoy":
             # Uvicorn opens the listener after completing the application lifespan.
             # Check its socket without opening a connection from the protected UID.
             address = "0100007F" if role == "mcp" else "00000000"
@@ -112,17 +94,12 @@ def configure(values, env, images=None, activate=False):
             "timeoutSeconds": 3,
         }
         liveness = dict(deepcopy(probe), initialDelaySeconds=30)
-        if adapter == "shadi":
-            # Receiver and telemetry sidecars initialize alongside Python. Allow
-            # the listener check to complete under contention on small nodes.
-            probe.update(periodSeconds=5, timeoutSeconds=8)
-            liveness.update(periodSeconds=10, timeoutSeconds=8, failureThreshold=6)
         container = {
             "name": "app",
             "image": resolved["example-mas"],
             "imagePullPolicy": "IfNotPresent",
             "env": [{"name": key, "value": value} for key, value in facts.items()],
-            "ports": [{"name": "http", "containerPort": port if adapter == "shadi" else ingress}],
+            "ports": [{"name": "http", "containerPort": ingress}],
             "securityContext": security,
             "volumeMounts": [{"name": "tmp", "mountPath": "/tmp"}],
             "startupProbe": dict(deepcopy(probe), failureThreshold=60),
@@ -140,7 +117,7 @@ def configure(values, env, images=None, activate=False):
                 "runAsNonRoot": True,
                 "runAsUser": uid,
                 "runAsGroup": uid,
-                "fsGroup": 65532 if adapter == "shadi" else uid,
+                "fsGroup": uid,
             },
             "containers": [container],
             "volumes": [{"name": "tmp", "emptyDir": {}}],
@@ -166,9 +143,7 @@ def configure(values, env, images=None, activate=False):
                 }
             ]
         annotations = {}
-        if adapter == "shadi":
-            annotations["sidecar.istio.io/inject"] = "false"
-        elif adapter == "envoy" and role == "coordinator":
+        if adapter == "envoy" and role == "coordinator":
             annotations["ioc.cisco.com/public-ingress"] = '[{"method":"POST","path":"/ask","port":8000}]'
         result["application"][role] = {
             "replicas": 1 if activate else 0,

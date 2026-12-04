@@ -1,7 +1,7 @@
 # Spec — CFN audit persistence
 
 **Decision:** [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md).
-CFN is the sole audit persistence destination. Envoy, SHADi and OpenShell adapters deliver directly through
+CFN is the sole audit persistence destination. Envoy and OpenShell adapters deliver directly through
 CF's generated append client. The proxy has no audit database, journal listener, BFF, settings API,
 audit query API or proxy-owned audit protobuf. This filename is retained for existing links.
 
@@ -98,11 +98,11 @@ direct delivery path; CF/SCOPE infrastructure can still have its own databases, 
 Policy and audit calls use the same configured CF transport and authenticated client. TLS remains
 the default; supplied CF TLS credentials belong to that client. Removed journal certificates are
 never converted into CFN identities. Adapter listener/peer credentials remain separate, including
-SHADi's private host-to-verifier mTLS and native workload ownership checks.
+Envoy peer binding and OpenShell's authenticated sandbox context.
 
 The CF client accepts optional TLS file references and loads them inside the runtime, not in the
 controller. Native Envoy adoption preserves owner-provided credential volumes/mount annotations.
-Generated Kubernetes SHADi and reusable Docker recipes currently provide no dedicated CF TLS
+Reusable Docker recipes currently provide no dedicated CF TLS
 credential projection input. File references alone do not install files there: owner integration
 and runtime qualification are required before claiming custom CA/client-mTLS packaging. Default
 TLS with system trust remains supported. This cleanup introduces no new mount selector.

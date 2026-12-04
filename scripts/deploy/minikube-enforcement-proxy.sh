@@ -56,7 +56,7 @@ Environment:
   KUBERNETES_ENV            Optional image settings .env (default: deployments/local/minikube/.env)
   KUBERNETES_BUILD          true (default) or false; run can reuse existing local images
   CF_REGISTRY
-  ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG ENFORCEMENT_SHADI_TAG
+  ENFORCEMENT_SIDECAR_TAG ENFORCEMENT_WASM_TAG
                             Registry/tags; local tags default dev, published tags default latest
   KUBERNETES_WAIT_TIMEOUT   Rollout timeout (default: 180s)
   ENFORCEMENT_PLATFORM      Build architecture (default: this host's; same name as in the CF stack)
@@ -114,7 +114,7 @@ require_deployment_inputs() {
 build_images() {
   require_command docker
   local component ref
-  for component in sidecar wasm shadi shadiHost slimMcpHost operator mcpGuard nodeGuard openshellMiddleware; do
+  for component in sidecar wasm operator mcpGuard nodeGuard openshellMiddleware; do
     ref="$(image_ref "$component")"
     enforcement_require_buildable "$ref"
   done
@@ -134,18 +134,6 @@ build_images() {
   if [[ -n "$(image_ref operator)" ]]; then
     docker build --platform "$arch" \
       -f "$ROOT/deployments/docker/Dockerfile.ioc-operator" -t "$(image_ref operator)" "$ROOT"
-  fi
-  if [[ -n "$(image_ref shadi)" ]]; then
-    docker build --platform "$arch" \
-      -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-verifier" -t "$(image_ref shadi)" "$ROOT"
-  fi
-  if [[ -n "$(image_ref shadiHost)" ]]; then
-    docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.ioc-shadi-host" \
-      -t "$(image_ref shadiHost)" "$ROOT"
-  fi
-  if [[ -n "$(image_ref slimMcpHost)" ]]; then
-    docker build --platform "$arch" -f "$ROOT/deployments/docker/Dockerfile.ioc-slim-mcp-host" \
-      -t "$(image_ref slimMcpHost)" "$ROOT"
   fi
   if [[ -n "$(image_ref sidecar)" ]]; then
     # The Go plugin the sidecar installs must match Envoy's architecture.

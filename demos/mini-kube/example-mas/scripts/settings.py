@@ -23,9 +23,6 @@ ENFORCEMENT_IMAGES = {
     "node-guard": "NODE_GUARD_IMAGE",
     "envoy-runtime": "ENVOY_RUNTIME_IMAGE",
     "openshell-middleware": "OPENSHELL_MIDDLEWARE_IMAGE",
-    "shadi-verifier": "SHADI_VERIFIER_IMAGE",
-    "shadi-host": "SHADI_HOST_IMAGE",
-    "slim-mcp-host": "SLIM_MCP_HOST_IMAGE",
     "mcp-guard": "MCP_GUARD_IMAGE",
 }
 
@@ -74,6 +71,8 @@ def images(base, env):
 
 
 def runtime(env, adapter="envoy"):
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("adapter must be envoy or openshell")
     defaults = {
         "CF_ENFORCEMENT_TIMEOUT": "2s",
         "AUDIT_QUEUE_CAPACITY": "256",
@@ -176,6 +175,8 @@ def valid_guard_authority(image, public):
 
 
 def node_guard_values(images, env, adapter):
+    if adapter != "envoy":
+        raise ValueError("node guard supports only envoy")
     image, public = images['node-guard'], env.get('EXAMPLE_K8S_NODE_GUARD_PUBLIC_KEY', '')
     if not valid_guard_authority(image, public):
         raise ValueError('native contained adapters require an immutable node guard image and public signing key')
@@ -187,6 +188,6 @@ def node_guard_values(images, env, adapter):
         if not isinstance(dns, list) or not all(isinstance(ip, str) for ip in dns): raise ValueError()
     except (ValueError, TypeError):
         raise ValueError('EXAMPLE_K8S_NODE_GUARD_DNS_IPS must be a JSON IP array') from None
-    transports = [images['envoy-runtime']] if adapter == 'envoy' else [images['shadi-host'], images['slim-mcp-host'], images['shadi-verifier']]
+    transports = [images['envoy-runtime']]
     return {'enabled': True, 'image': image, 'signingSecret': secret, 'conflist': conflist, 'dnsIPs': dns,
             'transportImages': transports, 'installerImages': [image] + ([images['plugin'], images['wasm'], images['mcp-guard']] if adapter == 'envoy' else [])}

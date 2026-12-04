@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -46,6 +47,16 @@ func ListBindings(ctx context.Context, reader client.Reader, config common.Confi
 			return nil, err
 		}
 		for _, binding := range list.Items {
+			annotations := binding.GetAnnotations()
+			masName, _, _ := unstructured.NestedString(binding.Object, "spec", "masName")
+			if annotations[SourceAnnotation] == source || masName == source {
+				// Retain only a tombstone check for the removed adapter. Its host
+				// custody cannot be retired or adopted through the Envoy lifecycle.
+				legacy := annotations["ioc.cisco.com/shadi-credential-epoch"] != "" || strings.HasPrefix(binding.GetName(), "ioc-shadi-")
+				if legacy && (OwnedByInstallation(&binding, config) || annotations[InstallationAnnotation] == "") {
+					return nil, fmt.Errorf("legacy SHADi binding %s/%s requires explicit retirement or migration", binding.GetNamespace(), binding.GetName())
+				}
+			}
 			if binding.GetAnnotations()[SourceAnnotation] == source && OwnedByInstallation(&binding, config) {
 				result = append(result, binding)
 			}
@@ -64,7 +75,7 @@ func UpsertAdapterObject(ctx context.Context, store client.Client, desired clien
 		return err
 	}
 	if existing.GetLabels()[OwnerLabel] != binding {
-		return fmt.Errorf("SHADi resource ownership collision")
+		return fmt.Errorf("adapter resource ownership collision")
 	}
 	before := existing.DeepCopyObject().(client.Object)
 	switch value := existing.(type) {
@@ -76,11 +87,11 @@ func UpsertAdapterObject(ctx context.Context, store client.Client, desired clien
 		value.Spec.Ports = d.Spec.Ports
 	case *corev1.Secret:
 		if !reflect.DeepEqual(value.Data, desired.(*corev1.Secret).Data) {
-			return fmt.Errorf("immutable SHADi credential drift")
+			return fmt.Errorf("immutable adapter credential drift")
 		}
 	case *corev1.ConfigMap:
 		if !reflect.DeepEqual(value.Data, desired.(*corev1.ConfigMap).Data) {
-			return fmt.Errorf("immutable SHADi configuration drift")
+			return fmt.Errorf("immutable adapter configuration drift")
 		}
 	case *networkingv1.NetworkPolicy:
 		value.Spec = desired.(*networkingv1.NetworkPolicy).Spec

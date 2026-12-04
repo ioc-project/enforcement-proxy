@@ -32,7 +32,7 @@ class CanonicalSetupTest(unittest.TestCase):
         temporary=tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.owner_files={}
-        for adapter,filename in [('envoy','identities.yaml'),('shadi','identities.yaml')]:
+        for adapter,filename in [('envoy','identities.yaml'),('openshell','identities.yaml')]:
             supplied=yaml.safe_load((RUNTIME.parent/'config'/filename).read_text())
             supplied['mas_id']='canonical-mas'
             for i,item in enumerate(supplied['workloads']):
@@ -126,31 +126,16 @@ class CanonicalSetupTest(unittest.TestCase):
         self.assertEqual(guard[0]['securityContext']['runAsUser'],0)
         self.assertEqual(guard[0]['securityContext']['capabilities'],{'drop':['ALL'],'add':['NET_ADMIN','BPF']})
 
-    def test_shadi_supplies_integration_facts_without_handwritten_hosts_or_credentials(self):
-        values, objects = self.render('shadi')
-        self.assertNotIn('enforcement-shadi-verifier', values['workloads'])
-        self.assertFalse(any(o['kind'] == 'Secret' for o in objects))
-        self.assertNotIn('noa-mcp-host', values['workloads'])
-        for name in ('noa', 'noa-moderator', 'noa-schedule-agent'):
-            pod = values['workloads'][name]['podSpec']
-            self.assertEqual(len(pod['containers']), 1)
-            self.assertFalse(pod['automountServiceAccountToken'])
-            self.assertFalse(any(v.get('secret') for v in pod['volumes']))
-        moderator = {e['name']: e.get('value') for e in values['workloads']['noa-moderator']['podSpec']['containers'][0]['env']}
-        self.assertEqual(moderator['SHADI_RECEIVER_SERVICE'], 'noa-planner-host')
-        self.assertIn('/shadi/execute', moderator['A2A_HTTP_URLS'])
-        specialist = {e['name']: e.get('value') for e in values['workloads']['noa-schedule-agent']['podSpec']['containers'][0]['env']}
-        self.assertEqual(json.loads(specialist['SHADI_MCP_TOOLS']), ['list_schedule_documents', 'read_schedule_document'])
 
     def test_owner_declares_all_canonical_ids_in_exact_platform_references(self):
         envoy = identity.config('canonical-mas', self.owner_env('envoy'))
-        shadi = identity.config('canonical-mas', self.owner_env('shadi'))
+        openshell = identity.config('canonical-mas', self.owner_env('openshell'))
         self.assertEqual(len(envoy['workloads']), 6)
-        self.assertEqual(len(shadi['workloads']), 6)
+        self.assertEqual(len(openshell['workloads']), 6)
         self.assertEqual(envoy['workloads'][0]['agent_id'], 'owner-member-0')
-        self.assertEqual(shadi['workloads'][0]['agent_id'], 'owner-member-0')
+        self.assertEqual(openshell['workloads'][0]['agent_id'], 'owner-member-0')
         self.assertEqual(envoy['workloads'][-1]['mcp_server_id'], 'owner-member-5')
-        self.assertTrue(all(i['workload_ref'].startswith('kubernetes:ioc-noa-demo/Deployment:') for i in shadi['workloads']))
+        self.assertTrue(all(i['workload_ref'].startswith('kubernetes:ioc-noa-demo/Deployment:') for i in openshell['workloads']))
 
     def test_invalid_owner_input_is_not_replaced_with_inferred_names(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -218,14 +203,14 @@ class CanonicalSetupTest(unittest.TestCase):
         remember.assert_not_called()
 
     def test_unmodified_samples_cannot_start_with_placeholder_ids(self):
-        for adapter,filename in [('envoy','identities.yaml'),('shadi','identities.yaml')]:
+        for adapter,filename in [('envoy','identities.yaml'),('openshell','identities.yaml')]:
             with self.assertRaisesRegex(ValueError,'owner identity'):
                 identity.config(env={'ADAPTER_IDENTITY_CONFIG':str(RUNTIME.parent/'config'/filename)})
         with self.assertRaisesRegex(ValueError,'ADAPTER_IDENTITY_CONFIG'):
             identity.config(env={})
 
     def test_demo_policy_uses_owner_ids_from_exact_local_roles(self):
-        values,_=self.render('shadi')
+        values,_=self.render('envoy')
         policy=json.loads(values['configs']['config.json'])
         self.assertEqual(policy['rules'][0]['sources'],['owner-member-0'])
         self.assertEqual(policy['rules'][0]['destinations'],['owner-member-1'])

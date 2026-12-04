@@ -203,22 +203,11 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 		}
 		model = expansion.Model
 	}
-	var plan HTTPPlan
-	var err error
-	if c.config.Adapter == "shadi" {
-		opts := c.shadiOptions()
-		if expansion != nil {
-			opts.ReplicaSources = expansion.ReplicaSources
-			opts.ReplicaHosts = expansion.HostSources
-		}
-		plan, err = BuildSHADiPlan(ids, model, opts)
-	} else {
-		opts := c.options()
-		if expansion != nil {
-			opts.ReplicaSources = expansion.ReplicaSources
-		}
-		plan, err = BuildHTTPPlan(ids, model, opts)
+	opts := c.options()
+	if expansion != nil {
+		opts.ReplicaSources = expansion.ReplicaSources
 	}
+	plan, err := BuildHTTPPlan(ids, model, opts)
 	if err != nil {
 		return HTTPPlan{}, err
 	}
@@ -253,15 +242,10 @@ func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, mo
 
 	return plan, nil
 }
-func (c *DockerController) shadiOptions() SHADiOptions {
-	return SHADiOptions{Installation: c.config.Installation, Epoch: c.state.Epoch, OutputDirectory: c.config.OutputDirectory, VerifierService: c.config.GatewayService, VerifierHost: c.config.GatewayHost, ListenerPort: c.config.ListenerPort, IdentityBinary: c.config.IdentityBinary}
-}
+
 func (c *DockerController) materialize(plan HTTPPlan) (MaterializedPlan, error) {
 	if plan.OpenShell != nil {
 		return MaterializeOpenShellPlan(plan, c.options())
-	}
-	if plan.SHADi != nil {
-		return MaterializeSHADiPlan(plan, c.shadiOptions())
 	}
 	return MaterializeHTTPPlan(plan, c.options())
 }

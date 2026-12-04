@@ -13,18 +13,16 @@ BFF, settings/query API or proxy-owned protobuf service. CFN owns audit persiste
 - `internal/core/mediation`: transport-neutral allow/block, failure posture and final evidence lifecycle.
 - `internal/core/request`: audit records and writer interfaces used by enforcement.
 - `internal/adapters/envoy`, `cmd/ioc-sidecar-core`: HTTP filter and Envoy shared library.
-- `internal/adapters/shadi`, `cmd/ioc-shadi-verifier`: private mTLS sender authorization and linked replies.
 - `internal/adapters/openshell`, `cmd/ioc-openshell-middleware`: authenticated OpenShell middleware.
 - `pkg/cfenforcement`: published CF disposition/append clients and committed receipt validation.
 - `internal/auditdelivery`: bounded volatile queue, transient retries and independent delivery diagnostics.
 - `internal/auditcodec`: CF-owned protobuf conversion and domain validation.
-- `internal/transporttls`: private transport TLS helpers retained for SHADi.
 - `internal/runtimeconfig`: enforcement and direct CFN delivery configuration.
-- `internal/activity`: activity types and publisher interface used by the SHADi provider.
 - `internal/operator`, `internal/reconciler`, `cmd/ioc-operator`: scoped workload adoption and protected installation lifecycle.
 
-Envoy, SHADi and OpenShell share the Go core and audit delivery. Trusted Rust hosts own SLIM
-transport outside this module. The generated API tree contains external OpenShell bindings;
+Envoy and OpenShell share the Go core and audit delivery. The SHADi/SLIM flavor is
+removed under [ADR 0051](../docs/decisions/0051-retire-shadi-flavor-for-oss.md);
+`shadi` selection is rejected without fallback. The generated API tree contains external OpenShell bindings;
 CF protobufs come from the pinned upstream Go module.
 
 ## Folder ownership
@@ -33,14 +31,14 @@ CF protobufs come from the pinned upstream Go module.
 |---|---|
 | `api/openshell/{extensionv1,middlewarev1}` | Generated external API clients. Keep their generated import paths and package boundaries. |
 | `third_party/openshell/{proto,LICENSE,NOTICE.md}` | Pinned upstream schema sources, generation configuration and license/provenance. Regenerate bindings from these sources. |
-| `cmd/ioc-{operator,openshell-middleware,shadi-verifier,sidecar-core}` | Separate executable or Envoy shared-library entry points. Sidecar `config` owns bootstrap settings, `internal/host` owns runtime wiring, and `tests/testdata` holds its Envoy fixture. |
+| `cmd/ioc-{operator,openshell-middleware,sidecar-core}` | Separate executable or Envoy shared-library entry points. Sidecar `config` owns bootstrap settings, `internal/host` owns runtime wiring, and `tests/testdata` holds its Envoy fixture. |
 | `internal/core/{mediation,request}` | Transport-neutral decision lifecycle and request/audit domain. |
-| `internal/adapters/{envoy,shadi,openshell}` | Adapter data planes, with nested routing/activity context, authentication/configuration and diagnostics packages. |
+| `internal/adapters/{envoy,openshell}` | Adapter data planes, with nested routing/activity context, authentication/configuration and diagnostics packages. |
 | `internal/operator` | Stable API facade over `controller`, shared `common/kube` operations and adapter packages. Discovery, topology, runtime resources and protected state have nested packages; see [operator ownership](internal/operator/README.md). |
 | `internal/reconciler` | Stateful installation supervisor with `declaration`, `environment`, `plan`, `material` and `docker/openshell` packages. The Envoy bootstrap belongs to `plan/templates`; see [reconciliation ownership](internal/reconciler/README.md). |
-| `internal/{activity,auditcodec,auditdelivery,logging,protocolcontext,runtimeconfig,runtimegate,transporttls}` | Focused shared runtime services. Each package owns one concern; adapter-specific setup stays with its controller. |
+| `internal/{auditcodec,auditdelivery,logging,protocolcontext,runtimeconfig,runtimegate}` | Focused shared runtime services. Each package owns one concern; adapter-specific setup stays with its controller. |
 | `tests/support/auditpipeline` | Audit-pipeline helpers shared by tests. |
-| `tests/fixtures/{adaptersetup,authorizationfixture,composedfixture,tracebridgefixture}` | Independent executable qualification fixtures. Keep fixture-specific helpers/tests together. |
+| `tests/fixtures/{authorizationfixture,composedfixture,tracebridgefixture}` | Independent executable qualification fixtures. Keep fixture-specific helpers/tests together. |
 | `pkg/cfenforcement` | Stable public CF enforcement/audit client package. |
 | `tests/integration/{operator,cfenforcement}` | Opt-in suites against actual Kubernetes workloads and CF services. |
 | `bpf/mcp_ingress` | One kernel feature with its C loader, shell lifecycle and boundary documentation. |
@@ -63,7 +61,9 @@ not suspend enforcement or controller activation; queue overflow, permanent reje
 can lose records. There is no disk fallback, local reader or runtime destination switch.
 
 The pinned CFN contract supports OpenShell audit variants. Conversion preserves middleware
-authorization, local rejection and linked response observations. Named native demo campaigns
+authorization, local rejection and linked response observations. The proxy codec rejects
+retired sender-observation variants; CF-owned published oneofs and stored history remain
+unchanged, with no migration or deletion of historical CF audit records. Named native demo campaigns
 qualify their local flows; release qualification remains separate (`hck.2`). See the
 [audit contract](../docs/specs/audit-persistence-settings.md) and
 [ADR 0047](../docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md).
@@ -79,7 +79,7 @@ do not load the plugin into Envoy. `make proto-generate` regenerates only the ex
 bindings. Tests that need live CF are opt-in; fixture success is not production qualification.
 
 Configure [backend/.env.sample](.env.sample) in the process environment for native debugging
-with `go run ./cmd/ioc-shadi-verifier`. Go does not load `.env` automatically.
+of supported commands. Go does not load `.env` automatically.
 Use root `make dev action=doctor` and `make dev action=up` for the controller-managed runtime;
 its protected environment selects the adapter and identity file. CFN remains external
 to the proxy runtime. The [setup CLI](../cli/README.md) provides image-based

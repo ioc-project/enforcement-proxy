@@ -3,7 +3,7 @@
 
 apiVersion: v2
 name: ioc-example-mas-demo
-description: Local example MAS with native Istio or SHADi enforcement, CF and OXP
+description: Local example MAS with native Envoy or OpenShell enforcement, CF and OXP
 type: application
 version: 0.1.0
 appVersion: "dev"

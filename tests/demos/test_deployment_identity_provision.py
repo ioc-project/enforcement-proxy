@@ -181,7 +181,7 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
         import deployment_identity
         canonical = None
         policy_inode = None
-        for adapter in ("envoy", "shadi", "envoy"):
+        for adapter in ("envoy", "openshell", "envoy"):
             self.assertEqual(self.run_provision(adapter=adapter), "fresh-mas-id")
             current = {name: (self.output / name).read_bytes() for name in ("identities.json", "mas-id", "ce-config.json")}
             canonical = canonical or current
@@ -203,7 +203,7 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
         self.run_provision(adapter="envoy")
         (self.output / "identities.json").write_text("{}")
         with self.assertRaisesRegex(provision.ProvisioningError, "authoritative identity"):
-            self.run_provision(adapter="shadi")
+            self.run_provision(adapter="envoy")
         self.assertEqual(len(self.management.created), 1)
 
     def test_old_adapter_scoped_receipt_is_rejected_without_creation_or_adoption(self):
@@ -213,7 +213,7 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
         (self.output / "provisioning-receipt.json").write_text(json.dumps(receipt))
         self.management.calls.clear()
         with self.assertRaisesRegex(provision.ProvisioningError, "receipt is invalid"):
-            self.run_provision(adapter="shadi")
+            self.run_provision(adapter="envoy")
         self.assertEqual(self.management.calls, [])
         self.assertEqual(len(self.management.created), 1)
 
@@ -222,9 +222,9 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
         with self.assertRaisesRegex(provision.ProvisioningError, "unknown"):
             self.run_provision(adapter="envoy")
         with self.assertRaisesRegex(provision.ProvisioningError, "recover-mas-id"):
-            self.run_provision(adapter="shadi")
+            self.run_provision(adapter="envoy")
         self.management.fail_creation_response = False
-        self.assertEqual(self.run_provision(adapter="shadi", recover_mas_id="fresh-mas-id"), "fresh-mas-id")
+        self.assertEqual(self.run_provision(adapter="envoy", recover_mas_id="fresh-mas-id"), "fresh-mas-id")
         self.assertEqual(len(self.management.created), 1)
         self.assertEqual(len(self.read("identities.json")["workloads"]), 6)
 
@@ -232,7 +232,7 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
         self.run_provision(defer_ce_association=True)
         (self.output / "identities.json").write_text("{}")
         with self.assertRaisesRegex(provision.ProvisioningError, "authoritative identity"):
-            self.run_provision(adapter="shadi")
+            self.run_provision(adapter="envoy")
         self.assertEqual((self.output / "identities.json").read_text(), "{}")
         self.assertEqual(len(self.management.created), 1)
 
@@ -275,12 +275,16 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
 
     def test_kubernetes_emits_exact_namespace_and_deployment_owners(self):
         provision.provision(self.management, CONFIG, None, self.output, timeout=0,
-                            platform="kubernetes", namespace="travel", adapter="shadi")
+                            platform="kubernetes", namespace="travel", adapter="envoy")
         identity = self.read("identities.json")
         self.assertEqual({w["workload_ref"] for w in identity["workloads"]}, {
-            "kubernetes:travel/Deployment:noa", "kubernetes:travel/Deployment:noa-moderator",
+            "kubernetes:travel/Deployment:noa",
             "kubernetes:travel/Deployment:noa-schedule-agent", "kubernetes:travel/Deployment:noa-itinerary-agent",
             "kubernetes:travel/Deployment:noa-concierge-agent", "kubernetes:travel/Deployment:noa-mcp"})
+        moderator = next(w for w in identity["workloads"] if w["workload_ref"] == "kubernetes:travel/Deployment:noa")
+        receipt = self.read("provisioning-receipt.json")
+        self.assertEqual(moderator["agent_id"], receipt["identity_map"]["noa-moderator"])
+        self.assertNotIn("noa-caller", receipt["identity_map"])
 
     def test_explicit_exact_id_recovery_never_reposts_lost_creation(self):
         self.management.fail_creation_response = True
@@ -295,8 +299,8 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
         self.run_provision()
         self.assertEqual(self.read("identities.json")["workspace"], "default")
 
-    def test_shadi_provisions_canonical_caller_and_groups_planner_receiver(self):
-        self.assertEqual(self.run_provision(adapter="shadi"), "fresh-mas-id")
+    def test_envoy_provisions_distinct_canonical_caller_and_moderator(self):
+        self.assertEqual(self.run_provision(adapter="envoy"), "fresh-mas-id")
         receipt = self.read("provisioning-receipt.json")
         identity = self.read("identities.json")
         by_service = {item["workload_ref"].split("/service:")[1]: item for item in identity["workloads"]}
@@ -306,7 +310,7 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
         self.assertNotIn("noa-planner", receipt["identity_map"])
         self.assertNotIn("noa-planner", json.dumps(self.read("ce-config.json")))
         self.assertEqual(len(self.management.created[0]["agents"]), 6)
-        self.run_provision(adapter="shadi")
+        self.run_provision(adapter="envoy")
         self.assertEqual(len(self.management.created), 1)
 
     def test_creates_fresh_agent_and_real_mcp_records_and_atomic_identity_artifacts(self):

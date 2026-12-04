@@ -23,8 +23,6 @@ import (
 	state "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/state"
 	topology "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/topology"
 	nativeprobe "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/probe"
-	shadiadapter "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi"
-	shadiruntime "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/shadi/runtime"
 )
 
 const (
@@ -97,27 +95,9 @@ func (r *Reconciler) envoyDiscovery() *envoydiscovery.Discovery {
 	return &envoydiscovery.Discovery{Reader: r, Config: r.Config}
 }
 
-var (
-	shadiDirectoryName = shadiadapter.DirectoryName
-)
-
-type SHADiCredentialInstaller = shadiruntime.SHADiCredentialInstaller
-
-var canonicalSHADiTemplate = shadiruntime.Template
-
-var canonicalSHADiVerifier = shadiruntime.Verifier
-
-func (r *Reconciler) shadiRuntime() *shadiruntime.Runtime {
-	return &shadiruntime.Runtime{Client: r, Config: r.Config, Probe: r.Probe, Revoke: func(ctx context.Context, b *unstructured.Unstructured, phase string) error {
-		return r.activation().Write(ctx, b, nil, true, phase)
-	}}
-}
-
 func boolPointer(v bool) *bool { return &v }
 
 func intstrPointer(port int) *intstr.IntOrString { value := intstr.FromInt(port); return &value }
-
-var shadiMaterialName = shadiruntime.MaterialName
 
 type openShellKubePlan = topology.Plan
 

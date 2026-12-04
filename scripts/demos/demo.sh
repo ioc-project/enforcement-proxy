@@ -10,9 +10,9 @@ primary_root="$(dirname "$common_dir")"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/cognition-fabric}"
 usage() {
   cat <<'HELP'
-usage: make demo name=noa|example-mas adapter=envoy|shadi|openshell infra=docker|mini-kube action=<action>
+usage: make demo name=noa|example-mas adapter=envoy|openshell infra=docker|mini-kube action=<action>
 actions: up, doctor, config, images, build, verify, mcp-verify, status, logs, down
-example-mas: full CFN/OXP developer guide; Envoy, SHADi or OpenShell on Docker/Minikube, bootstrap=yes|no.
+example-mas: full CFN/OXP developer guide; Envoy or OpenShell on Docker/Minikube, bootstrap=yes|no.
 advanced: execution-containers, cf-stop, cf-start, reset, test, register-ce, attach
 bootstrap=yes explicitly provisions canonical CFN records once and captures their IDs.
 bootstrap=no starts the platform; attach identity=/absolute/identities.yaml adopts an existing MAS.
@@ -35,7 +35,7 @@ if [[ "$demo" == example-mas ]]; then
   exec "$python" "$repo_root/demos/docker-compose/example-mas/scripts/run.py" "${example_args[@]}"
 fi
 [[ "$demo" == noa ]] || { usage >&2; exit 2; }
-case "$adapter" in ''|envoy|shadi|openshell) ;; *) echo 'adapter must be envoy, shadi or openshell' >&2; exit 2;; esac
+case "$adapter" in ''|envoy|openshell) ;; *) echo 'adapter must be envoy or openshell' >&2; exit 2;; esac
 case "$infra" in docker|mini-kube) ;; *) echo 'infra must be docker or mini-kube' >&2; exit 2;; esac
 demo_build="${DEMO_BUILD:-true}"; demo_bootstrap="${DEMO_BOOTSTRAP:-yes}"
 case "$demo_build" in true|false) ;; *) echo 'build must be true or false' >&2; exit 2;; esac
@@ -56,7 +56,7 @@ cf_compose_dir="$cfn_deployment_root"
 owner_adapter="$("$python" "$repo_root/scripts/lib/literal_dotenv.py" --key RUNTIME_ADAPTER "$demo_env_file")"
 explicit_adapter="$adapter"
 adapter="${adapter:-${owner_adapter:-envoy}}"
-case "$adapter" in envoy|shadi|openshell) ;; *) echo 'owner RUNTIME_ADAPTER must be envoy, shadi or openshell' >&2; exit 2;; esac
+case "$adapter" in envoy|openshell) ;; *) echo 'owner RUNTIME_ADAPTER must be envoy or openshell' >&2; exit 2;; esac
 case "$action" in
   status|logs|verify|mcp-verify|down|execution-containers|register-ce)
     if [[ -n "$explicit_adapter" && -n "$owner_adapter" && "$adapter" != "$owner_adapter" ]]; then
@@ -101,7 +101,7 @@ setting() { enforcement_dotenv "$1" "$cfn_deployment_root/.env" "$demo_env_file"
 demo_images="$(context_key RUNTIME_IMAGES)"
 # The same resolver as the public runtime, without shell/CF aliases overriding policy.
 while IFS= read -r key; do [[ -z "$key" ]] || unset "$key"; done < <(compgen -v | "$python" -c 'import sys; print("\n".join(k.strip() for k in sys.stdin if k.startswith("ENFORCEMENT_") and k.strip().endswith("_TAG")))')
-for key in CF_REGISTRY ENFORCEMENT_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE SHADI_VERIFIER_IMAGE SHADI_HOST_IMAGE SLIM_MCP_HOST_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
+for key in CF_REGISTRY ENFORCEMENT_REGISTRY SIDECAR_IMAGE TRACEPARENT_WASM_IMAGE OPERATOR_IMAGE OPERATOR_DOCKER_IMAGE MCP_GUARD_IMAGE OPENSHELL_MIDDLEWARE_IMAGE; do unset "$key"; done
 enforcement_resolve_images "$demo_images"
 OPERATOR_DOCKER_IMAGE="$(enforcement_image OPERATOR_DOCKER_IMAGE ENFORCEMENT_OPERATOR_TAG ioc-operator-docker ioc-operator-docker)"
 export OPERATOR_DOCKER_IMAGE
@@ -167,9 +167,6 @@ build_runtime_images() {
   if [[ "$adapter" == envoy ]]; then
     refs+=("$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE")
     files+=(Dockerfile.enforcement-proxy-runtime-sidecar Dockerfile.traceparent-wasm)
-  elif [[ "$adapter" == shadi ]]; then
-    refs+=("$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE" "$SLIM_MCP_HOST_IMAGE")
-    files+=(Dockerfile.ioc-shadi-verifier Dockerfile.ioc-shadi-host Dockerfile.ioc-slim-mcp-host)
   else
     refs+=("$OPENSHELL_MIDDLEWARE_IMAGE")
     files+=(Dockerfile.ioc-openshell-middleware)
@@ -301,7 +298,6 @@ case "$action" in
     audit_since="$("$python" -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')"
     qualification_status=0
     if [[ "$adapter" == openshell ]]; then checks=(verify_openshell.py)
-    elif [[ "$adapter" == shadi ]]; then checks=(verify_shadi.py enforcement.py mcp_shadi.py)
     else checks=(verify.py enforcement.py sdk_events.py); fi
     for check in "${checks[@]}"; do NOA_ADAPTER="$adapter" "$python" "$demo_root/verification/$check" || qualification_status=$?; done
     if [[ "$qualification_status" == 0 ]]; then
@@ -309,10 +305,7 @@ case "$action" in
     fi
     exit "$qualification_status";;
   mcp-verify)
-    [[ "$adapter" == shadi ]] || { echo 'mcp-verify requires adapter=shadi' >&2; exit 2; }
-    audit_since="$("$python" -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')"
-    "$python" "$demo_root/verification/mcp_shadi.py"
-    qualify_audits "$audit_since";;
+    echo 'Docker MCP qualification is included in action=verify' >&2; exit 2;;
   test)
     mas="$(setting DEMO_MAS_IMAGE)"; mas="${mas:-ghcr.io/ioc-project/noa-trip-planner-a2a:latest}"
     docker build --pull --platform "$demo_platform" --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$demo_root/runtime"

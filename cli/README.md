@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # IoC Enforcement Proxy CLI
 
 Configure a multi-agent system (MAS) with the IoC Enforcement Proxy.
-Choose Envoy, SHADi or OpenShell on Docker Compose or Kubernetes, connect an
+Choose Envoy or OpenShell on Docker Compose or Kubernetes, connect an
 existing CF/SCOPE platform or deploy a managed stack, and optionally manage a
 Cognition Engine (CE).
 
@@ -85,7 +85,7 @@ Secrets. Dotenv files are parsed literally and are never evaluated as shell code
 
 | Setting | Choices |
 |---|---|
-| `adapter` | `envoy`, `shadi`, `openshell` |
+| `adapter` | `envoy`, `openshell` |
 | `infra` | `docker-compose`, `kubernetes` |
 | `kubernetes.provider` | `existing`, `minikube` |
 | `platform.mode` | `external`, `managed` |
@@ -143,7 +143,6 @@ deployments:
       values_file: proxy-values.yaml
 adapters:
   envoy: {}
-  shadi: {}
   openshell: {}
 ```
 
@@ -248,8 +247,7 @@ canonical identities and applies the bundled public proxy Helm chart against you
 existing workloads. Secret values belong in Kubernetes Secrets.
 
 Envoy requires a compatible Istio/CNI setup, telemetry provider and qualified
-release-bundle ConfigMap. SHADi requires qualified immutable host/verifier images
-and installation-owned trust. OpenShell requires a compatible containerd cluster
+release-bundle ConfigMap. OpenShell requires a compatible containerd cluster
 with Strict supplemental-groups support, installed Agent Sandbox and demonstrated
 CNI/NetworkPolicy enforcement. Supply digest-qualified OpenShell client and
 middleware images. Set `openshell.cniQualified` and
@@ -480,7 +478,7 @@ package and documentation publication are deferred.
 [Resource provenance](src/ioc_scaling/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track
 native main `ebc0fdd2d6e6809441d42dd265874c1fac314d0e`, including CFN-only audit and
-all three adapters. CF/SCOPE assets retain their recorded source lineage. Refresh
+both adapters. CF/SCOPE assets retain their recorded source lineage. Refresh
 assets deliberately and rerun packaging/rendering checks. Offline tests establish
 packaging and orchestration behavior; live image, cluster and enforcement
 qualification remains separate.

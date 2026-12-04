@@ -1,6 +1,10 @@
 # 0025 — The AgentBridge mediates with SLIM alone, and containment stays optional
 
-**Status:** Accepted — 2026-09-02. **Confirms [0010](0010-slim-mediation-endpoint-flavor.md)'s
+> **Retired - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) supersedes
+> this SHADi/SLIM implementation commitment. The rationale and dated evidence below
+> are historical, not current support or a postponed release. Envoy and OpenShell remain.
+
+**Status:** Superseded by [0051](0051-retire-shadi-flavor-for-oss.md) on 2026-12-03. Originally accepted — 2026-09-02. **Confirms [0010](0010-slim-mediation-endpoint-flavor.md)'s
 mediation argument against SLIM's shipped implementation** rather than against its documentation, and
 **confirms [0022](0022-an-optional-containment-layer-beside-the-agentbridge.md)'s optionality with
 evidence** — the containment layer stays **off by default** and the AgentBridge is complete without
@@ -87,7 +91,7 @@ intact.
   work as; the "need not participate" framing is retired. For our purposes this is good news, because
   the hub topology *wants* the moderator to read payloads.
 - **The AgentBridge's non-bypassability drops from an assertion to a contingency, and that is filed
-  rather than buried (`-t5u`).** [`../specs/slim-mediation.md`](../specs/slim-mediation.md) says
+  rather than buried (`-t5u`).** [`../specs/slim-mediation.md`](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md) says
   enforcement holds *"because the SLIM control plane refuses the alternative"*, and
   [`../architecture.md`](../architecture.md) rates the lead flavor **Strong**. Both need the controller
   to own who may subscribe to what — and `agntcy/slim` issue #1554 says the opposite of the current

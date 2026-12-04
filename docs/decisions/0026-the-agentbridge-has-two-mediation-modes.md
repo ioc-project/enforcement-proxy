@@ -1,6 +1,10 @@
 # 0026 — The AgentBridge has two mediation modes: the relay ships in December, the Hosted AgentBridge comes after
 
-**Status:** Accepted — 2026-09-02. **Adds a mode, not a flavor** — the six-flavor set in
+> **Retired - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md) supersedes
+> this SHADi/SLIM implementation commitment. The rationale and dated evidence below
+> are historical, not current support or a postponed release. Envoy and OpenShell remain.
+
+**Status:** Superseded by [0051](0051-retire-shadi-flavor-for-oss.md) on 2026-12-03. Originally accepted — 2026-09-02. **Adds a mode, not a flavor** — the six-flavor set in
 [0007](0007-deployment-flavors.md) is unchanged, and [0021](0021-the-mediation-adapter-is-the-only-per-flavor-component.md)'s
 **three** mediation adapters stay three. Extends the AgentBridge that 0021 named, on the verification
 [0025](0025-the-agentbridge-mediates-with-slim-alone.md) supplied. **Not in December** — the bar
@@ -64,7 +68,7 @@ What does not exist is the seam. Verified in `agntcy/shadi` (Apache-2.0):
   `agntcy/slim` is tonic/tower transport middleware — where the payload is already ciphertext — or
   Helm hooks, or codegen. `crates/session/src/traits.rs`'s `MessageHandler` is the right *shape*, and
   `missing_acks_for` / `participants_list` are precisely the L9 acknowledgement primitives
-  [`../specs/slim-mediation.md`](../specs/slim-mediation.md) needs. But every concrete layer sits in a
+  [`../specs/slim-mediation.md`](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/specs/slim-mediation.md) needs. But every concrete layer sits in a
   private module and the stack is assembled internally by `SessionBuilder`, with no registration API.
 
 So the shape is sound and the mechanism is absent. That is a target, not a deliverable.

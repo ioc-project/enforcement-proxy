@@ -9,7 +9,7 @@ The controller owns automatic adapter setup for exact workload references in its
 configured namespace scope. Set a stable `operator.installationID`,
 `operator.workloadNamespaces` and controlled `operator.runtime` CF connection and audit-queue settings.
 Envoy additionally needs qualified `operator.release.bundleConfigMap` and existing
-`operator.istio.telemetryProvider`; native SHADi does not. External transport trust
+`operator.istio.telemetryProvider`. External transport trust
 remains an installation requirement.
 
 Kubernetes leader election is scoped to `INSTALLATION_ID` inside the operator
@@ -96,23 +96,12 @@ kubectl -n "$WORKLOAD_NAMESPACE" annotate mediationbinding "$BINDING" \
 ```
 
 Never bulk-assign unknown bindings or overwrite another owner's annotation.
-Unresolved bindings remain fenced; recover their ownership before resuming. A
-matching unmarked legacy SHADi binding blocks creation of a new binding, even if
-the identity ConfigMap has been recreated with a different UID. Verify and annotate
-the original binding first so reconciliation can reuse it and rotate its credentials.
-
-Native SHADi also requires `operator.runtime.SHADI_HOST_IMAGE`,
-`SHADI_MCP_HOST_IMAGE` and `SHADI_VERIFIER_IMAGE`. Supply qualified immutable
-`repository@sha256:<digest>` references for the trusted A2A host, native MCP host
-and Go verifier respectively. These installation-wide inputs are deliberately
-empty in the chart; missing or mutable references keep bindings inactive with
-`SHADiRequiresQualifiedImmutableImages`. The operator image carries the pinned
-identity helper; there is no per-MAS host registry to author.
+Unresolved bindings remain fenced; recover their ownership before resuming.
 
 `operator.identities` maps protected ConfigMap names to entries containing:
 
 - `namespace`: one selected workload namespace.
-- `adapter`: `envoy`, `shadi` or enabled `openshell`.
+- `adapter`: `envoy` or enabled `openshell`.
 - `identity`: literal shared canonical identity YAML/JSON.
 
 The chart labels each object `ioc.cisco.com/identity-config: "true"` and preserves
@@ -355,7 +344,5 @@ New Envoy release bundles require `nodeGuardImage` and the installation's public
 namespaces, with an existing signing Secret and exact CNI conflist. The generated trusted
 helper requires NET_ADMIN; application containers do not receive it. Use the qualified proxy
 derivative so Istio validation dispatches normally and runtime proxy starts under the supervisor.
-Native SHADi also requires runtime `IOC_NODE_GUARD_IMAGE` and `IOC_NODE_GUARD_PUBLIC_KEY`;
-its application UID must differ from host UID 65532 and networking is IPC-only. Direct providers
-and application HTTP exporters require explicit trusted mediation. See [installation and evidence](../../node-guard/README.md).
+See [installation and evidence](../../node-guard/README.md).
 These prerequisites are not retroactively qualified by the historical campaigns above.

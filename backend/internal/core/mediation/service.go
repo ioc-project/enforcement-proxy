@@ -36,7 +36,7 @@ type Metadata struct {
 	// arrived on. Required on every submit from every flavor (ADR 0031).
 	Transport string
 	// Extra carries any further registered keys the adapter resolves, such as
-	// SLIM addressing. Keys not in the contract registry are refused by the CF
+	// Observe correlation. Keys not in the contract registry are refused by the CF
 	// client rather than dropped.
 	Extra map[string]string
 }

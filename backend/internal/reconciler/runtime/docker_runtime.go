@@ -264,7 +264,7 @@ func (d *DockerRuntime) composeArgs(override string, inheritance ...string) ([]s
 	if !contract.ServiceName(d.Setup.Project) || !filepath.IsAbs(d.Setup.ProjectDirectory) || len(d.Setup.Files) == 0 {
 		return nil, errors.New("complete scoped Compose installation required")
 	}
-	if d.Setup.Adapter != "envoy" && d.Setup.Adapter != "shadi" && d.Setup.Adapter != "openshell" {
+	if d.Setup.Adapter != "envoy" && d.Setup.Adapter != "openshell" {
 		return nil, errors.New("explicit adapter profile required")
 	}
 	args := []string{"compose", "--project-name", d.Setup.Project, "--project-directory", d.Setup.ProjectDirectory, "--profile", d.Setup.Adapter}
@@ -360,9 +360,6 @@ func (d *DockerRuntime) Verify(ctx context.Context, plan planmodel.HTTPPlan) (st
 			return "", err
 		}
 	}
-	if plan.SHADi != nil {
-		return d.VerifySHADi(ctx, plan)
-	}
 	return d.verifyApplied(ctx, plan)
 }
 
@@ -424,9 +421,6 @@ func (d *DockerRuntime) verifyApplied(ctx context.Context, plan planmodel.HTTPPl
 	}
 	slices.Sort(ids)
 	format := observation.InspectFormat(d.Setup.GatewayService)
-	if plan.SHADi != nil {
-		format = observation.InspectFormat(d.Setup.GatewayService, contract.SortedNames(plan.SHADi.Hosts)...)
-	}
 	args := append([]string{"container", "inspect", "--format", format}, ids...)
 	raw, err := d.Execute(ctx, "inspect applied Compose services", d.replicaObservationTimeout(), args...)
 	if err != nil {
@@ -549,9 +543,6 @@ func (d *DockerRuntime) verifyContainer(item observation.Inspection, plan planmo
 		if err := verifyReplicaProcessTmpfs(item); err != nil {
 			return err
 		}
-	}
-	if plan.SHADi != nil {
-		return d.verifySHADiContainer(item, plan)
 	}
 	want := plan.Workloads[item.Service]
 	if item.Service == d.Setup.GatewayService {
@@ -686,14 +677,9 @@ func (d *DockerRuntime) ResolveReplicaMetadata(ctx context.Context, ids declarat
 		service := strings.SplitN(identity.Reference, "/service:", 2)[1]
 		selected[service] = true
 		applications[service] = true
-		value, ok := model.Services[service]
+		_, ok := model.Services[service]
 		if !ok {
 			return model, errors.New("declared application is absent")
-		}
-		for _, key := range []string{"SHADI_HOST_SERVICE", "SHADI_RECEIVER_SERVICE", "SHADI_MCP_HOST_SERVICE"} {
-			if name := value.Environment[key]; name != "" {
-				selected[name] = true
-			}
 		}
 	}
 	// Include only the declared dependency closure, including shared network

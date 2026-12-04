@@ -104,12 +104,12 @@ class NativeLifecycleTest(unittest.TestCase):
         ids = canonical(driver)
         original = deepcopy(ids)
         events = []
-        env = {'DEMO_ADAPTER': 'shadi', 'DEMO_BOOTSTRAP': 'no'}
+        env = {'DEMO_ADAPTER': 'envoy', 'DEMO_BOOTSTRAP': 'no'}
         owner = Path('/owner/canonical-identities.yaml')
         def prepare(*args):
             events.append('retire-old-generation')
             self.assertEqual(args[1], original)
-            self.assertEqual(args[2], 'shadi')
+            self.assertEqual(args[2], 'envoy')
         def install(*args, **kwargs):
             events.append('full-release-update')
             self.assertEqual(events[0], 'retire-old-generation')
@@ -119,6 +119,8 @@ class NativeLifecycleTest(unittest.TestCase):
                 mock.patch.object(driver.image_manager, 'prepare'), \
                 mock.patch.object(driver.image_manager, 'load', return_value={}), \
                 mock.patch.object(driver, 'namespaces'), mock.patch.object(driver, 'credentials'), \
+                mock.patch.object(driver.helm_deploy, 'install_istio'), \
+                mock.patch.object(driver.qualification, 'ensure'), \
                 mock.patch.object(driver.adapter_transition, 'prepare', side_effect=prepare) as retirement, \
                 mock.patch.object(driver, 'install', side_effect=install), \
                 mock.patch.object(driver.cf_platform, 'initialize'), \
@@ -136,10 +138,12 @@ class NativeLifecycleTest(unittest.TestCase):
                 mock.patch.object(driver.image_manager, 'prepare'), \
                 mock.patch.object(driver.image_manager, 'load', return_value={}), \
                 mock.patch.object(driver, 'namespaces'), mock.patch.object(driver, 'credentials'), \
+                mock.patch.object(driver.helm_deploy, 'install_istio'), \
+                mock.patch.object(driver.qualification, 'ensure'), \
                 mock.patch.object(driver.adapter_transition, 'prepare', side_effect=ValueError('owner mismatch')), \
                 mock.patch.object(driver, 'install') as install:
             with self.assertRaisesRegex(ValueError, 'owner mismatch'):
-                driver.up(cluster, {'DEMO_ADAPTER': 'shadi'}, canonical(driver), Path('/owner/identities.yaml'))
+                driver.up(cluster, {'DEMO_ADAPTER': 'envoy'}, canonical(driver), Path('/owner/identities.yaml'))
         install.assert_not_called()
 
     def test_envoy_install_discovers_actual_api_egress_without_mutating_input_values(self):
@@ -152,9 +156,9 @@ class NativeLifecycleTest(unittest.TestCase):
         cluster.kubectl.side_effect = [json.dumps(service), json.dumps(slices)]
         with mock.patch.object(driver.settings, 'enforcement_selection', return_value=('pull', {})):
             values = driver.chart_values.values(env={'DEMO_ADAPTER': 'envoy'}, activate=False)
-            shadi = driver.chart_values.values(env={'DEMO_ADAPTER': 'shadi'}, activate=False)
+            openshell = driver.chart_values.values(env={'DEMO_ADAPTER': 'openshell'}, activate=False)
         self.assertTrue(values['protectedLocal'])
-        self.assertFalse(shadi['protectedLocal'])
+        self.assertFalse(openshell['protectedLocal'])
         before = deepcopy(values)
         rendered = []
         def render(command, **kwargs):

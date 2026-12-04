@@ -39,10 +39,9 @@ enforcement. Production CFN/CE compatibility and transport/packaging qualificati
 **Accepted delivery:** working prototype and demo on **2026-12-15** under [ADR 0045](decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md):
 Sidecar (Kubernetes/Envoy through explicit manifests), an OpenShell supervisor-middleware adapter that
 replaces the proxy-owned supervisor, and AgentBridge A2A/MCP over HTTP/1.x running in OpenShell
-sandboxes. Initial outcomes are allow/block. SHADi sender authorization over direct SLIM (ADR 0041) is
-postponed to a later release: A2A is done, and MCP support is in progress with the SHADi maintainers
-but needs more time than December allows. Its code stays on main without a release claim. The experimental native MCP sender and group channels follow SHADi.
-The first integration demo was A2A only.
+sandboxes. Initial outcomes are allow/block. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md)
+removes SHADi and its native MCP/SLIM sender from OSS instead of retaining a later-release
+flavor. Only Envoy and OpenShell are supported; removed selections fail explicitly.
 
 Full tracing and modify/inject are deferred. Trace identity stays in enforcement/audit; ADR 0030
 requires traceparent propagation in the Envoy composition. These are not claims of CF trace export.
@@ -61,8 +60,8 @@ lookup, TLS/CONNECT interception, general bypass prevention and unimplemented tr
 A deterministic external CE is a disclosed integration fixture under ADR 0034.
 
 “All configured traffic” is bounded by the supported transport, direction, visible payload and
-actual interception path. An unmatched route, opaque HTTPS or a different SLIM node is not
-silently counted as covered. Agent-to-LLM HTTPS is outside the AgentBridge boundary. OpenShell
+actual interception path. An unmatched route, opaque HTTPS or unsupported transport is not
+silently counted as covered. OpenShell
 coverage is limited to HTTP/1.x requests its supervisor terminates, parses and selects for middleware;
 HTTP/2/gRPC (including SLIM), WebSocket frames, `tls: skip` and opaque TLS are excluded. Containment
 constrains reach but does not mediate or add to the coverage numerator.
@@ -72,9 +71,8 @@ under ADR 0036. On 2026-10-28 Rafael confirmed pre-decision evidence and exact c
 binding as proven (`2my.4`, `3aam` closed). Production release qualification remains separate;
 ADR 0033 is superseded by ADR 0036 (recorded 2026-10-29). Direct CFN delivery is best effort,
 not guaranteed complete durable evidence.
-ADR 0041 replaces the former MLS-terminating relay with trusted sender hosts. ADR 0039 records
-the historical relay trade; SHADi sender identity, credential custody and MLS guarantees still
-need deployment qualification before its later release.
+Historical relay and sender-host decisions remain in ADRs 0039/0041, retired by ADR 0051;
+they establish no current transport support or production guarantee.
 
 ## Ideal Customer Profile (ICP)
 
@@ -97,7 +95,7 @@ validation is claimed, and NOA, a modified white-box sample, does not show third
 
 | Metric | Definition and target | Scope / status |
 |---|---|---|
-| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | MAS-Lab is the validation venue (ADR 0040); NOA replaces the historical SRE scenario (`58t.1` closed). The lab run and MCP/Envoy HTTP item sets remain owed by M8; reported per flavor/protocol (Envoy HTTP; OpenShell A2A/MCP over HTTP/1.x); excludes SHADi/SLIM, groups/hosted mode, HTTP/2, opaque HTTPS and unmatched routes |
+| Mediation coverage | 100% of independently enumerated supported/configured test items enter mediation; report decision failures separately | MAS-Lab is the validation venue (ADR 0040); NOA replaces the historical SRE scenario (`58t.1` closed). The lab run and MCP/Envoy HTTP item sets remain owed by M8; reported per flavor/protocol (Envoy HTTP; OpenShell A2A/MCP over HTTP/1.x); excludes non-HTTP transports and group mediation, HTTP/2, opaque HTTPS and unmatched routes |
 | Disposition fidelity | 100% of supported returned allow/block dispositions applied correctly; zero upstream calls for denied items | Independently instrument upstream; audit alone is insufficient |
 | Decision timing | Report CF `GetDisposition` wait separately from local processing and end-to-end duration | Rafael accepted the proxy-local latency concern as resolved on 2026-10-28 (`bpj`, `2my.6` closed); no new isolated measurement is claimed. KPI targets remain `j5d`; a timeout is not a percentile SLO |
 | Evidence completeness in acceptance runs | Expected final records queryable, no duplicates, zero observed drops for the controlled run | Release validation, not a crash-durability guarantee |
@@ -114,7 +112,7 @@ Trace completeness in CF and modify/inject fidelity left the dated prototype und
 0013. They remain future targets. The earlier eBPF propagation delivery was retired by ADR 0018.
 The supervisor and automatic injection left December under ADR 0035; explicit Kubernetes
 manifests now satisfy the deployment requirement. ADR 0045 replaces the proxy-owned supervisor with
-OpenShell and moves SHADi sender authorization to a later release. No historical commitment is silently deleted; the ADRs retain the rationale and dates.
+OpenShell. ADR 0051 subsequently removes the SHADi flavor from OSS. No historical commitment is silently deleted; the ADRs retain the rationale and dates.
 
 ## Blast Radius
 
@@ -123,14 +121,14 @@ availability; fail-open must be explicit and auditable. Audit capture can contai
 so bounds/redaction and access control matter. The NOA demos additionally install a scoped
 namespace eBPF MCP ingress guard; it provides packet isolation, not CF policy decisions or tracing. Evidence loss and uncovered routes limit claims.
 The OpenShell supervisor proxy and our middleware receive raw request content, so both are trusted
-components and middleware transport must be authenticated and encrypted. Postponed SHADi sender hosts
-handle application plaintext and credentials; identity/MLS and isolation guarantees require deployment evidence. Historical relay termination is recorded in ADR 0039.
+components and middleware transport must be authenticated and encrypted. Identity and isolation
+guarantees require deployment evidence. Historical relay termination is recorded in ADR 0039.
 
 ## Optionality
 
-Retain the shared Go core, Go/Envoy filter, OpenShell middleware adapter and the Rust SHADi sender
-hosts for their later release. Optional containment
-adds no mediation coverage. Hosted mode, Cilium, SDK, group mediation and richer dispositions remain
+Retain the shared Go core, Go/Envoy filter, OpenShell middleware adapter and independent
+Envoy Wasm extension. Containment adds no mediation coverage. Cilium, SDK, group mediation
+and richer dispositions remain
 separate investments. Scope changes require an accepted ADR and corresponding Beads/KPI update.
 
 ## Outcome / Exit Condition

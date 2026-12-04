@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0
 |---|---|
 | `controller` | Reconcile entry point, request observation, adapter orchestration, transitions and retirement. |
 | `controller/tests/{canonical,openshell,ownership,audit,kubernetes}` | Public entry-point tests grouped by lifecycle/adapter concern, with shared fixtures in `tests/internal/fixture`. |
-| `controller/activation` | Fresh authoritative observation contract, bounded grants and SHADi activation publication. |
+| `controller/activation` | Fresh authoritative observation contract and bounded activation grants. |
 | `controller/status`, `controller/status/tests` | Binding condition publication, bounded diagnostic text, Events and reconciliation metrics. |
 | `controller/watches`, `controller/watches/tests` | Scoped authoritative request mapping, binding predicates and event-routing tests. |
 | `probe` | Fixed native Pod commands and per-reconciliation observation caching with bounded validity. |
@@ -26,9 +26,6 @@ SPDX-License-Identifier: Apache-2.0
 | `envoy/participants` | Transitive native participant and endpoint barrier evaluated from an explicit topology plan. |
 | `envoy/discovery` | Read-only native Deployment/Service discovery and loopback MCP integration. |
 | `envoy/install/tests`, `envoy/qualification/tests`, `envoy/discovery/tests` | Public installation, qualification and discovery tests. |
-| `shadi` | Credential protocol, Pod projections and execution comparisons. |
-| `shadi/runtime` | Native topology, artifact/credential storage, Pod qualification, resource application and custody cleanup. |
-| `shadi/tests`, `shadi/runtime/tests` | Public credential/execution and runtime tests. |
 | `openshell` | PKI/trust, gateway configuration, Kubernetes templates and API-default comparisons. |
 | `openshell/native` | Fixed CLI transport, sandbox inventory and physical Kubernetes qualification. |
 | `openshell/state` | Protected native receipt schema and persistence. |
@@ -42,6 +39,12 @@ The controller supplies itself as `client.Reader`/`client.Client`, preserving it
 `Get`/`List` behavior. Runtime mutation receives one revocation callback; the controller retains
 the activation writer and passes the original transition phase. Authoritative `APIReader` and
 clock dependencies retain their existing defaults.
+
+Canonical inputs must select `envoy` or `openshell`; unsupported values are rejected
+before resource mutation. Legacy SHADi bindings are migration tombstones, not Envoy
+bindings: explicit retirement or migration is required before this operator can
+reconcile their source again. Their grants are not renewed and their resources and
+finalizers are retained. A foreign installation's bindings remain untouched.
 
 All tests live in `tests/` child directories and import their owning production package.
 Controller scenarios exercise `Reconcile`; component scenarios supply explicit clients,

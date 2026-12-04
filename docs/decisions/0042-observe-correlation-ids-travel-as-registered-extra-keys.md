@@ -1,5 +1,10 @@
 # 0042 - Observe correlation IDs travel as registered `extra` keys
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted - 2026-10-14, by Rafael Silva. The registry is ours to allocate, so no CF team
 approval is required; CEs must ignore keys they do not recognize (0031).
 **Amends:** [0031](0031-slim-addressing-travels-as-registered-extra-keys.md) by allocating three keys.

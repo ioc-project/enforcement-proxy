@@ -1,5 +1,10 @@
 # 0023 — The AgentBridge is the default flavor and December's lead deliverable
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-08-31. **Re-targets the flavor sequencing** set on 2026-07-30 and
 re-targeted on 2026-08-14 by
 [0016](0016-december-carries-three-flavors-and-the-ebpf-trace-path.md) — December still carries

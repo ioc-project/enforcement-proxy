@@ -1,5 +1,10 @@
 # 0043 — Select audit persistence destinations through backend settings
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-10-19, by Rafael Silva, with direction to implement the backend.
 Implementation updated 2026-11-05: backend settings and CF-owned gRPC forwarding are implemented in source.
 **Amends:** [0029](0029-the-audit-journal-is-an-rpc-not-a-shared-database.md)'s

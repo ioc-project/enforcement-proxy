@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-from canonical_controller_e2e import ROOT, atomic_environment, atomic_json, state_reader, stop_test_controller
+from canonical_controller_e2e import ROOT, atomic_environment, atomic_json, remove_test_networks, state_reader, stop_test_controller
 from composed_envoy_e2e import docker
 
 
@@ -39,7 +39,6 @@ def wait(check, label, timeout=240):
             return result
         time.sleep(.25)
     raise RuntimeError('timed out waiting for ' + label)
-
 
 
 def fresh_state(reader, directory):
@@ -65,6 +64,8 @@ def audit_ready(installation, trace):
 
 class Installation:
     def __init__(self, master, state_root, label, adapter, images, output):
+        if adapter != 'envoy':
+            raise ValueError('canonical MCP qualification supports only envoy')
         self.project = 'ioc-mcp-' + label + '-' + secrets.token_hex(5)
         self.directory = master / label
         self.directory.mkdir()
@@ -91,23 +92,9 @@ class Installation:
         caller = {'image': images['app'], 'environment': {'A2A_HTTP_URLS': json.dumps({'peer': 'http://peer:8080/agent-execute'}), 'MCP_SERVER_URL': 'http://tools:8080/mcp'}}
         self.application = {'services': {'caller': caller, 'peer': {'image': images['app']}, 'tools': {'image': images['app'], 'ports': ['127.0.0.1::8080']},
             'fixture': {'image': images['app'], 'ports': ['127.0.0.1::8080']}}}
-        gateway = 'envoy' if adapter == 'envoy' else 'agentbridge'
+        gateway = 'envoy'
         self.application['services'][gateway] = {'depends_on': {'fixture': {'condition': 'service_started'}}}
-        if adapter == 'envoy':
-            self.environment.update(SIDECAR_IMAGE=images['sidecar'], TRACEPARENT_WASM_IMAGE=images['wasm'])
-        else:
-            self.environment.update(SHADI_VERIFIER_IMAGE=images['verifier'], SHADI_HOST_IMAGE=images['host'], SLIM_MCP_HOST_IMAGE=images['mcp'])
-            caller['environment'].update(SHADI_HOST_SERVICE='caller-host', SHADI_MCP_HOST_SERVICE='caller-native', SHADI_MCP_TOOLS='["calculate"]', MCP_NATIVE_SOCKET='/run/mcp/mcp.sock')
-            caller['volumes'] = ['caller-ipc:/run/host', 'caller-mcp:/run/mcp']
-            caller['depends_on'] = {name: {'condition': 'service_started'} for name in ('caller-host', 'caller-native')}
-            self.application['volumes'] = {'caller-ipc': {}, 'caller-mcp': {}}
-            self.application['services']['peer']['environment'] = {'SHADI_HOST_SERVICE': 'peer-host'}
-            self.application['services']['tools']['environment'] = {'SHADI_MCP_HOST_SERVICE': 'tools-native'}
-            self.application['services'].update({
-                'caller-host': {'image': images['host'], 'environment': {'HOST_ROLE': 'ingress'}, 'volumes': ['caller-ipc:/run/host']},
-                'peer-host': {'image': images['host'], 'environment': {'HOST_ROLE': 'http-executor', 'HOST_EXECUTOR_URL': 'http://peer:8080/agent-execute'}},
-                'caller-native': {'image': images['mcp'], 'environment': {'MCP_ROLE': 'client'}, 'volumes': ['caller-mcp:/run/host']},
-                'tools-native': {'image': images['mcp'], 'environment': {'MCP_ROLE': 'server'}}})
+        self.environment.update(SIDECAR_IMAGE=images['sidecar'], TRACEPARENT_WASM_IMAGE=images['wasm'])
         self.save()
 
     def save(self):
@@ -194,7 +181,7 @@ class Installation:
         for key in ('mas_id', 'source_agent_id', 'destination_agent_id'):
             assert observed[0][key] == expected[key], (key, observed)
         assert observed[0]['extra']['ioc.item.kind'] == 'tool_call', observed
-        assert observed[0]['extra']['ioc.transport'] == ('http' if self.adapter == 'envoy' else 'slim'), observed
+        assert observed[0]['extra']['ioc.transport'] == 'http', observed
         assert self.effects() - before == (1 if action == 'allow' else 0), 'actual MCP tool effect disagrees with CF disposition'
         if action == 'allow':
             result = response['response']['result']
@@ -204,7 +191,7 @@ class Installation:
         if not expect_audit:
             return {'trace_id': trace, 'decision': action, 'cfn_audit_unavailable': True, 'effects_delta': self.effects() - before}
         records = wait(lambda: (values if (values := self.audit(trace)) and
-            (len(values) >= 2 if self.adapter == 'shadi' else any(value.get('appliedOutcome') for value in values)) else None), 'final canonical MCP audit', 30)
+            (any(value.get('appliedOutcome') for value in values)) else None), 'final canonical MCP audit', 30)
         for record in records:
             assert record['masId'] == expected['mas_id'] and record['sourceAgentId'] == expected['source_agent_id'] and record['destinationAgentId'] == expected['destination_agent_id'], record
         finals = [value for value in records if value.get('appliedOutcome') in ('APPLIED_OUTCOME_ALLOWED', 'APPLIED_OUTCOME_BLOCKED')]
@@ -216,13 +203,6 @@ class Installation:
         self.identities['workloads'] = self.identities['workloads'][:2]
         caller = self.application['services']['caller']
         caller['environment'].pop('MCP_SERVER_URL')
-        if self.adapter == 'shadi':
-            for key in ('SHADI_MCP_HOST_SERVICE', 'SHADI_MCP_TOOLS', 'MCP_NATIVE_SOCKET'):
-                caller['environment'].pop(key)
-            caller['volumes'] = ['caller-ipc:/run/host']
-            caller['depends_on'].pop('caller-native')
-            for name in ('caller-native', 'tools-native'):
-                self.application['services'].pop(name)
         self.application['services'].pop('tools')
         self.save()
 
@@ -235,23 +215,21 @@ class Installation:
         compose = ['docker', 'compose', '--project-name', self.project, '--project-directory', str(self.application_directory),
             '--env-file', str(self.environment_file), '-f', str(self.application_file), '-f', str(ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml'), '--profile', self.adapter]
         subprocess.run([*compose, 'down', '--remove-orphans', '--volumes'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        remove_test_networks(self.project)
 
 
 def images_from_environment(adapter):
+    if adapter != 'envoy':
+        raise ValueError('canonical MCP qualification supports only envoy')
     images = {'app': os.environ.get('CONTROLLER_APPLICATION_IMAGE', 'ioc-controller-application:integration'),
               'operator': os.environ.get('CONTROLLER_OPERATOR_DOCKER_IMAGE', 'ioc-operator-docker:dev')}
-    if adapter == 'envoy':
-        images.update(sidecar=os.environ.get('COMPOSED_SIDECAR_IMAGE', 'ioc-composed-sidecar:integration'), wasm=os.environ.get('COMPOSED_WASM_IMAGE', 'ioc-composed-wasm:integration'))
-    else:
-        images.update(host=os.environ.get('SHADI_TEST_HOST_IMAGE', 'ioc-enforcement-shadi-host:dev'),
-            verifier=os.environ.get('SHADI_TEST_VERIFIER_IMAGE', 'ioc-enforcement-shadi-verifier:dev'),
-            mcp=os.environ.get('SLIM_MCP_HOST_IMAGE', 'ioc-enforcement-slim-mcp-host:dev'))
+    images.update(sidecar=os.environ.get('COMPOSED_SIDECAR_IMAGE', 'ioc-composed-sidecar:integration'), wasm=os.environ.get('COMPOSED_WASM_IMAGE', 'ioc-composed-wasm:integration'))
     return images
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--adapter', choices=('envoy', 'shadi'), required=True)
+    parser.add_argument('--adapter', choices=('envoy',), required=True)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     output = (args.output or ROOT / 'integration-results' / ('canonical-mcp-' + args.adapter)).resolve()
@@ -295,14 +273,9 @@ def main():
             references_before_revocation = len(first.references())
             first.identity_file.write_text('{invalid owner identity')
             wait(lambda: first.reader.read_json(first.generated / 'control/control.json')['revoked'], 'invalid first leaf revoked', 30)
-            if args.adapter == 'envoy':
-                # Physical Envoy containment stops compromised/invalid members;
-                # absence of a running process is the enforced deny result.
-                wait(lambda: all(docker('inspect', '--format', '{{.State.Running}}', cid) == 'false'
-                                 for cid in fenced_ids), 'invalid Envoy membership processes stopped', 30)
-                assert len(first.references()) == references_before_revocation, 'revoked processes emitted CF requests'
-            else:
-                report['calls'].append(first.call('allow', local_block=True))
+            wait(lambda: all(docker('inspect', '--format', '{{.State.Running}}', cid) == 'false'
+                             for cid in fenced_ids), 'invalid Envoy membership processes stopped', 30)
+            assert len(first.references()) == references_before_revocation, 'revoked processes emitted CF requests'
             report['calls'].append(second.call('allow'))
             time.sleep(7)
             assert second.active()['generation'] == baseline_b['generation'], 'unrelated invalid leaf rolled healthy MAS'
@@ -328,12 +301,9 @@ def main():
             first.remove_mcp()
             a = first.changed(a)
             assert not docker('ps', '-q', '--filter', 'label=com.docker.compose.project=' + first.project, '--filter', 'label=com.docker.compose.service=tools'), 'removed MCP backend still running'
-            if args.adapter == 'shadi':
-                for service in ('caller-native', 'tools-native'):
-                    assert not docker('ps', '-q', '--filter', 'label=com.docker.compose.project=' + first.project, '--filter', 'label=com.docker.compose.service=' + service), 'removed native MCP host still running'
             report['calls'].append(second.call('allow'))
             assert second.active()['generation'] == baseline_b['generation'], 'first MAS lifecycle altered unrelated MAS generation'
-            report['cases'].append('partial MCP membership/connection removal retires backend and native hosts, unrelated MAS remains active')
+            report['cases'].append('partial MCP membership/connection removal retires backend, unrelated MAS remains active')
             first.invoke('down')
             assert len(second.reader.manifest()['deployments']) == 1 and second.active(), 'scoped down retired unrelated MAS'
             report['calls'].append(second.call('allow'))

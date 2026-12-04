@@ -10,13 +10,11 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	common "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
-	statusreport "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/status"
 	envoydiscovery "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/envoy/discovery"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
@@ -109,24 +107,4 @@ func (r *Writer) Write(ctx context.Context, b *unstructured.Unstructured, pods m
 	}
 	_ = unstructured.SetNestedField(b.Object, time.Now().UTC().Format(time.RFC3339Nano), "status", "observedAt")
 	return r.Status().Patch(ctx, b, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
-}
-
-func (r *Writer) SHADi(ctx context.Context, source *corev1.ConfigMap, binding *unstructured.Unstructured, pods map[string][]string, revoked bool, phase string, expiry ...time.Time) error {
-	if err := r.Write(ctx, binding, pods, revoked, phase, expiry...); err != nil {
-		return err
-	}
-	qualified := phase == "Active" && !revoked && len(pods) > 0
-	reason := "AwaitingSHADiPhysicalQualification"
-	if qualified {
-		reason = "VerifiedSHADiGeneration"
-	}
-	// These calls follow staging of the generated configuration. Physical
-	// qualification is reported only after the fresh grant was published;
-	// SHADi CFN audit reachability has no probe here. Replace prior failure
-	// diagnostics with an explicit unknown observation for this generation.
-	audit := metav1.Condition{Type: "AuditCFNReachable", Status: metav1.ConditionUnknown, Reason: "SHADiAuditReachabilityNotObserved", Message: "The SHADi controller does not probe CFN audit reachability."}
-	if err := (&statusreport.Reporter{Client: r.Client}).Conditions(ctx, binding, map[string]bool{"ProfileResolved": true, "DeploymentPatched": true, "ProxyReady": qualified, "Qualified": qualified}, reason, audit); err != nil {
-		return err
-	}
-	return statusreport.Identity(ctx, r.Client, source, phase, reason)
 }

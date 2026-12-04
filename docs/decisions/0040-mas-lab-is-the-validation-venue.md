@@ -1,5 +1,10 @@
 # 0040 — MAS-Lab is the validation venue, and NOA is the design-partner use case
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific scope below. Its dated rationale/evidence remains
+> historical; the supported adapters are Envoy and OpenShell. Other decisions in this
+> record are unchanged except where separately amended.
+
 > Current scenario clarification — 2026-10-28: Rafael accepted NOA as the reference
 > scenario and closed `58t.1`. The SRE-scenario references below describe the earlier plan.
 > MAS-Lab remains the validation venue; its run and protocol KPI reporting remain pending

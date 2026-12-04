@@ -9,7 +9,7 @@ and [ADR 0049](../decisions/0049-native-node-guard-and-proxy-startup-fencing.md)
 for protected-route and native process-start containment. Earlier live campaigns do not
 qualify the new protected profile; its dated controls have separate evidence.
 The shared `ioc-operator` now has Docker/Compose and Kubernetes reconciliation paths for
-Envoy/sidecar, SHADi and experimental native OpenShell. Code, offline validation and live qualification are separate evidence;
+Envoy/sidecar and experimental native OpenShell. Code, offline validation and live qualification are separate evidence;
 Beads `lqyw` tracks the runtime acceptance matrix.
 
 **Docker OpenShell on main - 2026-11-09:** Docker `RUNTIME_ADAPTER=openshell` uses
@@ -100,8 +100,8 @@ OpenShell currently requires one replica per MCP service because its TCP ingress
 no MCP session affinity; other adapters retain their existing replica behavior.
 
 Kubernetes discovers exact workload owners, Services, EndpointSlices and Pods. It propagates the
-identity envelope, generates profiles and qualified per-Pod bindings, and stages trusted SHADi
-hosts, native Istio integration or OpenShell sandboxes according to the selected adapter. Runtime gates recheck the
+identity envelope, generates profiles and qualified per-Pod bindings, and stages
+native Istio integration or OpenShell sandboxes according to the selected adapter. Runtime gates recheck the
 current generation before CF and immediately before releasing an ALLOW. Leases expire within
 30 seconds of lost authoritative observation. Audit delivery health is reported separately and
 never gates enforcement. Live Docker and Minikube acceptance must be recorded for the rebuilt
@@ -126,7 +126,7 @@ authentication and NetworkPolicy still apply. The NOA demo declares only its cal
 
 Updated 2026-11-09. The Docker OpenShell profile uses the canonical identity and reconciliation
 model described in [ADR 0044](../decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
-The Docker NOA demo accepts one complete canonical Envoy/SHADi YAML for all three adapters.
+The Docker NOA demo accepts one complete canonical identity YAML for both adapters.
 An internal `identity_projection` maps exact canonical `workload_ref` values to native Compose
 references; an empty target explicitly omits a routing-only caller. It must cover every declared
 workload, remain in the same project and produce unique target references. It never changes IDs
@@ -158,18 +158,18 @@ in that repository were modified by this implementation.
 | Input/output | Required behavior |
 |---|---|
 | `RUNTIME_IDENTITY_FILE`, `DEMO_CANONICAL_IDENTITY_FILE` | Same absolute canonical owner YAML/JSON for every adapter; no frozen OpenShell identity file. |
-| `RUNTIME_IDENTITY_PROJECTION` | Generated JSON map, canonical scoped ref to native scoped ref; `{}` for Envoy/SHADi. NOA maps moderator to `noa`, omits caller `noa`, and preserves specialist/MCP refs. No IDs or routes in this map. |
+| `RUNTIME_IDENTITY_PROJECTION` | Generated JSON map, canonical scoped ref to native scoped ref; `{}` for Envoy. NOA maps moderator to `noa`, omits caller `noa`, and preserves specialist/MCP refs. No IDs or routes in this map. |
 | `RUNTIME_IDENTITY_RECEIPT` | Absolute owned receipt path for bootstrap output; empty for external attachment. Internal descriptor fields are `identity_projection` and `identity_receipt`. |
 | CE outputs | `.local/automatic` for owned provisioning; `.local/external` for attachment. Keep `DEMO_CE_INPUT_DIGEST` recreation on changed policy/MAS bytes. |
 | `register-ce` / `attach` | Accept `adapter=openshell identity=/absolute/identities.yaml`; validate all roles/provider before mutations. `register-ce` can precede attachment. |
 | OpenShell helper | `validate` checks canonical/owned input; the former `project` action and generated `openshell/identities.yaml` are removed. |
-| Qualification | Test bootstrap yes/no, invalid input before mutation, all three adapters with unchanged IDs, atomic YAML update, native recreation and old-generation denial against real CF/CE/SCOPE. Offline tests are separate evidence. |
+| Qualification | Test bootstrap yes/no, invalid input before mutation, both adapters with unchanged IDs, atomic YAML update, native recreation and old-generation denial against real CF/CE/SCOPE. Offline tests are separate evidence. |
 
 
 ## Ownership and boundary
 
 The deployment owner supplies existing canonical MAS, agent and MCP server IDs once. A shared
-controller propagates them to workloads and generates the selected Envoy + sidecar, SHADi or
+controller propagates them to workloads and generates the selected Envoy + sidecar or
 OpenShell setup.
 Endpoints, routes and runtime integration come from platform discovery, existing application
 connection settings and reusable installation policy. The controller watches these inputs for updates.
@@ -189,7 +189,8 @@ or add protocol coverage beyond the installed, qualified integrations.
 
 The public Docker inputs are the existing application Compose context, one canonical identity
 file and the installation environment. `RUNTIME_IDENTITY_FILE` selects that file;
-`RUNTIME_ADAPTER=envoy|shadi|openshell` selects the supported adapter. CF endpoint/trust, qualified images and protected installation state remain installation policy. Existing native `COMPOSE_FILE`,
+`RUNTIME_ADAPTER=envoy|openshell` selects the supported adapter.
+`shadi` is removed and must fail explicitly without fallback (ADR 0051). CF endpoint/trust, qualified images and protected installation state remain installation policy. Existing native `COMPOSE_FILE`,
 `COMPOSE_PROJECT_NAME` and `COMPOSE_ENV_FILES` provide deployment context without a parallel
 handwritten manifest. Local references still select exact workload owners; these are never CFN
 name or URL joins.
@@ -281,8 +282,6 @@ independent identity resolution or generate fallback aliases.
 |---|---|
 | Adopted workload template or trusted wrapper | Protected logical identity metadata and supported `MAS_ID`, `AGENT_ID` or `MCP_SERVER_ID` settings; `WORKSPACE=default` where consumed. |
 | Envoy + Go sidecar filter | Complete listeners, clusters/endpoints, matches/rewrites, TLS, filter composition, mounts and `SidecarSpec` with MAS/source/destination IDs and physical caller bindings. |
-| SHADi trusted hosts | Host roles, executor/IPC integration, peer and transport settings, credentials, supported routes, preconnect and verifier address. |
-| SHADi Go verifier | Trusted certificate-to-MAS/member registry, source/destination routes, protocol/tool constraints, credentials and shared runtime settings. |
 | OpenShell gateway, sandboxes and middleware | Native sandbox UUID-to-canonical identity mappings, inspected HTTP routes, authenticated middleware registration, workload policy, startup dependencies and bounded activation. |
 | Shared mediation and audit | Exact configured logical identity envelope, separate from activity, session, transport and correlation references. |
 
@@ -291,7 +290,7 @@ the generated configuration. Injecting environment values into existing processe
 recreation or a Pod rollout. The applier must coordinate that replacement with adapter configuration
 and traffic steering, including when the MAS was onboarded and running before proxy adoption.
 
-The verifier obtains `mas_id` from its trusted registry after authenticating the caller. An app's
+The adapter obtains `mas_id` from protected deployment configuration and authenticates the caller. An app's
 submitted ID/header or an untrusted label cannot claim a different identity. Each physical replica
 has its own verified owner/endpoint and credential binding, even when replicas share an agent ID.
 
@@ -404,19 +403,16 @@ Actual Kubernetes distribution, runtime, injection, proxy restart and CNI propag
 still requires live platform evidence. Isolated Linux/veth and generated-configuration tests do
 not qualify an arbitrary cluster or supply full NOA/CFN acceptance.
 
-The native SHADi contained profile requires the same node proof before credentials or activation,
-with explicit application/host UID separation and no application-initiated network exits. Local
-executors use qualified loopback. Direct providers and activity-export HTTP need a trusted IPC
-publisher or HTTP mediator and remain blocked. Legacy Docker/cooperative SHADi retains its
-separate direct-socket limits. OpenShell's
-selected business groups instead combine native sandbox networking, exact HTTP admission and
-fail-closed middleware. Neither the SHADi review nor OpenShell source review is a new live campaign.
+OpenShell's selected business groups combine native sandbox networking, exact HTTP admission
+and fail-closed middleware. Source review alone is not a new live campaign.
+
+[ADR 0051](../decisions/0051-retire-shadi-flavor-for-oss.md) removes SHADi-specific setup,
+credential custody and provider mediation; those are not alternative deployment paths.
 
 ## Placement and activation
 
 Docker uses one Envoy gateway per MAS; Kubernetes/Minikube uses an injected Istio Envoy per adopted
-workload Pod. SHADi uses one verifier deployment per MAS and trusted hosts for its supported
-workloads. OpenShell uses native sandboxes with generated gateway/middleware resources and
+workload Pod. OpenShell uses native sandboxes with generated gateway/middleware resources and
 qualified sandbox bindings. One installation controller manages them all, preserving per-MAS isolation. A shared
 workload spanning unrelated MAS cannot be adopted without a supported distinguishing identity boundary.
 
@@ -425,24 +421,17 @@ matching applied-generation receipts and actual steering, then activates. No par
 is `Active`. Hot reload is allowed only where qualified; coordinated drain/restart is the initial
 general mechanism. Unsupported application integrations stay `Pending` with an actionable reason.
 
-Kubernetes does not support changing an already owned workload in place between native Istio
-Envoy and SHADi. The controller reports `UnsupportedAdapterTransition`, revokes the prior bindings
-and retains their interception and trusted-host setup. A new unowned workload reference can use
-the selected adapter and receive generated configuration and credentials after qualification;
-this requires no hand-written adapter routes or credential files. Namespace moves retire prior
-namespace bindings before staging replacements. Docker adapter replacement remains coordinated
-by its installation supervisor and scoped container recreation.
+Adapter replacement requires deliberate retirement and fresh qualification of the target
+workload/runtime; do not infer support for arbitrary in-place Kubernetes transitions from
+Docker switching evidence. Removed `shadi` inputs are invalid, not a request to convert
+old hosts into Envoy or OpenShell. Namespace moves retire prior namespace bindings before
+staging replacements. Docker adapter replacement remains coordinated by its installation
+supervisor and scoped container recreation.
 
 Owned component credentials use an installation-scoped signer and platform secret distribution;
 an approved existing signer may be supplied, otherwise an internal CA is bootstrapped. Rotation
 starts at two-thirds of credential lifetime. That signer cannot grant external CFN/upstream access.
 No new certificate service is required, and private keys never appear in public configuration/status.
-
-SHADi credential installation requires an acknowledged receipt for each exact Pod UID. If the
-trusted init finishes successfully before that acknowledgement is persisted, the controller revokes
-the binding and replaces that owner-validated Pod using UID and resource-version preconditions.
-The replacement receives fresh physical credentials and must qualify normally; init exit status
-alone never establishes installation proof.
 
 ## Watcher and updates
 
@@ -504,8 +493,8 @@ remains a separate deployment qualification requirement.
 Kubernetes retains cleanup protection while a remaining Pod's ReplicaSet-to-Deployment
 ownership cannot be resolved. This can keep cleanup pending in that namespace until the orphan
 is removed or its ownership resolves; it does not suspend another MAS's runtime grants. Pods
-with resolved ownership of another Deployment do not block cleanup. Optional Istio APIs are
-not required for native SHADi retirement; authorization and observation failures still block cleanup.
+with resolved ownership of another Deployment do not block cleanup. Authorization and
+observation failures still block cleanup.
 
 Retirement records fence bindings/generations, not CFN UUIDs forever. Only an explicit new desired
 revision can create a replacement binding, subject to full qualification. Cached old configuration
@@ -522,10 +511,8 @@ configuration revision, desired/applied generation, platform observation freshne
 The controller reports these as status strings; they add no CFN wire enum. Distinguish missing IDs, conflicting
 assignment, absent workload, unsupported route/integration, stale observation and failed apply.
 Partial MAS coverage must remain visible; no payloads or credential secrets belong in diagnostics.
-SHADi reports `AuditCFNReachable=Unknown` with reason
-`SHADiAuditReachabilityNotObserved` after staging or qualification: this controller path
-does not probe audit delivery. Recovery replaces earlier failure diagnostics without asserting
-CFN reachability. Audit availability remains independent of the activation grant.
+Audit availability remains independent of the activation grant. Status must not assert
+CFN reachability without an actual observation.
 Effective readiness also requires a matching, nonrevoked and unexpired runtime grant. A controller
 that stops cannot update its last reported `Active` phase, but that stale phase cannot extend the
 lease. Hosts may reject locally while first observing a fresh grant during rollout. Neither setup

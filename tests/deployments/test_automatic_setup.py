@@ -87,7 +87,7 @@ class AutomaticSetupTests(unittest.TestCase):
                 'CF_ENFORCEMENT_ADDRESS':'cf.internal:443','CF_ENFORCEMENT_ALLOW_PLAINTEXT':'false',
                 'MAX_MEDIATED_BODY_BYTES':'65536','AUDIT_CAPTURE_MAX_BYTES':'4096','AUDIT_REDACT_PATTERNS':'[]',
                 'RUNTIME_STATE_DIRECTORY':str(root/'state')}
-            for adapter in ('envoy','shadi','openshell'):
+            for adapter in ('envoy','openshell'):
                 with self.subTest(adapter=adapter):
                     result=subprocess.run(['docker','compose','--env-file','/dev/null','-f',str(RUNTIME/'compose.yaml'),
                         '--profile',adapter,'--profile','controller','config','--format','json'],env=env,text=True,capture_output=True)
@@ -101,7 +101,7 @@ class AutomaticSetupTests(unittest.TestCase):
                     self.assertFalse(controller.get('group_add'))
                     self.assertFalse(controller.get('command'))
                     self.assertFalse({'mediation-core','postgres'} & services.keys())
-                    client=services[{'envoy':'envoy','shadi':'agentbridge','openshell':'openshell-middleware'}[adapter]]
+                    client=services[{'envoy':'envoy','openshell':'openshell-middleware'}[adapter]]
                     self.assertEqual(client['environment']['CF_ENFORCEMENT_ADDRESS'],'cf.internal:443')
                     self.assertEqual(client['environment']['AUDIT_QUEUE_CAPACITY'],'256')
                     self.assertEqual(client['environment']['AUDIT_RPC_TIMEOUT'],'2s')
@@ -126,7 +126,6 @@ class AutomaticSetupTests(unittest.TestCase):
 
     def test_clean_operator_targets_need_only_checkout_and_public_build_bases(self):
         import re
-        import tomllib
         source=(ROOT/'deployments/docker/Dockerfile.ioc-operator').read_text()
         stages={}
         current=None
@@ -139,7 +138,7 @@ class AutomaticSetupTests(unittest.TestCase):
             if current:
                 match=re.search(r'COPY\s+--from=(\S+)',line)
                 if match:stages[current]['copies'].add(match.group(1))
-        public_bases={'golang:1.26.11-bookworm','rust:1.98.1-bookworm',
+        public_bases={'golang:1.26.11-bookworm',
                       'python:3.12-slim-bookworm','docker:29.5.2-cli'}
         def prerequisites(name,seen=None):
             seen=set() if seen is None else seen
@@ -157,41 +156,23 @@ class AutomaticSetupTests(unittest.TestCase):
         for target in ('runtime','docker-runtime'):
             with self.subTest(target=target):
                 bases=prerequisites(target)
-                self.assertIn('rust:1.98.1-bookworm',bases)
                 self.assertIn('golang:1.26.11-bookworm',bases)
         self.assertNotIn('docker:29.5.2-cli',prerequisites('runtime'))
         self.assertIn('docker:29.5.2-cli',prerequisites('docker-runtime'))
-        self.assertNotIn('SHADI_HOST_IMAGE',source)
-        # The operator packages the small identity CLI, never a placeholder or
-        # the full transport host. The host target reuses its compiled deps.
-        dependency_build=source.index('cargo build --locked --release -p ioc-shadi-identity')
-        build=source.rindex('cargo build --locked --release -p ioc-shadi-identity')
-        invalidate=source.index("find crates/ioc-shadi-identity -name '*.rs' -exec touch {} +")
-        copy=source.index('COPY crates/ioc-shadi-identity ./crates/ioc-shadi-identity')
-        self.assertLess(dependency_build,copy)
-        self.assertLess(copy,invalidate)
-        self.assertLess(invalidate,build)
-        self.assertLess(build,source.index('&& cp target/release/ioc-shadi-identity /out/ioc-shadi-identity'))
-        identity_stage=source.split('AS identity-build',1)[1].split('FROM identity-build AS host-build',1)[0]
-        self.assertNotIn('fn main()',identity_stage.split('COPY crates/ioc-shadi-identity ./crates/ioc-shadi-identity',1)[1])
-        self.assertNotIn('cargo build --locked --release -p ioc-shadi-host',identity_stage)
-        workspace=tomllib.loads((ROOT/'Cargo.toml').read_text())['workspace']['members']
-        self.assertEqual(set(workspace),{'crates/ioc-shadi-host','crates/ioc-shadi-verifier','crates/ioc-shadi-identity'})
-        self.assertIn('COPY --from=identity-build /out/ioc-shadi-identity /usr/local/bin/ioc-shadi-identity',source)
-        self.assertEqual(prerequisites('shadi-runtime'), {'rust:1.98.1-bookworm','python:3.12-slim-bookworm'})
-        self.assertIn('COPY --from=host-build /out/ioc-shadi-host /usr/local/bin/ioc-shadi-host',source)
+        for removed in ('rust:', 'cargo ', 'crates/', 'shadi', 'slim-mcp'):
+            self.assertNotIn(removed, source)
+        self.assertIn('ca-certificates openssl', source)
 
-
-    def test_readonly_operator_has_bounded_private_identity_scratch(self):
+    def test_readonly_operator_has_bounded_private_runtime_scratch(self):
         result=subprocess.run(['helm','template','test',str(CHART),'-f',str(CHART/'tests/operator-values.yaml')],text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr)
         docs=[o for o in yaml.safe_load_all(result.stdout) if o]
         operator=next(o for o in docs if o['kind']=='Deployment' and o['metadata']['name'].endswith('-operator'))
         pod=operator['spec']['template']['spec'];container=pod['containers'][0]
         self.assertTrue(container['securityContext']['readOnlyRootFilesystem'])
-        scratch=next(v for v in pod['volumes'] if v['name']=='identity-scratch')
+        scratch=next(v for v in pod['volumes'] if v['name']=='runtime-scratch')
         self.assertEqual(scratch['emptyDir'],{'medium':'Memory','sizeLimit':'16Mi'})
-        mount=next(m for m in container['volumeMounts'] if m['name']=='identity-scratch')
+        mount=next(m for m in container['volumeMounts'] if m['name']=='runtime-scratch')
         self.assertEqual(mount['mountPath'],'/tmp')
         self.assertFalse(mount.get('readOnly',False))
         self.assertEqual(pod['securityContext']['fsGroup'],65532)

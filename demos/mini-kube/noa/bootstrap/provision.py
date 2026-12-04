@@ -65,7 +65,7 @@ def render_ce(value, identity_map):
 
 def render_demo_ce(template, identity_map, adapter):
     """Bind the shared logical policy without claiming additional adapter coverage."""
-    if adapter not in ("envoy", "shadi", "openshell") or not isinstance(template, dict):
+    if adapter not in ("envoy", "openshell") or not isinstance(template, dict):
         raise ProvisioningError("a supported adapter and CE policy object are required")
     selected = dict(template)
     roles = {"noa-caller", "noa-planner", "noa-moderator", "noa-schedule-agent",
@@ -247,8 +247,8 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
         raise ProvisioningError("timeout must be finite and nonnegative")
     if not isinstance(config, dict) or config.get("workspace") != "default" or set(config) - {"deployment_prefix"} != set(bootstrap.REQUIRED) or any(not _valid_id(config.get(key)) for key in bootstrap.REQUIRED):
         raise ProvisioningError("bootstrap configuration is incomplete")
-    if adapter not in ("envoy", "shadi", "openshell"):
-        raise ProvisioningError("adapter must be envoy, shadi or openshell")
+    if adapter not in ("envoy", "openshell"):
+        raise ProvisioningError("adapter must be envoy or openshell")
     deployment_prefix = names.prefix({"DEMO_CONTAINER_PREFIX": config.get("deployment_prefix", "ioc-scale-demo-noa")})
     agents = _agents(adapter)
     management_url = management.base.rstrip("/")
@@ -340,7 +340,7 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--adapter", choices=("envoy", "shadi", "openshell"), default="envoy")
+    parser.add_argument("--adapter", choices=("envoy", "openshell"), default="envoy")
     parser.add_argument("--mgmt", default=os.getenv("DEMO_MGMT_URL", "http://localhost:9000"))
     parser.add_argument("--config", required=True)
     parser.add_argument("--ce-template", type=Path)

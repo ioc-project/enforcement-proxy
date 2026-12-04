@@ -15,9 +15,6 @@ HEALTHCHECK --interval=3s --timeout=3s --start-period=15s --retries=60 \
 FROM runtime AS envoy
 CMD ["/app/bin/python", "/demo-runtime/noa_demo/execution.py"]
 
-FROM runtime AS shadi
-CMD ["/app/bin/python", "-m", "noa_demo.shadi"]
-
 FROM runtime AS openshell
 CMD ["/app/bin/python", "-m", "noa_demo.openshell"]
 
@@ -29,7 +26,3 @@ FROM envoy AS test-envoy
 COPY --chown=noa:noa tests /demo-runtime/tests
 RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_execution.py -v \
     && /app/bin/python -m unittest discover -s /demo-runtime/tests -p test_ingress.py -v
-
-FROM shadi AS test-shadi
-COPY --chown=noa:noa tests /demo-runtime/tests
-RUN /app/bin/python -m unittest discover -s /demo-runtime/tests -v

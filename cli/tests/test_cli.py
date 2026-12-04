@@ -29,8 +29,20 @@ class CLITest(unittest.TestCase):
         self.assertFalse(json.loads(result.stdout)['ok'])
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_removed_shadi_adapter_cannot_initialize_or_load_configuration(self):
+        result = self.cli('--json', 'init', '--adapter', 'shadi', '--infra', 'docker-compose')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)['error']['code'], 'arguments')
+        self.assertEqual(list(self.root.iterdir()), [])
+        target = self.root / 'removed.yaml'
+        target.write_text('schema_version: 1\nadapter: shadi\ninfra: docker-compose\n')
+        result = self.cli('--json', '--config', str(target), 'plan')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout)['error']['code'], 'invalid_config')
+        self.assertIn('envoy|openshell', json.loads(result.stdout)['error']['message'])
+
     def test_init_persists_each_adapter_infrastructure_combination(self):
-        for adapter in ('envoy', 'shadi'):
+        for adapter in ('envoy', 'openshell'):
             for infra in ('docker-compose', 'kubernetes'):
                 target = self.root / f'{adapter}-{infra}.yaml'
                 result = self.cli('--json', 'init', '--adapter', adapter, '--infra', infra,

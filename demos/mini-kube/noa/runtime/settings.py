@@ -20,8 +20,8 @@ RUNTIME_KEYS = ('CF_ENFORCEMENT_TIMEOUT', 'AUDIT_QUEUE_CAPACITY',
                 'LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')
 ENFORCEMENT_IMAGES = {'plugin': 'SIDECAR_IMAGE', 'wasm': 'TRACEPARENT_WASM_IMAGE',
                       'node-guard': 'NODE_GUARD_IMAGE', 'envoy-runtime': 'ENVOY_RUNTIME_IMAGE',
-                      'operator': 'OPERATOR_IMAGE', 'shadi-verifier': 'SHADI_VERIFIER_IMAGE',
-                      'shadi-host': 'SHADI_HOST_IMAGE', 'slim-mcp-host': 'SLIM_MCP_HOST_IMAGE',
+                      'operator': 'OPERATOR_IMAGE',
+
                       'mcp-guard': 'MCP_GUARD_IMAGE', 'openshell-middleware': 'OPENSHELL_MIDDLEWARE_IMAGE'}
 
 
@@ -103,9 +103,11 @@ def images(base, env):
 
 
 def runtime(env, adapter='envoy'):
+    if adapter not in ("envoy", "openshell"):
+        raise ValueError("adapter must be envoy or openshell")
     defaults = {'CF_ENFORCEMENT_TIMEOUT': '2s', 'AUDIT_QUEUE_CAPACITY': '256',
                 'AUDIT_RPC_TIMEOUT': '2s', 'MAX_MEDIATED_BODY_BYTES': '65536',
-                'AUDIT_CAPTURE_MAX_BYTES': '4096' if adapter == 'shadi' else '65536',
+                'AUDIT_CAPTURE_MAX_BYTES': '65536',
                 'AUDIT_REDACT_PATTERNS': '[]', 'LOG_FORMAT': 'console',
                 'LOG_LEVEL': 'info', 'NO_COLOR': ''}
     return {**{key: str(env.get(key) or defaults[key]) for key in RUNTIME_KEYS},

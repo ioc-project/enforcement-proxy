@@ -27,7 +27,7 @@ class PublishedImageCatalogueTest(unittest.TestCase):
         published = {key: value for key, value in workflow['env'].items()
                      if key.endswith('_IMAGE')}
         expected = {'ghcr.io/ioc-project/' + name for name in IMAGES}
-        self.assertEqual(len(expected), 11)
+        self.assertEqual(len(expected), 8)
         self.assertEqual(set(published.values()), expected)
         self.assertTrue(all(name.startswith('ioc-') and
                             not name.startswith('ioc-scaling-') for name in IMAGES))
@@ -79,33 +79,21 @@ kind: ConfigMap
 metadata:
   name: test-ioc-operator-runtime
 data:
-  SHADI_HOST_IMAGE: "registry.example/host@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-  SHADI_MCP_HOST_IMAGE: "registry.example/mcp@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-  SHADI_VERIFIER_IMAGE: "registry.example/verifier@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-  MCP_GUARD_IMAGE: ""
+  MCP_GUARD_IMAGE: "registry.example/guard@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 '''
         images = self.bridge.references(rendered)
-        self.assertEqual(images['shadiHost'], 'registry.example/host@sha256:' + 'a' * 64)
-        self.assertEqual(images['slimMcpHost'], 'registry.example/mcp@sha256:' + 'b' * 64)
-        self.assertEqual(images['shadi'], 'registry.example/verifier@sha256:' + 'c' * 64)
-        self.assertNotIn('mcpGuard', images)
+        self.assertEqual(images['mcpGuard'], 'registry.example/guard@sha256:' + 'a' * 64)
         self.assertEqual(images['_deployments'], ['deployment/test-ioc-operator'])
         unrelated = rendered.replace('name: test-ioc-operator-runtime', 'name: arbitrary-identity')
-        self.assertNotIn('shadiHost', self.bridge.references(unrelated))
+        self.assertNotIn('mcpGuard', self.bridge.references(unrelated))
 
-    def test_native_guard_daemonset_matches_operator_and_rejects_conflicts(self):
+    def test_native_guard_daemonset_rejects_conflicting_images(self):
         rendered = """kind: Deployment
 metadata:
   name: test-operator
 spec:
         - name: operator
           image: "registry/operator:release"
----
-kind: ConfigMap
-metadata:
-  name: test-operator-runtime
-data:
-  IOC_NODE_GUARD_IMAGE: "registry/guard@sha256:aaaa"
 ---
 kind: DaemonSet
 metadata:
@@ -123,8 +111,7 @@ spec:
         self.assertEqual(images["nodeGuard"], "registry/guard@sha256:aaaa")
         self.assertIn("daemonset/test-node-guard", images["_deployments"])
         with self.assertRaisesRegex(ValueError, "conflicting rendered image"):
-            self.bridge.references(rendered.replace('IOC_NODE_GUARD_IMAGE: "registry/guard@sha256:aaaa"',
-                                                    'IOC_NODE_GUARD_IMAGE: "registry/other@sha256:bbbb"'))
+            self.bridge.references(rendered + '\n---\n' + rendered.replace('registry/guard@sha256:aaaa', 'registry/other@sha256:bbbb'))
 
     def test_openshell_runtime_images_are_acquired_only_for_enabled_adapter(self):
         rendered = """kind: Deployment
@@ -220,7 +207,7 @@ source "$1"
 ENFORCEMENT_ENV_FILES=("$2" "$3")
 ENFORCEMENT_LOCAL_ENV_FILES=("$3")
 enforcement_resolve_images "$4"
-printf '%s\\n' "$OPERATOR_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$SHADI_VERIFIER_IMAGE" "$SHADI_HOST_IMAGE" "${SLIM_MCP_HOST_IMAGE:-}"
+printf '%s\\n' "$OPERATOR_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$OPENSHELL_MIDDLEWARE_IMAGE"
 ''', "images", str(HELPER), str(base), str(local), mode], env=env, text=True, capture_output=True)
 
     def test_local_dev_defaults_ignore_inherited_published_tags(self):
@@ -228,15 +215,14 @@ printf '%s\\n' "$OPERATOR_IMAGE" "$SIDECAR_IMAGE" "$TRACEPARENT_WASM_IMAGE" "$SH
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), [
             "ioc-operator:dev", "ioc-enforcement-sidecar:dev", "ioc-enforcement-traceparent:dev",
-            "ioc-enforcement-shadi-verifier:dev", "ioc-enforcement-shadi-host:dev",
-            "ioc-enforcement-slim-mcp-host:dev"])
+            "ioc-enforcement-openshell-middleware:dev"])
 
-    def test_native_mcp_uses_registry_tag_and_complete_digest_override(self):
-        result = self.resolve("pull", settings="CF_REGISTRY=registry.example/team\nENFORCEMENT_SLIM_MCP_HOST_TAG=release\n")
+    def test_openshell_uses_registry_tag_and_complete_digest_override(self):
+        result = self.resolve("pull", settings="CF_REGISTRY=registry.example/team\nENFORCEMENT_OPENSHELL_TAG=release\n")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[-1], "registry.example/team/ioc-slim-mcp-host:release")
+        self.assertEqual(result.stdout.splitlines()[-1], "registry.example/team/ioc-openshell-middleware:release")
         pinned = "registry.example/mcp@sha256:" + "a" * 64
-        result = self.resolve("pull", SLIM_MCP_HOST_IMAGE=pinned)
+        result = self.resolve("pull", OPENSHELL_MIDDLEWARE_IMAGE=pinned)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-1], pinned)
 
@@ -345,11 +331,9 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         loaded = next(c["args"] for c in calls if c["tool"] == "minikube" and c["args"][:2] == ["image", "load"])
         self.assertTrue(set(refs).issubset(loaded))
 
-    def test_generated_shadi_images_are_pulled_and_qualified_on_node(self):
+    def test_generated_guard_image_is_pulled_and_qualified_on_node(self):
         refs = {key: 'registry.example/' + key.lower() + '@sha256:' + letter * 64
-                for key, letter in (('SHADI_HOST_IMAGE', 'a'),
-                                    ('SHADI_MCP_HOST_IMAGE', 'b'),
-                                    ('SHADI_VERIFIER_IMAGE', 'c'))}
+                for key, letter in (('MCP_GUARD_IMAGE', 'a'),)}
         self.values.write_text(yaml.safe_dump({'operator': {'runtime': refs}}))
         result, calls = self.launch('run', KUBERNETES_IMAGES='pull', KUBERNETES_BUILD='false')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -368,7 +352,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         document["operator"]["image"] = (yaml.safe_load("operator:\n" + override)["operator"]["image"]
                                             if override else {})
         if generated_adapters:
-            document["operator"]["runtime"]["SHADI_VERIFIER_IMAGE"] = "ioc-generated-shadi:dev"
+            document["operator"]["runtime"]["MCP_GUARD_IMAGE"] = "ioc-generated-guard:dev"
         self.values.write_text(yaml.safe_dump(document))
 
     def test_make_image_refs_follow_generated_adapters_and_image_modes(self):
@@ -459,7 +443,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "build" for c in calls))
 
     def test_pull_downloads_final_images_without_build_token_for_both_adapters(self):
-        for adapter in ("envoy", "shadi"):
+        for adapter in ("envoy",):
             with self.subTest(adapter=adapter):
                 self.log.unlink(missing_ok=True)
                 self.settings.write_text("CF_REGISTRY=registry.example/team\nENFORCEMENT_OPERATOR_TAG=pinned\n")
@@ -480,13 +464,13 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
                              or (c["tool"] == "helm" and c["args"][0] == "upgrade") for c in calls))
 
     def test_make_forwards_public_images_selector(self):
-        result, calls = self.launch("load", "shadi", make=True, make_args=["images=pull"])
+        result, calls = self.launch("load", "envoy", make=True, make_args=["images=pull"])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any(c["tool"] == "docker" and c["args"][0] == "pull" for c in calls))
 
     def test_build_false_reuses_local_images_and_loads_before_deploy(self):
         self.values.write_text("fullnameOverride: custom-enforcement\n")
-        result, calls = self.launch("run", "shadi", make=True, make_args=["build=false"])
+        result, calls = self.launch("run", "envoy", make=True, make_args=["build=false"])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(c["tool"] == "docker" and c["args"][0] in {"build", "pull"} for c in calls))
         loaded = next(i for i,c in enumerate(calls) if c["tool"] == "minikube" and c["args"][:2] == ["image", "load"])
@@ -501,11 +485,11 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.assertFalse(any("database" in " ".join(c["args"]) or "secret" in c["args"] for c in calls if c["tool"] == "kubectl"))
 
     def test_proxy_frontend_is_not_built_or_loaded(self):
-        result, calls = self.launch("build", "shadi")
+        result, calls = self.launch("build", "envoy")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any("Dockerfile.enforcement-proxy-frontend" in " ".join(c["args"]) for c in calls))
         self.log.unlink()
-        result, calls = self.launch("load", "shadi", KUBERNETES_IMAGES="pull")
+        result, calls = self.launch("load", "envoy", KUBERNETES_IMAGES="pull")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any("proxy-ui:" in " ".join(c["args"]) for c in calls))
 
@@ -518,7 +502,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
     def test_digest_pinned_override_is_loaded_without_retagging_and_cannot_be_built(self):
         ref_tag = "release@sha256:" + "a" * 64
         self.values.write_text(f"operator:\n  image:\n    repository: registry.example/operator\n    tag: {ref_tag}\n")
-        result, calls = self.launch("load", "shadi", KUBERNETES_IMAGES="pull")
+        result, calls = self.launch("load", "envoy", KUBERNETES_IMAGES="pull")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(any(c["tool"] == "docker" and c["args"][-1] == f"registry.example/operator:{ref_tag}" for c in calls))
         node_pulls = [c for c in calls if c["tool"] == "docker" and c["args"][0] == "pull"
@@ -527,20 +511,20 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.assertFalse(any("@sha256:" in arg for c in calls if c["tool"] == "minikube"
                              and c["args"][:2] == ["image", "load"] for arg in c["args"]))
         self.log.unlink()
-        result, calls = self.launch("build", "shadi")
+        result, calls = self.launch("build", "envoy")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("digest", result.stderr)
         self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "build" for c in calls))
 
     def test_digest_node_inspection_failure_prevents_deploy(self):
         self.values.write_text("operator:\n  image:\n    repository: registry.example/operator\n    tag: release@sha256:" + "a" * 64 + "\n")
-        result, calls = self.launch("run", "shadi", KUBERNETES_IMAGES="pull", NODE_INSPECT_EXIT="1")
+        result, calls = self.launch("run", "envoy", KUBERNETES_IMAGES="pull", NODE_INSPECT_EXIT="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(c["tool"] == "helm" and c["args"][0] == "upgrade" for c in calls))
 
     def test_local_digest_reuse_does_not_pull_and_ignores_inherited_docker_context(self):
         self.values.write_text("operator:\n  image:\n    repository: registry.example/operator\n    tag: release@sha256:" + "a" * 64 + "\n")
-        result, calls = self.launch("load", "shadi", DOCKER_CONTEXT="host-context")
+        result, calls = self.launch("load", "envoy", DOCKER_CONTEXT="host-context")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "pull" for c in calls))
         inspections = [c for c in calls if c["tool"] == "docker" and c["args"][:2] == ["image", "inspect"]]
@@ -548,14 +532,14 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
         self.assertTrue(all(c["docker_context"] is None for c in inspections))
 
     def test_silent_tag_import_failure_prevents_deploy(self):
-        result, calls = self.launch("run", "shadi", KUBERNETES_BUILD="false", MISSING_NODE_IMAGE="1")
+        result, calls = self.launch("run", "envoy", KUBERNETES_BUILD="false", MISSING_NODE_IMAGE="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("not available", result.stderr)
         self.assertFalse(any(c["tool"] == "helm" and c["args"][0] == "upgrade" for c in calls))
 
     def test_missing_local_digest_never_pulls_or_deploys(self):
         self.values.write_text("operator:\n  image:\n    repository: registry.example/operator\n    tag: release@sha256:" + "a" * 64 + "\n")
-        result, calls = self.launch("run", "shadi", KUBERNETES_BUILD="false", NODE_INSPECT_EXIT="1")
+        result, calls = self.launch("run", "envoy", KUBERNETES_BUILD="false", NODE_INSPECT_EXIT="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("images=pull", result.stderr)
         self.assertFalse(any(c["tool"] == "docker" and c["args"][0] == "pull" for c in calls))
@@ -563,7 +547,7 @@ if tool == 'docker' and args[:2] == ['image', 'inspect']:
 
     def test_failed_digest_pull_into_node_prevents_deploy(self):
         self.values.write_text("operator:\n  image:\n    repository: registry.example/operator\n    tag: release@sha256:" + "a" * 64 + "\n")
-        result, calls = self.launch("run", "shadi", KUBERNETES_IMAGES="pull", NODE_PULL_EXIT="1")
+        result, calls = self.launch("run", "envoy", KUBERNETES_IMAGES="pull", NODE_PULL_EXIT="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertTrue(any(c["tool"] == "docker" and c["args"][0] == "pull"
                             and c["docker_host"] == "tcp://minikube-node:2376" for c in calls))
@@ -661,8 +645,6 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             result = self.run_prepare(destination, extra=(
                 "--sidecar-digest", digest,
                 "--wasm-digest", digest,
-                "--shadi-image", "ghcr.io/ioc-project/ioc-shadi-verifier",
-                "--shadi-digest", digest,
                 "--operator-image", "ghcr.io/ioc-project/ioc-operator",
                 "--operator-digest", digest,
                 "--mcp-guard-image", "ghcr.io/ioc-project/ioc-mcp-ingress-guard",
@@ -671,10 +653,6 @@ class PrepareHelmReleaseTest(unittest.TestCase):
                 "--node-guard-digest", digest,
                 "--envoy-runtime-image", "ghcr.io/ioc-project/ioc-envoy-runtime",
                 "--envoy-runtime-digest", digest,
-                "--shadi-host-image", "ghcr.io/ioc-project/ioc-shadi-host",
-                "--shadi-host-digest", digest,
-                "--slim-mcp-host-image", "ghcr.io/ioc-project/ioc-slim-mcp-host",
-                "--slim-mcp-host-digest", digest,
                 "--openshell-middleware-image", "ghcr.io/ioc-project/ioc-openshell-middleware",
                 "--openshell-middleware-digest", digest,
                 "--operator-docker-image", "ghcr.io/ioc-project/ioc-operator-docker",
@@ -683,17 +661,13 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             ))
             self.assertEqual(result.returncode, 0, result.stderr)
             values = (destination / "values.yaml").read_text()
-            self.assertEqual(values.count("@" + digest), 13)
+            self.assertEqual(values.count("@" + digest), 8)
             evidence = json.loads((destination / "release.json").read_text())
             self.assertEqual(evidence["revision"], "b" * 40)
-            self.assertEqual(len(evidence["images"]), 11)
+            self.assertEqual(len(evidence["images"]), 8)
             runtime_images = yaml.safe_load(values)['operator']['runtime']
             for key, image in (('OPENSHELL_CLIENT_IMAGE', 'operator'),
-                               ('OPENSHELL_MIDDLEWARE_IMAGE', 'openshell-middleware'),
-                               ('SHADI_VERIFIER_IMAGE', 'shadi'),
-                               ('SHADI_HOST_IMAGE', 'shadi-host'),
-                               ('SHADI_MCP_HOST_IMAGE', 'slim-mcp-host'),
-                               ('IOC_NODE_GUARD_IMAGE', 'node-guard')):
+                               ('OPENSHELL_MIDDLEWARE_IMAGE', 'openshell-middleware')):
                 self.assertEqual(runtime_images[key], evidence['images'][image])
             runtime = yaml.safe_load(values)["images"]["envoyRuntime"]
             self.assertEqual(runtime["repository"] + ":" + runtime["tag"], evidence["images"]["envoy-runtime"])
@@ -724,7 +698,7 @@ class PrepareHelmReleaseTest(unittest.TestCase):
             self.assertFalse(destination.exists())
 
     def test_new_runtime_images_require_digests_before_staging(self):
-        for name in ('shadi-host', 'slim-mcp-host', 'openshell-middleware', 'operator-docker'):
+        for name in ('openshell-middleware', 'operator-docker'):
             with self.subTest(image=name), tempfile.TemporaryDirectory() as directory:
                 destination = Path(directory) / 'chart'
                 result = self.run_prepare(destination, extra=(f'--{name}-image', 'registry.example/' + name))

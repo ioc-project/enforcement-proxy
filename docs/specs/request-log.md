@@ -12,8 +12,8 @@ settings, audit queries or proxy-owned audit protobufs.
 
 | Field | Meaning / current availability |
 |---|---|
-| Audit record ID | UUID minted by the core for decisions, by the trusted SHADi host for its response observations, or by OpenShell middleware for its response observations; stable for delivery retries |
-| Recorded at | Core timestamp when authorization/mediation starts; response observations use their completion time (host-supplied for SHADi). Never a durable-persistence timestamp |
+| Audit record ID | UUID minted by the core for decisions or by OpenShell middleware for its response observations; stable for delivery retries |
+| Recorded at | Core timestamp when authorization/mediation starts; response observations use their completion time. Never a durable-persistence timestamp |
 | Trace ID | Correlation supplied by the adapter; HTTP preserves the original carrier, uses the trusted Istio bridge when enabled, or generates context in legacy chains. Not unique per item |
 | Activity span ID | Exact protected activity span sent to CF, paired with Trace ID. Empty for historical writers or unavailable references; never reconstructed or replaced with a proxy span |
 | Mediation item ID | Optional schema field; not populated by the current core or carried by published CF request |
@@ -53,8 +53,7 @@ be incomplete. A crash can still create an unobserved gap.
 Delivery tracks dropped records, delivery failures, current
 queue depth, configured queue capacity and acknowledged reachability. Envoy names these `ioc.audit_cfn_dropped_total`,
 `ioc.audit_cfn_delivery_failures_total`, `ioc.audit_cfn_queue_depth`,
-`ioc.audit_cfn_queue_capacity` and `ioc.audit_cfn_reachable`. SHADi exports the corresponding
-`ioc_audit_cfn_*` names on its private metrics endpoint. OpenShell logs drops and delivery failures;
+`ioc.audit_cfn_queue_capacity` and `ioc.audit_cfn_reachable`. OpenShell logs drops and delivery failures;
 its queue state is process-local. Alert when delivery failures increase in a five-minute
 window, when depth remains at least 80% of capacity for five minutes, and immediately when drops
 increase. Queue capacity must be no smaller than
@@ -94,9 +93,6 @@ and an allow or unspecified disposition. An `allowed` record requires attempted/
 `blocked` requires a CF block and no invocation; `unsupported` cannot claim an upstream invocation.
 An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
 Authorization and response-observation variants have the separate semantics below.
-For [SHADi post-CF gate rejection](shadi-verifier.md#authorization-api), the authorization
-record retains the returned ALLOW and `activation_expired_or_replaced`, with application
-outcome and upstream invocation unspecified even though the verifier denies the send.
 
 Example semantic records (abbreviated domain values, not literal protobuf JSON):
 
@@ -131,16 +127,16 @@ Audit records are delivered to CFN asynchronously. Operational logs are process 
 printing an event does not acknowledge durable persistence. See [CFN delivery](audit-persistence-settings.md).
 
 The [proxy workflows](proxy-workflows.md) connect these stages to Mermaid sequence diagrams and a
-recording walkthrough for the Envoy and SHADi adapters.
+recording walkthrough for the Envoy and OpenShell adapters.
 
-The Go Envoy filter and SHADi verifier use `slog` with the same format controls as Demo-CE:
+The Go Envoy filter uses `slog` with the same format controls as Demo-CE:
 `LOG_FORMAT=console|json` (default `console`), `LOG_LEVEL` (default `info`), and nonempty
 `NO_COLOR` to disable console colors. Console outcomes are green for `ALLOW`, red for `DENY`,
 and yellow for `DEGRADED`, `UNSUPPORTED` or `CANCELED`. Invalid format/level settings fail configuration.
 These controls are independent of Envoy's native `--log-level`. Compose forwards them to the
 proxy processes. The controller chart uses `operator.runtime.LOG_FORMAT` and
 `operator.runtime.LOG_LEVEL`; the former `proxy.logging.*` values are removed.
-Generated SHADi/OpenShell runtime environments do not project `NO_COLOR` from that map;
+Generated OpenShell runtime environments do not project `NO_COLOR` from that map;
 do not assume every adapter packaging path forwards every process setting.
 
 | Stage | Meaning |
@@ -168,8 +164,7 @@ than untrusted server diagnostic text. No headers or protobuf fields are added t
 `operation=continue` means Envoy released the held request to its router; it does not prove upstream
 completion. A fail-open release remains `applied_outcome=degraded`, distinct from a CF allow.
 An ALLOW followed by peer-validation failure or stream cancellation does not log a successful
-release. The SHADi verifier logs CF exchange and authorization; these events do not claim that
-the remote sender host applied or executed the decision. Operational logs are independent of the
+release. Operational logs are independent of the
 best-effort audit queue and do not acknowledge CFN persistence.
 
 To follow an Envoy demo call: locate `headers.received`, inspect `context.resolved`, compare
@@ -184,53 +179,29 @@ and verify expected final records with zero observed delivery loss in the contro
 
 Adapter regressions independently count forwarding and cover allow, block, fail-open, fail-closed,
 cancellation and changed peers. CF client/codec/delivery tests cover CF-owned serialization,
-committed receipts and bounded retry/loss behavior. Isolated Envoy/SHADi drivers use a CF contract
+committed receipts and bounded retry/loss behavior. Isolated Envoy/OpenShell drivers use a CF contract
 fixture on the shared enforcement endpoint, with independent upstream counters and CFN record
 readback. Its in-memory receiver does not establish production CFN storage or secure live-service
 qualification. Named demo campaigns must separately verify the run's records through CFN.
 
-## Sender authorization and reply variants
+<a id="sender-authorization-and-reply-variants"></a>
 
-`AuditRecord.observation` is an additive oneof with SHADi `authorization` (field 24) and
-`response_observation` (field 25), and OpenShell `middleware_authorization` (field 27) and
-`middleware_response_observation` (field 28). Absence preserves the existing final-mediation
-semantics above, including Envoy's upstream-invocation validation.
+## Authorization and reply variants
 
-`boundary_evidence` (field 26) is outside the observation oneof and carries existing evidence
-from supported adapters. CF owns compatibility and validation for the pinned
-wire schema. Consumers should handle unknown variants as unsupported.
+Current writers use OpenShell `middleware_authorization` (field 27) and
+`middleware_response_observation` (field 28) in `AuditRecord.observation`.
+Absence preserves Envoy's final-mediation semantics and upstream-invocation validation.
+`boundary_evidence` (field 26) remains in the CF-owned schema outside that oneof;
+it is not evidence of a current Envoy publisher. [ADR 0050](../decisions/0050-retire-envoy-boundary-activity-publication.md)
+retires Envoy boundary publication. The Kubernetes NOA white-box profile uses application-owned
+activity. CF owns wire compatibility and historical records; unsupported variants must not be
+reinterpreted as another supported observation.
 
-An authorization record describes a completed sender authorization, **not agent
-execution**. It preserves CF's returned disposition and any failure classification,
-with applied outcome and upstream invocation unspecified. Its submitted form is
-metadata-only: the sender verifier does not supply plaintext. The typed context
-contains SHADi's evaluation ID, the separate A2A message ID, the active send
-trace/span pair and authorization latency. The record's top-level trace/span pair
-continues to reference the protected, published activity sent to CF.
-
-A response observation records the sender's terminal response or error. It links
-to `authorization_record_id` and repeats the evaluation/message and activity/send
-identities. It includes start/completion timestamps, latency, a dedicated optional
-`response_form`, and a bounded error classification. It never declares a second
-CF decision or a receiver gate. New hosts repeat the received disposition and report its application in the existing
-`applied_outcome`/`upstream_invocation` fields: allowed with attempted/completed
-transport, blocked with no invocation, or degraded/unsupported with no invocation.
-An allowed transport error remains allowed/attempted, matching Envoy semantics; a
-reply does not prove successful remote business execution. Older reply-only hosts
-retain unspecified application fields. Response capture uses the existing redaction and
-truncation policy; it does not use submitted/modified-request fields.
-
-CFN stores these through its published append contract. Authorizations and response observations
-retain separate IDs; only a fully correlated host observation establishes reported application.
-A duplicate, missing or mismatched confirmation must not be interpreted as another decision or
-proof of execution. Correlation includes the authorization UUID, identities, activity and send IDs,
-evaluation/message IDs, disposition and failure classification.
-
-Only trusted mTLS-bound hosts may submit observations to the private adapter.
-The host asserts the correlation; the adapter does not synchronously query the
-storage service to validate that the linked authorization survived best-effort
-delivery. Neither the private endpoint's acknowledgement nor a response implies
-lossless delivery.
+[ADR 0051](../decisions/0051-retire-shadi-flavor-for-oss.md) removes the proxy's SHADi
+sender types and codec mappings. CF-owned published fields 24/25 and historical records
+are unchanged; their compatibility remains CF's responsibility. The proxy codec rejects
+retired observation variants instead of relabeling them as OpenShell or an Envoy final
+record. No historical CF audit records are migrated or deleted.
 
 ### OpenShell middleware variants
 

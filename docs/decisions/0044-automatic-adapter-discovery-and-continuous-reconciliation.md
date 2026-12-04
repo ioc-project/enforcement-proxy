@@ -1,5 +1,10 @@
 # 0044 — Automatically discover and continuously reconcile Envoy and SHADi deployments
 
+> **Scope amendment - 2026-12-03:** [ADR 0051](0051-retire-shadi-flavor-for-oss.md)
+> retires the SHADi/SLIM-specific support, setup and mappings described below.
+> Those portions are historical; shared-core, Envoy and OpenShell decisions remain
+> except where separately superseded. AgentBridge on OpenShell is not retired.
+
 **Status:** Accepted — 2026-10-30, by Rafael Silva. Amended the same day at Rafael's request:
 the deployer supplies the existing canonical MAS, agent and MCP server IDs in one deployment
 identity configuration. The controller propagates those IDs to workloads and generates the complete

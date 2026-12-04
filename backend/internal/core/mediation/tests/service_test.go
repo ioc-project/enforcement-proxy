@@ -117,7 +117,7 @@ func TestLocalValidationNeverFailsOpen(t *testing.T) {
 }
 
 func TestRealClientRejectsMetadataWithoutRPCOrFailOpen(t *testing.T) {
-	for _, extra := range []map[string]string{{"unregistered": "value"}, {cf.KeySLIMSource: "wrong-on-http"}} {
+	for _, extra := range []map[string]string{{"unregistered": "value"}, {"ioc.slim.source": "wrong-on-http"}} {
 		in := input()
 		in.Metadata.Extra = extra
 		// A nil RPC would panic if validation let the request reach the wire.
@@ -193,16 +193,15 @@ func TestAuthorizeDoesNotAssertApplication(t *testing.T) {
 }
 
 // A missing audit envelope would make the evidence API unable to prove which
-// SLIM endpoints the proxy submitted to CF.
+// activity references the proxy submitted to CF.
 func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
 	store := &memoryStore{}
 	client := &fakeCF{action: req.ActionAllow}
 	in := input()
-	in.Metadata.Transport = cf.TransportSLIM
+	in.Metadata.Transport = cf.TransportHTTP
 	in.Metadata.Extra = map[string]string{
-		cf.KeySLIMSource:      "acme/prod/triage",
-		cf.KeySLIMDestination: "acme/prod/remediation",
-		cf.KeySLIMSessionID:   "session-42",
+		cf.KeyObserveMessageID: "message-42",
+		cf.KeyObserveSessionID: "session-42",
 	}
 
 	d, err := (mediation.Service{CF: client, Store: store, Capture: mediation.CapturePolicy{MaxBytes: 1024}}).Mediate(context.Background(), in)
@@ -210,11 +209,10 @@ func TestMediateRecordsTheNormalizedEnforcementExtra(t *testing.T) {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
 	want := map[string]string{
-		cf.KeyTransport:       cf.TransportSLIM,
-		cf.KeyItemKind:        cf.ItemKindToolCall,
-		cf.KeySLIMSource:      "acme/prod/triage",
-		cf.KeySLIMDestination: "acme/prod/remediation",
-		cf.KeySLIMSessionID:   "session-42",
+		cf.KeyTransport:        cf.TransportHTTP,
+		cf.KeyItemKind:         cf.ItemKindToolCall,
+		cf.KeyObserveMessageID: "message-42",
+		cf.KeyObserveSessionID: "session-42",
 	}
 	if !reflect.DeepEqual(d.Record.Extra, want) {
 		t.Fatalf("record extra=%#v, want %#v", d.Record.Extra, want)

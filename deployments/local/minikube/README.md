@@ -9,7 +9,7 @@ This installs the canonical identity controller in an existing Minikube profile.
 The controller is named `ioc-enforcement-proxy-operator`, matching the Compose component pattern.
 See the [chart component names](../../helm/ioc-enforcement-proxy/README.md#component-names).
 Protected controller configuration and Secrets retain their installation scope.
-The same operator reconciles Envoy, SHADi and opt-in OpenShell identities; it generates adapter
+The same operator reconciles Envoy and opt-in OpenShell identities; it generates adapter
 resources, routes and credentials from scoped workloads and their supported
 connection settings. It does not install a sample MAS or read CFN registrations.
 
@@ -40,8 +40,8 @@ selected Minikube profile to resolve the host CF address. `run` prepares images,
 installs the controller and waits for the release. Audit delivery uses the external CFN connection;
 there are no proxy database, journal-server or BFF services to provision or forward.
 
-The image list includes the explicit native SHADi host, MCP host and verifier
-references in the rendered operator runtime ConfigMap, plus its optional MCP guard.
+The image list includes the controller and enabled runtime image references in
+the rendered operator runtime ConfigMap, plus its optional MCP guard.
 Supply qualified `repository@sha256:<digest>` references in `operator.runtime` and
 use `images=pull build=false` to acquire and verify them in the Minikube engine.
 With `images=local build=false`, those digest references must already exist in that
@@ -55,16 +55,15 @@ already be available to the workload nodes under their exact qualified reference
 read that external bundle or claim to prepare it. The controller refuses adoption
 until the actual native artifacts and physical Pods are qualified.
 
-The image helper does not enumerate or acquire the `OPENSHELL_*_IMAGE` runtime
-references. Prepare those exact digests separately on the workload nodes, or ensure
+The image helper enumerates `OPENSHELL_*_IMAGE` runtime references only when the
+adapter is explicitly qualified. Prepare those exact digests on the workload nodes, or ensure
 the generated Pods can pull them. Its digest-loading path uses `minikube docker-env`
 and requires a Docker-runtime profile; it cannot stage digests into OpenShell's
 containerd profile. The application-specific NOA and Example MAS launchers have
 their own containerd image staging.
 
 The controller qualifies each physical Pod and uses protected binding grants.
-Both the verifier and trusted SHADi sender hosts enforce generation leases;
-old or held allows cannot authorize a replacement generation. Unsupported or
+Adapter generation leases ensure old or held allows cannot authorize a replacement generation. Unsupported or
 incomplete workload integration remains inactive with an explicit reason.
 
 Generated adapters stay private to their adopted workloads. `uninstall` leaves

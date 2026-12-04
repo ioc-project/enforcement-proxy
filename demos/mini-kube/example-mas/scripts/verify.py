@@ -64,6 +64,8 @@ with response:
 
 
 def counter(role, cluster, adapter):
+    if adapter not in ('envoy', 'openshell'):
+        raise ValueError('counter adapter must be envoy or openshell')
     rows = json.loads(
         cluster.kubectl(
             "-n",
@@ -93,9 +95,6 @@ def counter(role, cluster, adapter):
     if adapter == "envoy":
         container = "istio-proxy"
         command = ["/usr/bin/curl", "--fail", "--silent", "--show-error", "--max-time", "5", endpoint]
-    elif adapter == "shadi":
-        container = role + "-host"
-        command = ["python3", "-c", f"import urllib.request; print(urllib.request.urlopen({endpoint!r}, timeout=5).read().decode())"]
     else:
         container = "app"
         command = ["python", "-c", f"import urllib.request; print(urllib.request.urlopen({endpoint!r}, timeout=5).read().decode())"]
@@ -155,8 +154,8 @@ def assert_case(action, status, records, before, after, ids):
 
 
 def run(cluster, values, ids):
-    if values["DEMO_ADAPTER"] not in ("envoy", "shadi", "openshell"):
-        raise ValueError("This native verification requires envoy, shadi or openshell")
+    if values["DEMO_ADAPTER"] not in ("envoy", "openshell"):
+        raise ValueError("This native verification requires envoy or openshell")
     out = ROOT / "integration-results" / ("example-mas-minikube-" + uuid.uuid4().hex)
     out.mkdir(parents=True)
     evidence = {
@@ -196,7 +195,7 @@ def run(cluster, values, ids):
                 body = json.dumps({"question": text}).encode()
                 headers = {"Content-Type": "application/json",
                            "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01"}
-                if adapter in ("envoy", "shadi"):
+                if adapter == "envoy":
                     status, result = public_request(cluster, body, headers)
                 else:
                     status, result = request(application + "/ask", body, headers)

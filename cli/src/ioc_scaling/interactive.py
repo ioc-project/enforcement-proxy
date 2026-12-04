@@ -50,7 +50,7 @@ def wizard(options):
     if not value.get('name'):
         value['name'] = ask_name()
     questions = (
-        ('adapter', 'Which enforcement adapter?', [('envoy', 'Envoy'), ('shadi', 'SHADi'), ('openshell', 'OpenShell')]),
+        ('adapter', 'Which enforcement adapter?', [('envoy', 'Envoy'), ('openshell', 'OpenShell')]),
         ('infra', 'Where will it run?', [('docker-compose', 'Docker Compose'), ('kubernetes', 'Kubernetes (existing cluster or Minikube)')]),
         ('platform', 'CF / SCOPE platform', [('external', 'Use an existing platform'), ('managed', 'Deploy the platform')]),
         ('mas', 'Multi-agent system', [('existing', 'Use registered canonical identities'), ('register', 'Register a new MAS and its members')]),
