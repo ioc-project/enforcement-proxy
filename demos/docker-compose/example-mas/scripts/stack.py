@@ -3,8 +3,9 @@
 """Owned CF/SCOPE startup and explicit example MAS onboarding, outside the runtime controller."""
 import importlib.util
 import json
+import os
 from pathlib import Path
-from urllib.parse import quote
+import sys
 
 DEMO = Path(__file__).resolve().parents[1]
 PROJECT = "ioc-scale-demo-example-mas"
@@ -12,10 +13,23 @@ _SPEC = importlib.util.spec_from_file_location("example_provision", DEMO / "boot
 provisioning = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(provisioning)
 bootstrap = provisioning.bootstrap
+sys.path.insert(0, str(DEMO.parents[2] / 'scripts/demos'))
+import docker_cli
+
+PLATFORM_STAGES = [
+    {'action': 'up', 'services': ['ioc-scale-db'], 'wait': True},
+    {'action': 'run', 'services': ['demo-audit-init'], 'container_name': 'ioc-example-mas-audit-init'},
+    {'action': 'up', 'services': ['ioc-scale-cfn-svc', 'ioc-analytics-api', 'event-exporter', 'otel-collector', 'rabbitmq'], 'wait': True},
+    {'action': 'run', 'services': ['scope-clickhouse-init'], 'container_name': 'ioc-example-mas-clickhouse-bootstrap'},
+    {'action': 'run', 'services': ['demo-telemetry-init'], 'container_name': 'ioc-example-mas-telemetry-init'},
+    {'action': 'up', 'services': ['ioc-scale-cf-mgmt-plane-ui', 'norm']},
+    {'action': 'up', 'services': ['scope-rabbitmq-init']},
+    {'action': 'up', 'services': ['ioc-scale-cf-mgmt-plane-ui'], 'wait': True},
+]
 
 
 class ExamplePlatform:
-    def __init__(self, values, env, command, compose_callback):
+    def __init__(self, values, env, command, compose_callback, owner=None):
         self.values, self.env, self.command, self.compose = values, env, command, compose_callback
         self.root = Path(values.get("DEMO_ROOT", DEMO))
         self.automatic = self.root / ".local/automatic"
@@ -23,6 +37,14 @@ class ExamplePlatform:
         self.management = bootstrap.Management(values.get("DEMO_MGMT_URL", "http://127.0.0.1:9000"))
         self.timeout = float(values.get("DEMO_WAIT_TIMEOUT", "180"))
         self.ids = None
+        self.owner = Path(owner or self.root / '.env')
+
+    def cli(self, action, **options):
+        files = self.values['COMPOSE_FILE'].split(os.pathsep)[:2]
+        return docker_cli.management(self.owner, action, bootstrap=self.config, compose_files=files,
+            environment=self.env, management_url=self.management.base,
+            cfn_name=self.values.get('CFN_NAME') or self.env.get('CFN_NAME', ''),
+            platform_files=[*files, self.root / 'compose/compose.init.yaml'], platform_stages=PLATFORM_STAGES, **options)
 
     def preflight(self):
         """Reject foreign containers before any stack mutation, including stopped ones."""
@@ -48,84 +70,32 @@ class ExamplePlatform:
 
     def up(self):
         self.preflight()
-        self.compose("up", "-d", "--wait", "--wait-timeout", str(int(self.timeout)), "ioc-scale-db")
-        self.compose(
-            "exec",
-            "-T",
-            "ioc-scale-db",
-            "sh",
-            "-ec",
-            """if ! psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = 'cfn_audit'" | grep -q 1; then psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE cfn_audit"; fi""",
-        )
-        self.compose(
-            "up",
-            "-d",
-            "--no-build",
-            "--wait",
-            "--wait-timeout",
-            str(int(self.timeout)),
-            "ioc-scale-cfn-svc",
-            "ioc-analytics-api",
-            "otel-collector",
-        )
-        self.compose("run", "--rm", "-T", "scope-clickhouse-init")
-        sql = (self.root / "config/telemetry/otel-logs-compat.sql").read_text()
-        self.compose(
-            "exec",
-            "-T",
-            "clickhouse-server",
-            "sh",
-            "-ec",
-            'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery --query "$1"',
-            "sh",
-            sql,
-        )
-        self.compose(
-            "up",
-            "-d",
-            "--no-build",
-            "ioc-scale-cf-mgmt-plane-ui",
-            "norm",
-        )
-        self.compose("up", "-d", "--no-build", "scope-rabbitmq-init")
-        self.compose(
-            "up",
-            "-d",
-            "--no-build",
-            "--wait",
-            "--wait-timeout",
-            str(int(self.timeout)),
-            "ioc-scale-cf-mgmt-plane-ui",
-        )
-        _, changed = provisioning.retry(
-            lambda: bootstrap.bind_workspace(
-                self.management, self.config, self.values.get("CFN_NAME", "")
-            ),
-            self.timeout,
-        )
-        if changed:
-            self.compose("restart", "ioc-scale-cfn-svc")
-            self.compose(
-                "up",
-                "-d",
-                "--wait",
-                "--no-deps",
-                "--wait-timeout",
-                str(int(self.timeout)),
-                "ioc-scale-cfn-svc",
-            )
+        self.cli('platform-up')
+        self.cli('bind-workspace')
 
     def provision(self):
-        return provisioning.provision(
-            self.management,
-            self.config,
-            self.automatic,
-            timeout=self.timeout,
-            cfn_name=self.values.get("CFN_NAME", ""),
-            recover_mas_id=self.values.get("DEMO_RECOVER_MAS_ID")
-            or self.env.get("DEMO_RECOVER_MAS_ID")
-            or None,
-        )
+        legacy = self.automatic / 'provisioning-receipt.json'
+        identity = self.automatic / 'identities.json'
+        if legacy.exists():
+            input_hash = provisioning.digest(provisioning.json_bytes({'config': self.config,
+                'cfn_name': self.values.get('CFN_NAME', '')}))
+            record = provisioning.load_receipt(legacy, self.config, self.management.base, input_hash)
+            if record['state'] != 'complete':
+                raise ValueError('Legacy Example MAS registration is incomplete. Recover its exact operation with '
+                                 'bootstrap/provision.py before CLI adoption; retain the receipt and canonical artifacts.')
+            if not identity.is_file() or json.loads(identity.read_text()) != provisioning.identity_document(record) or any(
+                not (self.automatic / name).is_file() or record.get('artifact_hashes', {}).get(name)
+                != provisioning.digest((self.automatic / name).read_bytes()) for name in provisioning.ARTIFACTS):
+                raise ValueError('Legacy Example MAS canonical artifacts changed; recover the recorded identity')
+            return identity
+        manifest = {'name': self.config['mas_name'], 'description': self.config['mas_description'],
+            'agents': [{'key': role, 'name': name, 'workload_ref': f'compose:{PROJECT}/service:{role}'}
+                       for role, name in provisioning.AGENTS],
+            'mcp_servers': [{'key': 'mcp', 'name': 'Example MCP', 'workload_ref': f'compose:{PROJECT}/service:mcp',
+                             'transport': 'streamable-http', 'config': {'url': 'http://mcp:8000/mcp'}}], 'providers': []}
+        self.cli('register', manifest=manifest,
+                 recover_id=self.values.get('DEMO_RECOVER_MAS_ID') or self.env.get('DEMO_RECOVER_MAS_ID') or None)
+        return identity
 
     def prepare_ce(self, ids):
         """Render exact identity fields; external IDs never consume an owned receipt."""
@@ -174,7 +144,14 @@ class ExamplePlatform:
             if selected
             else False
         )
-        if automatic:
+        cli_receipt = self.root / '.local/ioc-scaling/management/registration.json'
+        if automatic and not (self.automatic / 'provisioning-receipt.json').exists() and cli_receipt.is_file():
+            record = json.loads(cli_receipt.read_text())
+            expected = self.automatic / 'identities.json'
+            if record.get('state') != 'complete' or record.get('identity') != ids or not expected.is_file() or json.loads(expected.read_text()) != ids:
+                raise ValueError('Automatic identity differs from its completed CLI registration receipt')
+            directory = self.automatic
+        elif automatic:
             receipt = self.automatic / "provisioning-receipt.json"
             expected = self.automatic / "identities.json"
             if (
@@ -242,7 +219,7 @@ class ExamplePlatform:
         artifacts = {"ce-config.json": policy, "mas-id": mas, "event-rules.yaml": events}
         for name, raw in artifacts.items():
             target = directory / name
-            if name == "mas-id" and automatic and target.read_bytes() != raw:
+            if name == "mas-id" and automatic and target.exists() and target.read_bytes() != raw:
                 raise ValueError("Automatic MAS ID changed from its canonical ownership artifact")
             if not target.is_file() or target.read_bytes() != raw:
                 provisioning.atomic_write(target, raw)
@@ -262,55 +239,10 @@ class ExamplePlatform:
         self.env.update(self.values)
         # The event exporter reads rules once at startup. A changed mount path
         # recreates it before CE events can be used for a disposition.
-        self.compose("up", "-d", "--no-build", "event-exporter", "otel-collector")
-        self.compose(
-            "up",
-            "-d",
-            "--no-build",
-            "--wait",
-            "--wait-timeout",
-            str(int(self.timeout)),
-            "ioc-scale-cf-demo-ce",
-        )
+        self.cli('platform-up')
+        self.cli('ce-up')
 
     def associate(self):
         if self.ids is None:
             raise ValueError("Prepare canonical CE inputs before associating the CE")
-        workspaces = self.management.call("/api/workspaces").get("workspaces", [])
-        default = [w for w in workspaces if w.get("name") == "Default Workspace"]
-        if len(default) != 1 or not default[0].get("cfn_id"):
-            raise ValueError("Exactly one bound default workspace is required for CE association")
-        workspace = default[0]["id"]
-        # Adoption only verifies the exact supplied MAS; it never creates or
-        # resolves a resource by its display name.
-        detail = self.management.call(
-            "/api/workspaces/"
-            + quote(workspace, safe="")
-            + "/multi-agentic-systems/"
-            + quote(self.ids["mas_id"], safe="")
-        )
-        if not isinstance(detail, dict) or detail.get("id") != self.ids["mas_id"]:
-            raise ValueError("Supplied canonical MAS ID does not exist in the selected workspace")
-        agents = detail.get("agents", [])
-        servers = detail.get("mcp_servers", [])
-        observed_agents = {a.get("agent_id") for a in agents if isinstance(a, dict)}
-        observed_servers = {s.get("id") for s in servers if isinstance(s, dict)}
-        requested_agents = {w["agent_id"] for w in self.ids["workloads"] if w["kind"] == "agent"}
-        requested_servers = {
-            w["mcp_server_id"] for w in self.ids["workloads"] if w["kind"] == "mcp_server"
-        }
-        if (
-            observed_agents != requested_agents
-            or observed_servers != requested_servers
-            or len(agents) != 2
-            or len(servers) != 1
-        ):
-            raise ValueError(
-                "Supplied workload IDs do not match the exact registered MAS resources"
-            )
-        provisioning.retry(
-            lambda: bootstrap.associate_ce(
-                self.management, workspace, self.ids["mas_id"], self.config
-            ),
-            self.timeout,
-        )
+        return self.cli('associate-ce')

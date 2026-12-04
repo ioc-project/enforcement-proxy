@@ -56,11 +56,15 @@ SPDX-License-Identifier: Apache-2.0
 {{- else -}}{{ .default }}{{- end -}}
 {{- end -}}
 
-{{/* Physical names follow Compose; Service DNS and Pod labels retain logical roles. */}}
+{{/* Deployment and Service names are distinct from the stable Pod selector labels. */}}
 {{- define "noa.deployment" -}}
 {{- $suffixes := dict "noa" "api" "noa-moderator" "moderator" "noa-schedule-agent" "schedule-agent" "noa-itinerary-agent" "itinerary-agent" "noa-concierge-agent" "concierge-agent" "noa-mcp" "mcp" "noa-ui" "ui" "event-exporter" "event-exporter" -}}
 {{- $prefix := .root.Values.deploymentPrefix -}}
 {{- if or (gt (len $prefix) 27) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $prefix)) -}}{{ fail "deploymentPrefix must be a lowercase DNS label of 1 to 27 characters" }}{{- end -}}
-{{- $platform := dict "rabbitmq" "rabbitmq" "ioc-analytics-api" "scope-api" "redis" "redis" "neo4j" "neo4j" "clickhouse-server" "clickhouse" "otel-collector" "otel-collector" "norm" "norm" -}}
-{{- if eq .name "ioc-analytics-api" -}}ioc-scale-scope-api{{- else if hasKey $platform .name -}}{{ printf "ioc-scale-oxp-%s" (index $platform .name) }}{{- else if hasKey $suffixes .name -}}{{ printf "%s-%s" $prefix (index $suffixes .name) }}{{- else -}}{{ .name }}{{- end -}}
+{{- $platform := dict "rabbitmq" "rabbitmq" "ioc-analytics-api" "scope-api" "redis" "redis" "neo4j" "neo4j" "clickhouse-server" "clickhouse" "otel-collector" "otel-collector" "norm" "norm" "ioc-scale-db" "db" "ioc-scale-cfn-svc" "cfn-svc" "ioc-scale-cf-mgmt-svc" "cf-mgmt-svc" "ioc-scale-cf-mgmt-plane-ui" "cf-mgmt-plane-ui" "ioc-scale-cf-demo-ce" "cf-demo-ce" "demo-registry" "demo-registry" -}}
+{{- if hasKey $platform .name -}}{{ printf "ioc-%s" (index $platform .name) }}{{- else if hasKey $suffixes .name -}}{{ printf "%s-%s" $prefix (index $suffixes .name) }}{{- else -}}{{ .name }}{{- end -}}
+{{- end -}}
+
+{{- define "noa.service" -}}
+{{- include "noa.deployment" (dict "root" (dict "Values" (dict "deploymentPrefix" "ioc-noa")) "name" .) -}}
 {{- end -}}

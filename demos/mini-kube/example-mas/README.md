@@ -21,6 +21,49 @@ gateway trust, sandbox policies, Service tunnels and activation are controller-o
 
 ## Setup
 
+Install the setup package into the Python environment used by `PYTHON` before
+running the demo. From the repository root, the development workflow is:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+export PYTHON="$PWD/.venv/bin/python"
+"$PYTHON" -m pip install -r demos/mini-kube/example-mas/requirements.txt -e ./cli
+```
+
+Install a built wheel instead for package qualification. The launcher invokes
+that installed package without a source-import fallback.
+
+Workspace binding, canonical registration, CE association, proxy enrollment,
+status and retirement use `ioc-scaling`. The CLI applies the demo-owned shared
+CF/SCOPE/CE and application Helm release without changing its names or persistent
+data. Native image preparation, initialization waits, application activation and
+scenario verification remain demo-owned. Enrollment leaves activation pending until
+the demo verifies prepared
+templates (or admitted OpenShell sandboxes), activates its application, and checks
+current grants. CLI receipts are scoped to `.local/ioc-scaling/<profile>/`.
+
+`register-ce` requires an existing canonical identity. It prepares that identity's
+CE policy and MAS file through scoped CLI updates, checks the existing Helm
+ownership and resource versions, then starts and associates the CE. Application
+replicas and templates remain under their existing lifecycle; no MAS is created
+by this action. This also supports a platform first started with `bootstrap=no`.
+
+Existing proxy releases without CLI installation receipts require an explicit
+migration. Preserve their `identities.json`, provisioning receipts, platform and
+PVCs; do not fabricate a receipt or delete the protected source to bypass ownership.
+A fresh isolated `EXAMPLE_K8S_PROFILE=ioc-example-mas-<name>` can attach the same
+owner identity using `bootstrap=no identity=/absolute/identities.json` when it is
+connected to the registered platform. Platform attachment remains an owner task.
+Updating an existing profile requires owner-verified receipt migration, which is
+not yet automated. Recover incomplete legacy registration using the original
+bootstrap provisioner and the exact recorded MAS ID before attaching; never
+register a replacement to work around an ambiguous creation. New CLI registrations
+retain `management-state/registration.json` and accept `DEMO_RECOVER_MAS_ID` for
+exact recovery after a lost creation response. Mutating commands for the same
+profile hold a nonblocking operation lock through final application verification;
+another run fails with a retry instruction while read-only inspection remains available.
+
 Prerequisites: Docker Desktop with enough RAM for a 10GiB Minikube profile and
 several tens of GiB free for the full CF/SCOPE images and local build cache,
 Minikube, kubectl, Helm, crane, registry access, and the dependencies in
@@ -48,8 +91,9 @@ or NOA demo. The public operator chart, image resolver and isolated ABI test dri
 remain neutral repository components.
 
 `bootstrap=yes` explicitly creates one MAS, two agents and a separate MCP server,
-verifies the stored IDs, and saves canonical inputs plus a durable ownership
-receipt under `.local/provisioning/<profile>`. It associates the actual demo CE,
+verifies the stored IDs, and saves canonical inputs under
+`.local/provisioning/<profile>`. Its durable CLI ownership receipt lives in
+`.local/ioc-scaling/<profile>/management-state/registration.json`. It associates the actual demo CE,
 which allows the two intended edges and blocks credential-bearing delegation from
 real Observe A2A evidence. An ambiguous creation requires
 `recover_mas_id=<exact-owned-id>`; retries never select a MAS by name.
@@ -114,19 +158,20 @@ Names follow NOA's Compose/Kubernetes convention:
 
 | Role | Docker container / Kubernetes Deployment |
 |---|---|
-| Coordinator | `ioc-scale-demo-example-mas-coordinator` |
-| Worker | `ioc-scale-demo-example-mas-worker` |
-| MCP | `ioc-scale-demo-example-mas-mcp` |
-| Operator | `ioc-scale-demo-example-mas-enforcement-operator` |
-| Event exporter | `ioc-scale-demo-example-mas-event-exporter` |
+| Coordinator | `ioc-example-mas-coordinator` |
+| Worker | `ioc-example-mas-worker` |
+| MCP | `ioc-example-mas-mcp` |
+| Operator | `ioc-example-mas-enforcement-operator` |
+| Event exporter | `ioc-example-mas-event-exporter` |
 
-CFN and management retain their CF names. The SCOPE API Deployment is
-`ioc-scale-scope-api`; its Service is `ioc-analytics-api`. Existing storage,
-collector and normalization workloads retain their `ioc-scale-oxp-*` names
-for migration compatibility. Initializer Jobs use the `scope-` prefix.
-Kubernetes adds ReplicaSet and Pod suffixes automatically; Service DNS and
-ServiceAccounts use logical role names. Istio proxies are native sidecars;
-their generated bindings and adapter resources remain operator-owned, as in NOA.
+CF/SCOPE Deployments and Services use names such as `ioc-db`, `ioc-cfn-svc`,
+`ioc-scope-api`, `ioc-clickhouse` and `ioc-otel-collector`. Initializer Jobs use
+an `ioc-` prefix with their configuration revision. Existing PVC identities
+are retained. Retire older database and registry Deployments before updating
+the chart to these names.
+Kubernetes adds ReplicaSet and Pod suffixes automatically. ServiceAccounts and
+Pod selector labels keep their logical roles. Istio proxies are native sidecars;
+their generated bindings remain operator-owned, as in NOA.
 OpenShell uses separate native workload/supervisor Pods with upstream UUID names;
 `action=execution-containers` reports their actual Pod names and immutable UIDs.
 Their canonical identity is still the same declared source Deployment reference.

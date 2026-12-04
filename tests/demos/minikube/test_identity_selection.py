@@ -32,6 +32,13 @@ def driver():
 
 class IdentitySelectionTest(unittest.TestCase):
     def setUp(self):
+        import cli_runtime
+        # Installation migration is covered separately; these fixtures exercise
+        # canonical artifact selection and its pre-existing ownership proofs.
+        scope = patch.object(cli_runtime, 'check_ownership')
+        scope.start(); self.addCleanup(scope.stop)
+        cli = patch.object(cli_runtime.demo_cli, 'invoke', return_value={})
+        cli.start(); self.addCleanup(cli.stop)
         environment=patch.dict(os.environ,{},clear=False);environment.start();self.addCleanup(environment.stop)
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.directory=Path(self.tmp.name)
@@ -207,6 +214,39 @@ class IdentitySelectionTest(unittest.TestCase):
         self.assertEqual(events, ['install-real-owner', 'ready:ioc-analytics-api',
                                   'ready:ioc-scale-cf-demo-ce', 'associate-ce', 'activate'])
 
+    def test_register_ce_bootstrap_no_without_identity_never_registers_mas(self):
+        current = driver(); cluster = Mock(context='ioc-noa-selection')
+        with patch.object(current, 'ENV', {'DEMO_BOOTSTRAP': 'no'}), \
+                patch.object(current, 'resolve_identity', return_value=False), \
+                patch.object(current, 'require_fresh_installation', return_value=False), \
+                patch.object(current, 'attached_images', return_value={}), \
+                patch.object(__import__('onboarding'), 'prepare') as provision, \
+                patch.object(current.helm_deploy, 'install') as install:
+            with self.assertRaisesRegex(ValueError, 'bootstrap=no requires identity'):
+                current.lifecycle(cluster, 'register-ce')
+        provision.assert_not_called()
+        install.assert_not_called()
+
+    def test_register_ce_preserves_running_applications_and_never_registers(self):
+        current = driver(); cluster = Mock(context='ioc-noa-selection')
+        with patch.object(current, 'ENV', {'DEMO_BOOTSTRAP': 'no', 'ADAPTER_IDENTITY_CONFIG': str(self.owner)}), \
+                patch.object(current.cli_runtime, 'DEMO', self.directory), \
+                patch.object(__import__('onboarding'), 'prepare') as provision, \
+                patch.object(__import__('onboarding'), 'associate') as associate, \
+                patch.object(current.helm_deploy, 'install') as install, \
+                patch.object(current.helm_deploy, 'render', return_value=('', [])), \
+                patch.object(current.cli_runtime, 'ce_patches', return_value=[]):
+            current.lifecycle(cluster, 'register-ce')
+            path = current.cli_runtime.demo_cli.invoke.call_args.args[0]
+            config = json.loads(path.read_text())
+            self.assertEqual(current.cli_runtime.demo_cli.invoke.call_args.args[1], 'ce-up')
+            self.assertEqual(config['ce']['workloads'], ['deployment/ioc-cf-demo-ce'])
+            self.assertEqual(config['ce']['release'], 'noa-demo')
+        provision.assert_not_called()
+        install.assert_not_called()
+        cluster.kubectl.assert_not_called()
+        associate.assert_called_once()
+
     def test_unready_real_store_stops_before_ce_association_and_business_activation(self):
         current = driver(); cluster = Mock(context='ioc-noa-selection')
         cluster.wait.side_effect = RuntimeError('real Cognition Store not ready')
@@ -235,7 +275,7 @@ class IdentitySelectionTest(unittest.TestCase):
     def test_inspection_and_build_never_publish_identity_selection(self):
         for action in ('status','logs','images','template','build'):
             current=driver()
-            with self.subTest(action=action),patch.object(current,'ENV',{}),patch.object(current,'resolve_identity') as resolve,patch.object(current,'remember_identity') as remember,patch.object(current,'Cluster',return_value=Mock()),patch.object(current,'build'),patch.object(current,'infrastructure',return_value=[]),patch.object(sys,'argv',['run.py',action,'--linux-dir',str(self.directory)]),patch('builtins.print'):
+            with self.subTest(action=action),patch.object(current,'ENV',{}),patch.object(current,'resolve_identity') as resolve,patch.object(current,'remember_identity') as remember,patch.object(current,'Cluster',return_value=Mock(context='ioc-noa-test')),patch.object(current,'build'),patch.object(current,'infrastructure',return_value=[]),patch.object(sys,'argv',['run.py',action,'--linux-dir',str(self.directory)]),patch('builtins.print'):
                 current.main()
             resolve.assert_not_called();remember.assert_not_called()
 

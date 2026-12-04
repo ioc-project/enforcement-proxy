@@ -17,10 +17,10 @@ from .identity import validate_identity
 from .management import Management, associate, register, registration_manifest, bind_workspace
 from . import operations as native
 from .resources import materialize_platform, verify
-from .state import locked, save
+from .state import locked, save, write_private
 
 
-PLAN_ACTIONS = ('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop')
+PLAN_ACTIONS = ('up', 'down', 'proxy-up', 'proxy-down', 'enroll', 'retire', 'apply-platform', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop', 'platform-restart')
 
 
 class Setup:
@@ -34,32 +34,53 @@ class Setup:
 
     def _validate_inputs(self, action):
         config, data = self.config, self.config.data
+        if action == 'retire' and data['infra'] != 'kubernetes':
+            raise SetupError('retire requires Kubernetes')
+        if action == 'enroll':
+            if data['infra'] != 'kubernetes' or data['mas']['mode'] != 'existing':
+                raise SetupError('enroll requires Kubernetes and existing canonical identities')
+        if action == 'proxy-up' and data['mas']['mode'] != 'existing':
+            raise SetupError('proxy-up requires existing canonical identities; register the MAS first')
         if data['infra'] == 'kubernetes':
             text(data.get('kubernetes', {}).get('context'), 'kubernetes.context')
             text(data.get('kubernetes', {}).get('namespace'), 'kubernetes.namespace')
-        if action in ('up', 'register'):
+        if action in ('up', 'register', 'enroll', 'proxy-up'):
             if data['mas']['mode'] == 'register':
                 registration_manifest(config)
             else:
                 self.identity()
-        if action == 'up':
+        if action in ('up', 'enroll', 'proxy-up'):
             proxy = data['proxy']
-            paths = [proxy['env_file'], *proxy.get('compose_files', [])] if data['infra'] == 'docker-compose' else [proxy['values_file']]
-            for path in paths:
-                if not config.resolve(path).is_file():
-                    raise SetupError('required proxy input file is missing')
-            if data['infra'] == 'docker-compose' and not proxy.get('compose_files'):
-                raise SetupError('proxy.compose_files must select the native application')
-            text(data['platform'].get('cf_address'), 'platform.cf_address')
+            if proxy.get('native_environment_file'):
+                from .native_runtime import plan
+                plan(config, 'proxy-up')
+            else:
+                paths = [proxy['env_file'], *proxy.get('compose_files', [])] if data['infra'] == 'docker-compose' else [proxy['values_file']]
+                for path in paths:
+                    if not config.resolve(path).is_file():
+                        raise SetupError('required proxy input file is missing')
+                if data['infra'] == 'docker-compose' and not proxy.get('compose_files'):
+                    raise SetupError('proxy.compose_files must select the native application')
+                text(data['platform'].get('cf_address'), 'platform.cf_address')
         if action in ('up', 'ce-up') and data['ce']['mode'] == 'managed':
             for field in ('image', 'address', 'health_url'):
                 text(data['ce'].get(field), 'ce.' + field)
             document(config.resolve(data['ce']['policy_file']))
         if action in ('up', 'platform-up') and data['platform']['mode'] == 'managed':
-            if not config.resolve(text(data['platform'].get('env_file'), 'platform.env_file')).is_file():
-                raise SetupError('platform.env_file is missing')
+            platform = data['platform']
+            if data['infra'] == 'docker-compose' and platform.get('compose_files') and 'env_files' in platform:
+                paths = platform['env_files']
+                if not isinstance(paths, list) or not paths:
+                    raise SetupError('platform.env_files must be a nonempty array')
+            else:
+                paths = [text(platform.get('env_file'), 'platform.env_file')]
+            if any(not config.resolve(path).is_file() for path in paths):
+                raise SetupError('platform.env_file or platform.env_files input is missing')
 
     def plan(self, action='up'):
+        if self.config.data['proxy'].get('native_environment_file') and action in ('proxy-up', 'proxy-down'):
+            from .native_runtime import plan
+            return plan(self.config, action)
         self._validate_inputs(action)
         config, data = self.config, self.config.data
         steps = []
@@ -84,9 +105,19 @@ class Setup:
                 steps += native.dependency_steps(config, 'ce')
             if data['ce']['mode'] != 'none':
                 steps.append({'operation': 'associate-ce', 'component': 'mas'})
-            steps += native.proxy_steps(config)
+            steps += self._proxy_steps()
+        elif action == 'enroll':
+            steps += native.proxy_steps(config, staged=True)
+        elif action == 'retire':
+            steps += native.proxy_steps(config, retire=True, staged=True)
+        elif action == 'apply-platform':
+            steps += native.apply_platform_steps(config)
+        elif action == 'platform-restart':
+            steps += native.restart_platform_steps(config)
+        elif action in ('proxy-up', 'proxy-down'):
+            steps += self._proxy_steps(retire=action == 'proxy-down')
         elif action == 'down':
-            steps += native.proxy_steps(config, retire=True)
+            steps += self._proxy_steps(retire=True)
             if data['ce']['mode'] in ('managed', 'custom'):
                 steps += native.dependency_steps(config, 'ce', stop=True)
         elif action in ('platform-up', 'platform-stop', 'ce-up'):
@@ -97,6 +128,12 @@ class Setup:
         else:
             raise SetupError('unsupported plan action', 'arguments')
         return {'action': action, 'name': data['name'], 'adapter': data['adapter'], 'infra': data['infra'], 'steps': steps}
+
+    def _proxy_steps(self, *, retire=False):
+        if self.config.data['proxy'].get('native_environment_file'):
+            from .native_runtime import plan
+            return plan(self.config, 'proxy-down' if retire else 'proxy-up')['steps']
+        return native.proxy_steps(self.config, retire=retire)
 
     def doctor(self):
         checks = []
@@ -148,7 +185,7 @@ class Setup:
                     raise SetupError('timed out waiting for management and SCOPE readiness', 'platform_not_ready') from None
                 time.sleep(1)
 
-    def _step(self, step, *, recover_id=None):
+    def _step(self, step, *, recover_id=None, expected_source=None):
         config = self.config
         if 'argv' in step:
             env = native.environment()
@@ -161,11 +198,57 @@ class Setup:
                 env['DEV_BUILD'] = 'false'
                 env['DEV_INFRA'] = 'docker'
             timeout = config.data['platform'].get('timeout', 900) if step.get('component') == 'platform' else config.data['proxy'].get('timeout', 180)
-            native.execute(step['argv'], environment=env, timeout=timeout + 90, cwd=config.root)
+            try:
+                native.execute(step['argv'], environment=env, timeout=timeout + 90, cwd=config.root)
+            except SetupError as error:
+                if stage := step.get('platform_stage'):
+                    raise SetupError('platform stage ' + stage['action'] + ' [' +
+                                     ', '.join(stage['services']) + ']: ' + str(error), error.code) from None
+                raise
             return {'component': step['component'], 'completed': True}
         operation = step['operation']
+        if operation == 'patch-ce-inputs':
+            from .ce_patches import apply
+            return apply(config)
+        if operation == 'retire-source':
+            return native.retire_source(config, expected_source)
+        if operation == 'verify-ce-workloads':
+            ce = config.data['ce']
+            namespace = ce.get('namespace', config.data['kubernetes']['namespace'])
+            for workload in native.retirement_targets(ce, 'ce'):
+                try:
+                    resource = json.loads(native.execute(native.kubectl(config, 'get', workload, '-o', 'json', namespace=namespace)))
+                    metadata = resource['metadata']
+                    annotations = metadata.get('annotations', {})
+                    if (metadata.get('namespace') != namespace or metadata.get('deletionTimestamp') or
+                            annotations.get('meta.helm.sh/release-name') != ce['release'] or
+                            annotations.get('meta.helm.sh/release-namespace') != namespace or
+                            metadata.get('labels', {}).get('app.kubernetes.io/managed-by') != 'Helm'):
+                        raise ValueError()
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    raise SetupError('existing CE workload does not belong to the selected Helm release', 'ownership_conflict') from None
+            return {'operation': operation, 'completed': True}
+        if operation == 'snapshot-platform-values':
+            for source, destination in zip(config.data['platform']['values_files'], native.platform_value_paths(config)):
+                write_private(destination, config.resolve(source).read_text())
+            return {'operation': operation, 'completed': True}
+        if operation == 'record-platform-revision':
+            revision = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in native.platform_value_paths(config)}
+            save(config.state / 'platform-revision.json', revision)
+            return {'operation': operation, 'revision': revision}
+        if operation in ('proxy-up', 'proxy-down'):
+            from .native_runtime import run
+            return run(config, operation)
         if operation == 'bind-workspace':
-            result = bind_workspace(config)
+            deadline = time.monotonic() + config.data['platform'].get('timeout', 900)
+            while True:
+                try:
+                    result = bind_workspace(config)
+                    break
+                except SetupError as error:
+                    if error.code != 'node_not_ready' or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(1)
             if result['changed'] and config.data['platform']['mode'] == 'managed':
                 if config.data['infra'] == 'docker-compose':
                     native.execute(native.compose(config, 'platform') + ['restart', 'ioc-scale-cfn-svc'])
@@ -183,6 +266,14 @@ class Setup:
             while True:
                 try:
                     health_check = None
+                    if config.data['infra'] == 'docker-compose' and config.data['ce'].get('readiness_via_compose'):
+                        service = native.compose_names([config.data['ce'].get('service')], 'ce.service')[0]
+                        def health_check(engine):
+                            try:
+                                native.execute(native.compose(config, 'ce') + [
+                                    'exec', '-T', service, 'wget', '-q', '--spider', 'http://127.0.0.1:18000/readyz'], timeout=10)
+                            except SetupError:
+                                raise SetupError('CE health is not ready in the selected Compose service', 'ce_not_ready') from None
                     if config.data['infra'] == 'kubernetes' and config.data['ce']['mode'] == 'managed':
                         namespace = config.data['ce'].get('namespace', config.data['kubernetes']['namespace'])
                         service = config.data['name'] + '-ce'
@@ -202,6 +293,12 @@ class Setup:
                 prepare(config)
             elif not config.data['platform'].get('compose_files'):
                 materialize_platform(config)
+            elif config.data['platform'].get('stages'):
+                services = set(native.execute(native.compose(config, 'platform') + ['--profile', '*', 'config', '--services']).splitlines())
+                missing = set(config.data['platform']['services']) - services
+                if missing:
+                    raise SetupError('platform Compose inputs are missing required services: ' + ', '.join(sorted(missing)) +
+                                     '; align the selected upstream platform revision before starting it', 'platform_contract')
         elif operation == 'ensure-platform-credentials':
             from .platform import ensure_credentials
             ensure_credentials(config)
@@ -215,8 +312,10 @@ class Setup:
         elif operation in ('prepare-kubernetes', 'prepare-retirement'):
             identity = document(config.state / 'selected-identity.json') if operation == 'prepare-retirement' else self.identity()
             native.proxy_values(config, identity, retire=operation == 'prepare-retirement')
-            if operation == 'prepare-kubernetes':
-                save(config.state / 'selected-identity.json', identity)
+        elif operation == 'record-applied-identity':
+            values = document(config.state / 'proxy-values.yaml')
+            entry = values['operator']['identities'][native.identity_source(config)]
+            save(config.state / 'selected-identity.json', json.loads(entry['identity']))
         elif operation in ('wait-active', 'wait-retired'):
             return native.wait_bindings(config, retire=operation == 'wait-retired')
         return {'operation': operation, 'completed': True}
@@ -224,6 +323,11 @@ class Setup:
     def run(self, action, *, dry_run=False, **options):
         if action == 'plan' or dry_run:
             return self.plan(options.get('plan_action', 'up') if action == 'plan' else action)
+        if (self.config.data['proxy'].get('native_environment_file') and
+                (action in ('proxy-up', 'proxy-down', 'status') or
+                 action == 'logs' and options.get('component', 'proxy') == 'proxy')):
+            from .native_runtime import run
+            return run(self.config, action, tail=options.get('tail', 100))
         if action == 'doctor':
             return self.doctor()
         if action == 'request':
@@ -252,11 +356,23 @@ class Setup:
         # The installation lock uses a separate directory from the receipt lock.
         with locked(self.config.state / 'lifecycle'):
             self._ownership(action)
+            expected_source = None
+            if options.get('expected_source_file'):
+                if self.config.data['infra'] != 'kubernetes' or action not in ('retire', 'down', 'proxy-down'):
+                    raise SetupError('expected source is only supported for Kubernetes retirement')
+                expected_source = document(self.config.resolve(options['expected_source_file']))
             for step in plan['steps']:
                 if self.progress:
                     self.progress(step)
-                results.append(self._step(step, recover_id=options.get('recover_mas_id')))
-        return {'name': self.config.data['name'], 'action': action, 'results': results}
+                results.append(self._step(step, recover_id=options.get('recover_mas_id'), expected_source=expected_source))
+        result = {'name': self.config.data['name'], 'action': action, 'results': results}
+        if action == 'enroll':
+            result.update(phase='Enrolled', activation_pending=True)
+        elif action == 'retire':
+            result.update(phase='RetirementRequested', retirement_pending=True)
+        elif action == 'apply-platform':
+            result.update(phase='Applied', readiness_pending=True)
+        return result
 
     def _ownership(self, action):
         config, data = self.config, self.config.data
@@ -267,6 +383,10 @@ class Setup:
                     'namespace': kube.get('namespace') if data['infra'] == 'kubernetes' else None,
                     'operator_namespace': kube.get('operator_namespace', data['name'] + '-system') if data['infra'] == 'kubernetes' else None,
                     'release': kube.get('release', data['name'] + '-proxy') if data['infra'] == 'kubernetes' else None}
+        if 'identity_source' in kube:
+            expected['identity_source'] = kube['identity_source']
+        if 'server_side' in data['proxy']:
+            expected['proxy_server_side'] = data['proxy']['server_side']
         for component in ('platform', 'ce'):
             options = data[component]
             scope = {key: options.get(key) for key in ('mode', 'project', 'namespace', 'release', 'service', 'workloads')}
@@ -274,13 +394,26 @@ class Setup:
                 scope[field] = []
                 for value in options.get(field, []):
                     source = config.resolve(value)
-                    scope[field].append({'path': str(source), 'sha256': hashlib.sha256(source.read_bytes()).hexdigest() if source.is_file() else None})
+                    entry = {'path': str(source)}
+                    if field != 'values_files' or not (component == 'platform' and options.get('mutable_values')):
+                        entry['sha256'] = hashlib.sha256(source.read_bytes()).hexdigest() if source.is_file() else None
+                    scope[field].append(entry)
             scope['chart'] = str(config.resolve(options['chart'])) if options.get('chart') else None
             scope['env_file'] = str(config.resolve(options['env_file'])) if options.get('env_file') else None
+            for field in ('profiles', 'services', 'stages', 'restart_services', 'mutable_values', 'server_side'):
+                if field in options:
+                    scope[field] = options[field]
+            if 'env_files' in options:
+                scope['env_files'] = [str(config.resolve(path)) for path in options['env_files']]
+            if 'project_directory' in options:
+                scope['project_directory'] = str(config.resolve(options['project_directory']))
+            if component == 'ce' and 'patches' in options:
+                scope['patches'] = [{key: str(config.resolve(value)) if key in ('file', 'create_file') else value
+                                    for key, value in entry.items()} for entry in options['patches']]
             expected[component] = scope
         path = config.state / 'installation.json'
         owned = document(path) if path.exists() else None
-        if owned is None and action in ('down', 'platform-stop'):
+        if owned is None and action in ('down', 'proxy-down', 'retire', 'platform-stop', 'platform-restart'):
             raise SetupError('no owned installation receipt exists; refusing retirement')
         if data['infra'] == 'docker-compose':
             if owned is not None and not owned.get('docker_engine_id'):
@@ -301,8 +434,13 @@ class Setup:
 
     def status(self):
         config = self.config
+        if config.data['proxy'].get('native_environment_file'):
+            from .native_runtime import run
+            return run(config, 'status')
         if config.data['infra'] == 'kubernetes':
-            rows = native.bindings(config)
+            source, rows = native.binding_snapshot(config, allow_missing=True)
+            if source is None:
+                return {'name': config.data['name'], 'phase': 'NotEnrolled', 'bindings': []}
             return {'name': config.data['name'], 'bindings': [{'name': r['metadata']['name'], 'phase': r.get('status', {}).get('phase', 'Pending'), 'coverage': r.get('status', {}).get('coverage', {})} for r in rows]}
         argv = [sys.executable, str(native.PROXY / 'scripts/runtime/adapter_controller.py'), 'status', '--repo', str(native.PROXY), '--environment', str(config.state / 'runtime.env'), '--state-directory', str(config.state / 'runtime')]
         return json.loads(native.execute(argv, environment=native.environment()))
@@ -319,6 +457,9 @@ class Setup:
         if type(tail) is not int or not 1 <= tail <= 10000:
             raise SetupError('--tail must be between 1 and 10000')
         config = self.config
+        if component == 'proxy' and config.data['proxy'].get('native_environment_file'):
+            from .native_runtime import run
+            return run(config, 'logs', tail=tail)
         if config.data['infra'] == 'kubernetes':
             service = text(service, '--service')
             namespace = self._component_namespace(component)

@@ -21,11 +21,28 @@ def driver():
 
 
 class NativeStartupTest(unittest.TestCase):
+    def test_guard_and_node_must_share_each_ip_family_backend(self):
+        check = driver().node_guard_transition.check_backends
+        cluster = Mock(context='ioc-noa-test')
+        nft = 'iptables v1.8.9 (nf_tables)\nip6tables v1.8.9 (nf_tables)\n'
+        for node, error in ((nft, None), (nft.replace('nf_tables', 'legacy', 1), 'iptables backend mismatch'),
+                            (nft.replace('ip6tables v1.8.9 (nf_tables)', 'ip6tables v1.8.9 (legacy)'),
+                             'ip6tables backend mismatch'), ('', 'Cannot determine')):
+            with self.subTest(node=node):
+                command = Mock(side_effect=[node, nft])
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        check(cluster, command, 'test-guard')
+                else:
+                    check(cluster, command, 'test-guard')
+                self.assertIn(cluster.context, command.call_args_list[0].args)
+                self.assertIn('test-guard', command.call_args_list[1].args)
+
     def test_pull_up_does_not_build_or_execute_authorization_fixture(self):
         current=driver();cluster=Mock(context='ioc-noa-test')
         cluster.forward.return_value=contextlib.nullcontext('http://127.0.0.1:5000')
         cluster.kubectl.return_value=''
-        with tempfile.TemporaryDirectory() as directory,patch.object(current,'ADAPTER','envoy'),patch.object(current,'IMAGE_MODE','pull'),patch.object(current,'ENV',{}),patch.object(current,'LOCAL_IMAGES',()),patch.object(current,'IMAGE_SOURCES',{}),patch.object(current,'deployment_image_keys',return_value=set()),patch.object(current,'resolve_identity'),patch.object(current,'require_fresh_installation'),patch.object(current,'require_network_policy'),patch.object(current,'registry'),patch.object(current,'credentials',return_value={'llm-base':'https://provider/v1','llm-key':'key','llm-model':'model'}),patch.object(current.helm_deploy,'install'),patch.object(current,'configure'),patch.object(current,'build_binaries') as build,patch.object(current,'prepare_qualification') as qualification,patch.object(current,'command',return_value='') as command:
+        with tempfile.TemporaryDirectory() as directory,patch.object(current,'ADAPTER','envoy'),patch.object(current,'IMAGE_MODE','pull'),patch.object(current,'ENV',{}),patch.object(current,'LOCAL_IMAGES',()),patch.object(current,'IMAGE_SOURCES',{'node-guard':'guard'}),patch.object(current.node_guard_transition,'check_backends'),patch.object(current,'deployment_image_keys',return_value=set()),patch.object(current,'resolve_identity'),patch.object(current,'require_fresh_installation'),patch.object(current,'require_network_policy'),patch.object(current,'registry'),patch.object(current,'credentials',return_value={'llm-base':'https://provider/v1','llm-key':'key','llm-model':'model'}),patch.object(current.helm_deploy,'install'),patch.object(current,'configure'),patch.object(current,'build_binaries') as build,patch.object(current,'prepare_qualification') as qualification,patch.object(current,'command',return_value='') as command:
             current.up(cluster,Path(directory))
         build.assert_not_called();qualification.assert_not_called()
         self.assertFalse(any('authorizationfixture' in str(call.args) or 'go' in call.args for call in command.call_args_list))
@@ -42,10 +59,10 @@ class NativeStartupTest(unittest.TestCase):
             return ''
         with tempfile.TemporaryDirectory() as directory, patch.object(current, 'ADAPTER', 'envoy'), \
                 patch.object(current, 'ENV', {}), patch.object(current, 'LOCAL_IMAGES', ()), \
-                patch.object(current, 'IMAGE_SOURCES', {'cfn': 'cached:cf'}), \
+                patch.object(current, 'IMAGE_SOURCES', {'cfn': 'cached:cf', 'node-guard': 'guard'}), \
                 patch.object(current, 'deployment_image_keys', return_value={'cfn'}), \
                 patch.object(current, 'resolve_identity'), patch.object(current, 'require_fresh_installation'), \
-                patch.object(current, 'require_network_policy'), patch.object(current, 'registry'), \
+                patch.object(current.node_guard_transition, 'check_backends'), patch.object(current, 'require_network_policy'), patch.object(current, 'registry'), \
                 patch.object(current, 'credentials', return_value={'llm-base': 'https://provider/v1', 'llm-key': 'key', 'llm-model': 'model'}), \
                 patch.object(current.helm_deploy, 'install'), patch.object(current, 'configure') as configure, \
                 patch.object(current, 'command', side_effect=command), \

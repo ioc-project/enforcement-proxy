@@ -13,7 +13,7 @@ import uvicorn
 def create_app():
     @asynccontextmanager
     async def lifespan(app):
-        async with httpx.AsyncClient(base_url=os.getenv('NOA_MODERATOR_URL', 'http://noa-moderator:8000'),
+        async with httpx.AsyncClient(base_url=os.getenv('NOA_MODERATOR_URL', 'http://ioc-noa-moderator:8000'),
                                      timeout=240, trust_env=False) as client:
             app.state.moderator = client
             yield

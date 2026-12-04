@@ -21,6 +21,7 @@ func TestEnvoyContainmentReplacesEveryApplicationNetworkIncludingSingleton(t *te
 	one := 1
 	caller := base.Services["caller"]
 	caller.Scale = &one
+	caller.ContainerName = "ioc-caller"
 	caller.Networks = map[string]planapi.ComposeNetwork{"old-a": {}, "old-b": {}}
 	base.Services["caller"] = caller
 	base.Networks = map[string]planapi.ComposeNetworkDefinition{"old-a": {Driver: "bridge"}, "old-b": {Driver: "bridge"}, "default": {}}
@@ -30,6 +31,9 @@ func TestEnvoyContainmentReplacesEveryApplicationNetworkIncludingSingleton(t *te
 	}
 	if exp.Slots["caller"][0].Service == "caller" || !slices.Contains(exp.OriginalServices, "caller") {
 		t.Fatal("singleton application retains original unfenced service")
+	}
+	if got := exp.Model.Services[exp.Slots["caller"][0].Service].ContainerName; got != caller.ContainerName {
+		t.Fatalf("singleton display name is %q, want %q", got, caller.ContainerName)
 	}
 	for physical, key := range exp.EnvoyContainment.Applications {
 		app := exp.Model.Services[physical]
@@ -77,6 +81,9 @@ func TestEnvoyContainmentReplacesEveryApplicationNetworkIncludingSingleton(t *te
 	}
 	for physical, key := range exp.EnvoyContainment.Applications {
 		app := final.Services[physical]
+		if exp.ReplicaSources[physical] == "caller" && (app.ContainerName != caller.ContainerName || final.Services["caller"].ContainerName != "") {
+			t.Fatalf("Compose did not move the singleton display name to the physical slot: %#v", app)
+		}
 		if len(app.Networks) != 1 {
 			t.Fatalf("Compose inherited old application attachments: %s %#v", physical, app.Networks)
 		}

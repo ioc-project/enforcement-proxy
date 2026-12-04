@@ -21,7 +21,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ if eq $kind "postgres" }}demo-postgres-init{{ else }}scope-{{ $kind }}-init{{ end }}-{{ $revision }}
+  name: {{ if eq $kind "postgres" }}ioc-db-init{{ else }}ioc-scope-{{ $kind }}-init{{ end }}-{{ $revision }}
   namespace: {{ $.Release.Namespace }}
   labels:
     ioc.cisco.com/demo: example-mas-minikube

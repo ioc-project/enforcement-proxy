@@ -60,7 +60,7 @@ class StableAdapterIdentityTest(unittest.TestCase):
         envoy=values['envoy'];caller=envoy['workloads']['noa']['podSpec']['containers'][0]
         moderator=envoy['workloads']['noa-moderator']['podSpec']['containers'][0]
         self.assertEqual(caller['command'],['/app/bin/python','/demo-runtime/noa_demo/ingress.py'])
-        self.assertEqual({x['name']:x.get('value') for x in caller['env']},{'NOA_MODERATOR_URL':'http://noa-moderator:8000'})
+        self.assertEqual({x['name']:x.get('value') for x in caller['env']},{'NOA_MODERATOR_URL':'http://ioc-noa-moderator:8000'})
         self.assertEqual(caller['readinessProbe']['httpGet']['path'], '/live')
         self.assertEqual(next(x['value'] for x in moderator['env'] if x['name']=='AGENT_ROLE'),'moderator')
         self.assertTrue(envoy['workloads']['noa']['adoptable'])

@@ -116,6 +116,16 @@ class OpenShellBuildPlatformTests(unittest.TestCase):
             else: self.assertEqual(args[args.index('--platform') + 1], expected)
 
 class OpenShellTransitionTests(unittest.TestCase):
+    def setUp(self):
+        import adapter_transition
+        def retire(cluster, *, source=None):
+            value = json.loads(cluster.source['data']['identity.yaml'])
+            value['workloads'] = []
+            cluster.kubectl('-n', adapter_transition.OPERATOR_NAMESPACE, 'patch',
+                'configmap/' + adapter_transition.SOURCE, '--type=json', '--patch',
+                json.dumps([{'op': 'replace', 'path': '/data/identity.yaml', 'value': json.dumps(value)}]))
+        cli = patch.object(adapter_transition.cli_runtime, 'retire', side_effect=retire)
+        cli.start(); self.addCleanup(cli.stop)
     def test_transition_to_native_retires_previous_adapter_before_target_publication(self):
         from tests.demos.minikube.test_adapter_transition import Cluster
         import adapter_transition
@@ -276,12 +286,12 @@ class OpenShellApplicationProviderTests(unittest.TestCase):
 class OpenShellActivationOrderTests(unittest.TestCase):
     def test_failed_native_admission_never_starts_caller_or_ui(self):
         import openshell_runtime as openshell
-        current=OpenShellLifecycleTests().driver();cluster=Mock(context='ioc-noa-activation-test')
+        current=OpenShellLifecycleTests().driver();cluster=Mock(context='ioc-noa-activation-test');cluster.kubectl.return_value=''
         with tempfile.TemporaryDirectory() as directory:
             owner=Path(directory)/'owner.json';owner.write_text(json.dumps(OpenShellRuntimeTests().owner()))
             env={'DEMO_ADAPTER':'openshell','ADAPTER_IDENTITY_CONFIG':str(owner),'AI_GATEWAY_BASE_URL':'https://provider.example/v1'}
             images={key:'localhost:5000/'+key+'@sha256:'+'a'*64 for key in ('operator','openshell-middleware','openshell-mas')}
-            with patch.object(current,'ADAPTER','openshell'),patch.object(current,'ENV',env),patch.object(current,'command',side_effect=lambda *args,**kwargs:'v3.0.0' if args[:2]==('helm','version') else ''),patch.object(current,'require_network_policy'),patch.object(current,'prepare_adapter_transition',return_value=False),patch.object(current.helm_deploy,'operator_crd_create',return_value=True),patch.object(openshell,'require_strict_runtime'),patch.object(openshell,'install_agent_sandbox'),patch.object(current.node_guard_transition,'retire'),patch.object(openshell,'qualify_cni'),patch.object(current,'wait_runtime_grants',side_effect=RuntimeError('native admission pending')),patch.object(current.helm_deploy,'install') as install,patch.object(current,'remember_identity') as remember:
+            with patch.object(current.cli_runtime,'DEMO',Path(directory)),patch.object(current.cli_runtime.demo_cli,'invoke',return_value={'phase':'Enrolled'}),patch.object(current,'ADAPTER','openshell'),patch.object(current,'ENV',env),patch.object(current,'command',side_effect=lambda *args,**kwargs:'v3.0.0' if args[:2]==('helm','version') else ''),patch.object(current,'require_network_policy'),patch.object(current,'prepare_adapter_transition',return_value=False),patch.object(current.helm_deploy,'operator_crd_create',return_value=True),patch.object(openshell,'require_strict_runtime'),patch.object(openshell,'install_agent_sandbox'),patch.object(current.node_guard_transition,'retire'),patch.object(openshell,'qualify_cni'),patch.object(current,'wait_runtime_grants',side_effect=RuntimeError('native admission pending')),patch.object(current.helm_deploy,'install') as install,patch.object(current,'remember_identity') as remember:
                 with self.assertRaisesRegex(RuntimeError,'native admission pending'):current.activate(cluster,images,'mas')
             install.assert_not_called();remember.assert_not_called()
         self.assertEqual(len(cluster.wait.call_args_list),1)
@@ -290,13 +300,13 @@ class OpenShellActivationOrderTests(unittest.TestCase):
 
     def test_empty_owner_does_not_commit_before_native_retirement(self):
         import openshell_runtime as openshell
-        current=OpenShellLifecycleTests().driver();cluster=Mock(context='ioc-noa-retire-test')
+        current=OpenShellLifecycleTests().driver();cluster=Mock(context='ioc-noa-retire-test');cluster.kubectl.return_value=''
         with tempfile.TemporaryDirectory() as directory:
             supplied=OpenShellRuntimeTests().owner();supplied['workloads']=[]
             owner=Path(directory)/'owner.json';owner.write_text(json.dumps(supplied))
             env={'DEMO_ADAPTER':'openshell','ADAPTER_IDENTITY_CONFIG':str(owner),'AI_GATEWAY_BASE_URL':'https://provider.example/v1'}
             images={key:'localhost:5000/'+key+'@sha256:'+'a'*64 for key in ('operator','openshell-middleware','openshell-mas')}
-            with patch.object(current,'ADAPTER','openshell'),patch.object(current,'ENV',env),patch.object(current,'command',side_effect=lambda *args,**kwargs:'v3.0.0' if args[:2]==('helm','version') else ''),patch.object(current,'require_network_policy'),patch.object(current,'prepare_adapter_transition',return_value=False),patch.object(current.helm_deploy,'operator_crd_create',return_value=True),patch.object(openshell,'require_strict_runtime'),patch.object(openshell,'install_agent_sandbox'),patch.object(current.node_guard_transition,'retire'),patch.object(openshell,'qualify_cni'),patch.object(openshell,'down',side_effect=RuntimeError('native retirement pending')),patch.object(current.helm_deploy,'install') as install,patch.object(current,'remember_identity') as remember:
+            with patch.object(current.cli_runtime,'DEMO',Path(directory)),patch.object(current.cli_runtime.demo_cli,'invoke',return_value={'phase':'Enrolled'}),patch.object(current,'ADAPTER','openshell'),patch.object(current,'ENV',env),patch.object(current,'command',side_effect=lambda *args,**kwargs:'v3.0.0' if args[:2]==('helm','version') else ''),patch.object(current,'require_network_policy'),patch.object(current,'prepare_adapter_transition',return_value=False),patch.object(current.helm_deploy,'operator_crd_create',return_value=True),patch.object(openshell,'require_strict_runtime'),patch.object(openshell,'install_agent_sandbox'),patch.object(current.node_guard_transition,'retire'),patch.object(openshell,'qualify_cni'),patch.object(current.cli_runtime,'retire',side_effect=RuntimeError('native retirement pending')),patch.object(current.helm_deploy,'install') as install,patch.object(current,'remember_identity') as remember:
                 with self.assertRaisesRegex(RuntimeError,'native retirement pending'):current.activate(cluster,images,'mas')
             install.assert_not_called();remember.assert_not_called()
 

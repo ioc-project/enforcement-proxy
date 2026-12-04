@@ -9,6 +9,7 @@ from pathlib import Path
 import time
 import yaml
 import identity
+import cli_runtime
 
 NAMESPACE = "ioc-example-mas-demo"
 OPERATOR_NAMESPACE = "ioc-example-mas-operator"
@@ -368,33 +369,7 @@ def prepare(cluster, supplied, target, journal_path, *, timeout=180):
             and previous == journal["previous_adapter"]
             and observed == identity.projection(supplied, previous)
         ):
-            patch = [
-                {
-                    "op": "test",
-                    "path": "/metadata/uid",
-                    "value": source["metadata"]["uid"],
-                },
-                {
-                    "op": "test",
-                    "path": "/metadata/resourceVersion",
-                    "value": source["metadata"]["resourceVersion"],
-                },
-                {
-                    "op": "replace",
-                    "path": "/data/identity.yaml",
-                    "value": json.dumps(journal["retired_identity"], sort_keys=True),
-                },
-            ]
-            cluster.kubectl(
-                "-n",
-                OPERATOR_NAMESPACE,
-                "patch",
-                "configmap/" + SOURCE,
-                "--type=json",
-                "--patch",
-                json.dumps(patch),
-                "--request-timeout=5s",
-            )
+            cli_runtime.retire(cluster, source=source)
         _assert_retirement_source(cluster, journal)
         if journal.get("phase") == "retired":
             return True
@@ -473,30 +448,8 @@ def prepare(cluster, supplied, target, journal_path, *, timeout=180):
         }
         _old_pods(cluster, journal)
         _save(path, journal)
-        patch = [
-            {"op": "test", "path": "/metadata/uid", "value": source["metadata"]["uid"]},
-            {
-                "op": "test",
-                "path": "/metadata/resourceVersion",
-                "value": source["metadata"]["resourceVersion"],
-            },
-            {
-                "op": "replace",
-                "path": "/data/identity.yaml",
-                "value": json.dumps(retired, sort_keys=True),
-            },
-        ]
         if observed != retired:
-            cluster.kubectl(
-                "-n",
-                OPERATOR_NAMESPACE,
-                "patch",
-                "configmap/" + SOURCE,
-                "--type=json",
-                "--patch",
-                json.dumps(patch),
-                "--request-timeout=5s",
-            )
+            cli_runtime.retire(cluster, source=source)
     deadline = time.monotonic() + timeout
 
     def wait(predicate, message):

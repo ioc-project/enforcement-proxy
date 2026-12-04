@@ -25,7 +25,7 @@ class NativeServiceRoutingTests(unittest.TestCase):
             'annotations':{'meta.helm.sh/release-name':'noa','meta.helm.sh/release-namespace':'ioc-noa-operator'}},
             'data':{'namespace':'ioc-noa-demo','adapter':'openshell'}}
         ledger_name=binding+'-svc-'+hashlib.sha256(service_uid.encode()).hexdigest()[:10]
-        original={'metadata':{'name':'noa-moderator','namespace':'ioc-noa-demo','uid':service_uid,'resourceVersion':'1',
+        original={'metadata':{'name':'ioc-noa-moderator','namespace':'ioc-noa-demo','uid':service_uid,'resourceVersion':'1',
             'labels':{'app.kubernetes.io/managed-by':'Helm','ioc.cisco.com/demo':'noa-minikube'},
             'annotations':{'meta.helm.sh/release-name':'noa-demo','meta.helm.sh/release-namespace':'ioc-noa-demo'}},
             'spec':{'clusterIP':'10.0.0.4','selector':{'app':'noa-moderator'},'ports':[{'name':'http','port':8000,'targetPort':8000,'protocol':'TCP'}]}}
@@ -42,7 +42,7 @@ class NativeServiceRoutingTests(unittest.TestCase):
         def kubectl(*args,**kwargs):
             if 'configmap/noa-identities' in args:return json.dumps(source)
             if 'mediationbindings' in args:return json.dumps({'items':[native]})
-            if 'service/noa-moderator' in args:return json.dumps(service)
+            if 'service/ioc-noa-moderator' in args:return json.dumps(service)
             if 'configmap/'+ledger_name in args:return json.dumps(ledger)
             if 'get' in args:return ''
             raise AssertionError(args)
@@ -57,7 +57,7 @@ class NativeServiceRoutingTests(unittest.TestCase):
             values=chart_values.values(env={'DEMO_ADAPTER':'openshell'})
             openshell_services.prepare_values(cluster,values)
             _,objects=helm_deploy.render(run.command,resolved=values)
-            rendered=next(o for o in objects if o['kind']=='Service' and o['metadata']['name']=='noa-moderator')
+            rendered=next(o for o in objects if o['kind']=='Service' and o['metadata']['name']=='ioc-noa-moderator')
             self.assertEqual(rendered['spec']['selector'],service['spec']['selector'])
             self.assertEqual(rendered['spec']['ports'],service['spec']['ports'])
             cluster.apply.assert_not_called()
@@ -86,7 +86,16 @@ class NativeServiceRoutingTests(unittest.TestCase):
             if args[:3]==('helm','upgrade','--install'):captured['upgrade']=json.loads(Path(args[args.index('-f')+1]).read_text())
             return ''
         values=chart_values.values(env={'DEMO_ADAPTER':'openshell'})
-        with patch.object(chart_values,'values',return_value=values):helm_deploy.install(cluster,command)
+        def invoke(path, action):
+            self.assertEqual(action, 'apply-platform')
+            config = json.loads(path.read_text())
+            captured['upgrade'] = json.loads(Path(config['platform']['values_files'][0]).read_text())
+            return {'phase': 'Applied'}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(helm_deploy.cli_runtime, 'DEMO', Path(directory)), \
+                patch.object(helm_deploy.cli_runtime.demo_cli, 'invoke', side_effect=invoke), \
+                patch.object(chart_values,'values',return_value=values):
+            helm_deploy.install(cluster,command)
         self.assertEqual(captured['render']['nativeServiceRouting'],captured['upgrade']['nativeServiceRouting'])
         self.assertEqual(captured['upgrade']['nativeServiceRouting']['noa-moderator']['selector'],service['spec']['selector'])
 
@@ -126,7 +135,7 @@ class NativeServiceRetirementTests(unittest.TestCase):
         import adapter_transition
         from tests.demos.minikube.test_openshell_runtime import RetiredSourceTransitionTests
         cluster=RetiredSourceTransitionTests().cluster()
-        with tempfile.TemporaryDirectory() as directory,patch.object(openshell_runtime,'DEMO',Path(directory)),patch.object(adapter_transition,'restore_openshell_services') as restore:
+        with tempfile.TemporaryDirectory() as directory,patch.object(adapter_transition.cli_runtime,'down',return_value={'phase':'Retired'}),patch.object(openshell_runtime,'DEMO',Path(directory)),patch.object(adapter_transition,'restore_openshell_services') as restore:
             openshell_runtime.down(cluster,cluster.identity,{})
         restore.assert_called_once()
         self.assertEqual(restore.call_args.args[1],{'binding-noa-identities':'binding-noa-identities-uid'})
@@ -145,7 +154,7 @@ class NativeServiceRetirementTests(unittest.TestCase):
                 {'kind':'Pod','metadata':{'uid':'source-pod','ownerReferences':[{'kind':'ReplicaSet','uid':'source-rs','controller':True}]}}]})
             return original(*args,**kwargs)
         cluster.kubectl=kubectl
-        with tempfile.TemporaryDirectory() as directory,patch.object(openshell_runtime,'DEMO',Path(directory)),patch.object(adapter_transition,'restore_openshell_services') as restore:
+        with tempfile.TemporaryDirectory() as directory,patch.object(adapter_transition.cli_runtime,'down',return_value={'phase':'Retired'}),patch.object(openshell_runtime,'DEMO',Path(directory)),patch.object(adapter_transition,'restore_openshell_services') as restore:
             with self.assertRaisesRegex(RuntimeError,'source Pods'):openshell_runtime.down(cluster,cluster.identity,{})
         restore.assert_not_called()
 

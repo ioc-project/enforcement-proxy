@@ -224,7 +224,7 @@ class EnvoyParityTest(unittest.TestCase):
         self.assertEqual(len(evidence[0]['records']), 4)
         self.assertEqual(len(cluster.calls), 2)
         for args, script in cluster.calls:
-            self.assertEqual(args[:7], ('-n', 'ioc-noa-demo', 'exec', '-i', 'deployment/ioc-scale-demo-noa-schedule-agent', '-c', 'app'))
+            self.assertEqual(args[:7], ('-n', 'ioc-noa-demo', 'exec', '-i', 'deployment/ioc-noa-schedule-agent', '-c', 'app'))
             self.assertIn('initialize_observe', script)
             self.assertIn('session_start()', script)
 

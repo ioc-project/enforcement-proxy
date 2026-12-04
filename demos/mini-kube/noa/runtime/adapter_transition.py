@@ -9,6 +9,7 @@ from pathlib import Path
 import time
 import yaml
 import identity
+import cli_runtime
 
 NAMESPACE='ioc-noa-demo'
 OPERATOR_NAMESPACE='ioc-noa-operator'
@@ -160,9 +161,7 @@ def prepare(cluster,supplied,target,journal_path,*,timeout=180):
         if journal.get('phase')=='retired' and previous==target and observed==identity.projection(supplied,target):
             return False
         if journal.get('phase')=='retiring' and previous==journal['previous_adapter'] and observed==identity.projection(supplied,previous):
-            patch=[{'op':'test','path':'/metadata/uid','value':source['metadata']['uid']},{'op':'test','path':'/metadata/resourceVersion','value':source['metadata']['resourceVersion']},
-                   {'op':'replace','path':'/data/identity.yaml','value':json.dumps(journal['retired_identity'],sort_keys=True)}]
-            cluster.kubectl('-n',OPERATOR_NAMESPACE,'patch','configmap/'+SOURCE,'--type=json','--patch',json.dumps(patch),'--request-timeout=5s')
+            cli_runtime.retire(cluster, source=source)
         _assert_retirement_source(cluster,journal)
         if journal.get('phase')=='retired':return True
     else:
@@ -189,10 +188,8 @@ def prepare(cluster,supplied,target,journal_path,*,timeout=180):
                  'pod_uids':[] if previous=='openshell' else sorted({uid for b in bindings.values() for uid in b.get('status',{}).get('runtimeGate',{}).get('pods',{})}),'phase':'retiring'}
         _old_pods(cluster,journal)
         _save(path,journal)
-        patch=[{'op':'test','path':'/metadata/uid','value':source['metadata']['uid']},{'op':'test','path':'/metadata/resourceVersion','value':source['metadata']['resourceVersion']},
-               {'op':'replace','path':'/data/identity.yaml','value':json.dumps(retired,sort_keys=True)}]
-        if observed!=retired:
-            cluster.kubectl('-n',OPERATOR_NAMESPACE,'patch','configmap/'+SOURCE,'--type=json','--patch',json.dumps(patch),'--request-timeout=5s')
+        if observed != retired:
+            cli_runtime.retire(cluster, source=source)
     deadline=time.monotonic()+timeout
     def wait(predicate,message):
         while time.monotonic()<deadline:

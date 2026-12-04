@@ -8,6 +8,7 @@ from pathlib import Path
 
 import adapter_transition as transition
 import identity
+import names
 
 OWNER='ioc.cisco.com/binding'
 LEDGER='ioc.cisco.com/openshell-service-ledger'
@@ -19,7 +20,7 @@ def prepare_values(cluster,values):
     """Read only protected native steering; never guess or repair mixed routing."""
     routing={};source=None;bindings=None
     for name in WORKLOADS:
-        service=transition._get(cluster,'service',name)
+        service=transition._get(cluster,'service',names.service(name))
         if service is None or not service['metadata'].get('annotations',{}).get(LEDGER):continue
         meta=service['metadata'];annotations=meta.get('annotations',{})
         if (meta.get('namespace')!=transition.NAMESPACE or not meta.get('uid') or not meta.get('resourceVersion')
@@ -50,7 +51,7 @@ def prepare_values(cluster,values):
                 or lm.get('annotations',{}).get('ioc.cisco.com/binding-uid')!=bm['uid']):
             raise ValueError('native Service routing ledger ownership differs')
         original=json.loads(ledger['data']['service.json']);om=original['metadata']
-        if (om.get('uid')!=meta['uid'] or om.get('name')!=name or om.get('namespace')!=transition.NAMESPACE
+        if (om.get('uid')!=meta['uid'] or om.get('name')!=names.service(name) or om.get('namespace')!=transition.NAMESPACE
                 or om.get('annotations',{}).get(LEDGER) or original['spec'].get('selector')!={'app':name}):
             raise ValueError('native Service routing ledger original differs')
         selector=service['spec'].get('selector')

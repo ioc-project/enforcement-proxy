@@ -111,7 +111,7 @@ def runtime(env, adapter='envoy'):
                 'AUDIT_REDACT_PATTERNS': '[]', 'LOG_FORMAT': 'console',
                 'LOG_LEVEL': 'info', 'NO_COLOR': ''}
     return {**{key: str(env.get(key) or defaults[key]) for key in RUNTIME_KEYS},
-            'CF_ENFORCEMENT_ADDRESS': 'ioc-scale-cfn-svc.ioc-noa-demo.svc.cluster.local:9003',
+            'CF_ENFORCEMENT_ADDRESS': 'ioc-cfn-svc.ioc-noa-demo.svc.cluster.local:9003',
             'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true'}
 
 

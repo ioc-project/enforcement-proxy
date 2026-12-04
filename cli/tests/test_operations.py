@@ -53,6 +53,21 @@ class OperationTest(unittest.TestCase):
                 self.assertTrue(any('bash' in str(c) if infra == 'docker-compose' else c[0] == 'helm' for c in commands))
                 self.assertEqual(before, sorted(str(p.relative_to(self.root)) for p in self.root.rglob('*')))
 
+    def test_proxy_actions_exclude_platform_and_ce_lifecycle(self):
+        self.data['platform'].update(mode='managed', env_file='runtime.env')
+        self.data['ce'].update(mode='custom', compose_files=['app.yaml'])
+        for action in ('proxy-up', 'proxy-down'):
+            with self.subTest(action=action):
+                plan = self.setup().plan(action)
+                self.assertTrue(plan['steps'])
+                self.assertEqual({step['component'] for step in plan['steps']}, {'proxy'})
+
+    def test_custom_platform_accepts_ordered_existing_environment_files(self):
+        self.data['platform'].update(mode='managed', compose_files=['app.yaml'], env_files=['runtime.env'])
+        plan = self.setup().plan('platform-up')
+        command = next(step['argv'] for step in plan['steps'] if 'argv' in step)
+        self.assertIn('--env-file', command)
+
     def test_all_previews_and_unsupported_actions_have_no_side_effects(self):
         actions = ('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop')
         unsupported = ('config', 'doctor', 'status', 'images', 'logs', 'request', 'port-forward')
@@ -94,9 +109,9 @@ class OperationTest(unittest.TestCase):
 
     def test_kubernetes_retirement_does_not_create_a_missing_release(self):
         self.data['infra'] = 'kubernetes'
-        commands = [s['argv'] for s in self.setup().plan('down')['steps'] if 'argv' in s]
-        self.assertTrue(commands)
-        self.assertFalse(any('--install' in command for command in commands))
+        steps = self.setup().plan('down')['steps']
+        self.assertEqual(steps[0]['operation'], 'retire-source')
+        self.assertFalse(any('argv' in step for step in steps))
 
     def test_bad_ce_inputs_are_rejected_before_platform_startup(self):
         self.data['platform'].update(mode='managed', env_file='runtime.env')
@@ -125,6 +140,33 @@ class OperationTest(unittest.TestCase):
         executable.chmod(0o700)
         with self.assertRaises(SetupError) as caught:
             execute([str(executable)])
+        self.assertNotIn('bearer-super-secret', str(caught.exception))
+
+    def test_failed_platform_job_identifies_stage_without_exposing_native_output(self):
+        import subprocess
+        from ioc_scaling.operations import platform_stages
+        setup = self.setup()
+        setup.config.data['platform'].update(mode='managed', compose_files=['app.yaml'],
+            services=['planner'], stages=[{'action': 'run', 'services': ['planner']}])
+        step = platform_stages(setup.config)[0]
+        result = subprocess.CompletedProcess(step['argv'], 18, '', 'bearer-super-secret')
+        with patch('subprocess.run', return_value=result), self.assertRaises(SetupError) as caught:
+            setup._step(step)
+        self.assertIn('platform stage run [planner]', str(caught.exception))
+        self.assertIn('exit 18', str(caught.exception))
+        self.assertEqual(caught.exception.code, 'native_command')
+        self.assertNotIn('bearer-super-secret', str(caught.exception))
+
+    def test_native_enrollment_timeout_reports_safe_resume_guidance(self):
+        from ioc_scaling.operations import execute
+        executable = self.root / 'controller-timeout'
+        executable.write_text('#!/bin/sh\necho "native controller did not qualify the desired enrollment before timeout; bearer-super-secret" >&2\nexit 1\n')
+        executable.chmod(0o700)
+        with self.assertRaises(SetupError) as caught:
+            execute([str(executable)])
+        self.assertEqual(caught.exception.code, 'runtime_not_ready')
+        self.assertIn('status', str(caught.exception))
+        self.assertIn('receipt', str(caught.exception))
         self.assertNotIn('bearer-super-secret', str(caught.exception))
 
     def test_no_management_api_calls_in_registration_preview(self):

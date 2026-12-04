@@ -26,12 +26,48 @@ python3 -m venv .venv
 . .venv/bin/activate
 export PYTHON="$PWD/.venv/bin/python"
 "$PYTHON" -m pip install -r demos/mini-kube/noa/requirements.txt
+"$PYTHON" -m pip install -e ./cli
 # Go 1.26.11: prepare the cache before the offline Linux build/ABI qualification.
 (cd backend && go mod download)
 ```
 
 Run these commands from the repository root. Re-activate the environment in new
 terminals; do not install demo dependencies into an externally managed system Python.
+The launcher invokes the installed `ioc-scaling` package with this interpreter;
+there is no source-import fallback. The editable install above is the development
+workflow. A built wheel can be installed instead for package qualification.
+
+Registration, workspace binding, CE association, proxy enrollment, status and
+retirement use the CLI. The CLI also applies the demo-owned shared CF/SCOPE/CE and
+application Helm release; its names and persistent data remain unchanged. Native
+input preparation, initialization waits, application activation and qualification
+remain demo-owned. Enrollment returns before activation: the demo verifies prepared
+templates (or admitted OpenShell
+sandboxes), activates its application, and verifies current grants before recording
+the owner selection. CLI receipts live in `.local/ioc-scaling/<profile>/`.
+OpenShell writes a private controller projection there while retaining the complete
+canonical owner identity, including the routing caller.
+
+`register-ce` requires an existing canonical identity. It prepares that identity's
+CE policy and MAS file through scoped CLI updates, checks the existing Helm
+ownership and resource versions, then starts and associates the CE. Application
+replicas and templates remain under their existing lifecycle; no MAS is created
+by this action. This also supports a platform first started with `bootstrap=no`.
+
+An existing proxy release without a CLI installation receipt is refused. Keep its
+canonical `identities.json`, provisioning receipt, platform and PVCs. For an isolated
+migration, select a fresh `NOA_K8S_PROFILE=ioc-noa-<name>` and attach the existing
+identity using `bootstrap=no identity=/absolute/identities.json` against the same
+registered platform; configuring that platform remains an owner task. Do not copy
+or fabricate `installation.json` or remove the protected identity source. Updating
+the original profile requires owner-verified receipt migration, which is not yet
+automated. Incomplete legacy registration receipts require recovery of their exact
+recorded MAS with the original bootstrap provisioner before attachment; the new
+CLI must not create a replacement MAS. New CLI registrations resume from their
+`management-state/registration.json`, including `DEMO_RECOVER_MAS_ID` when the
+creation response was lost. Concurrent mutating runs for the same profile fail
+with an actionable operation-lock error; inspection remains available.
+
 If `NOA_K8S_GO_MODULE_CACHE` overrides the default cache, also
 `export GOMODCACHE="$NOA_K8S_GO_MODULE_CACHE"` before `go mod download` and the
 demo commands so local builds and ABI qualification use the same cache.
@@ -113,15 +149,18 @@ these inputs or prove physical containment. OpenShell does not use this guard.
 
 Default `bootstrap=yes` explicitly provisions canonical agent records, a separate
 MCP server and provider record, and binds the real CE policy to the returned IDs.
-It writes `identities.json`, `ce-config.json`, `mas-id` and a durable provisioning
-receipt under `.local/provisioning/<profile>`. These are generated
-public deployment inputs. The receipt enables exact creation recovery; setup
+It writes `identities.json` and `mas-id` under `.local/provisioning/<profile>`;
+the durable CLI registration receipt lives in
+`.local/ioc-scaling/<profile>/management-state/registration.json`. Native chart
+inputs derive the CE policy from the canonical identity. The receipt enables
+exact creation recovery; setup
 never selects an existing MAS by name or URL. `DEMO_IDENTITY_DIRECTORY` selects
 an absolute artifact directory. An ambiguous creation requires
-`recover_mas_id=<exact-id>` against that directory's pending owned receipt.
+`recover_mas_id=<exact-id>` against that profile's pending owned receipt.
 The controller itself never reads CFN registrations.
 
-The profile owns one v2 provisioning receipt and one saved identity selection.
+The profile owns one registration receipt and one saved identity selection.
+Completed legacy v2 provisioning receipts remain valid for their existing artifacts.
 Switching adapters preserves the MAS, all six workload IDs and the logical CE
 policy. Completed bootstrap artifacts remain byte-identical. Envoy keeps the
 caller’s HTTP `/ask` forwarding unmediated while retaining its native proxy and
@@ -137,7 +176,7 @@ as five native sandboxes. Its `noa` caller remains routing-only ingress.
 ```sh
 make demo name=noa adapter=envoy infra=mini-kube bootstrap=no action=up
 # Create/associate the real MAS, members, MCP server, provider and CE in CFN.
-make demo name=noa adapter=envoy infra=mini-kube action=register-ce
+make demo name=noa adapter=envoy infra=mini-kube action=register-ce identity=/absolute/path/identities.json
 make demo name=noa adapter=envoy infra=mini-kube bootstrap=no action=attach identity=/absolute/path/identities.json
 ```
 
@@ -205,6 +244,18 @@ of live enforcement, CE interpretation or network isolation.
 `status`, `logs`, `execution-containers`, `cf-stop`, `cf-start`, `reset`, `down`,
 `test`, `register-ce` and `attach` are also available. `down` stops NOA execution
 and retains platform/data; `reset` explains CFN audit ownership without deleting data.
+
+After a Minikube stop/start, OpenShell sandboxes can remain at zero replicas
+while the client waits for their tunnels. If the selected profile shows
+`PinnedOpenShellKubernetesDriverUnavailable` and all five NOA sandboxes
+have zero desired replicas, retire and reactivate them with the same owner
+configuration. This retains the MAS identity, CF platform and audit data.
+
+```sh
+make demo name=noa adapter=openshell infra=mini-kube action=down
+make demo name=noa adapter=openshell infra=mini-kube action=up images=pull build=false
+```
+
 `up` neither verifies the demo nor opens local UI ports. In another terminal with
 the same profile, kubeconfig and Python environment, run:
 
@@ -223,6 +274,9 @@ observations are classified as performance limits of the slow local machine.
 Persistence readback passed independently. Current
 `verify` checks exact canonical MAS/member IDs, SDK event references, independent
 execution counters and bounded outage evidence within its declared coverage.
+The Envoy missing-context check stops both the SCOPE API and the event exporter.
+The direct CE callback can still supply exact pre-call evidence when SCOPE alone
+is unavailable. The verifier restores both deployments before testing recovery.
 
 Audit goes directly to CFN through `CF_ENFORCEMENT_*`, using the same endpoint and
 authentication as enforcement. `AUDIT_QUEUE_CAPACITY` (256) and `AUDIT_RPC_TIMEOUT`
@@ -236,42 +290,39 @@ validation remains dated evidence for its prior architecture.
 
 ## Names shared with Compose
 
-Physical Deployment/Pod names follow the Compose `container_name` pattern.
-`DEMO_CONTAINER_PREFIX` defaults to `ioc-scale-demo-noa` and accepts a lowercase
-DNS label of 1–27 characters. Direct Helm renders use `deploymentPrefix`.
+The chart gives NOA Deployments and Services explicit `ioc-` names.
+`DEMO_CONTAINER_PREFIX` defaults to `ioc-noa` for the NOA Deployments and accepts
+a lowercase DNS label of 1–27 characters. Direct Helm renders use
+`deploymentPrefix`. The Service DNS names stay stable when that prefix changes.
 
 | Logical service | Deployment / Pod prefix |
 |---|---|
-| `operator` | `ioc-scale-demo-noa-enforcement-operator` |
-| `noa` | `ioc-scale-demo-noa-api` |
-| `noa-moderator` | `ioc-scale-demo-noa-moderator` |
-| `noa-schedule-agent` | `ioc-scale-demo-noa-schedule-agent` |
-| `noa-itinerary-agent` | `ioc-scale-demo-noa-itinerary-agent` |
-| `noa-concierge-agent` | `ioc-scale-demo-noa-concierge-agent` |
-| `noa-mcp` | `ioc-scale-demo-noa-mcp` |
-| `noa-ui` | `ioc-scale-demo-noa-ui` |
-| `event-exporter` | `ioc-scale-demo-noa-event-exporter` |
+| `operator` | `ioc-noa-enforcement-operator` |
+| `noa` | `ioc-noa-api` |
+| `noa-moderator` | `ioc-noa-moderator` |
+| `noa-schedule-agent` | `ioc-noa-schedule-agent` |
+| `noa-itinerary-agent` | `ioc-noa-itinerary-agent` |
+| `noa-concierge-agent` | `ioc-noa-concierge-agent` |
+| `noa-mcp` | `ioc-noa-mcp` |
+| `noa-ui` | `ioc-noa-ui` |
+| `event-exporter` | `ioc-noa-event-exporter` |
 
-The SCOPE API Deployment is `ioc-scale-scope-api`. Existing stateful infrastructure
-keeps `ioc-scale-oxp-clickhouse`, `ioc-scale-oxp-rabbitmq`, `ioc-scale-oxp-redis`
-and `ioc-scale-oxp-neo4j`; the collector and normalization keep
-`ioc-scale-oxp-otel-collector` and `ioc-scale-oxp-norm`. CFN/management names are
-unchanged. Initializer Jobs now use the `scope-` prefix. These deliberate legacy
-names preserve existing resources; they no longer mirror every upstream Compose
-container name.
+The platform uses names such as `ioc-db`, `ioc-cfn-svc`, `ioc-scope-api`,
+`ioc-clickhouse` and `ioc-otel-collector`. Initializer Jobs receive an `ioc-`
+prefix and a revision based on their inputs.
 
-Kubernetes adds ReplicaSet and Pod suffixes. Services, ServiceAccounts and application labels use logical role aliases
-without the physical Pod prefix; PVC and credential names stay
-stable. Istio proxies remain sidecars of their application Pods.
+Kubernetes adds ReplicaSet and Pod suffixes. Service selectors and ServiceAccounts
+keep their logical roles. PVCs and credential names retain their existing identities.
+Istio proxies remain sidecars of their application Pods.
 OpenShell's physical sandbox/supervisor Pods use upstream UUID names; the table
 describes its stopped source Deployments and routing/UI workloads.
 
 Provisioning receipts record the selected deployment prefix. Owner artifacts must
-use the exact Deployment names above (or the configured prefix). Older short-name
-receipts and workload refs are not supported. Changing the prefix recreates
-Deployments: retire protected workloads and stop database/operator writers first,
-retain PVCs and Secrets, and attach the same canonical MAS/member IDs with updated
-workload refs. This does not change the database schema.
+use the exact Deployment names above or the configured prefix. To upgrade an
+installation with older names, retire the protected workloads and remove the old
+Deployments before applying the chart. Keep the PVCs and Secrets and attach the
+same canonical MAS/member IDs with updated workload references. The setup rejects
+an upgrade while old Deployments can still mount a shared database or registry PVC.
 
 ### New contained native profiles
 

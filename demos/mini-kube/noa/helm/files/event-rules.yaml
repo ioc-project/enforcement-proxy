@@ -3,4 +3,4 @@
 
 rules:
   - rule: 'source.service_name == "noa-trip-planner-mas"'
-    callback_url: "http://ioc-scale-cf-demo-ce:18000/events"
+    callback_url: "http://ioc-cf-demo-ce:18000/events"

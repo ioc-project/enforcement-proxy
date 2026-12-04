@@ -38,6 +38,7 @@ DEMO = Path(__file__).resolve().parents[1]
 SOURCE = "example-mas-identities"
 sys.path.append(str(ROOT / "scripts/lib"))
 import node_guard_transition
+import cli_runtime
 
 
 def obj(kind, name, namespace=NAMESPACE, **values):
@@ -209,6 +210,8 @@ def install(cluster, images, env, ids=None, activate=False, ce_active=False):
 
 
 def operator(cluster, images, env, ids):
+    cli_runtime.demo_cli.require_installed()
+    cli_runtime.check_ownership(cluster)
     adapter = env["DEMO_ADAPTER"]
     runtime = settings.runtime(env, adapter)
     if adapter == "envoy":
@@ -256,37 +259,8 @@ def operator(cluster, images, env, ids):
             "cniQualified": True,
             "agentSandboxInstalled": True,
         }
-    chart = ROOT / "deployments/helm/ioc-enforcement-proxy"
-    with tempfile.TemporaryDirectory(prefix="example-mas-operator-") as temporary:
-        path = Path(temporary) / "values.json"
-        path.write_text(json.dumps(values))
-        command("helm", "lint", chart, "-f", path)
-        rendered = command(
-            "helm",
-            "template",
-            "example-mas",
-            chart,
-            "--namespace",
-            OPERATOR_NAMESPACE,
-            "-f",
-            path,
-            "--include-crds",
-        )
-        cluster.kubectl("apply", "--dry-run=server", "-f", "-", data=rendered)
-        command(
-            "helm",
-            "upgrade",
-            "--install",
-            "example-mas",
-            chart,
-            "--kube-context",
-            cluster.context,
-            "--namespace",
-            OPERATOR_NAMESPACE,
-            "-f",
-            path,
-            *helm_deploy.upgrade_flags(command)
-        )
+    cli_runtime.enroll(cluster, values, env['ADAPTER_IDENTITY_CONFIG'], ids,
+        server_side=False if '--server-side=false' in helm_deploy.upgrade_flags(command) else None)
     cluster.wait("operator", OPERATOR_NAMESPACE)
 
 
@@ -392,11 +366,13 @@ def grants(cluster, ids, adapter):
 
 
 def activate(cluster, images, env, ids, path):
+    cli_runtime.demo_cli.require_installed()
+    cli_runtime.check_ownership(cluster)
     journal = DEMO / ".local/transitions" / (cluster.context + ".json")
     adapter_transition.prepare(cluster, ids, env["DEMO_ADAPTER"], journal)
     install(cluster, images, env, ids, activate=False, ce_active=bool(ids["workloads"]))
     if not ids["workloads"]:
-        operator(cluster, images, env, ids)
+        cli_runtime.down(cluster)
         retired(cluster)
         remember(cluster, env, path)
         print("Canonical bindings retired; platform and data retained")
@@ -419,6 +395,7 @@ def activate(cluster, images, env, ids, path):
 
 
 def up(cluster, env, ids, path, ce_only=False):
+    cli_runtime.demo_cli.require_installed()
     public = chart_values.values(env=env, activate=False)["images"]
     image_manager.prepare(public, env)
     if env["DEMO_ADAPTER"] == "openshell":
@@ -427,6 +404,9 @@ def up(cluster, env, ids, path, ce_only=False):
         openshell_runtime.install_agent_sandbox(cluster)
     else:
         cluster.start()
+    cli_runtime.check_ownership(cluster)
+    if env["DEMO_ADAPTER"] == "envoy":
+        node_guard_transition.check_backends(cluster, command, public["node-guard"])
     namespaces(cluster)
     credentials(cluster, env)
     images = image_manager.load(cluster, public, env)
@@ -559,30 +539,8 @@ def stop(cluster):
             or ann.get("meta.helm.sh/release-namespace") != OPERATOR_NAMESPACE
         ):
             raise ValueError("Protected identity source belongs to another release")
-        value = yaml.safe_load(source["data"]["identity.yaml"])
-        value["workloads"] = []
-        patch = [
-            {"op": "test", "path": "/metadata/uid", "value": meta["uid"]},
-            {
-                "op": "test",
-                "path": "/metadata/resourceVersion",
-                "value": meta["resourceVersion"],
-            },
-            {
-                "op": "replace",
-                "path": "/data/identity.yaml",
-                "value": json.dumps(value, sort_keys=True),
-            },
-        ]
-        cluster.kubectl(
-            "-n",
-            OPERATOR_NAMESPACE,
-            "patch",
-            "configmap/" + SOURCE,
-            "--type=json",
-            "--patch",
-            json.dumps(patch),
-        )
+    if raw.strip():
+        cli_runtime.retire(cluster, source=source)
     for value in deployments:
         meta = value["metadata"]
         patch = [
@@ -604,6 +562,7 @@ def stop(cluster):
             json.dumps(patch),
         )
     if raw.strip():
+        cli_runtime.down(cluster)
         retired(cluster)
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
@@ -659,6 +618,15 @@ def main():
         return
     env = settings.environment()
     cluster = Cluster(env["EXAMPLE_K8S_PROFILE"])
+    if args.action in ('up', 'attach', 'register-ce', 'down', 'status', 'doctor'):
+        cli_runtime.demo_cli.require_installed()
+    if args.action in ('up', 'attach', 'register-ce', 'down', 'cluster-up'):
+        with cli_runtime.demo_cli.operation_lock(cli_runtime.config_path(cluster).parent):
+            return dispatch(args, cluster, env)
+    return dispatch(args, cluster, env)
+
+
+def dispatch(args, cluster, env):
     if args.action in ("status", "logs", "down", "execution-containers"):
         saved = resolve(cluster, env)
         source = adapter_transition._source(cluster)
@@ -710,6 +678,7 @@ def main():
                     )
                 )
         elif args.action == "status":
+            print(json.dumps(cli_runtime.status(cluster), sort_keys=True))
             print(
                 cluster.kubectl(
                     "-n", NAMESPACE, "get", "deployments,pods,mediationbindings"
@@ -761,8 +730,16 @@ def main():
         )
     elif args.action == "cluster-up":
         cluster.start(env["DEMO_ADAPTER"])
-    elif args.action in ("up", "attach", "register-ce"):
-        up(cluster, env, ids, path, ce_only=args.action == "register-ce")
+    elif args.action == "register-ce":
+        if ids is None:
+            raise ValueError('register-ce requires identity=/absolute/identities.yaml and never creates a MAS')
+        values = chart_values.values(mas_id=ids['mas_id'], env=env, activate=False, ce_active=True)
+        _, objects = helm_deploy.render(command, resolved=values)
+        cli_runtime.start_ce(cluster, objects)
+        onboarding.associate(cluster, ids, env)
+        print("Existing CE started and associated; application activation retained", flush=True)
+    elif args.action in ("up", "attach"):
+        up(cluster, env, ids, path)
     elif args.action == "verify":
         if not ids:
             raise ValueError(
@@ -794,7 +771,7 @@ def main():
                             NAMESPACE,
                             "port-forward",
                             "--address=127.0.0.1",
-                            "service/" + service,
+                            "service/" + names.service(service),
                             str(local) + ":" + str(remote),
                         ]
                     )

@@ -58,7 +58,7 @@ class ExampleOpenShell(unittest.TestCase):
             )
             self.assertEqual(
                 facts["OTLP_HTTP_ENDPOINT"],
-                "http://otel-collector.ioc-example-mas-demo.svc.cluster.local:4318",
+                "http://ioc-otel-collector.ioc-example-mas-demo.svc.cluster.local:4318",
             )
             self.assertNotIn("MAS_ID", facts)
             self.assertNotIn("AGENT_ID", facts)
@@ -261,7 +261,7 @@ class ExampleOpenShell(unittest.TestCase):
         services = {o["metadata"]["name"]: o for o in objects if o["kind"] == "Service"}
         for role in values["nativeServiceRouting"]:
             self.assertEqual(
-                services[role]["spec"], values["nativeServiceRouting"][role]
+                services['ioc-example-mas-' + role]["spec"], values["nativeServiceRouting"][role]
             )
         deployments = {
             o["metadata"]["name"]: o for o in objects if o["kind"] == "Deployment"

@@ -285,6 +285,9 @@ class NativeContextOutageTest(unittest.TestCase):
         identities = current._identity.DeploymentIdentity('canonical-mas', {'noa-moderator': 'moderator-id', 'noa-llm': 'model-id', 'noa-schedule-agent': 'schedule-id'})
         records = []
         def request(url, body, headers):
+            for dependency in ('ioc-analytics-api', 'event-exporter'):
+                cluster.kubectl.assert_any_call('-n', 'ioc-noa-demo', 'scale',
+                    'deployment/' + current.names.deployment(dependency), '--replicas=0')
             if request_error:
                 raise RuntimeError('request failed')
             records.append({'masId': 'canonical-mas', 'sourceAgentId': 'moderator-id', 'destinationAgentId': 'model-id',
@@ -302,11 +305,14 @@ class NativeContextOutageTest(unittest.TestCase):
                 current.verify_context_outage(cluster, 'ioc-noa-demo', ['noa-schedule-agent'], request,
                     'http://ui', 'http://audit', Mock(side_effect=[before,after]), identities, evidence)
         finally:
-            cluster.kubectl.assert_any_call('-n', 'ioc-noa-demo', 'scale', 'deployment/' + current.names.deployment('ioc-analytics-api'), '--replicas=2')
-            cluster.wait.assert_called_once_with('ioc-analytics-api')
+            for dependency in ('ioc-analytics-api', 'event-exporter'):
+                cluster.kubectl.assert_any_call('-n', 'ioc-noa-demo', 'scale',
+                    'deployment/' + current.names.deployment(dependency), '--replicas=2')
+                cluster.wait.assert_any_call(dependency)
+            self.assertEqual(cluster.wait.call_count, 2)
         return evidence
 
-    def test_model_first_oxp_failure_requires_exact_held_audit_and_no_execution(self):
+    def test_evidence_outage_requires_exact_held_audit_and_no_execution(self):
         evidence=self.exercise()
         self.assertTrue(evidence[0]['passed'])
         self.assertEqual(evidence[0]['audit'][0]['destinationAgentId'], 'model-id')
@@ -314,7 +320,7 @@ class NativeContextOutageTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(AssertionError):
                 self.exercise(**changes)
 
-    def test_oxp_is_restored_even_when_the_native_request_fails(self):
+    def test_both_sources_are_restored_even_when_the_native_request_fails(self):
         with self.assertRaisesRegex(RuntimeError, 'request failed'):
             self.exercise(request_error=True)
 

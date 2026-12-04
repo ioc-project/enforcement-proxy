@@ -21,7 +21,7 @@ _SPEC = importlib.util.spec_from_file_location(
 bootstrap = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(bootstrap)
 PROJECT = "ioc-example-mas-demo"
-PREFIX = "ioc-scale-demo-example-mas"
+PREFIX = "ioc-example-mas"
 DEFAULT_ORIGIN = (
     "kubernetes:ioc-example-mas/namespace:ioc-example-mas-demo/service:ioc-scale-cf-mgmt-svc:9000"
 )
@@ -91,7 +91,7 @@ def request_for(config, operation, mapping):
             {
                 "name": "Example MCP " + operation,
                 "transport": "streamable-http",
-                "config": {"url": "http://ioc-scale-demo-example-mas-mcp:8000/mcp"},
+                "config": {"url": "http://ioc-example-mas-mcp:8000/mcp"},
             }
         ],
     }

@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ioc-scale-cf-demo-ce
+  name: ioc-cf-demo-ce
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: ioc-scale-cf-demo-ce
@@ -34,13 +34,13 @@ spec:
         imagePullPolicy: IfNotPresent
         env:
         - name: CFN_URL
-          value: {{ include "example.ceEnv" (dict "root" . "name" "CFN_URL" "default" "http://ioc-scale-cfn-svc:9002") | quote }}
+          value: {{ include "example.ceEnv" (dict "root" . "name" "CFN_URL" "default" "http://ioc-cfn-svc:9002") | quote }}
         - name: OXP_API_URL
-          value: {{ include "example.ceEnv" (dict "root" . "name" "OXP_API_URL" "default" "http://ioc-analytics-api:8000") | quote }}
+          value: {{ include "example.ceEnv" (dict "root" . "name" "OXP_API_URL" "default" "http://ioc-scope-api:8000") | quote }}
         - name: ADVERTISED_GRPC_ADDRESS
-          value: {{ include "example.ceEnv" (dict "root" . "name" "ADVERTISED_GRPC_ADDRESS" "default" "ioc-scale-cf-demo-ce:18001") | quote }}
+          value: {{ include "example.ceEnv" (dict "root" . "name" "ADVERTISED_GRPC_ADDRESS" "default" "ioc-cf-demo-ce:18001") | quote }}
         - name: ADVERTISED_HEALTH_URL
-          value: {{ include "example.ceEnv" (dict "root" . "name" "ADVERTISED_HEALTH_URL" "default" "http://ioc-scale-cf-demo-ce:18000") | quote }}
+          value: {{ include "example.ceEnv" (dict "root" . "name" "ADVERTISED_HEALTH_URL" "default" "http://ioc-cf-demo-ce:18000") | quote }}
         - name: CE_NAME
           value: {{ include "example.ceEnv" (dict "root" . "name" "CE_NAME" "default" "example-mas-demo-ce") | quote }}
         - name: CE_CONFIG_FILE
@@ -107,7 +107,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: ioc-scale-cf-demo-ce
+  name: ioc-cf-demo-ce
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app: ioc-scale-cf-demo-ce

@@ -10,7 +10,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: Helm
     ioc.cisco.com/demo: example-mas-minikube
-  name: rabbitmq
+  name: ioc-rabbitmq
   namespace: {{ .Release.Namespace | quote }}
 spec:
   ports:
@@ -127,7 +127,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: Helm
     ioc.cisco.com/demo: example-mas-minikube
-  name: ioc-scale-cf-mgmt-plane-ui
+  name: ioc-cf-mgmt-plane-ui
   namespace: {{ .Release.Namespace | quote }}
 spec:
   ports:
@@ -144,7 +144,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: Helm
     ioc.cisco.com/demo: example-mas-minikube
-  name: ioc-scale-cf-mgmt-plane-ui
+  name: ioc-cf-mgmt-plane-ui
   namespace: {{ .Release.Namespace | quote }}
 spec:
   replicas: 1
@@ -166,7 +166,7 @@ spec:
         - name: PORT
           value: '9001'
         - name: CFN_UI_API_BASE_URL
-          value: http://ioc-scale-cf-mgmt-svc:9000
+          value: http://ioc-cf-mgmt-svc:9000
         - name: NEXT_PUBLIC_CFN_UI_API_BASE_URL
           value: {{ .Values.platform.ui.apiBaseUrl | quote }}
         - name: NEXTAUTH_URL
@@ -226,13 +226,13 @@ spec:
         - name: MPLCONFIGDIR
           value: /claris/.config/matplotlib
         - name: API_BASE_URL
-          value: http://ioc-analytics-api:8000
+          value: http://ioc-scope-api:8000
         - name: NEO4J_HOST
-          value: neo4j:7687
+          value: ioc-neo4j:7687
         - name: NEO4J_URI
-          value: bolt://neo4j:7687
+          value: bolt://ioc-neo4j:7687
         - name: NEO4J_USERNAME
-          value: neo4j
+          value: ioc-neo4j
         - name: UV_LINK_MODE
           value: copy
         - name: UV_PROJECT_ENVIRONMENT
@@ -240,7 +240,7 @@ spec:
         - name: PYTHONUNBUFFERED
           value: '1'
         - name: RABBITMQ_HOST
-          value: rabbitmq
+          value: ioc-rabbitmq
         - name: RABBITMQ_PORT
           value: '5672'
         - name: RABBITMQ_USER
@@ -254,7 +254,7 @@ spec:
               key: rabbitmq-password
               name: {{ $.Values.credentialsSecret | quote }}
         - name: CLICKHOUSE_HOST
-          value: clickhouse-server
+          value: ioc-clickhouse
         - name: CLICKHOUSE_PORT
           value: '8123'
         - name: CLICKHOUSE_USERNAME
@@ -314,7 +314,7 @@ spec:
         - schema
         env:
         - name: CLICKHOUSE_HOST
-          value: clickhouse-server
+          value: ioc-clickhouse
         - name: CLICKHOUSE_NATIVE_PORT
           value: '9000'
         - name: CLICKHOUSE_USERNAME

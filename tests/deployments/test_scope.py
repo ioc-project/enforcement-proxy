@@ -42,7 +42,10 @@ class ScopeDeploymentTest(unittest.TestCase):
             base = Path(directory) / 'compose.yaml'
             base.write_text(yaml.safe_dump({'services': {
                 name: {'image': 'fixture', 'healthcheck': {'test': ['CMD', 'true']}}
-                for name in ('ioc-analytics-api', 'clickhouse-server', 'otel-collector', 'ioc-scale-cf-demo-ce')
+                for name in ('ioc-analytics-api', 'clickhouse-server', 'otel-collector', 'ioc-scale-cf-demo-ce',
+                             'ioc-scale-db', 'ioc-scale-db-init', 'ioc-scale-cf-mgmt-svc',
+                             'ioc-scale-cf-mgmt-plane-ui', 'ioc-scale-cfn-svc', 'rabbitmq', 'neo4j',
+                             'norm', 'scope-clickhouse-init', 'scope-rabbitmq-init')
             }}))
             result = subprocess.run(
                 ['docker', 'compose', '--project-name', 'scope-test', '--env-file', '/dev/null',

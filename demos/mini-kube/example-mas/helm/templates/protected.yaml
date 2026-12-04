@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
 metadata:
-  name: {{ $role }}
+  name: {{ include "example.service" $role }}
   namespace: {{ $.Release.Namespace }}
 spec:
   selector:
@@ -22,10 +22,10 @@ spec:
 apiVersion: networking.istio.io/v1
 kind: DestinationRule
 metadata:
-  name: {{ $role }}
+  name: {{ include "example.service" $role }}
   namespace: {{ $.Release.Namespace }}
 spec:
-  host: {{ $role }}.{{ $.Release.Namespace }}.svc.cluster.local
+  host: {{ include "example.service" $role }}.{{ $.Release.Namespace }}.svc.cluster.local
   trafficPolicy:
     tls:
       mode: ISTIO_MUTUAL
@@ -35,7 +35,7 @@ spec:
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
-  name: {{ $role }}
+  name: {{ include "example.service" $role }}
   namespace: {{ $.Release.Namespace }}
 spec:
   selector:
@@ -54,7 +54,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ $role }}-ingress
+  name: {{ include "example.service" $role }}-ingress
   namespace: {{ $.Release.Namespace }}
 spec:
   podSelector:

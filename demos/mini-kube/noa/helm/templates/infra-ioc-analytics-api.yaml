@@ -37,7 +37,7 @@ spec:
         imagePullPolicy: IfNotPresent
         env:
         - name: CLICKHOUSE_HOST
-          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_HOST" "default" "clickhouse-server") | quote }}
+          value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_HOST" "default" "ioc-clickhouse") | quote }}
         - name: CLICKHOUSE_PORT
           value: {{ include "noa.env" (dict "root" . "name" "CLICKHOUSE_PORT" "default" "8123") | quote }}
         - name: CLICKHOUSE_DATABASE
@@ -45,9 +45,9 @@ spec:
         - name: CACHE_ENABLED
           value: {{ include "noa.env" (dict "root" . "name" "CACHE_ENABLED" "default" "false") | quote }}
         - name: CACHE_REDIS_URL
-          value: {{ include "noa.env" (dict "root" . "name" "CACHE_REDIS_URL" "default" "redis://redis:6379/0") | quote }}
+          value: {{ include "noa.env" (dict "root" . "name" "CACHE_REDIS_URL" "default" "redis://ioc-redis:6379/0") | quote }}
         - name: NEO4J_HOST
-          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_HOST" "default" "neo4j") | quote }}
+          value: {{ include "noa.env" (dict "root" . "name" "NEO4J_HOST" "default" "ioc-neo4j") | quote }}
         - name: NEO4J_PORT
           value: {{ include "noa.env" (dict "root" . "name" "NEO4J_PORT" "default" "7687") | quote }}
         - name: NEO4J_USERNAME
@@ -70,7 +70,7 @@ spec:
               name: {{ .Values.credentialsSecret | quote }}
               key: neo4j-password
         - name: POSTGRES_HOST
-          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-scale-db") | quote }}
+          value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-db") | quote }}
         - name: POSTGRES_PORT
           value: {{ include "noa.env" (dict "root" . "name" "POSTGRES_PORT" "default" "5432") | quote }}
         - name: POSTGRES_DB
@@ -94,7 +94,7 @@ spec:
               name: {{ .Values.credentialsSecret | quote }}
               key: db-password
         - name: RABBITMQ_HOST
-          value: rabbitmq
+          value: ioc-rabbitmq
         - name: RABBITMQ_PORT
           value: '5672'
         - name: RABBITMQ_USER
@@ -157,7 +157,7 @@ spec:
         - wait
         env:
         - name: PGHOST
-          value: ioc-scale-db
+          value: ioc-db
         - name: PGUSER
           valueFrom:
             secretKeyRef:
@@ -176,7 +176,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: ioc-analytics-api
+  name: ioc-scope-api
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app: ioc-analytics-api

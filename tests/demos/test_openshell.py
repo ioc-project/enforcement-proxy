@@ -388,8 +388,8 @@ class OpenShellConfigurationTest(unittest.TestCase):
         self.assertEqual(set(service['environment']), {'CE_MAS_FILE', 'CE_CONTEXT_WAIT', 'CE_EVENT_SERVICE'})
         self.assertEqual(service['environment']['CE_MAS_FILE'], '/demo-state/mas-id')
         mount, = service['volumes']
-        self.assertEqual(mount['source'], '${DEMO_IDENTITY_DIRECTORY:?set the canonical identity directory}')
-        self.assertEqual(mount['target'], '/demo-state')
+        self.assertEqual(mount['source'], '${DEMO_IDENTITY_DIRECTORY:?set the canonical identity directory}/mas-id')
+        self.assertEqual(mount['target'], '/demo-state/mas-id')
         self.assertTrue(mount['read_only'])
         self.assertFalse(mount['bind']['create_host_path'])
         collector = common['services']['otel-collector']
@@ -417,6 +417,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
             self.assertFalse((state / 'inactive-control/control.json').exists())
             gateway = json.loads((state / 'gateway.compose.json').read_text())
             self.assertEqual(set(gateway['services']), {'gateway'})
+            self.assertEqual(gateway['services']['gateway']['container_name'], 'ioc-noa-openshell-gateway')
             self.assertEqual(gateway['services']['gateway']['command'],
                 ['--bind-address', '0.0.0.0', '--port', '18820', '--health-port', '18821'])
             self.assertTrue(gateway['services']['gateway']['environment']['OPENSHELL_DB_URL'].startswith('sqlite:'))
@@ -498,6 +499,20 @@ class OpenShellCredentialTest(unittest.TestCase):
 
 
 class OpenShellSharedSetupTest(unittest.TestCase):
+    def test_bootstrap_reuse_requires_exact_active_valid_native_installation(self):
+        active = {'controller_running': True, 'deployments': [
+            {'project': PROJECT, 'active': True, 'installation_env_valid': True}]}
+        with patch.object(launcher, 'runtime', return_value=active):
+            self.assertFalse(launcher.bootstrap_needed(self.owner, PROJECT))
+        for field in ('active', 'installation_env_valid'):
+            changed = json.loads(json.dumps(active))
+            changed['deployments'][0][field] = False
+            with patch.object(launcher, 'runtime', return_value=changed):
+                self.assertTrue(launcher.bootstrap_needed(self.owner, PROJECT))
+        with patch.object(launcher, 'runtime', side_effect=ValueError('foreign owner')):
+            with self.assertRaisesRegex(ValueError, 'foreign owner'):
+                launcher.bootstrap_needed(self.owner, PROJECT)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -540,7 +555,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
                 context = configuration.configure(self.owner, self.repo, self.cf, adapter, require_identity=True)
                 self.assertEqual(context['COMPOSE_PROJECT_NAME'], PROJECT)
                 self.assertEqual(context['RUNTIME_CONTROLLER_PROJECT'], PROJECT)
-                self.assertEqual(context['RUNTIME_CONTROLLER_NAME'], 'ioc-scale-demo-noa-enforcement-operator')
+                self.assertEqual(context['RUNTIME_CONTROLLER_NAME'], 'ioc-noa-enforcement-operator')
                 self.assertEqual(context['RUNTIME_STATE_DIRECTORY'], str(self.runtime))
                 self.assertEqual(context['NOA_RUNTIME_UID'], str(os.getuid()))
                 self.assertEqual(context['NOA_RUNTIME_GID'], str(os.getgid()))

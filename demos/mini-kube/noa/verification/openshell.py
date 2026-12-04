@@ -405,7 +405,8 @@ def dependency_outage(runtime, evidence, dependency, out):
     # Pausing middleware can trigger grant revocation. CFN reachability does
     # not control the grant, so keep the operator renewing its leader lease.
     controller = runtime.dedicated_controller() if dependency == 'middleware' else None
-    target = runtime.task_for(runtime.middleware if dependency == 'middleware' else 'ioc-scale-cfn-svc', runtime.namespace)
+    deployment = runtime.middleware if dependency == 'middleware' else canonical.names.deployment('ioc-scale-cfn-svc')
+    target = runtime.task_for(deployment, runtime.namespace)
     tasks = [controller, target] if controller is not None else [target]
     before, provider_before = runtime.counters(), evidence.model_receipt()
     lease_before = None

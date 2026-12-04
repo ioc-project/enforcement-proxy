@@ -82,7 +82,7 @@ def load(cluster, images, env):
         "-n",
         OPERATOR_NAMESPACE,
         "get",
-        "deployment/demo-registry",
+        "deployment/ioc-demo-registry",
         "-o",
         "json",
         "--ignore-not-found",

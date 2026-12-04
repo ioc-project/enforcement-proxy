@@ -68,7 +68,7 @@ class ConfigureNoaTest(unittest.TestCase):
             context = configure.configure(self.owner, self.repo, self.cf, "envoy", images="pull", preview=True)
         self.assertEqual(context["RUNTIME_ADAPTER"], "envoy")
         self.assertEqual(context["RUNTIME_IMAGES"], "pull")
-        self.assertEqual(context["RUNTIME_CONTROLLER_NAME"], "ioc-scale-demo-noa-enforcement-operator")
+        self.assertEqual(context["RUNTIME_CONTROLLER_NAME"], "ioc-noa-enforcement-operator")
         self.assertEqual(context["RUNTIME_CONTROLLER_PROJECT"], "owned-noa-project")
         self.assertEqual(self.owner.read_bytes(), original)
         self.assertFalse((self.demo / ".local").exists())

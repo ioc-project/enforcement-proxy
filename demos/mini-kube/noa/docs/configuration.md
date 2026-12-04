@@ -128,9 +128,9 @@ volatile and best-effort. Successful committed CFN receipts establish reachabili
 independent CFN readback establishes persisted evidence. Installation signers and
 adapter credentials retain their existing ownership and lifecycle.
 
-Physical Pod names use the Compose container-name pattern, configured by
-`DEMO_CONTAINER_PREFIX` (default `ioc-scale-demo-noa`, 1–27 lowercase DNS-label
-characters). Helm uses `deploymentPrefix`. This setting is part of the explicit
+NOA Deployment names use `DEMO_CONTAINER_PREFIX` (default `ioc-noa`, 1–27
+lowercase DNS-label characters). Helm uses `deploymentPrefix`. Service names are
+fixed and Kubernetes adds suffixes to Pods. This setting is part of the explicit
 workload identity/provisioning inputs. Changing it on an existing installation
 requires retiring the old generation and supplying new exact workload refs with
 the same canonical IDs; see [resource naming](../README.md#names-shared-with-compose).

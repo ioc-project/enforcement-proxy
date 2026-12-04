@@ -299,22 +299,34 @@ def execution_counters(cluster, namespace, workloads):
 
 
 def verify_context_outage(cluster, namespace, workloads, request, ui, audit, counters, identities, evidence):
-    """Hold an exact real request while OXP is down; always restore its deployment."""
-    deployment = names.deployment('ioc-analytics-api')
-    original = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', deployment, '-o', 'json'))
-    replicas = original['spec']['replicas']
-    assert type(replicas) is int and replicas > 0, 'OXP must be running before its controlled outage'
+    """Verify fail-closed when neither SCOPE nor the direct event callback can supply fresh evidence."""
+    dependencies = ('ioc-analytics-api', 'event-exporter')
+    original = {}
+    for dependency in dependencies:
+        deployment = names.deployment(dependency)
+        replicas = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', deployment, '-o', 'json'))['spec']['replicas']
+        assert type(replicas) is int and replicas > 0, f'{dependency} must be running before its controlled outage'
+        original[dependency] = replicas
+
+    def restore(dependency):
+        cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment(dependency),
+                        '--replicas=' + str(original[dependency]))
+        cluster.wait(dependency)
+
     marker = 'noa-outage-' + uuid.uuid4().hex
-    entry = {'action': 'context-outage', 'dependency': 'ioc-analytics-api', 'request_marker': marker, 'passed': False}
+    entry = {'action': 'context-outage', 'dependencies': list(dependencies), 'request_marker': marker, 'passed': False}
     evidence.append(entry)
-    try:
-        cluster.kubectl('-n', namespace, 'scale', 'deployment/' + deployment, '--replicas=0')
+    with contextlib.ExitStack() as recovery:
+        for dependency in dependencies:
+            recovery.callback(restore, dependency)
+            cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment(dependency), '--replicas=0')
         deadline = time.monotonic() + 120
         while True:
-            pods = json.loads(cluster.kubectl('-n', namespace, 'get', 'pods', '-l', 'app=ioc-analytics-api', '-o', 'json'))
+            pods = json.loads(cluster.kubectl('-n', namespace, 'get', 'pods', '-l',
+                                              'app in (' + ','.join(dependencies) + ')', '-o', 'json'))
             if not pods['items']:
                 break
-            assert time.monotonic() < deadline, 'OXP did not stop'
+            assert time.monotonic() < deadline, 'SCOPE and the direct event exporter did not both stop'
             time.sleep(1)
         before = counters()
         status, result = request(ui + '/api/ask', json.dumps({
@@ -334,9 +346,6 @@ def verify_context_outage(cluster, namespace, workloads, request, ui, audit, cou
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(1)
-    finally:
-        cluster.kubectl('-n', namespace, 'scale', 'deployment/' + deployment, '--replicas=' + str(replicas))
-        cluster.wait('ioc-analytics-api')
 
 
 def verify(cluster, root, namespace, workloads, wait_proxies, request, *, binding_workloads=None, runtime_ready=None):
@@ -450,7 +459,7 @@ def verify(cluster, root, namespace, workloads, wait_proxies, request, *, bindin
             verify_sdk_events(cluster, root, namespace, request, audit, query, include_llm=True,
                               identities=identities, evidence=evidence['sdk_events'])
             save()
-            deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', 'ioc-scale-cfn-svc', '-o', 'json'))
+            deployment = json.loads(cluster.kubectl('-n', namespace, 'get', 'deployment', names.deployment('ioc-scale-cfn-svc'), '-o', 'json'))
             replicas = deployment['spec']['replicas']
             try:
                 cluster.kubectl('-n', namespace, 'scale', 'deployment/' + names.deployment('ioc-scale-cfn-svc'), '--replicas=0')

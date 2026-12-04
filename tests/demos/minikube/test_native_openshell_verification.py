@@ -25,10 +25,10 @@ def verifier():
 
 def audit_cluster(broker_replicas=1):
     deployments = {
-        'ioc-scale-oxp-rabbitmq': broker_replicas,
-        'ioc-scale-oxp-clickhouse': 1,
-        'ioc-scale-oxp-otel-collector': 1,
-        'ioc-scale-cfn-svc': 1,
+        'ioc-rabbitmq': broker_replicas,
+        'ioc-clickhouse': 1,
+        'ioc-otel-collector': 1,
+        'ioc-cfn-svc': 1,
     }
     cluster = Mock(context='ioc-noa-isolated')
     cluster.kubectl.return_value = json.dumps({'items': [
@@ -240,6 +240,7 @@ class NativeOpenShellBusinessEvidence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(
                 current, 'prepared_model_probe', return_value=contextlib.nullcontext(trigger)):
             current.dependency_outage(runtime, evidence, 'CFN', Path(directory))
+        runtime.task_for.assert_called_once_with('ioc-cfn-svc', 'ioc-noa-demo')
         self.assertEqual([call.args for call in runtime.task_action.call_args_list],
                          [(target, 'pause'), (target, 'resume')])
 

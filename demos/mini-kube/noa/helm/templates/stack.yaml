@@ -58,7 +58,7 @@ serviceAccount through Kubernetes defaulting during a Helm upgrade. */}}
 {{- $annotations = dict }}
 {{- end }}
 {{- $annotations = merge $annotations ($workload.podAnnotations | default dict) }}
-{{- $metadata := dict "name" $name "namespace" $.Release.Namespace "labels" $podLabels }}
+{{- $metadata := dict "name" (include "noa.service" $name) "namespace" $.Release.Namespace "labels" $podLabels }}
 {{- $deploymentMetadata := deepCopy $metadata }}
 {{- with $workload.deploymentAnnotations }}
 {{- $_ := set $deploymentMetadata "annotations" (deepCopy .) }}

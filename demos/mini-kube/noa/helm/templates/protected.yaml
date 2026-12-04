@@ -26,7 +26,7 @@ metadata:
   name: {{ $name }}
   namespace: {{ $.Release.Namespace }}
 spec:
-  host: {{ $name }}.{{ $.Release.Namespace }}.svc.cluster.local
+  host: {{ include "noa.service" $name }}.{{ $.Release.Namespace }}.svc.cluster.local
   trafficPolicy:
     tls:
       mode: ISTIO_MUTUAL

@@ -49,13 +49,19 @@ def parser():
         'doctor': 'Check local prerequisites and required inputs',
         'plan': 'Preview native operations without changes or API calls',
         'up': 'Deploy selected managed dependencies and install the proxy',
+        'enroll': 'Install Kubernetes proxy bindings before owner-managed application activation',
+        'retire': 'Request Kubernetes binding retirement before owner-managed workload drain',
+        'apply-platform': 'Apply an owner-supplied Kubernetes chart before owner-managed readiness checks',
         'down': 'Retire this proxy and managed CE; retain platform and data',
+        'proxy-up': 'Enroll only the proxy using existing canonical identities',
+        'proxy-down': 'Retire only the selected proxy installation',
         'register': 'Register canonical MAS members once, with recovery receipt',
         'bind-workspace': 'Bind an unbound default workspace to the explicitly selected CFN',
         'associate-ce': 'Associate the selected online CE with the exact MAS',
         'ce-up': 'Start only the configured managed CE',
         'platform-up': 'Start only the configured managed platform',
         'platform-stop': 'Stop only the configured managed platform',
+        'platform-restart': 'Restart only explicitly selected owned Compose platform services',
         'status': 'Inspect this installation', 'logs': 'Read bounded component logs',
         'images': 'List explicit proxy image selections',
         'port-forward': 'Forward an explicit Kubernetes service to loopback',
@@ -68,6 +74,8 @@ def parser():
             sub.add_argument('--action', dest='plan_action', default='up', choices=PLAN_ACTIONS)
         if command in ('register', 'up'):
             sub.add_argument('--recover-mas-id', help='Exact MAS ID from an ambiguous owned creation')
+        if command in ('retire', 'down', 'proxy-down'):
+            sub.add_argument('--expected-source-file', help='Exact previously observed Kubernetes identity ConfigMap JSON')
         if command in ('logs', 'port-forward'):
             sub.add_argument('--component', choices=('proxy', 'ce', 'platform'), default='proxy')
             sub.add_argument('--service', help='Exact service/deployment in the selected scope')

@@ -18,9 +18,9 @@ SPEC.loader.exec_module(verify)
 
 def identities():
     return {'mas_id': 'owned-mas', 'workloads': [
-        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-scale-demo-example-mas-coordinator', 'agent_id': 'owned-coordinator'},
-        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-scale-demo-example-mas-worker', 'agent_id': 'owned-worker'},
-        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-scale-demo-example-mas-mcp', 'mcp_server_id': 'owned-toolbox'}]}
+        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-example-mas-coordinator', 'agent_id': 'owned-coordinator'},
+        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-example-mas-worker', 'agent_id': 'owned-worker'},
+        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-example-mas-mcp', 'mcp_server_id': 'owned-toolbox'}]}
 
 
 def records(disposition='ALLOW'):

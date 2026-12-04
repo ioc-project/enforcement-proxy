@@ -46,7 +46,7 @@ services:
   # Loopback MCP and the generated gateway share the guarded namespace.
   envoy:
     platform: ${DEMO_PLATFORM}
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-enforcement-envoy
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-enforcement-envoy
     network_mode: service:mcp-network
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -56,7 +56,7 @@ services:
 
   noa:
     <<: *noa_common
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-api
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-api
     build:
       context: ${DEMO_ROOT}/runtime
       dockerfile: Dockerfile
@@ -70,7 +70,7 @@ services:
 
   noa-moderator:
     <<: *noa_common
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-moderator
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-moderator
     environment:
       <<: *noa_env
       AGENT_ROLE: moderator
@@ -78,7 +78,7 @@ services:
 
   noa-schedule-agent:
     <<: *noa_common
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-schedule-agent
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-schedule-agent
     environment:
       <<: *noa_env
       AGENT_ROLE: schedule_agent
@@ -87,7 +87,7 @@ services:
 
   noa-itinerary-agent:
     <<: *noa_common
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-itinerary-agent
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-itinerary-agent
     environment:
       <<: *noa_env
       AGENT_ROLE: itinerary_agent
@@ -96,7 +96,7 @@ services:
 
   noa-concierge-agent:
     <<: *noa_common
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-concierge-agent
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-concierge-agent
     environment:
       <<: *noa_env
       AGENT_ROLE: concierge_agent
@@ -105,7 +105,7 @@ services:
 
   noa-mcp:
     image: ioc-noa-mas-envoy:dev
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-mcp
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-mcp
     pull_policy: never
     platform: ${DEMO_PLATFORM}
     network_mode: service:mcp-network
@@ -129,7 +129,7 @@ services:
 
   demo-noa-ui:
     image: ioc-noa-demo-ui:dev
-    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-scale-demo-noa}-ui
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-ui
     pull_policy: never
     platform: ${DEMO_PLATFORM}
     build:

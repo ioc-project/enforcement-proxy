@@ -40,7 +40,7 @@ def public_request(cluster, body, headers):
     code = """import json, sys
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-url = 'http://coordinator.ioc-example-mas-demo.svc.cluster.local:8000/ask'
+url = 'http://ioc-example-mas-coordinator.ioc-example-mas-demo.svc.cluster.local:8000/ask'
 try:
     response = urlopen(Request(url, data=sys.argv[1].encode(), headers=json.loads(sys.argv[2])), timeout=45)
 except HTTPError as error:
@@ -108,7 +108,7 @@ def assert_case(action, status, records, before, after, ids):
     members = {
         m["workload_ref"]
         .split("/Deployment:")[1]
-        .removeprefix("ioc-scale-demo-example-mas-"): m.get(
+        .removeprefix("ioc-example-mas-"): m.get(
             "agent_id", m.get("mcp_server_id")
         )
         for m in ids["workloads"]

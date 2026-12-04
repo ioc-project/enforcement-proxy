@@ -95,6 +95,20 @@ class Config:
                 raise SetupError(section + '.mode must be one of ' + '|'.join(allowed))
         if not isinstance(value.get('proxy'), dict):
             raise SetupError('proxy configuration is required')
+        for field in ('mutable_values', 'server_side'):
+            if field in value['platform'] and (type(value['platform'][field]) is not bool or value['infra'] != 'kubernetes'):
+                raise SetupError('platform.' + field + ' requires a boolean in Kubernetes installations')
+        if 'server_side' in value['proxy']:
+            if type(value['proxy']['server_side']) is not bool or value['infra'] != 'kubernetes':
+                raise SetupError('proxy.server_side requires a boolean in Kubernetes installations')
+        if 'readiness_via_compose' in value['ce']:
+            if type(value['ce']['readiness_via_compose']) is not bool or value['infra'] != 'docker-compose':
+                raise SetupError('ce.readiness_via_compose requires a boolean in Docker Compose installations')
+        if 'patches' in value['ce']:
+            ce = value['ce']
+            if (value['infra'] != 'kubernetes' or ce['mode'] != 'custom' or ce.get('chart') or ce.get('manifests') or
+                    not isinstance(ce['patches'], list) or not ce['patches'] or not ce.get('workloads')):
+                raise SetupError('ce.patches requires custom Kubernetes workloads and a nonempty patch list without chart or manifests')
         for key in ('management_url', 'cfn_url', 'oxp_url'):
             raw = value['platform'].get(key)
             if raw:
@@ -107,6 +121,10 @@ class Config:
                 raise SetupError('kubernetes must be a mapping')
             if kube.get('provider', 'existing') not in ('existing', 'minikube'):
                 raise SetupError('kubernetes.provider must be existing|minikube')
+            if 'identity_source' in kube:
+                source = text(kube['identity_source'], 'kubernetes.identity_source')
+                if len(source) > 253 or not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', source):
+                    raise SetupError('kubernetes.identity_source must be a Kubernetes resource name')
         for component, default in (('proxy', 180), ('platform', 900)):
             timeout = value[component].get('timeout', default)
             if type(timeout) is not int or timeout <= 0:

@@ -56,6 +56,19 @@ class Cluster:
         raise AssertionError(args)
 
 class AdapterTransitionTest(unittest.TestCase):
+    def setUp(self):
+        # Simulate the external installed CLI's source publication. Transition
+        # ownership, journal, drain and deletion checks remain real.
+        def retire(cluster, *, source=None):
+            retired = json.loads(cluster.source['data']['identity.yaml'])
+            retired['workloads'] = []
+            cluster.kubectl('-n', transition.OPERATOR_NAMESPACE, 'patch',
+                'configmap/' + transition.SOURCE, '--type=json', '--patch',
+                json.dumps([{'op': 'replace', 'path': '/data/identity.yaml',
+                             'value': json.dumps(retired)}]))
+        installed = patch.object(transition.cli_runtime, 'retire', side_effect=retire)
+        installed.start()
+        self.addCleanup(installed.stop)
     def run_transition(self,cluster,target,timeout=10):
         clock=[0.0]
         with tempfile.TemporaryDirectory() as directory:
@@ -129,7 +142,7 @@ class TransitionEntryPointTest(unittest.TestCase):
     def test_adopt_cannot_update_target_helm_before_transition_finishes(self):
         from unittest.mock import Mock
         import identity
-        driver=self.driver();cluster=Mock(context='ioc-noa-transition');supplied=Cluster().identity
+        driver=self.driver();cluster=Mock(context='ioc-noa-transition');cluster.kubectl.return_value='';supplied=Cluster().identity
         with patch.object(driver,'ENV',{'ADAPTER_IDENTITY_CONFIG':'/owner.yaml'}),patch.object(driver,'resolve_identity'),patch.object(identity,'demo_config',return_value=supplied),patch.object(driver,'prepare_adapter_transition',side_effect=RuntimeError('drain incomplete')),patch.object(driver.helm_deploy,'install') as install,patch.object(driver,'activate') as activate:
             with self.assertRaisesRegex(RuntimeError,'drain incomplete'):driver.adopt(cluster,{})
         install.assert_not_called();activate.assert_not_called()
@@ -138,14 +151,14 @@ class TransitionEntryPointTest(unittest.TestCase):
         from unittest.mock import Mock
         import contextlib,identity
         driver=self.driver();cluster=Mock(context='ioc-noa-transition');cluster.kubectl.return_value='';cluster.forward.return_value=contextlib.nullcontext('http://registry.invalid');supplied=Cluster().identity
-        with tempfile.TemporaryDirectory() as directory,patch.object(driver,'ENV',{'ADAPTER_IDENTITY_CONFIG':'/owner.yaml'}),patch.object(driver,'LOCAL_IMAGES',()),patch.object(driver,'IMAGE_SOURCES',{}),patch.object(driver,'deployment_image_keys',return_value=set()),patch.object(driver,'resolve_identity'),patch.object(driver,'require_network_policy'),patch.object(driver,'registry'),patch.object(driver,'credentials',return_value={'llm-base':'https://provider.invalid/v1','llm-key':'test','llm-model':'model'}),patch.object(driver,'command',return_value=''),patch.object(identity,'demo_config',return_value=supplied),patch.object(identity,'config',return_value=supplied),patch.object(driver,'prepare_adapter_transition',side_effect=RuntimeError('drain incomplete')),patch.object(driver.helm_deploy,'install') as install,patch.object(driver,'configure') as configure:
+        with tempfile.TemporaryDirectory() as directory,patch.object(driver,'ENV',{'ADAPTER_IDENTITY_CONFIG':'/owner.yaml'}),patch.object(driver,'LOCAL_IMAGES',()),patch.object(driver,'IMAGE_SOURCES',{'node-guard':'guard'}),patch.object(driver.node_guard_transition,'check_backends'),patch.object(driver,'deployment_image_keys',return_value=set()),patch.object(driver,'resolve_identity'),patch.object(driver,'require_network_policy'),patch.object(driver,'registry'),patch.object(driver,'credentials',return_value={'llm-base':'https://provider.invalid/v1','llm-key':'test','llm-model':'model'}),patch.object(driver,'command',return_value=''),patch.object(identity,'demo_config',return_value=supplied),patch.object(identity,'config',return_value=supplied),patch.object(driver,'prepare_adapter_transition',side_effect=RuntimeError('drain incomplete')),patch.object(driver.helm_deploy,'install') as install,patch.object(driver,'configure') as configure:
             with self.assertRaisesRegex(RuntimeError,'drain incomplete'):driver.up(cluster,Path(directory))
         install.assert_not_called();configure.assert_not_called()
 
     def test_direct_activation_stages_stopped_target_after_transition(self):
         from unittest.mock import Mock
         import identity
-        driver=self.driver();cluster=Mock(context='ioc-noa-transition');supplied=Cluster().identity
+        driver=self.driver();cluster=Mock(context='ioc-noa-transition');cluster.kubectl.return_value='';supplied=Cluster().identity
         images={name:'registry.invalid/'+name+'@sha256:'+'a'*64 for name in ('operator','mcp-guard')}
         with patch.object(driver,'ADAPTER','envoy'),patch.object(driver,'ENV',{}),patch.object(identity,'demo_config',return_value=supplied),patch.object(driver,'require_network_policy'),patch.object(driver,'prepare_adapter_transition',return_value=True) as transition,patch.object(driver.helm_deploy,'install',side_effect=RuntimeError('stopped target staged')) as install,patch.object(driver,'command') as command:
             with self.assertRaisesRegex(RuntimeError,'stopped target staged'):driver.activate(cluster,images,'owner-mas')

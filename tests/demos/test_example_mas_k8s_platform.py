@@ -67,17 +67,17 @@ class PlatformRenderTest(unittest.TestCase):
         cls.deployments = {item['metadata']['name']: item for item in cls.objects if item['kind'] == 'Deployment'}
 
     def test_real_stack_contains_workers_and_only_cf_management_ui(self):
-        required = {'ioc-scale-db', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cfn-svc',
-                    'ioc-scale-cf-demo-ce', 'ioc-scale-cf-mgmt-plane-ui',
-                    'ioc-scale-scope-api', 'ioc-scale-oxp-clickhouse', 'ioc-scale-oxp-neo4j',
-                    'ioc-scale-oxp-redis', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-otel-collector',
-                    'ioc-scale-demo-example-mas-event-exporter'}
-        required.update('ioc-scale-oxp-' + worker for worker in platform.WORKERS)
+        required = {'ioc-db', 'ioc-cf-mgmt-svc', 'ioc-cfn-svc',
+                    'ioc-cf-demo-ce', 'ioc-cf-mgmt-plane-ui',
+                    'ioc-scope-api', 'ioc-clickhouse', 'ioc-neo4j',
+                    'ioc-redis', 'ioc-rabbitmq', 'ioc-otel-collector',
+                    'ioc-example-mas-event-exporter'}
+        required.update('ioc-' + worker for worker in platform.WORKERS)
         self.assertTrue(required <= self.deployments.keys())
         rendered = json.dumps(self.objects).lower()
         for retired in ('noa', 'trip-planner', 'proxy-journal', 'llm-base', 'llm-key'):
             self.assertNotIn(retired, rendered)
-        self.assertEqual(self.deployments['ioc-scale-cf-demo-ce']['spec']['replicas'], 0)
+        self.assertEqual(self.deployments['ioc-cf-demo-ce']['spec']['replicas'], 0)
         self.assertFalse(any(item['kind'] == 'Secret' for item in self.objects))
 
     def test_config_mounts_persistent_claims_and_secret_references_resolve(self):
@@ -87,8 +87,8 @@ class PlatformRenderTest(unittest.TestCase):
         for claim in claims.values():
             self.assertEqual(claim['metadata']['annotations']['helm.sh/resource-policy'], 'keep')
         secret_keys = set()
-        platform_names = set(self.deployments) - {'demo-registry', 'ioc-scale-demo-example-mas-coordinator',
-                                                  'ioc-scale-demo-example-mas-worker', 'ioc-scale-demo-example-mas-mcp'}
+        platform_names = set(self.deployments) - {'demo-registry', 'ioc-example-mas-coordinator',
+                                                  'ioc-example-mas-worker', 'ioc-example-mas-mcp'}
         for name in platform_names:
             deployment = self.deployments[name]
             pod = deployment['spec']['template']['spec']
@@ -119,21 +119,21 @@ class PlatformRenderTest(unittest.TestCase):
         self.assertNotEqual({item['metadata']['name'] for item in jobs},
                             {item['metadata']['name'] for item in changed if item['kind'] == 'Job'})
         for worker in platform.WORKERS:
-            pod = self.deployments['ioc-scale-oxp-' + worker]['spec']['template']['spec']
+            pod = self.deployments['ioc-' + worker]['spec']['template']['spec']
             wait = next(container for container in pod['initContainers'] if container['name'] == 'wait-schema')
             self.assertEqual(wait['command'][-1], 'schema')
 
     def test_worker_disable_and_stack_disable_leave_no_unowned_platform(self):
         disabled = render(platform.values(env={'EXAMPLE_K8S_ANALYSIS_WORKERS': 'false'}))
         names = {item['metadata']['name'] for item in disabled if item['kind'] == 'Deployment'}
-        self.assertFalse(any('ioc-scale-oxp-' + worker in names for worker in platform.WORKERS))
-        broker = next(item for item in disabled if item['kind'] == 'Job' and item['metadata']['name'].startswith('scope-rabbitmq-init-'))
+        self.assertFalse(any('ioc-' + worker in names for worker in platform.WORKERS))
+        broker = next(item for item in disabled if item['kind'] == 'Job' and item['metadata']['name'].startswith('ioc-scope-rabbitmq-init-'))
         self.assertTrue(broker['spec']['suspend'])
         self.assertEqual(render({'stack': {'enabled': False}, 'registry': {'enabled': False}}), [])
 
     def test_canonical_mas_reaches_cognition_store_probe_and_ce_state(self):
-        objects = render({'mas': {'id': 'canonical-mas'}, 'workloads': {'ioc-scale-cf-demo-ce': {'replicas': 1}}})
-        api = next(item for item in objects if item['kind'] == 'Deployment' and item['metadata']['name'] == 'ioc-scale-scope-api')
+        objects = render({'mas': {'id': 'canonical-mas'}, 'workloads': {'ioc-cf-demo-ce': {'replicas': 1}}})
+        api = next(item for item in objects if item['kind'] == 'Deployment' and item['metadata']['name'] == 'ioc-scope-api')
         self.assertEqual(api['spec']['template']['spec']['containers'][0]['readinessProbe']['httpGet']['path'],
                          '/api/v1/cognition-store/findings?mas_id=canonical-mas&limit=1')
         state = next(item for item in objects if item['kind'] == 'ConfigMap' and item['metadata']['name'] == 'demo-state')

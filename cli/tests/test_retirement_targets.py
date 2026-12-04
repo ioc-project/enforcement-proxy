@@ -79,6 +79,7 @@ class RetirementTargetsTest(unittest.TestCase):
                     options = self.select(component, source)
                     options['workloads'] = ['deployment.apps/engine', 'statefulset/cache']
                     with patch('ioc_scaling.operations.execute', return_value='{}') as execute, \
+                         patch('ioc_scaling.operations.retire_source', return_value={}), \
                          patch('ioc_scaling.operations.wait_bindings', return_value={}), \
                          patch('ioc_scaling.api.associate', return_value={}), \
                          patch.object(self.setup, '_wait_platform'):

@@ -81,6 +81,32 @@ The [2026-11-13 generic Kubernetes campaign](../../demos/mini-kube/noa/docs/vali
 records native compatible-host execution; `hck.2` retains its remaining release
 qualification scope. No local persistence fallback exists.
 
+## Docker container names — 2026-12-03
+
+Sequential Docker Desktop ARM64 Envoy rollouts of NOA and Example MAS verified
+the exact declared container names after platform, CE and proxy enrollment:
+
+| Demo | Containers matching the declared names | Functional request |
+|---|---|---|
+| NOA | 28/28 | HTTP 200 with a trip-planning answer |
+| Example MAS | 23/23 | HTTP 200 with the expected normalized text |
+
+Singleton application, adapter and CF/SCOPE containers used `ioc-*` names without
+the `scale` segment or Compose's `-1` suffix. No manual container renaming was used.
+The NOA platform and CE phases both retain the platform naming overlay. The CLI
+also accepts explicit names for ephemeral initialization jobs; their names are
+separate from retained CF dependency containers so retries do not collide.
+
+The operator was compiled from the PR source and layered locally onto the published
+Docker operator image; the other enforcement and CF components used published
+images, and application wrappers were local builds. No images were published.
+The campaigns used isolated Compose projects and fresh receipt directories,
+ran one demo at a time, and retired their test containers and empty networks while
+preserving volumes. Gorobo was not accessed and Lima was not started.
+This qualifies Docker Envoy naming and a functional request, not the full adapter
+matrix or Kubernetes behavior. Private local evidence is under
+`.local/naming-final/`.
+
 ## Generic MAS setup
 
 The [setup CLI](../../cli/README.md) configures owner-supplied MAS workloads and identities

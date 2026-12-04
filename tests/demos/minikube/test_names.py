@@ -18,11 +18,17 @@ class NamesTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('native_names', ROOT/'demos/mini-kube/noa/runtime/names.py')
         names = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(names)
+        demo = ROOT / 'demos/mini-kube/noa'
+        spec = importlib.util.spec_from_file_location('noa_settings', demo / 'runtime/settings.py')
+        settings = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(settings)
+        sample = settings.environment(demo / 'config/.env.sample', environ={})
+        self.assertEqual(names.prefix(sample), 'ioc-noa')
         for role, suffix in {'noa':'api', 'noa-moderator':'moderator', 'noa-mcp':'mcp',
                              'noa-ui':'ui',
                              'operator':'enforcement-operator',
                              'event-exporter':'event-exporter'}.items():
-            self.assertEqual(names.deployment(role, {}), 'ioc-scale-demo-noa-'+suffix)
+            self.assertEqual(names.deployment(role, {}), 'ioc-noa-'+suffix)
             self.assertEqual(names.deployment(role, {'DEMO_CONTAINER_PREFIX':'team-demo'}), 'team-demo-'+suffix)
             self.assertEqual(names.role('team-demo-'+suffix, {'DEMO_CONTAINER_PREFIX':'team-demo'}), role)
         for prefix in ('', 'UPPER', 'bad/name', 'x'*28):
@@ -43,7 +49,7 @@ class NamesTest(unittest.TestCase):
             self.assertFalse(output.exists())
 
     def test_helm_physical_names_and_stable_dns_and_storage(self):
-        for prefix in ('ioc-scale-demo-noa', 'team-demo'):
+        for prefix in ('ioc-noa', 'team-demo'):
             result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT/'demos/mini-kube/noa/helm'),
                                      '--set', 'deploymentPrefix='+prefix], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -52,9 +58,11 @@ class NamesTest(unittest.TestCase):
             self.assertTrue({prefix+'-'+s for s in ('api', 'moderator', 'schedule-agent', 'itinerary-agent',
                                                    'concierge-agent', 'mcp', 'ui')} <= deployments)
             services = {o['metadata']['name'] for o in objects if o['kind'] == 'Service'}
-            self.assertTrue({'noa', 'noa-mcp'} <= services)
+            self.assertTrue({'ioc-noa-api', 'ioc-noa-mcp'} <= services)
+            self.assertTrue(all(name.startswith('ioc-') and not name.startswith('ioc-scale-')
+                                and not name.endswith('-1') for name in services))
             pvc = {o['metadata']['name'] for o in objects if o['kind'] == 'PersistentVolumeClaim'}
             self.assertNotIn('postgres-data', pvc)
-            self.assertTrue({'ioc-scale-scope-api', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-clickhouse',
-                             'ioc-scale-oxp-otel-collector', 'ioc-scale-oxp-norm'} <= deployments)
+            self.assertTrue({'ioc-scope-api', 'ioc-rabbitmq', 'ioc-clickhouse',
+                             'ioc-otel-collector', 'ioc-norm'} <= deployments)
             self.assertIn(prefix+'-event-exporter', deployments)

@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ioc-scale-cf-mgmt-svc
+  name: ioc-cf-mgmt-svc
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: ioc-scale-cf-mgmt-svc
@@ -33,7 +33,7 @@ spec:
         imagePullPolicy: IfNotPresent
         env:
         - name: POSTGRES_HOST
-          value: {{ include "example.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-scale-db") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-db") | quote }}
         - name: POSTGRES_PORT
           value: {{ include "example.env" (dict "root" . "name" "POSTGRES_PORT" "default" "5432") | quote }}
         - name: POSTGRES_DB
@@ -41,7 +41,7 @@ spec:
         - name: CFN_DEV_MODE
           value: {{ include "example.env" (dict "root" . "name" "CFN_DEV_MODE" "default" "true") | quote }}
         - name: CFN_SVC_URL
-          value: {{ include "example.env" (dict "root" . "name" "CFN_SVC_URL" "default" "http://ioc-scale-cfn-svc:9002") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "CFN_SVC_URL" "default" "http://ioc-cfn-svc:9002") | quote }}
         - name: LOG_LEVEL
           value: {{ include "example.env" (dict "root" . "name" "LOG_LEVEL" "default" "WARNING") | quote }}
         - name: POSTGRES_USER
@@ -116,7 +116,7 @@ spec:
         - wait
         env:
         - name: PGHOST
-          value: ioc-scale-db
+          value: ioc-db
         - name: PGUSER
           valueFrom:
             secretKeyRef:
@@ -135,7 +135,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: ioc-scale-cf-mgmt-svc
+  name: ioc-cf-mgmt-svc
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app: ioc-scale-cf-mgmt-svc

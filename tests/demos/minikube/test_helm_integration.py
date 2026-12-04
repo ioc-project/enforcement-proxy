@@ -42,7 +42,8 @@ class HelmKubernetesLifecycleTest(unittest.TestCase):
         self.cluster.kubectl('delete', 'namespace', self.namespace, '--wait=true', '--timeout=60s')
 
     def install(self, desired):
-        with patch.object(helm, 'CHART', self.chart), patch.object(helm, 'NAMESPACE', self.namespace), \
+        with patch.object(helm.cli_runtime, 'DEMO', self.chart), \
+             patch.object(helm, 'CHART', self.chart), patch.object(helm, 'NAMESPACE', self.namespace), \
              patch.object(chart_values, 'values', return_value={'workloads': {}, 'fixture': desired}):
             helm.install(self.cluster, driver.command)
 
@@ -53,7 +54,7 @@ class HelmKubernetesLifecycleTest(unittest.TestCase):
         _, objects = helm.render(driver.command, resolved=helm.release_values(
             chart_values.values(env={'DEMO_ADAPTER': 'envoy'})))
         desired = next(obj for obj in objects if obj['kind'] == 'Deployment'
-                       and obj['metadata']['name'] == 'noa-schedule-agent')
+                       and obj['metadata']['name'] == 'ioc-noa-schedule-agent')
         desired['metadata']['namespace'] = self.namespace
         desired['spec']['replicas'] = 0
         self.install(desired)

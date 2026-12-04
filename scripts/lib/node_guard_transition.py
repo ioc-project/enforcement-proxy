@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Retire the node guard for a dedicated, single-node Minikube demo."""
+"""Check and retire the node guard for a dedicated, single-node Minikube demo."""
 
 import json
+import re
 from pathlib import Path
 import shlex
 import time
@@ -11,6 +12,25 @@ import time
 
 INSTALLER = "app.kubernetes.io/component=ioc-node-guard"
 NODE_SCRIPT = Path(__file__).resolve().parents[2] / "deployments/node-guard/install.py"
+
+
+def check_backends(cluster, command, image):
+    """The CNI and the Pod must operate on the same IPv4 and IPv6 tables."""
+    versions = '/usr/sbin/iptables --version && /usr/sbin/ip6tables --version'
+    node = command('minikube', 'ssh', '-p', cluster.context, '--', versions)
+    guard = command('docker', 'run', '--rm', '--pull=never', '--network=none',
+                    '--read-only', '--cap-drop=ALL', '--security-opt=no-new-privileges',
+                    '--entrypoint=/bin/sh', image, '-ec', versions)
+    for tool in ('iptables', 'ip6tables'):
+        pattern = rf'^{tool} v[\d.]+ \((legacy|nf_tables)\)\s*$'
+        host_backend = re.search(pattern, node, re.MULTILINE)
+        pod_backend = re.search(pattern, guard, re.MULTILINE)
+        if not host_backend or not pod_backend:
+            raise ValueError(f'Cannot determine {tool} backend for node {cluster.context} and guard {image}')
+        if host_backend[1] != pod_backend[1]:
+            raise ValueError(f'{tool} backend mismatch: node {cluster.context} uses {host_backend[1]}, '
+                             f'guard {image} uses {pod_backend[1]}. Prepare a dedicated Minikube '
+                             'profile with matching IPv4 and IPv6 backends before enrollment.')
 
 
 def retire(cluster, command, namespace, operator_namespace, release):

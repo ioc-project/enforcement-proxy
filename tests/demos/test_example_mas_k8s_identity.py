@@ -25,7 +25,8 @@ def module(name, path):
 
 identity = module('example_k8s_identity_test', DEMO / 'scripts/identity.py')
 provisioner = module('example_k8s_provision_test', DEMO / 'bootstrap/provision.py')
-with mock.patch.dict(sys.modules, {'identity': identity}):
+cli_runtime = module('example_k8s_cli_test', DEMO / 'scripts/cli_runtime.py')
+with mock.patch.dict(sys.modules, {'identity': identity, 'cli_runtime': cli_runtime}):
     onboarding = module('example_k8s_onboarding_test', DEMO / 'scripts/onboarding.py')
     activation = module('example_k8s_activation_test', DEMO / 'scripts/activation.py')
 CONFIG = json.loads((DEMO / 'config/bootstrap.json').read_text())

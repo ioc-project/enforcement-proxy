@@ -403,8 +403,8 @@ traversal. It redacts credential-shaped JSON fields.
 
 `plan` and lifecycle `--dry-run` preview changes without management requests,
 image acquisition or native commands. Supported plan actions are `up`, `down`,
-`register`, `bind-workspace`, `associate-ce`, `ce-up`, `platform-up` and
-`platform-stop`; select one with `plan --action ACTION` (default `up`).
+`proxy-up`, `proxy-down`, `enroll`, `retire`, `register`, `bind-workspace`,
+`associate-ce`, `ce-up`, `platform-up` and `platform-stop`; select one with `plan --action ACTION` (default `up`).
 These choices come from the [command parser](src/ioc_scaling/cli.py);
 `plan --help` lists them.
 
@@ -441,6 +441,112 @@ verify ownership using backups and native deployment evidence. For a legacy
 installation, an owner must retire the exact verified resources with native
 tooling, retain the old state as a backup, then initialize a new installation with
 separate state before redeploying. There is no automatic legacy adoption command.
+
+## Application-owned setup sequencing
+
+The demos check the installed lifecycle contract before mutation. An older package
+is rejected even when its distribution version exists; reinstall the package from
+this checkout before using the updated demo launchers.
+
+`proxy-up` enrolls existing canonical identities after the application owner has
+prepared its platform, CE and adapter prerequisites. `proxy-down` retires that
+proxy. Both commands support `--dry-run` and the public `plan --action` interface.
+
+Kubernetes applications that prepare stopped workload templates can use `enroll`,
+verify their prepared templates, activate the applications and verify current
+runtime grants. `enroll` returns `phase: Enrolled` and `activation_pending: true`.
+For ordered shutdown, `retire` requests empty membership and returns
+`phase: RetirementRequested` and `retirement_pending: true`; the application owner
+then drains its workloads and verifies completed retirement. Ordinary `up` and
+`down` wait for activation and retirement respectively.
+Kubernetes retirement verifies the Helm-owned identity source and updates only its
+membership using atomic UID, resourceVersion and data preconditions. Owners that
+have already observed the source pass `--expected-source-file /absolute/source.json`
+to retain that exact observation through retirement. Concurrent changes fail before
+the source is overwritten; inspect them before retrying.
+
+Set `kubernetes.identity_source` when retaining an existing identity ConfigMap name.
+Keep the installation name, Helm release and namespace aligned with their existing
+owners. Proxy values must contain only the selected identity source.
+`proxy.server_side: false` preserves client-side field ownership for existing
+demo releases when enrolling with Helm 4.
+
+For an existing Docker native installation, `proxy.native_environment_file` and
+`proxy.native_state_directory` select its original protected environment and state.
+The CLI verifies project, files, identity scope, actual Docker engine and native
+controller ownership before mutation. `proxy-up`, `proxy-down`, `status` and
+`logs` use this compatibility path. The owner environment retains the original
+native installation identity and state paths.
+If the native deployment was captured from a different directory, set
+`proxy.native_invocation_directory` to that original application directory.
+
+Custom Compose platform/CE inputs support `project_directory`, ordered `env_files`
+and `profiles`. Choose either `env_file` or `env_files`. Use `platform.services`
+for an exact service list when a Compose model includes application services.
+These scopes are bound into the installation receipt. A custom CE can set
+`readiness_via_compose: true` to probe its selected `service` with `wget` at
+`http://127.0.0.1:18000/readyz` inside the container before association.
+For a CE already deployed by a Kubernetes application chart, custom CE settings
+can select `namespace`, `release` and exact `workloads` (Deployment or StatefulSet).
+`ce-up` verifies their live Helm ownership, scales only those workloads to one and
+waits for rollout. It does not change application templates or create MAS identities.
+Owners can prepare CE policy and shared configuration with `ce.patches`, an ordered
+list of exact `resource` and JSON Patch `file` inputs. Patches must start with UID
+and resourceVersion tests and change only individual ConfigMap data fields or pod
+template fields. Optional `create_file` supplies a Helm-owned ConfigMap when it
+does not yet exist; creation refuses a concurrent name collision. The CLI verifies
+every selected resource before mutation and then applies patches conditionally.
+File paths and resources are pinned in the receipt; contents may change between
+explicit runs. A failure stops before CE scaling; inspect the conflict and regenerate
+inputs before retrying. Multi-resource updates are not an atomic transaction.
+
+For ordered Compose initialization, `platform.stages` supplies `action` and
+`services` for each step. Supported actions are `up`, `run` (one ephemeral job)
+and `restart`; only `up` accepts `wait: true`. A `run` stage can set
+`container_name` to give its ephemeral job an exact Docker name from creation.
+An existing container with that name causes Docker to refuse the job; the CLI
+does not remove it. Each selected service must also
+appear in `platform.services`. `platform-restart` restarts the subset declared in
+`platform.restart_services` and verifies platform readiness. It requires an
+existing installation receipt.
+
+Kubernetes owners can apply successive phases of their own chart with
+`apply-platform`. Set `platform.chart`, `values_files`, `release` and `namespace`;
+`mutable_values: true` allows content changes at the same owned values paths.
+The CLI snapshots the values before Helm runs and records the applied revision.
+The result has `phase: Applied` and `readiness_pending: true`: the application
+owner must verify each phase before continuing. This action deliberately does
+not wait for workloads that the owner has not activated yet. Optional
+`server_side: false` selects client-side apply with Helm 4.
+
+A Kubernetes owner managing a local management port-forward can set
+`platform.management_origin` to
+`kubernetes:CONTEXT/namespace:NAMESPACE/service:SERVICE:PORT`. The context and
+namespace must match the selected Kubernetes context and platform namespace, and
+`management_url` must address the local forward. The owner creates and maintains
+the forward to that service. Registration receipts use this stable origin across
+local forwarding port changes.
+
+Registration writes JSON when `mas.identity_file` ends in `.json`, and YAML
+otherwise. Repeated registration preserves matching existing artifact bytes.
+CE association verifies the exact registered agent, provider and MCP membership
+before writing the association.
+
+Known native network overlaps, exhausted address pools, occupied ports and Compose
+ownership conflicts have distinct error codes and recovery guidance. HTTP 409
+management conflicts retain a specific diagnostic. Error messages omit captured
+native output and management response bodies that could contain credentials.
+
+For `bind_source_unavailable`, preserve generated inputs and registration receipts.
+Check the selected Docker context, the configured source files and Docker Desktop
+file sharing. A file readable by the CLI can still be unavailable to the daemon;
+its existence does not establish a file-sharing race or justify deleting state.
+
+An existing default network with empty Compose labels is an ownership conflict,
+distinct from address-pool exhaustion. Inspect that exact network and its attached
+containers. Reuse it as `external: true` only after the owner has verified that
+sharing is intended; this makes network creation the external owner's responsibility.
+Do not prune or recreate a shared network to bypass the ownership check.
 
 ## Python API and JSON
 

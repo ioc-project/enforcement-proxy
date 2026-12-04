@@ -242,7 +242,7 @@ fi
             "gateway": {
                 "image": PINS["gateway"],
                 "user": "0",
-                "container_name": PROJECT + "-openshell-gateway",
+                "container_name": "ioc-example-mas-openshell-gateway",
                 "platform": self.env["OPENSHELL_NATIVE_PLATFORM"],
                 "command": [
                     "--bind-address",

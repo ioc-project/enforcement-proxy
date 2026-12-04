@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlsplit
@@ -31,12 +32,25 @@ class Management:
         if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise SetupError('invalid management endpoint')
         self.base, self.token, self.timeout = base.rstrip('/'), token, timeout
+        self.origin = self.base
         self.opener = build_opener(NoRedirect)
 
     @classmethod
     def for_config(cls, config):
         platform = config.data['platform']
-        return cls(platform.get('management_url'), token=os.environ.get(platform.get('token_env', 'IOC_SCALING_TOKEN')))
+        client = cls(platform.get('management_url'), token=os.environ.get(platform.get('token_env', 'IOC_SCALING_TOKEN')))
+        if platform.get('management_origin'):
+            origin = text(platform['management_origin'], 'platform.management_origin')
+            kube = config.data.get('kubernetes', {})
+            namespace = text(platform.get('namespace', kube.get('namespace')), 'platform.namespace')
+            prefix = 'kubernetes:' + text(kube.get('context'), 'kubernetes.context') + '/namespace:' + namespace + '/service:'
+            pattern = re.escape(prefix) + r'([a-z0-9][a-z0-9-]*):([0-9]+)'
+            match = re.fullmatch(pattern, origin)
+            if (config.data['infra'] != 'kubernetes' or urlsplit(client.base).hostname not in ('127.0.0.1', 'localhost', '::1') or
+                    match is None or not 1 <= int(match[2]) <= 65535):
+                raise SetupError('management_origin requires an explicit service in the selected Kubernetes context through a local forward')
+            client.origin = origin
+        return client
 
     def call(self, path, method='GET', body=None, *, accept=()):
         parsed = urlsplit(path)
@@ -55,8 +69,13 @@ class Management:
                     raise SetupError('management response exceeds the size limit', 'management_api')
                 return json.loads(raw) if raw else {}
         except HTTPError as error:
+            error.close()
             if error.code in accept:
                 return None
+            if error.code == 409:
+                raise SetupError('management API returned HTTP 409: an existing resource conflicts with this request. '
+                                 'Inspect the selected workspace and owned registration receipt before retrying or attaching existing identities.',
+                                 'management_conflict') from None
             raise SetupError('management API returned HTTP ' + str(error.code), 'management_api') from None
         except (URLError, OSError, http.client.HTTPException, ValueError):
             raise SetupError('management request failed or returned invalid JSON', 'management_api') from None
@@ -127,10 +146,13 @@ def registration_manifest(config):
 
 
 def _identity(manifest, ids, mas_id):
-    return {'workspace': 'default', 'mas_id': mas_id,
+    identity = {'workspace': 'default', 'mas_id': mas_id,
             'workloads': [dict(workload_ref=m.get('workload_ref'), kind='agent', agent_id=ids[m['key']]) for m in manifest.get('agents', [])] +
                          [dict(workload_ref=m.get('workload_ref'), kind='mcp_server', mcp_server_id=ids[m['key']]) for m in manifest.get('mcp_servers', [])],
             'external_destinations': [dict(setting=m.get('setting'), agent_id=ids[m['key']]) for m in manifest.get('providers', [])]}
+    if not identity['external_destinations']:
+        identity.pop('external_destinations')
+    return identity
 
 
 def register(config, client=None, recover_id=None):
@@ -142,11 +164,12 @@ def register(config, client=None, recover_id=None):
     client = client or Management.for_config(config)
     workspace_id = workspace(config, client)
     collection = '/api/workspaces/' + quote(workspace_id, safe='') + '/multi-agentic-systems'
-    fingerprint = hashlib.sha256(json.dumps({'manifest': manifest, 'origin': client.base,
+    fingerprint = hashlib.sha256(json.dumps({'manifest': manifest, 'origin': client.origin,
         'workspace': workspace_id, 'infra': config.data['infra']}, sort_keys=True).encode()).hexdigest()
     with locked(config.state):
         path = config.state / 'registration.json'
         receipt = document(path) if path.exists() else None
+        fresh = receipt is None
         if receipt and receipt.get('fingerprint') != fingerprint:
             raise SetupError('registration receipt belongs to different inputs; select a new installation')
         if receipt is None:
@@ -161,10 +184,19 @@ def register(config, client=None, recover_id=None):
                        'mcp_servers': [{'name': m['name'] + '-' + operation_id, 'transport': m['transport'], 'config': m['config']} for m in manifest.get('mcp_servers', [])]}
             receipt = {'version': 1, 'fingerprint': fingerprint, 'state': 'creation_pending', 'request': request, 'ids': ids}
             save(path, receipt)
+        if fresh or receipt['state'] == 'creation_rejected':
+            if recover_id:
+                raise SetupError('a rejected creation has no MAS ID to recover; resolve the conflict and retry registration')
+            receipt['state'] = 'creation_pending'
+            save(path, receipt)
             try:
-                created = client.call(collection, 'POST', request)
+                created = client.call(collection, 'POST', receipt['request'])
                 mas_id = text(created.get('id'), 'created MAS ID')
-            except SetupError:
+            except SetupError as error:
+                if error.code == 'management_conflict':
+                    receipt['state'] = 'creation_rejected'
+                    save(path, receipt)
+                    raise
                 raise SetupError('MAS creation outcome is unknown; recover its exact owned ID with --recover-mas-id', 'creation_unknown') from None
             receipt.update(mas_id=mas_id, state='created')
             save(path, receipt)
@@ -192,10 +224,16 @@ def register(config, client=None, recover_id=None):
                 raise SetupError('registered MCP ID changed')
             receipt['ids'][original['key']] = identifier
         identity = validate_identity(config, _identity(manifest, receipt['ids'], receipt['mas_id']))
-        encoded = yaml.safe_dump(identity, sort_keys=False)
-        if config.identity_path.exists() and document(config.identity_path) != identity:
-            raise SetupError('canonical identity output differs; refusing replacement')
-        write_private(config.identity_path, encoded)
+        if config.identity_path.exists():
+            existing = document(config.identity_path)
+            if existing.get('external_destinations') == [] and 'external_destinations' not in identity:
+                identity['external_destinations'] = []
+            if existing != identity:
+                raise SetupError('canonical identity output differs; refusing replacement')
+        else:
+            encoded = (json.dumps(identity, indent=2) + '\n' if config.identity_path.suffix.lower() == '.json'
+                       else yaml.safe_dump(identity, sort_keys=False))
+            write_private(config.identity_path, encoded, replace=False)
         write_private(config.state / 'mas-id', identity['mas_id'] + '\n')
         receipt.update(state='complete', identity=identity)
         save(path, receipt)
@@ -210,8 +248,15 @@ def associate(config, client=None, identity=None, *, health_check=None):
     workspace_id = workspace(config, client)
     # Verify the supplied MAS belongs to this workspace before association.
     base = '/api/workspaces/' + quote(workspace_id, safe='') + '/multi-agentic-systems/' + quote(identity['mas_id'], safe='')
-    if client.call(base).get('id') != identity['mas_id']:
+    detail = client.call(base)
+    if detail.get('id') != identity['mas_id']:
         raise SetupError('MAS is not present in the selected default workspace')
+    agent_ids = {member['agent_id'] for member in identity['workloads'] if member['kind'] == 'agent'}
+    agent_ids.update(member['agent_id'] for member in identity.get('external_destinations', []))
+    mcp_ids = {member['mcp_server_id'] for member in identity['workloads'] if member['kind'] == 'mcp_server'}
+    if (agent_ids != {member.get('agent_id') for member in detail.get('agents', [])} or
+            mcp_ids != {member.get('id') for member in detail.get('mcp_servers', [])}):
+        raise SetupError('MAS members differ from the supplied canonical identities')
     ce = config.data['ce']
     rows = client.call('/api/cognition-engines').get('cognition_engines', [])
     node = selected_node(config, client)

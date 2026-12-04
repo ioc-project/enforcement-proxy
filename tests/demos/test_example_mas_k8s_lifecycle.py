@@ -9,6 +9,8 @@ import importlib
 import json
 from pathlib import Path
 import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -52,6 +54,40 @@ class NativeLifecycleTest(unittest.TestCase):
         self.command_guard = mock.patch.object(self.driver, 'command', side_effect=AssertionError('unexpected external command'))
         self.command_guard.start()
         self.addCleanup(self.command_guard.stop)
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        owner = mock.patch.object(self.driver.cli_runtime, 'DEMO', Path(temporary.name))
+        owner.start()
+        self.addCleanup(owner.stop)
+        config = self.driver.cli_runtime.config_path(self.cluster)
+        state = config.parent / 'state'
+        state.mkdir(parents=True)
+        for path in (config, state / 'installation.json', state / 'selected-identity.json'):
+            path.write_text('{}')
+        cli = self.driver.cli_runtime
+        (state / 'installation.json').write_text(json.dumps({
+            'name': cli.NAME, 'infra': 'kubernetes', 'context': self.cluster.context,
+            'root': str(config.parent.resolve()), 'namespace': cli.NAMESPACE,
+            'operator_namespace': cli.OPERATOR_NAMESPACE, 'release': cli.RELEASE,
+            'identity_source': cli.SOURCE}))
+
+    def test_changed_binding_restarts_physical_cfn_deployment(self):
+        owner = self.driver.onboarding
+        self.cluster.forward.return_value = nullcontext('http://127.0.0.1:19000')
+        with mock.patch.object(owner.cli_runtime.demo_cli, 'require_installed'), \
+                mock.patch.object(owner.cli_runtime.demo_cli, 'invoke', return_value={
+                    'results': [{'changed': True, 'workspace_id': 'workspace'}]}):
+            self.assertEqual(owner.bind(self.cluster, {}), 'workspace')
+        self.cluster.kubectl.assert_called_once_with('-n', self.driver.NAMESPACE, 'rollout', 'restart',
+                                                    'deployment/ioc-cfn-svc')
+
+    def test_canonical_identity_callback_targets_physical_ce_service(self):
+        ids = canonical(self.driver)
+        path = self.driver.cli_runtime.DEMO / 'identities.json'
+        path.write_text(json.dumps(ids))
+        values = self.driver.chart_values.values(mas_id=ids['mas_id'], activate=False, env={'ADAPTER_IDENTITY_CONFIG': str(path)})
+        rules = json.loads(values['configs']['event-rules.yaml'])['rules']
+        self.assertEqual(rules[0]['callback_url'], 'http://ioc-cf-demo-ce:18000/events')
 
     def test_existing_owned_registry_loads_digests_without_downgrading_full_release(self):
         driver, cluster = self.driver, self.cluster
@@ -115,7 +151,8 @@ class NativeLifecycleTest(unittest.TestCase):
             self.assertEqual(events[0], 'retire-old-generation')
             self.assertFalse(kwargs['activate'])
             return []
-        with mock.patch.object(driver.chart_values, 'values', return_value={'images': {}}), \
+        with mock.patch.object(driver.chart_values, 'values', return_value={'images': {'node-guard': 'guard'}}), \
+                mock.patch.object(driver.node_guard_transition, 'check_backends'), \
                 mock.patch.object(driver.image_manager, 'prepare'), \
                 mock.patch.object(driver.image_manager, 'load', return_value={}), \
                 mock.patch.object(driver, 'namespaces'), mock.patch.object(driver, 'credentials'), \
@@ -134,7 +171,8 @@ class NativeLifecycleTest(unittest.TestCase):
 
     def test_transition_failure_prevents_full_release_rewrite(self):
         driver, cluster = self.driver, self.cluster
-        with mock.patch.object(driver.chart_values, 'values', return_value={'images': {}}), \
+        with mock.patch.object(driver.chart_values, 'values', return_value={'images': {'node-guard': 'guard'}}), \
+                mock.patch.object(driver.node_guard_transition, 'check_backends'), \
                 mock.patch.object(driver.image_manager, 'prepare'), \
                 mock.patch.object(driver.image_manager, 'load', return_value={}), \
                 mock.patch.object(driver, 'namespaces'), mock.patch.object(driver, 'credentials'), \
@@ -145,6 +183,26 @@ class NativeLifecycleTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'owner mismatch'):
                 driver.up(cluster, {'DEMO_ADAPTER': 'envoy'}, canonical(driver), Path('/owner/identities.yaml'))
         install.assert_not_called()
+
+    def test_register_ce_does_not_rewrite_or_stop_application(self):
+        driver, cluster = self.driver, self.cluster
+        owner = driver.cli_runtime.DEMO / 'canonical.json'
+        owner.write_text(json.dumps(canonical(driver)))
+        env = {'ADAPTER_IDENTITY_CONFIG': str(owner), 'DEMO_BOOTSTRAP': 'no', 'DEMO_ADAPTER': 'envoy'}
+        with mock.patch.object(driver.helm_deploy, 'render', return_value=('', [])), \
+                mock.patch.object(driver.cli_runtime, 'ce_patches', return_value=[]), \
+                mock.patch.object(driver.cli_runtime.demo_cli, 'invoke', return_value={}) as invoke, \
+                mock.patch.object(driver.onboarding, 'associate') as associate, \
+                mock.patch.object(driver.onboarding, 'provision') as provision, \
+                mock.patch.object(driver, 'install') as install, \
+                mock.patch.object(driver.image_manager, 'prepare') as prepare:
+            driver.dispatch(SimpleNamespace(action='register-ce', adapter=None), cluster, env)
+        path, action = invoke.call_args.args
+        self.assertEqual(action, 'ce-up')
+        self.assertEqual(json.loads(path.read_text())['ce']['workloads'], ['deployment/ioc-cf-demo-ce'])
+        associate.assert_called_once()
+        provision.assert_not_called(); install.assert_not_called(); prepare.assert_not_called()
+        cluster.kubectl.assert_not_called()
 
     def test_envoy_install_discovers_actual_api_egress_without_mutating_input_values(self):
         driver, cluster = self.driver, self.cluster
@@ -164,13 +222,16 @@ class NativeLifecycleTest(unittest.TestCase):
         def render(command, **kwargs):
             rendered.append(deepcopy(kwargs['resolved']))
             return '', []
-        def command(*args):
-            path = Path(args[args.index('-f') + 1])
-            self.assertEqual(json.loads(path.read_text()), rendered[0])
-            return ''
+        def invoke(path, action):
+            self.assertEqual(action, 'apply-platform')
+            config = json.loads(path.read_text())
+            values_path = Path(config['platform']['values_files'][0])
+            self.assertEqual(json.loads(values_path.read_text()), rendered[0])
+            return {'phase': 'Applied', 'readiness_pending': True}
         with mock.patch.object(driver.helm_deploy, 'render', side_effect=render), \
+                mock.patch.object(driver.cli_runtime.demo_cli, 'invoke', side_effect=invoke), \
                 mock.patch.object(driver.helm_deploy, 'upgrade_flags', return_value=[]):
-            driver.helm_deploy.install_resolved(cluster, command, values)
+            driver.helm_deploy.install_resolved(cluster, driver.command, values)
         self.assertEqual(rendered[0]['apiServerEgress'], [{'cidr': '10.96.0.1/32', 'port': 443},
                                                        {'cidr': '192.168.49.2/32', 'port': 8443}])
         self.assertEqual(values, before)
@@ -276,14 +337,15 @@ class NativeLifecycleTest(unittest.TestCase):
             return ''
         cluster.kubectl.side_effect = kubectl
         with mock.patch.object(driver, 'retired', side_effect=lambda _: events.append('retirement-confirmed')), \
+                mock.patch.object(driver.cli_runtime.demo_cli, 'invoke',
+                                  side_effect=lambda _, action, **kwargs: events.append('cli-' + action)), \
                 mock.patch.object(driver.time, 'sleep'):
             driver.stop(cluster)
-        self.assertEqual(events, ['patch', 'patch', 'retirement-confirmed', 'observe-drain', 'observe-drain'])
-        for patch, metadata in zip(patches, (source_meta, deployment['metadata']), strict=True):
+        self.assertEqual(events, ['cli-retire', 'patch', 'cli-down', 'retirement-confirmed', 'observe-drain', 'observe-drain'])
+        for patch, metadata in zip(patches, (deployment['metadata'],), strict=True):
             self.assertEqual(patch[:2], [{'op': 'test', 'path': '/metadata/uid', 'value': metadata['uid']},
                                         {'op': 'test', 'path': '/metadata/resourceVersion', 'value': metadata['resourceVersion']}])
-        self.assertEqual(json.loads(patches[0][-1]['value'])['workloads'], [])
-        self.assertEqual(patches[1][-1], {'op': 'replace', 'path': '/spec/replicas', 'value': 0})
+        self.assertEqual(patches[0][-1], {'op': 'replace', 'path': '/spec/replicas', 'value': 0})
         cluster.apply.assert_not_called()
 
 

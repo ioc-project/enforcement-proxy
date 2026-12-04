@@ -45,7 +45,7 @@ spec:
               name: {{ .Values.credentialsSecret | quote }}
               key: ch-password
         - name: RABBITMQ_HOST
-          value: rabbitmq
+          value: ioc-rabbitmq
         - name: RABBITMQ_PORT
           value: '5672'
         - name: RABBITMQ_USER
@@ -111,7 +111,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: clickhouse-server
+  name: ioc-clickhouse
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app: clickhouse-server

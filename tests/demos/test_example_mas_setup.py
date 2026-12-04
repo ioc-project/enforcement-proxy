@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -52,6 +53,140 @@ def canonical():
 
 
 class ExampleMasSetupTest(unittest.TestCase):
+    def test_adapter_switch_releases_only_verified_example_ingress(self):
+        labels = {
+            'com.docker.compose.project': setup.PROJECT,
+            'com.docker.compose.service': 'example-ingress',
+            'com.docker.compose.project.config_files': str(DEMO / 'compose/compose.envoy.yaml'),
+            'com.docker.compose.project.environment_file': str(self.owner),
+        }
+        values = {'RUNTIME_CONTROLLER_NAME': setup.PROJECT + '-enforcement-operator'}
+        for altered in (None, 'com.docker.compose.project',
+                        'com.docker.compose.project.config_files',
+                        'com.docker.compose.project.environment_file'):
+            with self.subTest(altered=altered):
+                observed = dict(labels)
+                if altered:
+                    observed[altered] = 'foreign'
+                commands = []
+                def command(*args, **kwargs):
+                    commands.append(args)
+                    if args[:2] == ('docker', 'ps'):
+                        return 'owned-ingress-id'
+                    if args[:2] == ('docker', 'inspect'):
+                        return json.dumps([{'Config': {'Labels': observed}, 'State': {'Running': True}}])
+                    return ''
+                with patch.object(setup, 'OWNER', self.owner), \
+                     patch.object(setup, 'run', side_effect=command), \
+                     patch.object(setup, 'pause_controller', side_effect=lambda _: commands.append(('pause',))):
+                    if altered:
+                        with self.assertRaisesRegex(ValueError, 'ownership'):
+                            setup.retire_ingress(values)
+                        self.assertFalse(any('stop' in call or 'pause' in call for call in commands))
+                    else:
+                        setup.retire_ingress(values)
+                        self.assertEqual(commands[-2:], [('pause',), ('docker', 'stop', '--time', '15', 'owned-ingress-id')])
+
+    def test_managed_openshell_uses_published_collector_outside_compose_dns(self):
+        cf = self.root / 'cf'
+        cf.mkdir()
+        (cf / 'docker-compose.yml').write_text('services: {}\n')
+        (cf / '.env').write_text('CFN_NAME=fixture\n')
+        with self.owner.open('a') as owner:
+            owner.write('\nEXAMPLE_PLATFORM=managed\n')
+        with patch.dict(os.environ, {'DEMO_CFN_DEPLOYMENT_ROOT': str(cf)}):
+            values, _ = setup.context(self.owner, 'openshell')
+        self.assertEqual(values['EXAMPLE_OPENSHELL_OTLP_HTTP_ENDPOINT'],
+                         'http://host.openshell.internal:4318')
+        self.assertEqual(values['OTLP_HTTP_ENDPOINT'], 'http://otel-collector:4318')
+        self.assertEqual(values['CF_ENFORCEMENT_ADDRESS'], 'ioc-scale-cfn-svc:9003')
+
+    def test_legacy_host_endpoints_are_migrated_only_for_managed_platforms(self):
+        cf = self.root / 'cf'
+        cf.mkdir()
+        (cf / 'docker-compose.yml').write_text('services: {}')
+        (cf / '.env').touch()
+        for mode, cfn, collector in (
+            ('external', 'host.docker.internal:9003', 'http://host.docker.internal:4318'),
+            ('managed', 'ioc-scale-cfn-svc:9003', 'http://otel-collector:4318'),
+        ):
+            with self.subTest(mode=mode):
+                with self.owner.open('a') as owner:
+                    owner.write(f'\nEXAMPLE_PLATFORM={mode}\nCF_ENFORCEMENT_ADDRESS=host.docker.internal:9003'
+                                '\nOTLP_HTTP_ENDPOINT=http://host.docker.internal:4318\n')
+                with patch.dict(os.environ, {'DEMO_CFN_DEPLOYMENT_ROOT': str(cf)}):
+                    values, _ = setup.context(self.owner, 'envoy')
+                self.assertEqual((values['CF_ENFORCEMENT_ADDRESS'], values['OTLP_HTTP_ENDPOINT']), (cfn, collector))
+
+    def test_command_timeout_terminates_descendants_without_printing_arguments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ready, survived = Path(directory) / 'ready', Path(directory) / 'survived'
+            child = ('import time; from pathlib import Path; '
+                     f'Path({str(ready)!r}).touch(); time.sleep(1.2); Path({str(survived)!r}).touch()')
+            parent = f'import subprocess,sys,time; subprocess.Popen([sys.executable,"-c",{child!r}]); time.sleep(30)'
+            with self.assertRaises(Exception) as caught:
+                setup.run(sys.executable, '-c', parent, 'private-argument', timeout=0.6)
+            self.assertIsInstance(caught.exception, RuntimeError)
+            self.assertIn('timed out', str(caught.exception))
+            self.assertNotIn('private-argument', str(caught.exception))
+            self.assertTrue(ready.exists(), 'The descendant must actually have started')
+            time.sleep(1.4)
+            self.assertFalse(survived.exists(), 'The timed-out command left a live descendant')
+
+    def test_application_build_honors_its_separate_cold_build_timeout(self):
+        values = {'DEMO_PLATFORM': 'linux/arm64', 'EXAMPLE_IMAGE': 'example:test', 'DEMO_BUILD_TIMEOUT': '1234'}
+        with patch.object(setup, 'run') as command:
+            setup.build(values)
+        self.assertEqual(command.call_args.kwargs.get('timeout'), 1234)
+
+    def test_openshell_build_false_reuses_runtime_images(self):
+        with self.owner.open('a') as owner:
+            owner.write('\nDEMO_PLATFORM=linux/arm64\n')
+        status = json.dumps({'deployments': [{'project': setup.PROJECT, 'active': True,
+                                             'installation_env_valid': True}]})
+        with patch.object(setup, 'native_platform', return_value='linux/arm64'), \
+             patch.object(setup, 'native_images', return_value=[]), \
+             patch.object(setup, 'pause_controller'), patch.object(setup, 'ensure_network'), \
+             patch.dict(os.environ, self.environment | {'DEMO_BUILD': 'false'}, clear=True), \
+             patch.object(sys, 'argv', ['run.py', 'up', '--adapter', 'openshell']), \
+             patch.object(setup, 'OWNER', self.owner), \
+             patch.object(setup, 'native_installation', return_value=(Mock(), Mock())), \
+             patch.object(setup, 'run', side_effect=lambda *args, **kwargs:
+                          '' if args[:2] == ('docker', 'ps') else status) as commands:
+            setup.main()
+        bootstrap = next(call.args for call in commands.call_args_list if call.args[-1] == 'openshell-middleware')
+        self.assertEqual(bootstrap[bootstrap.index('--pull') + 1], 'missing')
+        self.assertFalse(any('build' in call.args for call in commands.call_args_list),
+                         'build=false must reuse the acquired operator and middleware images')
+
+    def test_invalid_build_timeout_does_not_echo_owner_value(self):
+        with self.assertRaises(ValueError) as caught:
+            setup.build_timeout({'DEMO_BUILD_TIMEOUT': 'private-owner-value'})
+        self.assertIn('positive', str(caught.exception))
+        self.assertNotIn('private-owner-value', str(caught.exception))
+
+    def test_local_up_acquires_runtime_images_for_every_adapter(self):
+        with self.owner.open('a') as owner:
+            owner.write('\nDEMO_PLATFORM=linux/arm64\nRUNTIME_IMAGES=local\n')
+        status = json.dumps({'deployments': [{'project': setup.PROJECT, 'active': True,
+                                             'installation_env_valid': True}]})
+        for adapter in ('envoy', 'openshell'):
+            with self.subTest(adapter=adapter), \
+                 patch.object(setup, 'native_platform', return_value='linux/arm64'), \
+                 patch.object(setup, 'native_images', return_value=[]), \
+                 patch.object(setup, 'pause_controller'), patch.object(setup, 'ensure_network'), \
+                 patch.dict(os.environ, self.environment | {'DEMO_BUILD': 'true'}, clear=True), \
+                 patch.object(sys, 'argv', ['run.py', 'up', '--adapter', adapter]), \
+                 patch.object(setup, 'OWNER', self.owner), \
+                 patch.object(setup, 'native_installation', return_value=(Mock(), Mock())), \
+                 patch.object(setup, 'run', side_effect=lambda *args, **kwargs:
+                              '' if args[:2] == ('docker', 'ps') else status) as commands:
+                setup.main()
+            runtime_builds = [call for call in commands.call_args_list
+                              if 'build' in call.args and
+                              ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh' in call.args]
+            self.assertEqual(len(runtime_builds), 1, 'Installed CLI cannot build missing local runtime images')
+
     def test_managed_monorepo_uses_deploy_compose_and_root_env(self):
         cf = self.root / 'cognition-fabric'
         (cf / 'deploy').mkdir(parents=True)
@@ -64,6 +199,38 @@ class ExampleMasSetupTest(unittest.TestCase):
         self.assertEqual(values['COMPOSE_PROJECT_DIRECTORY'], str(cf / 'deploy'))
         self.assertIn(str(cf / 'deploy/docker-compose.yml'), values['COMPOSE_FILE'])
         self.assertIn(str(cf / '.env'), values['COMPOSE_ENV_FILES'])
+
+    def test_doctor_rejects_missing_platform_job_before_any_mutation(self):
+        values = {'EXAMPLE_PLATFORM': 'managed', 'RUNTIME_ADAPTER': 'envoy'}
+        original = self.owner.read_bytes()
+        with patch.dict(os.environ, self.environment, clear=True), \
+             patch.object(sys, 'argv', ['run.py', 'doctor']), \
+             patch.object(setup, 'context', return_value=(values, None)), \
+             patch.object(setup, 'environment', return_value={}), \
+             patch.object(setup, 'compose', side_effect=['', 'ioc-scale-db\nioc-scale-cfn-svc\n']), \
+             patch.object(setup, 'run') as run, patch.object(setup, 'persist') as persist:
+            with self.assertRaisesRegex(ValueError, 'missing required platform services:.*scope-clickhouse-init'):
+                setup.main()
+        persist.assert_not_called()
+        self.assertEqual(self.owner.read_bytes(), original)
+        self.assertEqual(len(run.call_args_list), 1)
+        self.assertEqual(run.call_args.args[-1], 'check')
+
+    def test_up_rejects_missing_platform_job_before_pause_or_owner_changes(self):
+        values = {'EXAMPLE_PLATFORM': 'managed', 'RUNTIME_ADAPTER': 'openshell'}
+        original = self.owner.read_bytes()
+        with patch.dict(os.environ, self.environment, clear=True), \
+             patch.object(sys, 'argv', ['run.py', 'up', '--adapter', 'openshell']), \
+             patch.object(setup, 'context', return_value=(values, None)), \
+             patch.object(setup, 'environment', return_value={}), \
+             patch.object(setup, 'compose', return_value='ioc-scale-db\n'), \
+             patch.object(setup, 'run'), patch.object(setup, 'persist') as persist, \
+             patch.object(setup, 'pause_controller') as pause:
+            with self.assertRaisesRegex(ValueError, 'missing required platform services'):
+                setup.main()
+        pause.assert_not_called()
+        persist.assert_not_called()
+        self.assertEqual(self.owner.read_bytes(), original)
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -225,6 +392,13 @@ class ExampleMasSetupTest(unittest.TestCase):
             run.assert_not_called()
         self.assertEqual(self.owner.read_bytes(), original)
 
+    def test_concurrent_mutation_refuses_before_owner_changes(self):
+        original = self.owner.read_bytes()
+        with setup.operation_lock(setup.DEMO / '.local'):
+            with self.assertRaisesRegex(RuntimeError, 'another demo operation'):
+                self.invoke('up', 'envoy')
+        self.assertEqual(self.owner.read_bytes(), original)
+
     def test_readonly_default_uses_recorded_adapter_and_public_runtime_owner(self):
         values, _ = setup.context(self.owner, "envoy")
         setup.persist(self.owner, values)
@@ -234,11 +408,12 @@ class ExampleMasSetupTest(unittest.TestCase):
         runtime = [
             call
             for call in run.call_args_list
-            if str(ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh")
-            in map(str, call.args)
+            if str(ROOT / "scripts/demos/docker_cli.py")
+            in map(str, call.args) and "check" not in call.args
         ]
         self.assertEqual(len(runtime), 1)
-        self.assertEqual(runtime[0].args[-1], "status")
+        self.assertEqual(runtime[0].args[2], "status")
+        self.assertEqual(runtime[0].args[-2:], ("--owner", str(self.owner)))
         env = runtime[0].kwargs["env"]
         self.assertEqual(env["RUNTIME_ENV"], str(self.owner))
         self.assertEqual(env["RUNTIME_ADAPTER"], "envoy")
@@ -255,11 +430,11 @@ class ExampleMasSetupTest(unittest.TestCase):
                 runtime = [
                     call
                     for call in run.call_args_list
-                    if str(ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh")
-                    in map(str, call.args)
+                    if str(ROOT / "scripts/demos/docker_cli.py")
+                    in map(str, call.args) and "check" not in call.args
                 ]
                 self.assertEqual(len(runtime), 1)
-                self.assertEqual(runtime[0].args[-1], action)
+                self.assertEqual(runtime[0].args[2], action)
                 self.assertEqual(
                     runtime[0].kwargs["env"]["RUNTIME_ENV"], str(self.owner)
                 )
@@ -281,10 +456,6 @@ class ExampleMasSetupTest(unittest.TestCase):
                     values["COMPOSE_FILE"].split(os.pathsep),
                     [
                         str(DEMO / f"compose/compose.{adapter}.yaml"),
-                        str(
-                            ROOT
-                            / "deployments/compose/enforcement-proxy-runtime/compose.yaml"
-                        ),
                     ],
                 )
                 self.assertNotIn("/noa/", json.dumps(values))
@@ -330,6 +501,7 @@ class ExampleMasSetupTest(unittest.TestCase):
                 ]
                 for source in values["COMPOSE_FILE"].split(os.pathsep):
                     command += ["-f", source]
+                command += ['-f', str(ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml')]
                 command += ["config", "--format", "json"]
                 result = subprocess.run(
                     command, env=env, capture_output=True, text=True
@@ -337,6 +509,10 @@ class ExampleMasSetupTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 model = json.loads(result.stdout)
                 self.assertEqual(model["name"], setup.PROJECT)
+                for service, spec in model['services'].items():
+                    if adapter == 'openshell' and service in setup.ROLES:
+                        continue
+                    self.assertRegex(spec.get('container_name', ''), r'^ioc-(?!scale-).+(?<!-1)$', service)
                 dependencies = {
                     "envoy": (
                         "sidecar-installer",
@@ -403,6 +579,7 @@ class ExampleMasSetupTest(unittest.TestCase):
         automatic = self.root / ".local/automatic/identities.json"
         automatic.parent.mkdir(parents=True)
         automatic.write_text(json.dumps(canonical()))
+        automatic.with_name('provisioning-receipt.json').write_text('{}')
         for selected in (automatic, automatic.parent / "../automatic/identities.json"):
             with self.subTest(selected=selected), patch.object(
                 setup, "DEMO", self.root
@@ -460,7 +637,9 @@ class ExampleMasSetupTest(unittest.TestCase):
             setup, "run", return_value=status
         ) as commands:
             setup.main()
-        runtime_calls = [c for c in commands.call_args_list if c.args[:1] == ("bash",)]
+        runtime_calls = [c for c in commands.call_args_list
+                         if str(ROOT / "scripts/demos/docker_cli.py") in map(str, c.args)
+                         and "check" not in c.args]
         self.assertTrue(runtime_calls)
         for call in runtime_calls:
             self.assertNotIn("DOCKER_DEFAULT_PLATFORM", call.kwargs["env"])

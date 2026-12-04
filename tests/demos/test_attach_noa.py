@@ -65,6 +65,16 @@ class AttachNoaTest(unittest.TestCase):
                     self.assertEqual(after["pattern"], before["pattern"])
                     self.assertEqual(after["reason"], before["reason"])
 
+    def test_retry_preserves_file_binds_when_ce_inputs_are_unchanged(self):
+        self.source.write_text(json.dumps(owned_identity("envoy")))
+        attach.attach("envoy", self.source, "owned-project", self.output)
+        files = [self.output / name for name in ("ce-config.json", "mas-id")]
+        before = [(path.stat().st_ino, path.read_bytes()) for path in files]
+
+        attach.attach("envoy", self.source, "owned-project", self.output)
+
+        self.assertEqual([(path.stat().st_ino, path.read_bytes()) for path in files], before)
+
     def test_missing_roles_conflicts_or_wrong_project_fail_before_artifact_writes(self):
         complete = owned_identity("envoy")
         missing = copy.deepcopy(complete); missing["workloads"].pop()

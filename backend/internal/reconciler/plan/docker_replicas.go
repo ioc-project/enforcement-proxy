@@ -229,8 +229,11 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 			spec := map[string]any{"scale": 1, "deploy": map[string]any{"replicas": 1}, "image": next.ImageID, "hostname": ""}
 			if slot.Service != original {
 				spec["extends"] = map[string]any{"service": original}
-				spec["container_name"] = model.Name + "-" + slot.Service
 				next.ContainerName = model.Name + "-" + slot.Service
+				if len(all[original]) == 1 && base.ContainerName != "" {
+					next.ContainerName = base.ContainerName
+				}
+				spec["container_name"] = next.ContainerName
 				next.Networks = replicaNetworks(next.Networks, original, next.NetworkMode)
 				if next.NetworkMode == "" {
 					spec["networks"] = next.Networks
@@ -295,6 +298,9 @@ func ExpandDockerReplicas(ids declaration.IdentityConfig, model ComposeModel, op
 		}
 		if len(all[original]) > 1 || opts.EnvoyContainment && owners[original] > 0 {
 			exp.Services[original] = map[string]any{"scale": 0, "deploy": map[string]any{"replicas": 0}, "profiles": composeReplace{Value: []string{"ioc-original-disabled"}}}
+			if len(all[original]) == 1 && base.ContainerName != "" {
+				exp.Services[original]["container_name"] = composeReplace{Reset: true}
+			}
 		}
 	}
 	disabled := map[string]bool{}
@@ -340,7 +346,10 @@ func replicaNetworks(original map[string]ComposeNetwork, alias, networkMode stri
 
 // composeReplace preserves the Compose override tag while emitting the same
 // controller-owned artifact path. It avoids inherited ports/dependency lists.
-type composeReplace struct{ Value any }
+type composeReplace struct {
+	Value any
+	Reset bool
+}
 
 func (value composeReplace) MarshalYAML() (any, error) {
 	node := &yaml.Node{}
@@ -352,6 +361,9 @@ func (value composeReplace) MarshalYAML() (any, error) {
 		return nil, err
 	}
 	node.Tag = "!override"
+	if value.Reset {
+		node.Tag = "!reset"
+	}
 	return node, nil
 }
 

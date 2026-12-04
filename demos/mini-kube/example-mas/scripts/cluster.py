@@ -72,7 +72,7 @@ class Cluster:
                 namespace,
                 "port-forward",
                 "--address=127.0.0.1",
-                "service/" + service,
+                "service/" + names.service(service),
                 str(local) + ":" + str(port),
             ],
             stdout=subprocess.DEVNULL,

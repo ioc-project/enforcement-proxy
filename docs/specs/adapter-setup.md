@@ -50,6 +50,12 @@ Image-based enrollment requires no source checkout. Owners still supply native a
 Compose files or existing Kubernetes workloads and adapter prerequisites; the CLI ships no
 built-in demo profiles and does not own application runtimes or scenario verification.
 
+NOA and Example MAS supply those inputs and invoke the installed CLI for Envoy and OpenShell on Docker Compose and Minikube. Native Kubernetes owners stage enrollment
+before application activation and use conditional identity-source retirement before
+draining workloads. CE-only updates must preserve application replicas and bind
+canonical policy, MAS state and callback configuration to the selected identities.
+CLI tests and rendered plans do not replace live qualification of each matrix cell.
+
 ### Cognition Fabric and SCOPE image adoption
 
 CF source and contract links use `ioc-project/cognition-fabric`; Go dependencies adopt
@@ -88,6 +94,9 @@ Physical Docker slots inherit each captured native Compose file in its original 
 reference-only generated fragments, followed by the controller's final overrides. Compose retains
 owner environment and env-file values, platform, readiness and security settings; generated
 fragments contain source paths and service references, never copies of those owner values.
+A single physical Docker slot preserves its native `container_name` declaration;
+multiple replicas retain unique generated names. Logical service references and
+canonical workload identities do not change with the container display name.
 The applied generation's provenance includes these fragments. Native service-level `extends`
 remains resolved by Compose. Top-level `include` is currently unsupported for physical replica
 inheritance and fails explicitly, including when a captured file partially overrides an included

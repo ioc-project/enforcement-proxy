@@ -9,6 +9,7 @@ from pathlib import Path
 
 import adapter_transition as transition
 import identity
+import names
 
 OWNER = "ioc.cisco.com/binding"
 LEDGER = "ioc.cisco.com/openshell-service-ledger"
@@ -22,7 +23,7 @@ def prepare_values(cluster, values):
     source = None
     bindings = None
     for name in WORKLOADS:
-        service = transition._get(cluster, "service", name)
+        service = transition._get(cluster, "service", names.service(name))
         if service is None or not service["metadata"].get("annotations", {}).get(
             LEDGER
         ):
@@ -94,7 +95,7 @@ def prepare_values(cluster, values):
         om = original["metadata"]
         if (
             om.get("uid") != meta["uid"]
-            or om.get("name") != name
+            or om.get("name") != names.service(name)
             or om.get("namespace") != transition.NAMESPACE
             or om.get("annotations", {}).get(LEDGER)
             or original["spec"].get("selector") != {"app": name}

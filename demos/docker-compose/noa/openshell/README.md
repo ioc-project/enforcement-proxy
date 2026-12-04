@@ -74,7 +74,9 @@ once and is recreated using its input digest. This step does not create registry
 infer a CFN association. CFN-only changes are not watched; reflect them in the owner artifact.
 
 The common launcher owns CF/OXP startup, CE registration, image policy and shared services.
-`bootstrap/platform.sh` and `bootstrap/provision.py` are reused. The small
+It supplies demo-owned platform stages, registration and CE inputs to the installed
+`ioc-scaling` CLI. Legacy completed provisioning receipts remain available for
+verified attachment. The small
 `scripts/demos/noa_openshell.py` helper only prepares NVIDIA trust, validates canonical input and
 starts/stops its gateway. `.local/openshell` contains native gateway state and credentials, not
 another installation env, CF stack, audit store.

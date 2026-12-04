@@ -54,11 +54,15 @@ cd enforcement-proxy
 python3 -m venv .venv
 . .venv/bin/activate
 export PYTHON="$PWD/.venv/bin/python"
+"$PYTHON" -m pip install -e ./cli
 ```
 
 Run the following commands from this repository root, in that activated environment.
 Re-activate it in a new terminal. This keeps demo dependencies out of the system Python
 (including externally managed Homebrew installations).
+Both demos invoke this installed `ioc-scaling` package for platform setup,
+registration and proxy lifecycle across Envoy and OpenShell on Docker
+Compose and Minikube. Keep the environment active for subsequent lifecycle commands.
 
 ## 3. Configure
 
