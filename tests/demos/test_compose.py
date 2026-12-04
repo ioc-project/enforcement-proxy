@@ -71,6 +71,14 @@ class DemoComposeTest(unittest.TestCase):
     def render_noa_profile(self, adapter, overrides=None):
         return self.render_noa(adapter, overrides)["services"]
 
+    def test_ce_preserves_an_explicitly_empty_scope_endpoint(self):
+        for legacy in ({}, {"OXP_API_URL": "http://old"}):
+            with self.subTest(legacy=legacy):
+                services = self.render_noa_profile("envoy", {**legacy, "SCOPE_API_URL": ""})
+                ce = services["ioc-scale-cf-demo-ce"]["environment"]
+                self.assertEqual(ce["SCOPE_API_URL"], "")
+                self.assertEqual(ce["OXP_API_URL"], "")
+
     def test_native_files_use_one_public_component_recipe(self):
         for adapter, gateway in (("envoy", "envoy"), ("openshell", "openshell-middleware")):
             with self.subTest(adapter=adapter):

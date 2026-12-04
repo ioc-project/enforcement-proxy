@@ -91,7 +91,8 @@ still listens on 8000, uses PostgreSQL's internal port 5432 and ClickHouse's
 default is `http://ioc-analytics-api:8000`. The Docker and Minikube demos and
 the CLI-managed CE also pass the same value as `OXP_API_URL` because the supported
 `2026-11-24-a5d8370` image reads only that name. Use `SCOPE_API_URL` for overrides.
-If both names are configured, the canonical name wins.
+An explicitly empty `SCOPE_API_URL` disables SCOPE access for the CE, even if
+`OXP_API_URL` is set. The legacy URL is used only when the canonical name is absent.
 The managed SCOPE API waits for PostgreSQL initialization. Helm initialization and
 readiness checks connect to the maintenance database `postgres`, including on
 existing volumes. Set `SCOPE_POSTGRES_DB` to select a separately provisioned

@@ -16,6 +16,13 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 API_IMAGE = 'ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:test'
+CE_ENDPOINT_CASES = (
+    ({}, 'http://ioc-analytics-api:8000'),
+    ({'OXP_API_URL': 'http://old'}, 'http://old'),
+    ({'OXP_API_URL': 'http://old', 'SCOPE_API_URL': 'http://new'}, 'http://new'),
+    ({'SCOPE_API_URL': ''}, ''),
+    ({'OXP_API_URL': 'http://old', 'SCOPE_API_URL': ''}, ''),
+)
 
 
 class ScopeDeploymentTest(unittest.TestCase):
@@ -38,19 +45,17 @@ class ScopeDeploymentTest(unittest.TestCase):
                 self.assertEqual(container['ports'][0]['containerPort'], 8000)
 
     def test_demo_charts_forward_one_scope_endpoint_to_both_ce_versions(self):
-        for demo in ('noa', 'example-mas'):
-            chart = ROOT / 'demos/mini-kube' / demo / 'helm'
-            for overrides, expected in (
-                ({}, 'http://ioc-analytics-api:8000'),
-                ({'OXP_API_URL': 'http://old'}, 'http://old'),
-                ({'OXP_API_URL': 'http://old', 'SCOPE_API_URL': 'http://new'}, 'http://new'),
-            ):
+        for demo, modules in (('noa', 'runtime'), ('example-mas', 'scripts')):
+            root = ROOT / 'demos/mini-kube' / demo
+            for overrides, expected in CE_ENDPOINT_CASES:
                 with self.subTest(demo=demo, overrides=overrides):
-                    args = ['helm', 'template', 'test', str(chart), '--show-only',
-                            'templates/infra-ioc-scale-cf-demo-ce.yaml']
-                    for key, value in overrides.items():
-                        args.extend(['--set-string', f'ceEnvironment.{key}={value}'])
-                    objects = yaml.safe_load_all(subprocess.check_output(args, text=True))
+                    values = subprocess.check_output([
+                        sys.executable, '-c', 'import json, sys, chart_values; '
+                        'json.dump(chart_values.values(env=json.load(sys.stdin)), sys.stdout)',
+                    ], input=json.dumps(overrides), cwd=root / modules, text=True)
+                    args = ['helm', 'template', 'test', str(root / 'helm'), '--show-only',
+                            'templates/infra-ioc-scale-cf-demo-ce.yaml', '-f', '-']
+                    objects = yaml.safe_load_all(subprocess.check_output(args, input=values, text=True))
                     deployment = next(obj for obj in objects if obj['kind'] == 'Deployment')
                     container = deployment['spec']['template']['spec']['containers'][0]
                     env = {item['name']: item.get('value') for item in container['env']}
@@ -65,21 +70,22 @@ class ScopeDeploymentTest(unittest.TestCase):
                 name: {'image': 'fixture', 'healthcheck': {'test': ['CMD', 'true']}}
                 for name in ('ioc-analytics-api', 'clickhouse-server', 'otel-collector', 'ioc-scale-cf-demo-ce')
             }}))
-            result = subprocess.run(
-                ['docker', 'compose', '--project-name', 'scope-test', '--env-file', '/dev/null',
-                 '-f', str(base), '-f', str(root / 'compose/compose.platform.yaml'),
-                 '--profile', 'demo-ce', 'config', '--format', 'json'], capture_output=True, text=True, check=True,
-                env={'PATH': os.environ['PATH'], 'DEMO_ROOT': str(root),
-                     'SCOPE_API_IMAGE': API_IMAGE, 'SCOPE_ANALYTICS_API_IMAGE': 'legacy:ignored',
-                     'SCOPE_API_URL': 'http://external:8000', 'OXP_API_URL': 'http://ignored:8000'})
-            services = json.loads(result.stdout)['services']
-            ce = services['ioc-scale-cf-demo-ce']['environment']
-            self.assertEqual(ce['SCOPE_API_URL'], 'http://external:8000')
-            self.assertEqual(ce['OXP_API_URL'], ce['SCOPE_API_URL'])
-            api = services['ioc-analytics-api']
-            self.assertEqual(api['image'], API_IMAGE)
-            self.assertEqual(api['environment']['SCOPE_API_RELOAD'], 'false')
-            self.assertEqual(api['environment']['OXP_API_RELOAD'], 'false')
+            args = ['docker', 'compose', '--project-name', 'scope-test', '--env-file', '/dev/null',
+                    '-f', str(base), '-f', str(root / 'compose/compose.platform.yaml'),
+                    '--profile', 'demo-ce', 'config', '--format', 'json']
+            env = {'PATH': os.environ['PATH'], 'DEMO_ROOT': str(root),
+                   'SCOPE_API_IMAGE': API_IMAGE, 'SCOPE_ANALYTICS_API_IMAGE': 'legacy:ignored'}
+            for overrides, expected in CE_ENDPOINT_CASES:
+                with self.subTest(overrides=overrides):
+                    result = subprocess.run(args, env={**env, **overrides}, capture_output=True, text=True, check=True)
+                    services = json.loads(result.stdout)['services']
+                    ce = services['ioc-scale-cf-demo-ce']['environment']
+                    self.assertEqual(ce['SCOPE_API_URL'], expected)
+                    self.assertEqual(ce['OXP_API_URL'], expected)
+                    api = services['ioc-analytics-api']
+                    self.assertEqual(api['image'], API_IMAGE)
+                    self.assertEqual(api['environment']['SCOPE_API_RELOAD'], 'false')
+                    self.assertEqual(api['environment']['OXP_API_RELOAD'], 'false')
 
 
 class ScopeCF139ContractTest(unittest.TestCase):

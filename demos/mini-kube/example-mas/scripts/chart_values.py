@@ -81,9 +81,10 @@ def values(
         "CE_NAME": "example-mas-demo-ce",
         "CE_CONTEXT_WAIT": env.get("CE_CONTEXT_WAIT") or "1s",
     }
-    for key in ("SCOPE_API_URL", "OXP_API_URL"):
-        if env.get(key):
-            result["ceEnvironment"][key] = env[key]
+    if "SCOPE_API_URL" in env:
+        result["ceEnvironment"]["SCOPE_API_URL"] = env["SCOPE_API_URL"]
+    if env.get("OXP_API_URL"):
+        result["ceEnvironment"]["OXP_API_URL"] = env["OXP_API_URL"]
     result["workloads"]["ioc-scale-cf-demo-ce"]["replicas"] = (
         1 if ids and (activate or ce_active) else 0
     )

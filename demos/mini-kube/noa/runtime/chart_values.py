@@ -62,9 +62,11 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
         result['configs']['config.json'] = json.dumps({'rules': [], 'content_rules': []})
     # Only documented public selectors enter Helm; credentials remain Secret refs.
     result['environment'] = {key: str(env[key]) for key in ('CFN_NAME', 'SCOPE_POSTGRES_DB') if env.get(key)}
-    ce_keys = ('SCOPE_API_URL', 'OXP_API_URL', 'CE_NAME', 'CE_CONTEXT_WAIT', 'CE_CONTEXT_ATTEMPTS',
+    ce_keys = ('OXP_API_URL', 'CE_NAME', 'CE_CONTEXT_WAIT', 'CE_CONTEXT_ATTEMPTS',
                'CE_CONTEXT_RETRY_WAIT', 'CE_EVENT_SERVICE', 'DEMO_CE_LOG_FORMAT', 'LOG_LEVEL', 'NO_COLOR')
     result['ceEnvironment'] = {key: str(env[key]) for key in ce_keys if env.get(key)}
+    if 'SCOPE_API_URL' in env:
+        result['ceEnvironment']['SCOPE_API_URL'] = env['SCOPE_API_URL']
     # Package this native demo's application execution instrumentation.
     result['configs']['execution.py'] = (DEMO / 'helm/files/execution.py').read_text()
     result['configs']['ingress.py'] = (DEMO / 'application/noa_demo/ingress.py').read_text()
