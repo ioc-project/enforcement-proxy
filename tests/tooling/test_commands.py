@@ -54,6 +54,16 @@ class DevCommandsTest(unittest.TestCase):
                 redacted = pattern.sub("[REDACTED]", redacted)
             self.assertNotIn("secret", redacted)
 
+    def test_backend_environment_sample_documents_supported_runtimes(self):
+        root = Path(__file__).parents[2]
+        sample = (root / "backend/.env.sample").read_text(encoding="utf-8")
+        self.assertIn("Envoy / OpenShell", sample)
+        self.assertNotIn("shadi", sample.lower())
+        self.assertNotIn("SLIM_", sample)
+        for setting in ("CF_ENFORCEMENT_ALLOW_PLAINTEXT=false", "ENFORCEMENT_FAILURE_POSTURE=fail_closed",
+                        "AUDIT_QUEUE_CAPACITY=256", "AUDIT_RPC_TIMEOUT=2s"):
+            self.assertIn(setting, sample)
+
     def test_runtime_excludes_removed_adapter_and_keeps_cfn_audit_settings(self):
         root = Path(__file__).parents[2]
         runtime = root / "deployments" / "compose" / "enforcement-proxy-runtime"
