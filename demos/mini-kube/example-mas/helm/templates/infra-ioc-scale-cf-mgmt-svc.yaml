@@ -39,11 +39,11 @@ spec:
         - name: POSTGRES_DB
           value: {{ include "example.env" (dict "root" . "name" "POSTGRES_DB" "default" "cfn_mgmt") | quote }}
         - name: CFN_DEV_MODE
-          value: {{ include "example.env" (dict "root" . "name" "CFN_DEV_MODE" "default" "true") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "CFN_DEV_MODE" "default" "false") | quote }}
         - name: CFN_SVC_URL
           value: {{ include "example.env" (dict "root" . "name" "CFN_SVC_URL" "default" "http://ioc-scale-cfn-svc:9002") | quote }}
         - name: LOG_LEVEL
-          value: {{ include "example.env" (dict "root" . "name" "LOG_LEVEL" "default" "WARNING") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "LOG_LEVEL" "default" "INFO") | quote }}
         - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
@@ -64,12 +64,14 @@ spec:
             secretKeyRef:
               name: {{ .Values.credentialsSecret | quote }}
               key: jwt-key
+        - name: CE_MONITOR_CHECK_INTERVAL_SECONDS
+          value: {{ include "example.env" (dict "root" . "name" "CE_MONITOR_CHECK_INTERVAL_SECONDS" "default" "1") | quote }}
         - name: CE_PROBE_INTERVAL_SECONDS
           value: {{ include "example.env" (dict "root" . "name" "CE_PROBE_INTERVAL_SECONDS" "default" "2") | quote }}
         - name: CE_PROBE_TIMEOUT_SECONDS
           value: {{ include "example.env" (dict "root" . "name" "CE_PROBE_TIMEOUT_SECONDS" "default" "1") | quote }}
         - name: CE_OFFLINE_THRESHOLD_SECONDS
-          value: {{ include "example.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "6") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "3") | quote }}
         ports:
         - name: http
           containerPort: 9000

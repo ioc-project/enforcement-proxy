@@ -454,7 +454,7 @@ def up(cluster, env, ids, path, ce_only=False):
                 "Existing installation requires its exact owner identity artifact before any full release update"
             )
     objects = install(cluster, images, env, ids, activate=False)
-    for role in ("ioc-scale-db", "clickhouse-server", "neo4j", "redis"):
+    for role in ("ioc-scale-db", "clickhouse-server", "neo4j"):
         cluster.wait(role)
     cf_platform.initialize(cluster, objects)
     for role in (

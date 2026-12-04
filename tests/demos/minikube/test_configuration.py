@@ -454,7 +454,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     return {e['name']: e.get('value') for e in container['env']}
                 cf_runtime = settings.runtime({'CF_ENFORCEMENT_TIMEOUT': '750ms'}, adapter)
                 ce = environment('ioc-scale-cf-demo-ce')
-                self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'WARNING')
+                self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'INFO')
                 for name in specialists|{'noa'}:
                     self.assertNotIn('CF_ENFORCEMENT_ADDRESS',environment(name))
                 self.assertNotIn('envoy',deployments)

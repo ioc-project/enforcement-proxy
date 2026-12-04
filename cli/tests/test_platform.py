@@ -135,6 +135,25 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(execute.call_count, 3)
         self.assertFalse(any('apply' in call.args[0] or 'replace' in call.args[0] for call in execute.call_args_list))
 
+    def test_scope_database_override_only_reaches_scope(self):
+        with (self.root / 'platform.env').open('a') as f:
+            f.write('SCOPE_POSTGRES_DB=external_store\n')
+        from ioc_scaling.platform import prepare
+        prepare(self.config)
+        output = subprocess.check_output(
+            ['helm', 'template', 'travel', str(resources.PLATFORM_CHART), '-f',
+             str(self.config.state / 'platform-values.yaml')], text=True)
+        databases = {}
+        for manifest in yaml.safe_load_all(output):
+            if manifest and manifest['kind'] == 'Deployment':
+                container = manifest['spec']['template']['spec']['containers'][0]
+                for variable in container.get('env', []):
+                    if variable['name'] == 'POSTGRES_DB':
+                        databases[manifest['metadata']['name']] = variable['value']
+        self.assertEqual(databases, {'ioc-scale-db': 'ioc-scale-db',
+                                     'ioc-scale-cf-mgmt-svc': 'cfn_mgmt',
+                                     'ioc-analytics-api': 'external_store'})
+
     def test_builtin_helm_timeout_matches_platform_setting(self):
         for configured, expected in ((None, '900s'), (420, '420s')):
             with self.subTest(timeout=configured):
@@ -268,7 +287,7 @@ class PlatformTest(unittest.TestCase):
         docs = [d for d in yaml.load_all(result.stdout, Loader=Loader) if d]
         deployments = {d['metadata']['name']: d for d in docs if d['kind'] == 'Deployment'}
         required = {'ioc-scale-db', 'ioc-scale-cfn-svc', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cf-mgmt-plane-ui',
-                    'ioc-analytics-api', 'neo4j', 'redis', 'clickhouse-server', 'rabbitmq', 'otel-collector',
+                    'ioc-analytics-api', 'neo4j', 'clickhouse-server', 'rabbitmq', 'otel-collector',
                     'norm', 'event-exporter'}
         self.assertEqual(set(deployments), required)
         self.assertNotRegex(result.stdout.lower(), r'noa|demo|mas_id|proxy|trip-planner')
@@ -278,7 +297,7 @@ class PlatformTest(unittest.TestCase):
             self.assertEqual(doc['metadata']['labels']['app.kubernetes.io/part-of'], 'ioc-platform')
             self.assertEqual(doc['metadata']['labels']['app.kubernetes.io/managed-by'], 'Helm')
         claims = [d for d in docs if d['kind'] == 'PersistentVolumeClaim']
-        self.assertEqual({d['metadata']['name'] for d in claims}, {'ioc-scale-db-data', 'neo4j-data', 'clickhouse-data', 'rabbitmq-data', 'redis-data'})
+        self.assertEqual({d['metadata']['name'] for d in claims}, {'ioc-scale-db-data', 'neo4j-data', 'clickhouse-data', 'rabbitmq-data'})
         self.assertTrue(all(d['metadata']['annotations']['helm.sh/resource-policy'] == 'keep' for d in claims))
         claim_names = {d['metadata']['name'] for d in claims}
         for deployment in deployments.values():
@@ -289,7 +308,7 @@ class PlatformTest(unittest.TestCase):
             for container in pod['containers'] + pod.get('initContainers', []):
                 for mount in container.get('volumeMounts', []):
                     self.assertIn(mount['name'], {v['name'] for v in pod.get('volumes', [])})
-        for name in ('ioc-scale-db', 'neo4j', 'clickhouse-server', 'redis', 'rabbitmq'):
+        for name in ('ioc-scale-db', 'neo4j', 'clickhouse-server', 'rabbitmq'):
             self.assertEqual(deployments[name]['spec']['strategy']['type'], 'Recreate')
         for name in ('ioc-analytics-api', 'norm'):
             self.assertEqual(deployments[name]['spec']['template']['spec']['nodeSelector']['kubernetes.io/arch'], 'amd64')
