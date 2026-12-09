@@ -11,11 +11,10 @@ images:
   mgmt: ghcr.io/ioc-project/ioc-scale-cf-mgmt-svc:latest
   cfn: ghcr.io/ioc-project/ioc-scale-cfn-svc:latest
   oxp: ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:latest
-  redis: redis:7-alpine
   neo4j: neo4j:latest
   clickhouse: clickhouse/clickhouse-server:24.8
   collector: otel/opentelemetry-collector-contrib:0.121.0
-  postgres: postgres:17-alpine
+  postgres: postgres:16-alpine
   rabbitmq: rabbitmq:3-management
   mgmt-ui: ghcr.io/ioc-project/ioc-scale-cf-ui:latest
   event-exporter: ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:latest
@@ -50,12 +49,6 @@ persistence:
       requests:
         storage: 10Gi
   rabbitmq-data:
-    accessModes:
-    - ReadWriteOnce
-    resources:
-      requests:
-        storage: 10Gi
-  redis-data:
     accessModes:
     - ReadWriteOnce
     resources:

@@ -36,8 +36,10 @@ spec:
           value: {{ include "example.env" (dict "root" . "name" "MGMT_URL" "default" "http://ioc-scale-cf-mgmt-svc:9000") | quote }}
         - name: CFN_IP
           value: {{ include "example.env" (dict "root" . "name" "CFN_IP" "default" "ioc-scale-cfn-svc") | quote }}
+        - name: LOG_LEVEL
+          value: {{ include "example.env" (dict "root" . "name" "LOG_LEVEL" "default" "INFO") | quote }}
         - name: HEARTBEAT_INTERVAL_SECONDS
-          value: {{ include "example.env" (dict "root" . "name" "HEARTBEAT_INTERVAL_SECONDS" "default" "1") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "HEARTBEAT_INTERVAL_SECONDS" "default" "5") | quote }}
         - name: POSTGRES_HOST
           value: {{ include "example.env" (dict "root" . "name" "POSTGRES_HOST" "default" "ioc-scale-db") | quote }}
         - name: POSTGRES_PORT

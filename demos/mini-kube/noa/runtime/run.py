@@ -501,7 +501,7 @@ def configure(cluster, directory, images=None):
             for name in LOCAL_IMAGES:
                 digest = command("crane", "digest", "--insecure", url.removeprefix("http://") + "/" + name + ":demo").strip()
                 images[name] = "localhost:5000/" + name + "@" + digest
-    for name in ("ioc-scale-db", "clickhouse-server", "neo4j", "redis"):
+    for name in ("ioc-scale-db", "clickhouse-server", "neo4j"):
         cluster.wait(name)
     # Helm-owned Jobs create databases and repair the existing OTLP schema.
     # Init containers gate dependent processes on those explicit prerequisites.
