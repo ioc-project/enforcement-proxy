@@ -5,6 +5,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # IoC Enforcement Proxy demos
 
+For your first CF/NOA run, use the
+[CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
+The runtimes below are the proxy's **developer qualification harnesses**, not a
+duplicate introductory setup. Read the
+[workflow handoff](docker-compose/noa/README.md#switch-demo-workflows)
+before moving between CF's `task` workflow and this repository's `make demo` workflow.
+
 These are application-specific developer runtimes with their own onboarding,
 application builds and verification. They continue to use `make demo` and the
 native controller recipes; they have not migrated to the generic

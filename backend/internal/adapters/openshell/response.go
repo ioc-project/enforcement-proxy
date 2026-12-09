@@ -71,6 +71,7 @@ func (h *Handler) Evaluate(stream pb.HttpResponsePreReturn_EvaluateServer) (resu
 		r := p.Record
 		r.ID, r.RecordedAt = uuid.NewString(), ended
 		r.MiddlewareAuthorization = nil
+		r.Direction = new(req.DirectionResponse)
 		r.SubmittedForm = req.CapturedForm{ContentType: r.SubmittedForm.ContentType}
 		r.ReturnedDisposition = req.ActionUnspecified
 		r.AppliedOutcome = req.OutcomeUnspecified

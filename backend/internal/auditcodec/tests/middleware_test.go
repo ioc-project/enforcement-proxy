@@ -4,12 +4,12 @@
 package auditcodec_test
 
 import (
-	auditcodec "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
@@ -25,8 +25,7 @@ func middlewareAuthorizationRecord() req.Record {
 	return r
 }
 
-func middlewareResponseRecord() req.Record {
-	a := middlewareAuthorizationRecord()
+func middlewareResponseRecord(a req.Record) req.Record {
 	r := a
 	r.ID = uuid.NewString()
 	r.MiddlewareAuthorization = nil
@@ -38,7 +37,7 @@ func middlewareResponseRecord() req.Record {
 }
 
 func TestMiddlewareDomainValidation(t *testing.T) {
-	for _, r := range []req.Record{middlewareAuthorizationRecord(), middlewareResponseRecord()} {
+	for _, r := range []req.Record{middlewareAuthorizationRecord(), middlewareResponseRecord(middlewareAuthorizationRecord())} {
 		got, err := auditcodec.Validate(r)
 		if err != nil || !reflect.DeepEqual(got, r) {
 			t.Fatalf("domain validation: %+v %v", got, err)
@@ -125,7 +124,7 @@ func TestMiddlewareResponseValidation(t *testing.T) {
 		"capture length":       func(r *req.Record) { r.MiddlewareResponseObservation.ResponseForm.OriginalBodyBytes = -1 },
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := middlewareResponseRecord()
+			r := middlewareResponseRecord(middlewareAuthorizationRecord())
 			mutate(&r)
 			if _, err := auditcodec.Validate(r); err == nil {
 				t.Fatal("invalid response accepted")
@@ -140,15 +139,28 @@ func TestMiddlewarePublishedRoundTrip(t *testing.T) {
 	rejected.TraceID, rejected.SpanID, rejected.DestinationAgentID = "", "", ""
 	rejected.ReturnedDisposition, rejected.DegradationReason = req.ActionUnspecified, "local_validation"
 	rejected.MiddlewareAuthorization = &req.MiddlewareAuthorization{}
-	for _, r := range []req.Record{a, middlewareResponseRecord(), rejected} {
-		wire := auditcodec.ToProto(r)
-		if err := cfaudit.ValidateProxyRecord(wire); err != nil {
-			t.Fatal(err)
-		}
-		got, err := auditcodec.FromProto(wire)
-		if err != nil || !reflect.DeepEqual(got, r) {
-			t.Fatalf("round trip: %+v %v", got, err)
-		}
+	response := middlewareResponseRecord(a)
+	typedAuth, typedResponse := a, response
+	typedAuth.Direction, typedAuth.DestinationID = new(req.DirectionRequest), new(a.DestinationAgentID)
+	typedResponse.Direction, typedResponse.DestinationID = new(req.DirectionResponse), new(response.DestinationAgentID)
+
+	for name, r := range map[string]req.Record{
+		"legacy authorization": a,
+		"legacy response":      response,
+		"typed authorization":  typedAuth,
+		"typed response":       typedResponse,
+		"local rejection":      rejected,
+	} {
+		t.Run(name, func(t *testing.T) {
+			wire := auditcodec.ToProto(r)
+			if err := cfaudit.ValidateProxyRecord(wire); err != nil {
+				t.Fatal(err)
+			}
+			got, err := auditcodec.FromProto(wire)
+			if err != nil || !reflect.DeepEqual(got, r) {
+				t.Fatalf("round trip: %+v %v", got, err)
+			}
+		})
 	}
 }
 func TestMiddlewareWireRejectsMissingContextAndTimes(t *testing.T) {
@@ -158,14 +170,14 @@ func TestMiddlewareWireRejectsMissingContextAndTimes(t *testing.T) {
 		func(r *api.AuditRecord) { r.GetMiddlewareResponseObservation().CompletedAt = nil },
 		func(r *api.AuditRecord) { r.AppliedOutcome = api.AppliedOutcome_APPLIED_OUTCOME_ALLOWED },
 	} {
-		wire := auditcodec.ToProto(middlewareResponseRecord())
+		wire := auditcodec.ToProto(middlewareResponseRecord(middlewareAuthorizationRecord()))
 		change(wire)
 		if _, err := auditcodec.FromProto(wire); err == nil {
 			t.Fatal("invalid middleware wire accepted")
 		}
 	}
 	r := middlewareAuthorizationRecord()
-	r.MiddlewareResponseObservation = middlewareResponseRecord().MiddlewareResponseObservation
+	r.MiddlewareResponseObservation = middlewareResponseRecord(middlewareAuthorizationRecord()).MiddlewareResponseObservation
 	if _, err := auditcodec.Validate(r); err == nil {
 		t.Fatal("mixed variants accepted")
 	}

@@ -32,7 +32,8 @@ def environment(path=None, environ=None):
     owner = Path(path or shell.get("EXAMPLE_K8S_ENV") or DEMO / "config/.env").resolve()
     result = load([owner])
     result.update(
-        {key: value for key, value in shell.items() if value or key not in result}
+        {key: value for key, value in shell.items()
+         if value or key not in result or key == "SCOPE_API_URL"}
     )
     result["_enforcement_files"] = [str(owner)]
     result["_enforcement_shell"] = shell | {"PYTHON": sys.executable}

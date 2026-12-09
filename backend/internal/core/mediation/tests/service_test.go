@@ -59,8 +59,11 @@ func TestMediateAllowAppendsOnlyAfterUpstreamCompletes(t *testing.T) {
 	if err != nil || !d.Allow {
 		t.Fatalf("decision=%#v err=%v", d, err)
 	}
-	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, SpanID: input().SpanID, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP, cf.KeyItemKind: cf.ItemKindToolCall}}) {
+	if !reflect.DeepEqual(client.got, cf.Request{MASID: "mas", SourceAgentID: "source", DestinationAgentID: "destination", TraceID: input().TraceID, SpanID: input().SpanID, Protocol: input().Metadata.Protocol, Extra: map[string]string{cf.KeyTransport: cf.TransportHTTP, cf.KeyItemKind: cf.ItemKindToolCall}}) {
 		t.Fatalf("CF request=%#v", client.got)
+	}
+	if d.Record.Direction == nil || *d.Record.Direction != req.DirectionRequest || d.Record.DestinationID == nil || *d.Record.DestinationID != client.got.DestinationAgentID {
+		t.Fatalf("request audit metadata differs from disposition: %#v", d.Record)
 	}
 	if len(store.records) != 0 {
 		t.Fatalf("records=%#v, want no partial record", store.records)

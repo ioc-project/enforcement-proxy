@@ -14,8 +14,8 @@ proxy only applies what CF decides.
 
 <div class="button-row" markdown>
 
-[Run the NOA demo →](quickstart/noa.md){ .md-button .md-button--primary }
-[See how it plugs into IoC](integration.md){ .md-button }
+[Start with CF and NOA →](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/){ .md-button .md-button--primary }
+[Configure and qualify the proxy](quickstart/noa.md){ .md-button }
 
 </div>
 
@@ -113,9 +113,10 @@ availability posture. [Compare them side by side](flavors/index.md).
 
 - **Try it end to end**
 
-    Bring up NOA, a published A2A trip-planner MAS, with real CF decisions and a demo CE.
+    Follow CF's canonical NOA quickstart, then configure your proxy or run its
+    adapter-specific qualification harness.
 
-    [NOA quick start →](quickstart/noa.md)
+    [Getting started and next steps →](quickstart/noa.md)
 
 - **Enroll your own MAS**
 

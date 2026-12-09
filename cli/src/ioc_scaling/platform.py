@@ -73,13 +73,13 @@ def prepare(config):
     images['scope-norm'] = scope_registry.rstrip('/') + '/scope-norm-worker:' + (supplied.get('SCOPE_IMG_TAG') or 'latest')
     images['event-exporter'] = supplied.get('SCOPE_EVENT_EXPORTER_IMAGE') or (
         scope_registry.rstrip('/') + '/scope-cognition-fabric-event-exporter:' + (supplied.get('SCOPE_EVENT_EXPORTER_IMG_TAG') or 'latest'))
-    for key, variable in {'redis': 'REDIS_TAG', 'neo4j': 'NEO4J_TAG', 'clickhouse': 'CLICKHOUSE_TAG', 'collector': 'OTEL_COLLECTOR_TAG'}.items():
+    for key, variable in {'neo4j': 'NEO4J_TAG', 'clickhouse': 'CLICKHOUSE_TAG', 'collector': 'OTEL_COLLECTOR_TAG'}.items():
         if supplied.get(variable):
             images[key] = images[key].rsplit(':', 1)[0] + ':' + supplied[variable]
     # Only non-secret, fixed-recipe options may enter Helm's persisted values.
     public = ('CFN_DEV_MODE', 'CFN_NAME', 'CFN_IP', 'CFN_SVC_URL', 'MGMT_URL', 'LOG_LEVEL',
-              'HEARTBEAT_INTERVAL_SECONDS', 'CE_PROBE_INTERVAL_SECONDS', 'CE_PROBE_TIMEOUT_SECONDS',
-              'CE_OFFLINE_THRESHOLD_SECONDS', 'CACHE_ENABLED', 'NEO4J_USERNAME', 'NEO4J_DATABASE',
+              'HEARTBEAT_INTERVAL_SECONDS', 'CE_MONITOR_CHECK_INTERVAL_SECONDS', 'CE_PROBE_INTERVAL_SECONDS', 'CE_PROBE_TIMEOUT_SECONDS',
+              'CE_OFFLINE_THRESHOLD_SECONDS', 'SCOPE_POSTGRES_DB', 'NEO4J_USERNAME', 'NEO4J_DATABASE',
               'CLICKHOUSE_DATABASE', 'NEO4J_server_memory_heap_initial__size',
               'NEO4J_server_memory_heap_max__size', 'NEO4J_server_memory_pagecache_size')
     values['environment'] = {key: supplied[key] for key in public if key in supplied}
@@ -90,8 +90,6 @@ def prepare(config):
             source_key = worker.upper().replace('-', '_') + '_MAX_INFLIGHT_MESSAGES' if key == 'MAX_INFLIGHT_MESSAGES' else key
             if source_key in supplied:
                 settings[key] = supplied[source_key]
-    if supplied.get('SCOPE_POSTGRES_DB'):
-        values['environment']['POSTGRES_DB'] = supplied['SCOPE_POSTGRES_DB']
     release = options.get('release', config.data['name'] + '-platform')
     values['credentialsSecret'] = release + '-credentials'
     values['credentialsDigest'] = hashlib.sha256(json.dumps(credentials, sort_keys=True).encode()).hexdigest()
