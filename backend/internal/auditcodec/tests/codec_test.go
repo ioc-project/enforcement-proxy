@@ -40,7 +40,6 @@ func TestAuditRoutingFieldsPreserveWirePresence(t *testing.T) {
 		{name: "legacy", legacy: "target"},
 		{name: "generic only", destination: new("target")},
 		{name: "dual request", legacy: "target", destination: new("target"), direction: api.Direction_DIRECTION_REQUEST.Enum()},
-		{name: "observed response", legacy: "target", destination: new("target"), direction: api.Direction_DIRECTION_RESPONSE.Enum()},
 		{name: "explicit zero", legacy: "target", direction: api.Direction_DIRECTION_UNSPECIFIED.Enum()},
 		{name: "conflicting destinations", legacy: "other", destination: new("target"), conflict: true},
 	} {

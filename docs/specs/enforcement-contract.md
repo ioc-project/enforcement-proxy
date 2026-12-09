@@ -13,7 +13,7 @@ At that revision, `api/go.mod`, `cfn/go.mod`, imports and generated protobuf opt
 use `github.com/ioc-project/cognition-fabric/...`. The enforcement Go package is
 `github.com/ioc-project/cognition-fabric/api/enforcement/v1`.
 
-This draft pins both API and CFN to the contract revision from [CF #197](https://github.com/ioc-project/cognition-fabric/pull/197), `729540a8b2aa`, in [backend/go.mod](../../backend/go.mod),
+The proxy currently pins both API and CFN to the contract revision from [CF #197](https://github.com/ioc-project/cognition-fabric/pull/197), `729540a8b2aa`, in [backend/go.mod](../../backend/go.mod),
 with downloaded-module checksums in `go.sum`. CFN still requests the unreleased API
 version `v1.0.0`; a version-specific replacement maps it to the API pseudo-version
 from the same commit. The proxy consumes upstream source and generated types directly,

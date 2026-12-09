@@ -70,7 +70,32 @@ func fromMiddlewareObservation(r req.Record) (req.Record, error) {
 	if err != nil || hasFabricProvenance(submitted) {
 		return req.Record{}, errors.New("invalid middleware submitted_form")
 	}
-	out := req.Record{ID: r.ID, RecordedAt: r.RecordedAt, TraceID: r.TraceID, SpanID: r.SpanID, MediationItemID: r.MediationItemID, EpisodeURN: r.EpisodeURN, MASID: r.MASID, SourceAgentID: r.SourceAgentID, DestinationAgentID: r.DestinationAgentID, DestinationID: r.DestinationID, Direction: r.Direction, Protocol: r.Protocol, Route: r.Route, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel, Extra: r.Extra, BoundaryEvidence: r.BoundaryEvidence, SubmittedForm: submitted, ReturnedDisposition: r.ReturnedDisposition, AppliedOutcome: req.OutcomeUnspecified, UpstreamInvocation: req.UpstreamUnspecified, DispositionReason: r.DispositionReason, DecidingCFIdentity: r.DecidingCFIdentity, DegradationReason: r.DegradationReason}
+	out := req.Record{
+		ID:                  r.ID,
+		RecordedAt:          r.RecordedAt,
+		TraceID:             r.TraceID,
+		SpanID:              r.SpanID,
+		MediationItemID:     r.MediationItemID,
+		EpisodeURN:          r.EpisodeURN,
+		MASID:               r.MASID,
+		SourceAgentID:       r.SourceAgentID,
+		DestinationAgentID:  r.DestinationAgentID,
+		DestinationID:       r.DestinationID,
+		Direction:           r.Direction,
+		Protocol:            r.Protocol,
+		Route:               r.Route,
+		ItemKind:            r.ItemKind,
+		OperatingModel:      r.OperatingModel,
+		Extra:               r.Extra,
+		BoundaryEvidence:    r.BoundaryEvidence,
+		SubmittedForm:       submitted,
+		ReturnedDisposition: r.ReturnedDisposition,
+		AppliedOutcome:      req.OutcomeUnspecified,
+		UpstreamInvocation:  req.UpstreamUnspecified,
+		DispositionReason:   r.DispositionReason,
+		DecidingCFIdentity:  r.DecidingCFIdentity,
+		DegradationReason:   r.DegradationReason,
+	}
 	if a := r.MiddlewareAuthorization; a != nil {
 		context, err := fromMiddlewareContext(&a.Context, localRejection)
 		if err != nil {
@@ -188,7 +213,32 @@ func middlewareFromProto(r *api.AuditRecord) (req.Record, error) {
 			return req.Record{}, err
 		}
 	}
-	out := req.Record{ID: r.GetAuditRecordId(), RecordedAt: r.GetRecordedAt().AsTime(), TraceID: r.GetTraceId(), SpanID: r.GetSpanId(), MediationItemID: r.GetMediationItemId(), EpisodeURN: r.GetEpisodeUrn(), MASID: r.GetMasId(), SourceAgentID: r.GetSourceAgentId(), DestinationAgentID: r.GetDestinationAgentId(), DestinationID: r.DestinationId, Direction: (*req.Direction)(r.Direction), Protocol: r.GetProtocol(), Route: r.GetRoute(), ItemKind: r.GetItemKind(), OperatingModel: r.GetOperatingModel(), Extra: r.GetExtra(), BoundaryEvidence: r.GetBoundaryEvidence(), SubmittedForm: submitted, ReturnedDisposition: FromAction(r.GetReturnedDisposition()), AppliedOutcome: FromOutcome(r.GetAppliedOutcome()), UpstreamInvocation: fromUpstream(r.GetUpstreamInvocation()), DispositionReason: r.GetDispositionReason(), DecidingCFIdentity: r.GetDecidingCfIdentity(), DegradationReason: r.GetDegradationReason()}
+	out := req.Record{
+		ID:                  r.GetAuditRecordId(),
+		RecordedAt:          r.GetRecordedAt().AsTime(),
+		TraceID:             r.GetTraceId(),
+		SpanID:              r.GetSpanId(),
+		MediationItemID:     r.GetMediationItemId(),
+		EpisodeURN:          r.GetEpisodeUrn(),
+		MASID:               r.GetMasId(),
+		SourceAgentID:       r.GetSourceAgentId(),
+		DestinationAgentID:  r.GetDestinationAgentId(),
+		DestinationID:       r.DestinationId,
+		Direction:           (*req.Direction)(r.Direction),
+		Protocol:            r.GetProtocol(),
+		Route:               r.GetRoute(),
+		ItemKind:            r.GetItemKind(),
+		OperatingModel:      r.GetOperatingModel(),
+		Extra:               r.GetExtra(),
+		BoundaryEvidence:    r.GetBoundaryEvidence(),
+		SubmittedForm:       submitted,
+		ReturnedDisposition: FromAction(r.GetReturnedDisposition()),
+		AppliedOutcome:      FromOutcome(r.GetAppliedOutcome()),
+		UpstreamInvocation:  fromUpstream(r.GetUpstreamInvocation()),
+		DispositionReason:   r.GetDispositionReason(),
+		DecidingCFIdentity:  r.GetDecidingCfIdentity(),
+		DegradationReason:   r.GetDegradationReason(),
+	}
 	if r.GetModifiedForm() != nil || len(r.GetInjectedForms()) != 0 {
 		return req.Record{}, errors.New("middleware observations cannot assert mutation")
 	}
