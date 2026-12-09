@@ -16,11 +16,9 @@ before switching; the platform container names and ports overlap.
 
 [ADR 0053](../../../docs/decisions/0053-sdk-agent-output-response-authorization.md)
 authorizes requests before execution and SDK-backed responses before delivery. Envoy
-holds the response and sends the original request references with an explicit response
-phase. The compatible Demo CE reads the causally selected server `topology.node.completed`
+holds the response and sends the original request references and caller/callee IDs with typed A2A and RESPONSE. The compatible Demo CE reads the causally selected server `topology.node.completed`
 and evaluates `agent.output` using `a2a_response_output`. No response event is generated
-by the proxy. CFN and SDK code/images are unchanged; Demo CE must be built from the
-updated `cognition-fabric/samples/demo-ce` module and deployed alongside the new plugin.
+by the proxy. The typed flow requires a CFN that forwards protocol and direction. Deploy a Demo CE with [typed response support](https://github.com/ioc-project/cognition-fabric/pull/201) alongside this plugin.
 
 Protected NOA settings used for this qualification:
 
@@ -31,6 +29,8 @@ A2A_RESPONSE_MAX_CONCURRENT=32
 CF_ENFORCEMENT_TIMEOUT=15s
 CE_CONTEXT_WAIT=12s
 ```
+
+The recorded NOA campaign below used the earlier response contract. Requalify the typed path with a compatible Demo CE before rollout.
 
 The SDK telemetry/Collector/SCOPE pipeline must be running. Separate audit records retain
 the same request SDK span and link by audit ID. [Current validation](../../../docs/validation/noa-sdk-agent-output.md)

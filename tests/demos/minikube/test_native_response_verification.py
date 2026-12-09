@@ -22,7 +22,7 @@ class Identity:
 
 
 class ResponseCampaignTest(unittest.TestCase):
-    def campaign(self, failure=False, hops=1, corruption=None, delayed=False):
+    def campaign(self, failure=False, hops=1, corruption=None, delayed=False, fail_restore=False):
         state = {'policy': '{"rules":[],"content_rules":[]}', 'count': 0, 'calls': 0, 'restarts': 0}
         original = state['policy']
         records = []
@@ -30,6 +30,8 @@ class ResponseCampaignTest(unittest.TestCase):
             state['policy'] = value
         def restart():
             state['restarts'] += 1
+            if fail_restore and state['restarts'] == 2:
+                raise RuntimeError('restore restart failed')
         def invoke(question):
             state['calls'] += 1
             if failure and state['calls'] == 3:
@@ -39,13 +41,13 @@ class ResponseCampaignTest(unittest.TestCase):
             if not blocked_request:
                 state['count'] += 1
             common = {'extra': {'ioc.observe.session_id': 'session', 'ioc.observe.event_id': 'sent'}, 'traceId': 'trace'}
-            requests = [common | {'sourceAgentId': 'noa-moderator', 'destinationAgentId': 'noa-schedule-agent',
+            requests = [common | {'direction': 'DIRECTION_REQUEST', 'sourceAgentId': 'noa-moderator', 'destinationAgentId': 'noa-schedule-agent',
                 'spanId': 'request-span', 'auditRecordId': 'request-audit-' + str(i),
                 'returnedDisposition': 'DISPOSITION_ACTION_BLOCK' if blocked_request else 'DISPOSITION_ACTION_ALLOW',
                 'upstreamInvocation': 'UPSTREAM_INVOCATION_NOT_CALLED' if blocked_request else 'UPSTREAM_INVOCATION_COMPLETED'}
                 for i in range(1 if blocked_request else hops)]
             responses = [] if blocked_request else [common | {
-                'sourceAgentId': 'noa-schedule-agent', 'destinationAgentId': 'noa-moderator',
+                'direction': 'DIRECTION_RESPONSE', 'sourceAgentId': 'noa-moderator', 'destinationAgentId': 'noa-schedule-agent',
                 'extra': dict(common['extra'], **{'ioc.enforcement.phase':'a2a_response'}),
                 'spanId': 'request-span', 'auditRecordId': 'response-audit-' + str(i),
                 'returnedDisposition': 'DISPOSITION_ACTION_BLOCK' if blocked_response else 'DISPOSITION_ACTION_ALLOW',
@@ -83,7 +85,7 @@ class ResponseCampaignTest(unittest.TestCase):
                           lambda: {'instance_id': 'process', 'count': state['count']}, invoke,
                           recent_records, evidence, expected_hops=hops)
         except RuntimeError:
-            if not failure:
+            if not (failure or fail_restore):
                 raise
         self.assertEqual(state['policy'], original)
         self.assertTrue(evidence['policy_restored'])
@@ -124,7 +126,14 @@ class ResponseCampaignTest(unittest.TestCase):
         state, evidence = self.campaign(failure=True)
         self.assertFalse(evidence.get('passed', False))
         self.assertEqual(state['restarts'], 2)
-        self.assertEqual(len(evidence['cases']), 2)
+        self.assertEqual(evidence['cases'][-1]['name'], 'response allowed after policy recovery')
+
+    def test_restore_restart_retried_even_if_original_file_already_written(self):
+        state, evidence = self.campaign(fail_restore=True)
+        self.assertEqual(state['restarts'], 3)
+        self.assertFalse(evidence['passed'])
+        self.assertTrue(evidence['policy_restored'])
+        self.assertEqual(evidence['cases'][-1]['name'], 'response allowed after policy recovery')
 
 
 class NativeEvidenceTest(unittest.TestCase):

@@ -58,14 +58,13 @@ timeouts must remain finite to terminate a peer that stops sending. The controll
 current Compose routes have a 240s total upstream timeout; the transport qualification
 uses 2s. The concurrency slot remains held until rejection or stream destruction.
 
-The response submit reverses source/destination and retains the SDK request trace/span,
-`ioc.observe.session_id`, `ioc.observe.event_id`, and `ioc.observe.message_id` (plus fork
-when present). `ioc.enforcement.phase=a2a_response` distinguishes it from request authorization.
-Missing SDK references fail closed. The CE's `a2a_response_output` selector follows the
-exact request/receive/server-handler/agent-completion chain and evaluates SDK `agent.output`.
-The proxy neither emits response events nor reads SCOPE. The old CE must not be used with
-this mode: it may ignore the phase. Current CE output rules are phase-specific and missing
-rules/evidence cannot fall back to request-input or identity-only ALLOW.
+Both submissions carry A2A and the initiating caller and callee IDs. The first
+uses REQUEST and the second uses RESPONSE. The response carries the original SDK
+trace/span and session, event and message IDs (plus fork when present), together
+with `ioc.enforcement.phase=a2a_response`. Missing SDK references fail closed.
+The compatible Demo CE applies the callee-to-caller delivery rule to the server’s
+`agent.output` and resolves the output from the SDK evidence chain. Deployment
+requires the typed response support in [CF #201](https://github.com/ioc-project/cognition-fabric/pull/201).
 
 The response authorization audit uses `boundary_evidence.phase=response_delivery`,
 `upstream_semantics=response_delivery`, `request_audit_record_id`, `request_span_id` and
@@ -135,7 +134,7 @@ The same published service also exposes `AppendAuditRecord` for
 | `payload.destination_id` | Canonical agent, model endpoint or MCP server identity |
 | `payload.destination_agent_id` | Same identity in field 3 for older CFNs |
 | `payload.protocol` | Route protocol: LLM, A2A or MCP. Unclassified routes send UNSPECIFIED. |
-| `payload.direction` | REQUEST for pre-call authorization |
+| `payload.direction` | REQUEST for pre-call authorization and RESPONSE for A2A delivery |
 | `payload.trace_id` | OTel trace ID, paired with `span_id` |
 | `payload.span_id` | OTel activity span ID; protobuf field 5 |
 | `extra` | Registered flat string metadata; never message content |

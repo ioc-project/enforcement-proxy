@@ -193,7 +193,7 @@ func (f *streamFilter) EncodeData(buffer envoyapi.BufferInstance, endStream bool
 	if endStream {
 		f.completeUpstreamResponse()
 	}
-	return envoyStatus(f.inner.EncodeData([]byte(buffer.String()), endStream))
+	return envoyStatus(f.inner.EncodeData(buffer, endStream))
 }
 
 func (f *streamFilter) EncodeTrailers(envoyapi.ResponseTrailerMap) envoyapi.StatusType {

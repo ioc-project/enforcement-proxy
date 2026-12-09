@@ -54,8 +54,9 @@ def qualify(identities, read_policy, write_policy, restart, counter, invoke, rec
         deadline = time.monotonic() + 20
         while True:
             records = [r for r in recent_records() if r.get('extra', {}).get('ioc.observe.session_id') == result['session']]
-            requests = [r for r in records if identities.matches(r, 'noa-moderator', 'noa-schedule-agent')]
-            responses = [r for r in records if identities.matches(r, 'noa-schedule-agent', 'noa-moderator')]
+            calls = [r for r in records if identities.matches(r, 'noa-moderator', 'noa-schedule-agent')]
+            requests = [r for r in calls if r.get('direction') == 'DIRECTION_REQUEST']
+            responses = [r for r in calls if r.get('direction') == 'DIRECTION_RESPONSE']
             if (len(requests) >= request_count and len(responses) >= response_count) or time.monotonic() >= deadline:
                 break
             time.sleep(.25)
@@ -95,6 +96,8 @@ def qualify(identities, read_policy, write_policy, restart, counter, invoke, rec
         evidence['cases'].append({'name': name, 'invocation_delta': delta, 'client': result, 'requests': requests, 'responses': responses})
         print('PASS:', name, 'specialist invocations:', delta, 'HTTP:', wire['status'], flush=True)
 
+    restore_pending = False
+    evidence['policy_restored'] = False
     try:
         check('request and response allowed', NEUTRAL, 'ALLOW', 'ALLOW', True)
         check('request blocked before specialist', SENSITIVE, 'BLOCK', None, False)
@@ -102,15 +105,19 @@ def qualify(identities, read_policy, write_policy, restart, counter, invoke, rec
         source, destination = identities.route('noa-schedule-agent', 'noa-moderator')
         modified['content_rules'].append({'id': 'NOA_RESPONSE_VALIDATION_DENY', 'reason': 'Temporary native response-delivery qualification rule.',
                                          'sources': [source], 'destinations': [destination], 'evidence': 'a2a_response_output', 'pattern': '(?s).+'})
+        restore_pending = True
         write_policy(json.dumps(modified, indent=2) + '\n')
         restart()
         check('response blocked after specialist executed', NEUTRAL, 'ALLOW', 'BLOCK', True)
         write_policy(original)
         restart()
         check('response allowed after policy restored', NEUTRAL, 'ALLOW', 'ALLOW', True)
+        restore_pending = False
         evidence['passed'] = True
     finally:
-        if read_policy() != original:
-            write_policy(original)
+        if restore_pending:
+            if read_policy() != original:
+                write_policy(original)
             restart()
+            check('response allowed after policy recovery', NEUTRAL, 'ALLOW', 'ALLOW', True)
         evidence['policy_restored'] = read_policy() == original

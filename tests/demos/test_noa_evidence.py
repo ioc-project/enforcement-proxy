@@ -5,6 +5,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -18,6 +19,10 @@ SPEC.loader.exec_module(evidence)
 
 
 class NoaEvidenceOwnerTest(unittest.TestCase):
+    def test_response_verifier_loads_shared_audit_reader(self):
+        script = 'import responses, audit; assert responses.recent_records is audit.recent_records'
+        subprocess.run([sys.executable, '-c', script], cwd=VERIFY, check=True)
+
     def test_default_readback_selects_clickhouse_from_current_project(self):
         with patch.dict(os.environ, {}, clear=True), \
                 patch.object(evidence, 'container_for_service', return_value='owned-clickhouse') as select, \

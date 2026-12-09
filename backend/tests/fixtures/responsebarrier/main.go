@@ -47,14 +47,18 @@ func (f *fixture) GetDisposition(ctx context.Context, r *cf.GetDispositionReques
 		f.mu.Unlock()
 		return nil, status.Error(codes.InvalidArgument, "unarmed activity")
 	}
-	if p.GetSourceAgentId() == "caller" && p.GetDestinationAgentId() == "worker" {
+	if p.GetProtocol() != cf.InteractionProtocol_INTERACTION_PROTOCOL_A2A || p.GetSourceAgentId() != "caller" || p.GetDestinationId() != "worker" || p.GetDestinationAgentId() != p.GetDestinationId() {
+		f.mu.Unlock()
+		return nil, status.Error(codes.InvalidArgument, "expected A2A caller and callee in both phases")
+	}
+	if p.GetDirection() == cf.Direction_DIRECTION_REQUEST {
 		h.RequestSpan = p.GetSpanId()
 		f.mu.Unlock()
 		return &cf.GetDispositionResponse{Action: cf.GetDispositionResponse_ACTION_ALLOW}, nil
 	}
-	if p.GetSourceAgentId() != "worker" || p.GetDestinationAgentId() != "caller" || h.RequestSpan == "" || p.GetSpanId() != h.RequestSpan || r.Extra["ioc.enforcement.phase"] != "a2a_response" || r.Extra["ioc.observe.message_id"] != p.GetTraceId() || r.Extra["ioc.observe.event_id"] != "sent-"+p.GetTraceId() {
+	if p.GetDirection() != cf.Direction_DIRECTION_RESPONSE || h.RequestSpan == "" || p.GetSpanId() != h.RequestSpan || r.Extra["ioc.enforcement.phase"] != "a2a_response" || r.Extra["ioc.observe.message_id"] != p.GetTraceId() || r.Extra["ioc.observe.event_id"] != "sent-"+p.GetTraceId() {
 		f.mu.Unlock()
-		return nil, status.Error(codes.InvalidArgument, "response did not retain SDK references, phase and reversed identities")
+		return nil, status.Error(codes.InvalidArgument, "response did not retain SDK references, and response direction")
 	}
 	h.Ready, h.Pending, h.ResponseSpan, h.ctx = true, true, p.GetSpanId(), ctx
 	action, done := h.Action, h.done

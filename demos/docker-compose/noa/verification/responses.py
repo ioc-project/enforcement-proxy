@@ -17,7 +17,7 @@ import uuid
 
 from docker_context import container_for_service
 from deployment_identity import load_envoy_identity
-from shadi_audit import recent_records
+from audit import recent_records
 
 ROOT = Path(__file__).resolve().parents[4]
 from noa_response_gates import CLIENT, qualify

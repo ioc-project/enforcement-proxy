@@ -96,7 +96,7 @@ Authorization and response-observation variants have the separate semantics belo
 
 The opt-in Envoy A2A JSON gate adds a second **final mediation** record for proposed
 response delivery ([ADR 0052](../decisions/0052-envoy-a2a-json-response-delivery.md)).
-It reuses the SDK request trace and span with a distinct audit record ID; source/destination are reversed.
+It retains the initiating caller, callee, SDK trace and span. The delivery record has its own audit ID and carries RESPONSE.
 `boundary_evidence.phase=response_delivery` and `upstream_semantics=response_delivery`
 make the invocation meaning explicit: BLOCK is `not_called`, and an encoder ALLOW is
 `attempted`, without claiming the receiving agent consumed the content. The original

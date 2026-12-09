@@ -4,7 +4,14 @@
 **Supersedes:** The response evidence publication and unchanged-Demo-CE approach in [0052](0052-envoy-a2a-json-response-delivery.md). Its buffering, informational-header fence and response-delivery audit semantics remain in force.
 **Tracking:** `tbe5`.
 
-## Decision
+## Contract update, 2026-12-09
+
+[CF #197](https://github.com/ioc-project/cognition-fabric/pull/197) introduced typed direction.
+Both submissions now use the initiating caller and callee IDs. The response carries A2A
+and RESPONSE. The compatible Demo CE evaluates the delivery rule from callee to caller.
+This updates the original identity convention recorded below.
+
+## Original decision
 
 The SDK owns evidence. Envoy no longer publishes response spans or `tool.started`/`ioc.a2a.deliver_response` events. It holds the complete uncompressed JSON response and calls the unchanged CFN GetDisposition RPC with the reversed canonical agent pair, the original SDK request trace/span and session/event/message references, plus registered `ioc.enforcement.phase=a2a_response`. No body is sent in that request. Request and response audit IDs remain distinct, with an explicit link; their SDK anchor span is intentionally the same.
 

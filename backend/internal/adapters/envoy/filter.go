@@ -471,7 +471,13 @@ func (f *HTTPFilter) EncodeHeaders(headers HeaderMap, endStream bool) Status {
 	return f.encodeResponseHeaders(headers, endStream)
 }
 
-func (f *HTTPFilter) EncodeData(body []byte, endStream bool) Status {
+// ResponseBuffer lets the encoder inspect the frame size without copying its contents.
+type ResponseBuffer interface {
+	Len() int
+	Bytes() []byte
+}
+
+func (f *HTTPFilter) EncodeData(body ResponseBuffer, endStream bool) Status {
 	return f.encodeResponseData(body, endStream)
 }
 

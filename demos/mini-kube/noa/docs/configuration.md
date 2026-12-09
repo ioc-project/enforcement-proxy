@@ -53,7 +53,7 @@ current kubectl context. `KUBECONFIG` is inherited by the Kubernetes CLI process
 export an independent absolute path in the shell before invoking `make demo`.
 Putting `KUBECONFIG` in the parsed native `.env` does not export it to those
 processes. New profiles use containerd, Kubernetes 1.35.1, Calico, eight CPUs and ten GiB
-inside the Docker-backed Minikube node. Envoy and SHADi require the runtime's
+inside the Docker-backed Minikube node. Envoy requires the runtime's
 `K8S_POD_UID` CNI argument for the node guard; cri-dockerd omits it. The launcher
 checks saved profile configuration even when stopped and refuses existing Docker
 runtime profiles before starting or modifying them. Select a separate
@@ -61,7 +61,7 @@ runtime profiles before starting or modifying them. Select a separate
 Direct native admission also verifies the running node uses containerd.
 OpenShell additionally requires native Strict supplemental-group support.
 
-Before installing the Envoy/SHADi node guard, the isolated Calico
+Before installing the Envoy node guard, the isolated Calico
 `calico-config` ConfigMap's `cni_network_config` and the exact selected node
 conflist (normally `/etc/cni/net.d/10-calico.conflist`) must declare
 `cniVersion: "1.0.0"`. Back up the original chain, verify every installed plugin

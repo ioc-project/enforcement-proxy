@@ -127,7 +127,7 @@ func (f *HTTPFilter) encodeResponseHeaders(h HeaderMap, end bool) Status {
 	return StopAndBufferWatermark
 }
 
-func (f *HTTPFilter) encodeResponseData(body []byte, end bool) Status {
+func (f *HTTPFilter) encodeResponseData(body ResponseBuffer, end bool) Status {
 	f.callbackMu.Lock()
 	defer f.callbackMu.Unlock()
 	g := f.response
@@ -141,12 +141,15 @@ func (f *HTTPFilter) encodeResponseData(body []byte, end bool) Status {
 		g.truncated = true
 		return f.rejectResponseLocked(504, "response acquisition timed out")
 	}
-	g.observedBytes += int64(len(body))
-	if len(body) > f.cfg.MaxBodyBytes-len(g.body) {
-		g.truncated = true
-		return f.rejectResponseLocked(413, "response exceeds limit")
+	if body != nil {
+		size := body.Len()
+		g.observedBytes += int64(size)
+		if size > f.cfg.MaxBodyBytes-len(g.body) {
+			g.truncated = true
+			return f.rejectResponseLocked(413, "response exceeds limit")
+		}
+		g.body = append(g.body, body.Bytes()...)
 	}
-	g.body = append(g.body, body...)
 	if end {
 		return f.startResponseLocked()
 	}
@@ -156,9 +159,9 @@ func (f *HTTPFilter) encodeResponseData(body []byte, end bool) Status {
 func (f *HTTPFilter) responseInputLocked() mediation.Input {
 	g := f.response
 	m := f.metadata
-	m.SourceAgentID, m.DestinationAgentID = m.DestinationAgentID, m.SourceAgentID
+	m.Direction = req.DirectionResponse
 	// These identify the request's SDK send, not a fabricated completion span.
-	// The response phase tells the CE to resolve the server output causally.
+	// The caller/callee pair stays fixed while the CE evaluates delivery to the caller.
 	m.Extra = make(map[string]string)
 	for _, key := range []string{cf.KeyObserveSessionID, cf.KeyObserveEventID, cf.KeyObserveMessageID, cf.KeyObserveForkID} {
 		if value := g.request.Extra[key]; value != "" {

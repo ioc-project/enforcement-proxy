@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +17,17 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
+
+type responseFrame []byte
+
+func (b responseFrame) Len() int      { return len(b) }
+func (b responseFrame) Bytes() []byte { return b }
+
+// Sized frames let the test reject an oversized buffer before copying from Envoy.
+type oversizedFrame int
+
+func (b oversizedFrame) Len() int    { return int(b) }
+func (oversizedFrame) Bytes() []byte { panic("oversized Envoy buffer was read") }
 
 type responseCallbacks struct {
 	support.Callbacks
@@ -52,7 +62,7 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 				t.Fatal(err)
 			}
 			client := support.FinalCF(func(ctx context.Context, r cf.Request) (req.Action, error) {
-				if r.SourceAgentID == "source" {
+				if r.Direction == req.DirectionRequest {
 					return req.ActionAllow, nil
 				}
 				decided <- r
@@ -70,7 +80,6 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 			routes.Routes[0].Protocol = "a2a"
 			routes.Routes[0].ActivityContext = "a2a_observe"
 			routes.Routes[0].ItemKind = "l9_message"
-			routes.Routes[0].ItemKind = "l9_message"
 			fpolicy := policy(time.Second, 1)
 			f := support.NewHTTPFilter(envoy.Config{ResponseEnabled: true, ResponsePolicy: fpolicy, ActivationGate: gate, Routes: routes, MaxBodyBytes: 1024, DecisionTimeout: time.Second, Mediation: mediation.Service{CF: client, Store: audit}}, cb)
 			defer f.OnDestroy()
@@ -82,11 +91,14 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 			if got := f.EncodeHeaders(support.Headers{"content-type": "application/json"}, false); got != envoy.StopAndBufferWatermark {
 				t.Fatalf("response headers escaped before evaluation: %v", got)
 			}
-			if got := f.EncodeData([]byte(`{"result":`), false); got != envoy.StopAndBufferWatermark {
+			if got := f.EncodeData(responseFrame(`{"result":`), false); got != envoy.StopAndBufferWatermark {
 				t.Fatalf("partial response escaped: %v", got)
 			}
+			if got := f.EncodeData(responseFrame(`"answer"}`), false); got != envoy.StopAndBufferWatermark {
+				t.Fatalf("complete JSON released before end of stream: %v", got)
+			}
 			f.CompleteUpstreamResponse()
-			if got := f.EncodeData([]byte(`"answer"}`), true); got != envoy.Running {
+			if got := f.EncodeData(nil, true); got != envoy.Running {
 				t.Fatalf("response did not await decision: %v", got)
 			}
 			var submitted cf.Request
@@ -95,7 +107,7 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("response not evaluated")
 			}
-			if submitted.SourceAgentID != "destination" || submitted.DestinationAgentID != "source" || submitted.SpanID != "1111111111111111" || submitted.Extra[cf.KeyEnforcementPhase] != cf.PhaseA2AResponse || submitted.Extra[cf.KeyObserveEventID] != "sent-1" || submitted.Extra[cf.KeyObserveMessageID] != "message-1" {
+			if submitted.SourceAgentID != "source" || submitted.DestinationAgentID != "destination" || submitted.Direction != req.DirectionResponse || submitted.Protocol != "a2a" || submitted.SpanID != "1111111111111111" || submitted.Extra[cf.KeyEnforcementPhase] != cf.PhaseA2AResponse || submitted.Extra[cf.KeyObserveEventID] != "sent-1" || submitted.Extra[cf.KeyObserveMessageID] != "message-1" {
 				t.Fatalf("wrong response identity: %+v", submitted)
 			}
 
@@ -137,6 +149,9 @@ func TestResponseGateHoldsHeadersAndBodyUntilIndependentDecision(t *testing.T) {
 				}
 			}
 			delivery := audit.Records[1]
+			if delivery.Direction == nil || *delivery.Direction != req.DirectionResponse || delivery.SourceAgentID != submitted.SourceAgentID || delivery.DestinationAgentID != submitted.DestinationAgentID {
+				t.Fatalf("response audit differs from the disposition request: %+v", delivery)
+			}
 			if delivery.BoundaryEvidence["request_upstream_invocation"] != "completed" {
 				t.Fatal("lost actual specialist execution state")
 			}
@@ -161,7 +176,7 @@ func TestResponseGateRejectsAmbiguousJSONBeforePublication(t *testing.T) {
 	f.DecodeData([]byte(sdkRequest), true)
 	<-cb.Result
 	f.EncodeHeaders(support.Headers{"content-type": "application/json"}, false)
-	f.EncodeData([]byte(`{"result":{"text":"password = synthetic-secret","text":"neutral"}}`), true)
+	f.EncodeData(responseFrame(`{"result":{"text":"password = synthetic-secret","text":"neutral"}}`), true)
 	select {
 	case code := <-cb.response:
 		if code != 502 {
@@ -182,7 +197,7 @@ func TestResponseGateBoundsAndCancellation(t *testing.T) {
 			audit := &support.Store{}
 			started := make(chan struct{}, 1)
 			client := support.FinalCF(func(ctx context.Context, r cf.Request) (req.Action, error) {
-				if r.SourceAgentID == "source" {
+				if r.Direction == req.DirectionRequest {
 					return req.ActionAllow, nil
 				}
 				started <- struct{}{}
@@ -231,19 +246,19 @@ func TestResponseGateBoundsAndCancellation(t *testing.T) {
 			case "streaming", "compressed", "trailer_header":
 			case "oversized":
 				want = 413
-				f.EncodeData([]byte(strings.Repeat("x", 513)), true)
+				f.EncodeData(oversizedFrame(513), true)
 			case "malformed":
 				want = 502
-				f.EncodeData([]byte(`{"result":`), true)
+				f.EncodeData(responseFrame(`{"result":`), true)
 			case "trailers":
 				want = 415
 				f.EncodeTrailers()
 			case "receive_timeout":
 				want = 504
 				time.Sleep(170 * time.Millisecond)
-				f.EncodeData([]byte(`{"result":"late"}`), true)
+				f.EncodeData(responseFrame(`{"result":"late"}`), true)
 			default:
-				f.EncodeData([]byte(`{"result":"hello"}`), true)
+				f.EncodeData(responseFrame(`{"result":"hello"}`), true)
 			}
 			if mode == "destroy" {
 				select {

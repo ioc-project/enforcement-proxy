@@ -126,3 +126,21 @@ integration and reviewed proxy fixes are included in the local merge commit at
 the user's request to align the PR with main. Demo CE changes remain local and
 uncommitted. No code or image was pushed; updating the remote PR requires an
 authorized push of the feature branch.
+
+## Review after the typed CF contract merged, 2026-12-09
+
+The proxy uses the API and CFN from the merge of CF #197, `c5bf267de54b`.
+The disposition and audit retain the initiating caller and callee in both
+phases. The response carries A2A and RESPONSE and reuses the SDK request
+references. Pre-call clients that omit direction continue to send REQUEST.
+
+With the rebuilt plugin and Envoy contrib v1.38.0, the downstream socket
+received zero bytes while the controlled CF decision was pending in all nine
+cases. These covered ALLOW, BLOCK, a decision timeout, informational headers
+and four concurrent calls with independent decisions. The response unit suite
+also covers the body limit before copying a frame and an empty final callback.
+
+The [Demo CE PR](https://github.com/ioc-project/cognition-fabric/pull/201)
+records the separate NOA Compose end-to-end run with the compatible CE.
+That run predates the CF #197 merge. Qualifying an image for deployment requires
+a Demo CE that evaluates the typed return path against the server's SDK output.
