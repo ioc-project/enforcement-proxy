@@ -253,7 +253,7 @@ DNS label of 1–27 characters. Direct Helm renders use `deploymentPrefix`.
 | `event-exporter` | `ioc-scale-demo-noa-event-exporter` |
 
 The SCOPE API Deployment is `ioc-scale-scope-api`. Existing stateful infrastructure
-keeps `ioc-scale-oxp-clickhouse`, `ioc-scale-oxp-rabbitmq`, `ioc-scale-oxp-redis`
+keeps `ioc-scale-oxp-clickhouse`, `ioc-scale-oxp-rabbitmq`
 and `ioc-scale-oxp-neo4j`; the collector and normalization keep
 `ioc-scale-oxp-otel-collector` and `ioc-scale-oxp-norm`. CFN/management names are
 unchanged. Initializer Jobs now use the `scope-` prefix. These deliberate legacy

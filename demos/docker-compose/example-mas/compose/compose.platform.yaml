@@ -44,6 +44,9 @@ services:
     labels:
       ioc.cisco.com/demo-ce-input-digest: ${DEMO_CE_INPUT_DIGEST:-unconfigured}
     environment:
+      SCOPE_API_URL: &ce-scope-url ${SCOPE_API_URL-${OXP_API_URL:-http://ioc-analytics-api:8000}}
+      # Images before CF #179 read only the legacy name.
+      OXP_API_URL: *ce-scope-url
       CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
       CE_MAS_FILE: /demo-state/mas-id
       CE_EVENT_SERVICE: ${EXAMPLE_EVENT_SERVICE:-unconfigured}

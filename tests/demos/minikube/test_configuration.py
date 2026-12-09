@@ -454,7 +454,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     return {e['name']: e.get('value') for e in container['env']}
                 cf_runtime = settings.runtime({'CF_ENFORCEMENT_TIMEOUT': '750ms'}, adapter)
                 ce = environment('ioc-scale-cf-demo-ce')
-                self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'WARNING')
+                self.assertEqual(environment('ioc-scale-cf-mgmt-svc')['LOG_LEVEL'], 'INFO')
                 for name in specialists|{'noa'}:
                     self.assertNotIn('CF_ENFORCEMENT_ADDRESS',environment(name))
                 self.assertNotIn('envoy',deployments)
@@ -540,10 +540,11 @@ class PlatformTest(unittest.TestCase):
     def test_postgres_initializer_is_idempotent_and_wait_mode_never_creates_databases(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            maintenance_connection = '#!/bin/sh\ncase " $* " in *" -d postgres "*) ;; *) exit 2 ;; esac\n'
             for name, body in {
-                'pg_isready': '#!/bin/sh\nexit 0\n',
+                'pg_isready': maintenance_connection,
                 'sleep': '#!/bin/sh\nexit 0\n',
-                'psql': '#!/bin/sh\n'
+                'psql': maintenance_connection +
                         'case "$*" in\n'
                         ' *SELECT*) for db in cfn_mgmt cfn_audit cognition_store; do case "$*" in *"$db"*) test ! -f "$STATE/$db" || echo 1 ;; esac; done ;;\n'
                         ' *CREATE*) sql="$*"; db="${sql##*CREATE DATABASE }"; touch "$STATE/$db"; echo "$db" >> "$STATE/created" ;;\n'
@@ -553,13 +554,23 @@ class PlatformTest(unittest.TestCase):
                 path.write_text(body)
                 path.chmod(0o755)
             env = dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH'],
-                       STATE=directory, PGHOST='ioc-scale-db', PGUSER='demo')
-            for mode in ('create', 'create', 'wait'):
-                result = subprocess.run(['sh', str(DEMO / 'helm/files/init-postgres.sh'), mode],
-                                        env=env, capture_output=True, text=True, timeout=10)
-                self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual((root / 'created').read_text().splitlines(),
-                             ['cfn_mgmt', 'cfn_audit', 'cognition_store'])
+                       PGHOST='ioc-scale-db', PGUSER='demo')
+            for chart in (DEMO / 'helm', ROOT / 'demos/mini-kube/example-mas/helm',
+                          ROOT / 'cli/src/ioc_scaling/assets/platform/helm'):
+                for existing_store in (False, True):
+                    with self.subTest(chart=chart, existing_store=existing_store):
+                        state = Path(tempfile.mkdtemp(dir=root))
+                        # Model an existing volume initialized with cognition_store and no ioc-scale-db.
+                        expected = ['cfn_mgmt', 'cfn_audit', 'cognition_store']
+                        if existing_store:
+                            (state / 'cognition_store').touch()
+                            expected.remove('cognition_store')
+                        for mode in ('create', 'create', 'wait'):
+                            result = subprocess.run(['sh', str(chart / 'files/init-postgres.sh'), mode],
+                                                    env=env | {'STATE': str(state)}, capture_output=True,
+                                                    text=True, timeout=10)
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual((state / 'created').read_text().splitlines(), expected)
             # Keep the negative readiness probe in-process: 180 external stubs
             # can exceed the test deadline on sandboxed or loaded runners.
             failed = subprocess.run(['sh', '-c',

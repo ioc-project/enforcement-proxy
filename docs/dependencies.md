@@ -86,8 +86,22 @@ The CF integration image enables the Cognition Store and realtime endpoints;
 the manifests explicitly set `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true` and
 `SCOPE_API_RELOAD=false`. Generic SCOPE API images are not substitutes. The API
 still listens on 8000, uses PostgreSQL's internal port 5432 and ClickHouse's
-`default` database, and disables caching. CE's upstream environment key remains
-`OXP_API_URL`, with value `http://ioc-analytics-api:8000` on the managed network.
+`default` database, and disables caching. Demo CE reads `SCOPE_API_URL` since
+[CF #179](https://github.com/ioc-project/cognition-fabric/pull/179). Its managed-network
+default is `http://ioc-analytics-api:8000`. The Docker and Minikube demos and
+the CLI-managed CE also pass the same value as `OXP_API_URL` because the supported
+`2026-11-24-a5d8370` image reads only that name. Use `SCOPE_API_URL` for overrides.
+An explicitly empty `SCOPE_API_URL` disables SCOPE access for the CE, even if
+`OXP_API_URL` is set. The legacy URL is used only when the canonical name is absent.
+The managed SCOPE API waits for PostgreSQL initialization. Helm initialization and
+readiness checks connect to the maintenance database `postgres`, including on
+existing volumes. Set `SCOPE_POSTGRES_DB` to select a separately provisioned
+Cognition Store database. Management continues to use `cfn_mgmt`.
+Redis is no longer deployed by the managed recipes. Existing CLI Helm releases
+mark their Redis PVC for retention on upgrade. Before upgrading an existing CLI Helm
+installation, check the Management Deployment's `POSTGRES_DB`. Earlier CLI versions
+could apply `SCOPE_POSTGRES_DB` to Management too. If Management used that database,
+back up and migrate its data to `cfn_mgmt` before changing the connection.
 Docker uses `SCOPE_WORKER_PLATFORM` (default amd64) and `SCOPE_INFRA_PLATFORM`;
 `SCOPE_ANALYTICS_API_PLATFORM` and `DEMO_EVENT_EXPORTER_PLATFORM` can override
 individual demo images. Native charts retain their existing architecture policy.
@@ -110,6 +124,18 @@ Compose project, stop/remove **only** its retired `oxp-api`, `oxp-clickhouse-ini
 blanket orphan removal: demos share this project with other services. Stop the
 old API first so its host port does not conflict with the replacement. The demo
 launcher intentionally does not silently remove workloads from the shared CF stack.
+
+When upgrading a CLI-managed Compose platform, `docker compose up -d` can leave
+the retired `redis` container running. Use the platform's original Compose project
+name to find it:
+
+```sh
+docker ps -a --filter 'label=com.docker.compose.project=<original-project-name>' \
+  --filter 'label=com.docker.compose.service=redis'
+```
+
+Once you confirm the container belongs to the old CLI platform and no workload
+still uses it, stop and remove only that container by ID.
 
 Keep the project/network `ioc-scale-cf-deployment`, existing `oxp_*` volume keys,
 PVC names and original credentials. Kubernetes Helm upgrades remove retired

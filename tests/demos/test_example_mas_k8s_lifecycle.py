@@ -53,6 +53,12 @@ class NativeLifecycleTest(unittest.TestCase):
         self.command_guard.start()
         self.addCleanup(self.command_guard.stop)
 
+    def test_empty_scope_endpoint_from_shell_overrides_owner_file(self):
+        settings = self.driver.settings
+        with mock.patch.object(settings, 'load', return_value={'SCOPE_API_URL': 'http://owner'}):
+            env = settings.environment(environ={'SCOPE_API_URL': ''})
+        self.assertEqual(env['SCOPE_API_URL'], '')
+
     def test_existing_owned_registry_loads_digests_without_downgrading_full_release(self):
         driver, cluster = self.driver, self.cluster
         images = driver.image_manager

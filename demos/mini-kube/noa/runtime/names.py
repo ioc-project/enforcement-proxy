@@ -13,7 +13,7 @@ SUFFIXES = {'noa': 'api', 'noa-moderator': 'moderator', 'noa-schedule-agent': 's
             'noa-mcp': 'mcp', 'noa-ui': 'ui', 'operator': 'enforcement-operator',
             'event-exporter': 'event-exporter'}
 PLATFORM = {name: 'ioc-scale-oxp-' + suffix for name, suffix in {
-    'rabbitmq': 'rabbitmq', 'ioc-analytics-api': 'scope-api', 'redis': 'redis', 'neo4j': 'neo4j',
+    'rabbitmq': 'rabbitmq', 'ioc-analytics-api': 'scope-api', 'neo4j': 'neo4j',
     'clickhouse-server': 'clickhouse', 'otel-collector': 'otel-collector',
     'norm': 'norm'}.items()}
 
