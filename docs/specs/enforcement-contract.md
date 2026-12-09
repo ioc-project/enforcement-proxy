@@ -7,20 +7,20 @@ Use CF-generated types. The activity span is published; response enrichment belo
 
 ## Repository transfer and Go module adoption
 
-The proxy adopts the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
+The proxy adopted the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
 fixed to its merged main commit [`a5d837076975`](https://github.com/ioc-project/cognition-fabric/tree/a5d837076975a657405b51000a800777efa632e9).
 At that revision, `api/go.mod`, `cfn/go.mod`, imports and generated protobuf options
 use `github.com/ioc-project/cognition-fabric/...`. The enforcement Go package is
 `github.com/ioc-project/cognition-fabric/api/enforcement/v1`.
 
-Both API and CFN use that exact revision in [backend/go.mod](../../backend/go.mod),
+The proxy currently pins both API and CFN to the merged revision of [CF #197](https://github.com/ioc-project/cognition-fabric/pull/197), `c5bf267de54b`, in [backend/go.mod](../../backend/go.mod),
 with downloaded-module checksums in `go.sum`. CFN still requests the unreleased API
 version `v1.0.0`; a version-specific replacement maps it to the API pseudo-version
 from the same commit. The proxy consumes upstream source and generated types directly,
 without locally rewriting the CF modules.
 
 **Adoption status, 2026-11-24:** CF #135 is merged and the repository is public.
-Both modules at this main revision were retrieved through `proxy.golang.org` with
+Both modules at the #135 main revision were retrieved through `proxy.golang.org` with
 the default checksum database, without credentials or private-module exceptions.
 CI/container builds use the same public module resolution. This is a pinned commit,
 not a released API/CFN version; no private-module token or checksum bypass is needed.
@@ -56,14 +56,21 @@ The same published service also exposes `AppendAuditRecord` for
 |---|---|
 | `payload.mas_id` | Configured MAS identity |
 | `payload.source_agent_id` | Configured/resolved source identity |
-| `payload.destination_agent_id` | Intended destination identity |
+| `payload.destination_id` | Canonical agent, model endpoint or MCP server identity |
+| `payload.destination_agent_id` | Same identity in field 3 for older CFNs |
+| `payload.protocol` | Route protocol: LLM, A2A or MCP. Unclassified routes send UNSPECIFIED. |
+| `payload.direction` | REQUEST for pre-call authorization |
 | `payload.trace_id` | OTel trace ID, paired with `span_id` |
 | `payload.span_id` | OTel activity span ID; protobuf field 5 |
 | `extra` | Registered flat string metadata; never message content |
 
 The response has `action` and `modify`. Only allow/block are executable; modify/inject and
 unknown actions fail explicitly. There is no executable content-modification contract.
-All five payload fields are required by CFN. It preserves `span_id` in CE `EvaluateRequest`
+New request audit records carry the same destination aliases, the producer’s protocol and REQUEST.
+An OpenShell response observation records RESPONSE and retains its authorization record ID.
+Re-encoding an older audit preserves absent fields.
+
+CFN requires MAS, source, destination, trace and span identities. It preserves `span_id` in CE `EvaluateRequest`
 field 18. The published module has no reason, deciding-component identity or `GetInfo`.
 Its commented `reserved 3` is not an active protobuf reservation.
 
@@ -106,9 +113,12 @@ Publication and forwarding do not establish SCOPE evidence completeness or a CAS
 message GetDispositionPayload {
   string mas_id = 1;
   string source_agent_id = 2;
-  string destination_agent_id = 3;
+  string destination_agent_id = 3 [deprecated = true];
   string trace_id = 4;
-  string span_id = 5; // application activity, not a proxy/transport wrapper
+  string span_id = 5; // application activity
+  InteractionProtocol protocol = 6;
+  optional string destination_id = 7;
+  optional Direction direction = 8;
 }
 
 message GetDispositionResponse {
