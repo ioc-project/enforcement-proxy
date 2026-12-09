@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
+	"github.com/ioc-project/cognition-fabric/api/destination"
 	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
 )
 
@@ -32,6 +33,9 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 			return req.Record{}, errors.New("record contains an unknown enum value")
 		}
 		return middlewareFromProto(r)
+	}
+	if _, err := destination.Resolve(r.GetDestinationId(), r.GetDestinationAgentId()); err != nil {
+		return req.Record{}, err
 	}
 	if strings.TrimSpace(r.GetTraceId()) == "" {
 		// A request rejected before CF can lack any native context. Keep its
@@ -130,7 +134,7 @@ func FromProto(r *api.AuditRecord) (req.Record, error) {
 	if (r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_DEGRADED || (r.GetAppliedOutcome() == api.AppliedOutcome_APPLIED_OUTCOME_UNSUPPORTED && r.GetReturnedDisposition() == api.DispositionAction_DISPOSITION_ACTION_UNSPECIFIED)) && strings.TrimSpace(r.GetDegradationReason()) == "" {
 		return req.Record{}, errors.New("degraded and dispositionless unsupported records require degradation_reason")
 	}
-	return req.Record{ID: r.GetAuditRecordId(), RecordedAt: r.GetRecordedAt().AsTime(), TraceID: r.GetTraceId(), SpanID: r.GetSpanId(), MediationItemID: r.GetMediationItemId(), EpisodeURN: r.GetEpisodeUrn(), MASID: r.GetMasId(), SourceAgentID: r.GetSourceAgentId(), DestinationAgentID: r.GetDestinationAgentId(), Protocol: r.GetProtocol(), Route: r.GetRoute(), ItemKind: r.GetItemKind(), OperatingModel: r.GetOperatingModel(), Extra: r.GetExtra(), BoundaryEvidence: r.GetBoundaryEvidence(), SubmittedForm: submitted, ModifiedForm: modified, InjectedForms: injected, ReturnedDisposition: FromAction(r.GetReturnedDisposition()), AppliedOutcome: FromOutcome(r.GetAppliedOutcome()), DispositionReason: r.GetDispositionReason(), DecidingCFIdentity: r.GetDecidingCfIdentity(), DegradationReason: r.GetDegradationReason(), UpstreamInvocation: fromUpstream(r.GetUpstreamInvocation())}, nil
+	return req.Record{ID: r.GetAuditRecordId(), RecordedAt: r.GetRecordedAt().AsTime(), TraceID: r.GetTraceId(), SpanID: r.GetSpanId(), MediationItemID: r.GetMediationItemId(), EpisodeURN: r.GetEpisodeUrn(), MASID: r.GetMasId(), SourceAgentID: r.GetSourceAgentId(), DestinationAgentID: r.GetDestinationAgentId(), DestinationID: r.DestinationId, Direction: (*req.Direction)(r.Direction), Protocol: r.GetProtocol(), Route: r.GetRoute(), ItemKind: r.GetItemKind(), OperatingModel: r.GetOperatingModel(), Extra: r.GetExtra(), BoundaryEvidence: r.GetBoundaryEvidence(), SubmittedForm: submitted, ModifiedForm: modified, InjectedForms: injected, ReturnedDisposition: FromAction(r.GetReturnedDisposition()), AppliedOutcome: FromOutcome(r.GetAppliedOutcome()), DispositionReason: r.GetDispositionReason(), DecidingCFIdentity: r.GetDecidingCfIdentity(), DegradationReason: r.GetDegradationReason(), UpstreamInvocation: fromUpstream(r.GetUpstreamInvocation())}, nil
 }
 
 func fromProtoForm(form *api.CapturedForm) (req.CapturedForm, error) {
@@ -206,7 +210,7 @@ func fromUpstream(a api.UpstreamInvocationState) req.UpstreamState {
 	}
 }
 func ToProto(r req.Record) *api.AuditRecord {
-	out := &api.AuditRecord{AuditRecordId: r.ID, RecordedAt: timestamppb.New(r.RecordedAt), TraceId: r.TraceID, SpanId: r.SpanID, MediationItemId: r.MediationItemID, EpisodeUrn: r.EpisodeURN, MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, Protocol: r.Protocol, Route: r.Route, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel, Extra: r.Extra, SubmittedForm: toProtoForm(r.SubmittedForm), ReturnedDisposition: toAction(r.ReturnedDisposition), AppliedOutcome: toOutcome(r.AppliedOutcome), DispositionReason: r.DispositionReason, DecidingCfIdentity: r.DecidingCFIdentity, DegradationReason: r.DegradationReason, UpstreamInvocation: toUpstream(r.UpstreamInvocation)}
+	out := &api.AuditRecord{AuditRecordId: r.ID, RecordedAt: timestamppb.New(r.RecordedAt), TraceId: r.TraceID, SpanId: r.SpanID, MediationItemId: r.MediationItemID, EpisodeUrn: r.EpisodeURN, MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, DestinationId: r.DestinationID, Direction: (*api.Direction)(r.Direction), Protocol: r.Protocol, Route: r.Route, ItemKind: r.ItemKind, OperatingModel: r.OperatingModel, Extra: r.Extra, SubmittedForm: toProtoForm(r.SubmittedForm), ReturnedDisposition: toAction(r.ReturnedDisposition), AppliedOutcome: toOutcome(r.AppliedOutcome), DispositionReason: r.DispositionReason, DecidingCfIdentity: r.DecidingCFIdentity, DegradationReason: r.DegradationReason, UpstreamInvocation: toUpstream(r.UpstreamInvocation)}
 	out.BoundaryEvidence = r.BoundaryEvidence
 	middlewareToProto(r, out)
 	if r.ModifiedForm != nil {

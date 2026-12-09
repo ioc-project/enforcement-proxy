@@ -33,6 +33,7 @@ var ErrUnregisteredExtraKey = errors.New("cf enforcement: unregistered extra key
 
 type Request struct {
 	MASID, SourceAgentID, DestinationAgentID, TraceID, SpanID string
+	Protocol                                                  string
 	// Extra carries registered keys from the Enforcement contract's key
 	// registry (ADR 0031): transport, item kind, adapter and Observe/L9
 	// correlation. See registry.go.
@@ -243,6 +244,19 @@ func (c *retryingClient) Close() error {
 	return nil
 }
 
+func interactionProtocol(protocol string) cfpb.InteractionProtocol {
+	switch protocol {
+	case "a2a":
+		return cfpb.InteractionProtocol_INTERACTION_PROTOCOL_A2A
+	case "llm":
+		return cfpb.InteractionProtocol_INTERACTION_PROTOCOL_LLM
+	case "mcp":
+		return cfpb.InteractionProtocol_INTERACTION_PROTOCOL_MCP
+	default:
+		return cfpb.InteractionProtocol_INTERACTION_PROTOCOL_UNSPECIFIED
+	}
+}
+
 func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, error) {
 	extra, err := ValidateExtra(r.Extra)
 	if err != nil {
@@ -250,7 +264,15 @@ func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	request := &cfpb.GetDispositionRequest{Extra: extra, Payload: &cfpb.GetDispositionPayload{MasId: r.MASID, SourceAgentId: r.SourceAgentID, DestinationAgentId: r.DestinationAgentID, TraceId: r.TraceID, SpanId: r.SpanID}}
+	payload := &cfpb.GetDispositionPayload{
+		MasId: r.MASID, SourceAgentId: r.SourceAgentID,
+		DestinationId:      new(r.DestinationAgentID),
+		DestinationAgentId: r.DestinationAgentID, // Keep field 3 for older CFNs.
+		TraceId:            r.TraceID, SpanId: r.SpanID,
+		Protocol:  interactionProtocol(r.Protocol),
+		Direction: cfpb.Direction_DIRECTION_REQUEST.Enum(),
+	}
+	request := &cfpb.GetDispositionRequest{Extra: extra, Payload: payload}
 	logger := slog.Default().With("trace_id", r.TraceID, "span_id", r.SpanID, "mas_id", r.MASID, "source_agent_id", r.SourceAgentID, "destination_agent_id", r.DestinationAgentID)
 	started := time.Now()
 	deadline, _ := ctx.Deadline()

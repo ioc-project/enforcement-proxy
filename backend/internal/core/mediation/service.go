@@ -124,7 +124,7 @@ func (s Service) Authorize(ctx context.Context, in Input) (decision Decision, re
 	if err := validateActivity(in); err != nil {
 		return rejectRecord(record, err)
 	}
-	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, SpanID: in.SpanID, Extra: record.Extra})
+	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, SpanID: in.SpanID, Protocol: in.Metadata.Protocol, Extra: record.Extra})
 	if err != nil {
 		if errors.Is(err, cf.ErrInvalidExtra) || errors.Is(err, cf.ErrUnregisteredExtraKey) {
 			return rejectRecord(record, err)
@@ -199,7 +199,13 @@ func (s Service) newRecord(in Input) req.Record {
 		now = s.Now
 	}
 	extra := in.Metadata.EnforcementExtra()
+	var destinationID *string
+	if in.Metadata.DestinationAgentID != "" {
+		destinationID = new(in.Metadata.DestinationAgentID)
+	}
 	return req.Record{
+		DestinationID:       destinationID,
+		Direction:           new(req.DirectionRequest),
 		ID:                  uuid.NewString(),
 		RecordedAt:          now(),
 		TraceID:             in.TraceID,

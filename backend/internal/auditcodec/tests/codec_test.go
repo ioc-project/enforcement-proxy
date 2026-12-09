@@ -4,13 +4,14 @@
 package auditcodec_test
 
 import (
-	auditcodec "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	"testing"
 	"time"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/auditcodec"
 	req "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/request"
 	"github.com/google/uuid"
 	api "github.com/ioc-project/cognition-fabric/api/enforcement/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestToAuditProtoPreservesFinalRecord(t *testing.T) {
@@ -26,6 +27,40 @@ func TestToAuditProtoPreservesFinalRecord(t *testing.T) {
 	}
 	if got.GetExtra()["ioc.transport"] != "http" || got.GetExtra()["ioc.observe.message_id"] != "message-7" {
 		t.Fatalf("extra = %#v", got.GetExtra())
+	}
+}
+
+func TestAuditRoutingFieldsPreserveWirePresence(t *testing.T) {
+	for _, tc := range []struct {
+		name, legacy string
+		destination  *string
+		direction    *api.Direction
+		conflict     bool
+	}{
+		{name: "legacy", legacy: "target"},
+		{name: "generic only", destination: new("target")},
+		{name: "dual request", legacy: "target", destination: new("target"), direction: api.Direction_DIRECTION_REQUEST.Enum()},
+		{name: "observed response", legacy: "target", destination: new("target"), direction: api.Direction_DIRECTION_RESPONSE.Enum()},
+		{name: "explicit zero", legacy: "target", direction: api.Direction_DIRECTION_UNSPECIFIED.Enum()},
+		{name: "conflicting destinations", legacy: "other", destination: new("target"), conflict: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wire := auditcodec.ToProto(req.Record{ID: uuid.NewString(), RecordedAt: time.Now(), TraceID: "trace", ReturnedDisposition: req.ActionBlock, AppliedOutcome: req.OutcomeBlocked, UpstreamInvocation: req.UpstreamNotCalled})
+			wire.DestinationAgentId, wire.DestinationId, wire.Direction = tc.legacy, tc.destination, tc.direction
+			domain, err := auditcodec.FromProto(wire)
+			if tc.conflict {
+				if err == nil {
+					t.Fatal("accepted conflicting destinations")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if restored := auditcodec.ToProto(domain); !proto.Equal(wire, restored) {
+				t.Fatalf("audit metadata changed on replay: %v", restored)
+			}
+		})
 	}
 }
 
