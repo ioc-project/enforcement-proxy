@@ -1,6 +1,6 @@
 {
   "files": {
-    "platform/.env.example": "284d9445e6edeaff75880e3dcf5c63bfa6fdde340a91d5c1515f8177ef9e0500",
+    "platform/.env.example": "c6a6797a30127da7931b152802e43ca505dd2bc0be1a7ab86cf46e81cf473995",
     "platform/clickhouse-rabbitmq-config.xml": "42a0a022b5e34a972ade6d36e2d9228fe9ebcf817026a33e3931dadec7be7e89",
     "platform/docker-compose.yml": "94374d217fcf009515e0bd10310402ba9519d99ccd8d407b2b30fd135d02e056",
     "platform/event-exporter-config.yaml": "06f4cbd0b9da1e30a0a3cc515af7926442de0d021628d75bf817baebe112ba66",
@@ -20,8 +20,8 @@
     "platform/helm/templates/infra-clickhouse-server.yaml": "0e29ec40b4d30e6a16c7846243037045576c6bdc4a62cb539e2c2b27557e585c",
     "platform/helm/templates/infra-event-exporter.yaml": "bc9873b4113c3e7f213263ff4492fd15c89c68ebc8e12c355aa0ead30dfc3eb1",
     "platform/helm/templates/infra-ioc-analytics-api.yaml": "95da1008f9bb81ede0e8a081d9166b22c463c011bcdd01ca81fa352c385833b5",
-    "platform/helm/templates/infra-ioc-scale-cf-mgmt-svc.yaml": "5e149b597444646a16dbe966a9c4f32f0496ba70aebba07f360aa98ab791465b",
-    "platform/helm/templates/infra-ioc-scale-cfn-svc.yaml": "bfbd5af259a11b60d2fd4b55baa524a135d71472a294c4b42eacff72470d4326",
+    "platform/helm/templates/infra-ioc-scale-cf-mgmt-svc.yaml": "8109a8425c07204ebada595d55728d75a6848aa6758dc1081ac8c71e98ce7eb3",
+    "platform/helm/templates/infra-ioc-scale-cfn-svc.yaml": "98ea5b917ec1426d2e96a8e998cb989360dd1f2ee5d087e6b5f8e3df510bedb8",
     "platform/helm/templates/infra-ioc-scale-db.yaml": "f1940498700017976f5502eb8355d7321ffd9565f9c4d7f5765795a7b60f5711",
     "platform/helm/templates/infra-neo4j.yaml": "122ebe866a364a8a52d9f0d91c765ef991ff2d28d5b2ff0b7b5996069400e675",
     "platform/helm/templates/infra-otel-collector.yaml": "86d19f64302e04f571d64ecdc6c5d96fa72a88f373b1a6cfb38435b6ab531700",

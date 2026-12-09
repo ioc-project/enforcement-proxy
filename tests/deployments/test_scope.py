@@ -144,12 +144,14 @@ class ScopeCF139ContractTest(unittest.TestCase):
                 for app, required in {
                     'ioc-scale-cfn-svc': {'HEARTBEAT_INTERVAL_SECONDS': '5', 'LOG_LEVEL': 'INFO'},
                     'ioc-scale-cf-mgmt-svc': {'CFN_DEV_MODE': 'false', 'LOG_LEVEL': 'INFO',
-                                              'CE_MONITOR_CHECK_INTERVAL_SECONDS': '1',
-                                              'CE_OFFLINE_THRESHOLD_SECONDS': '3'},
+                                              'CE_MONITOR_CHECK_INTERVAL_SECONDS': '1'},
                 }.items():
                     pod = apps[app]['spec']['template']['spec']
                     env = {e['name']: e.get('value') for e in pod['containers'][0]['env']}
                     self.assertEqual({key: env[key] for key in required}, required)
+                    self.assertEqual(env['CE_PROBE_INTERVAL_SECONDS'], '2')
+                    self.assertEqual(env['CE_PROBE_TIMEOUT_SECONDS'], '1')
+                    self.assertEqual(env['CE_OFFLINE_THRESHOLD_SECONDS'], '6')
                     self.assertIn('postgres:16-alpine', [c['image'] for c in pod['initContainers']])
                 self.assertNotIn('oxp-api', set(apps))
                 self.assertTrue({'ioc-analytics-api', 'norm', 'event-exporter'} <= apps.keys())

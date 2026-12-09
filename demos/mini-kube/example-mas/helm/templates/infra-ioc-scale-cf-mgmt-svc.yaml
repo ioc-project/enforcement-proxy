@@ -71,7 +71,7 @@ spec:
         - name: CE_PROBE_TIMEOUT_SECONDS
           value: {{ include "example.env" (dict "root" . "name" "CE_PROBE_TIMEOUT_SECONDS" "default" "1") | quote }}
         - name: CE_OFFLINE_THRESHOLD_SECONDS
-          value: {{ include "example.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "3") | quote }}
+          value: {{ include "example.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "6") | quote }}
         ports:
         - name: http
           containerPort: 9000

@@ -63,7 +63,7 @@ spec:
         - name: CE_PROBE_TIMEOUT_SECONDS
           value: {{ include "platform.env" (dict "root" . "name" "CE_PROBE_TIMEOUT_SECONDS" "default" "1") | quote }}
         - name: CE_OFFLINE_THRESHOLD_SECONDS
-          value: {{ include "platform.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "3") | quote }}
+          value: {{ include "platform.env" (dict "root" . "name" "CE_OFFLINE_THRESHOLD_SECONDS" "default" "6") | quote }}
         - name: CFN_NAME
           value: {{ include "platform.env" (dict "root" . "name" "CFN_NAME" "default" "platform") | quote }}
         ports:
