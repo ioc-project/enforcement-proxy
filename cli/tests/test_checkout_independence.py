@@ -85,6 +85,15 @@ print(json.dumps(response) if isinstance(response, dict) else response)
 
 
 class CheckoutIndependenceTest(unittest.TestCase):
+    def test_packaged_envoy_passes_response_settings_from_the_owner(self):
+        recipe = PROXY / 'deployments/compose/enforcement-proxy-runtime/compose.yaml'
+        env = yaml.safe_load(recipe.read_text())['services']['envoy']['environment']
+        for name, default in (('A2A_RESPONSE_ENABLED', 'false'),
+                              ('A2A_RESPONSE_HOLD_TIMEOUT', '5s'),
+                              ('A2A_RESPONSE_MAX_CONCURRENT', '32')):
+            with self.subTest(name=name):
+                self.assertEqual(env[name], '${' + name + ':-' + default + '}')
+
     def test_generic_up_uses_installed_resources_and_prebuilt_images(self):
         recipe = PROXY / 'deployments/compose/enforcement-proxy-runtime/compose.yaml'
         self.assertTrue(recipe.is_file())

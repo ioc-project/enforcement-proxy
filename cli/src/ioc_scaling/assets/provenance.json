@@ -36,7 +36,7 @@
     "platform/scripts/init-scope-clickhouse.sql": "d00f96397712abb95c1c69cbd2f9a91224e244721c0f51fe36bb5116f450f372",
     "platform/scripts/init-scope-rabbitmq.sh": "a144dbb928a3f9e2223dc3454ac63fb637b9f4ff58ae85ae8add2d766e17987a",
     "proxy/deployments/compose/enforcement-proxy-runtime/README.md": "5cbecac0daabc4ef48b6f307dede411ced246981b750acd0895f24a240dd9be4",
-    "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "783ea0cf8e6ea6b9fbb35b1d4a90dac9eda7aca9b38986dea82aea74a442e0e6",
+    "proxy/deployments/compose/enforcement-proxy-runtime/compose.yaml": "d243ada1126d14f621fa2ab9626c0acae285920db128042220c9c46a3ef5cbe6",
     "proxy/deployments/compose/enforcement-proxy-runtime/identities.yaml.sample": "cf40de2b8284968315e8f59a2a7b3b2dfc5ba4608135354af4c3da2a1e20ca4e",
     "proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample": "e65b0a89c6c45cb20607441f2ab9215b893a8d36f1c3e7570b5b675b6b16d534",
     "proxy/deployments/helm/ioc-enforcement-proxy/Chart.yaml": "d5e38992443158ff9e0c711a1fd6e49c2f161136bdfd1fc0675aa22ec4bd572f",
