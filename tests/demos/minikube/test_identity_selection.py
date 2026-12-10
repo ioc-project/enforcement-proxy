@@ -32,7 +32,7 @@ def driver():
 
 class IdentitySelectionTest(unittest.TestCase):
     def setUp(self):
-        import cli_runtime
+        from cli_runtime import runtime as cli_runtime
         # Installation migration is covered separately; these fixtures exercise
         # canonical artifact selection and its pre-existing ownership proofs.
         scope = patch.object(cli_runtime, 'check_ownership')

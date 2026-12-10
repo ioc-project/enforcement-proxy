@@ -7,7 +7,7 @@ from pathlib import Path
 
 import settings
 import json
-import cli_runtime
+from cli_runtime import runtime as cli_runtime
 
 DEMO = Path(__file__).resolve().parents[1]
 ROOT = DEMO.parents[2]

@@ -9,7 +9,7 @@ from pathlib import Path
 import time
 import yaml
 import identity
-import cli_runtime
+from cli_runtime import runtime as cli_runtime
 
 NAMESPACE='ioc-noa-demo'
 OPERATOR_NAMESPACE='ioc-noa-operator'

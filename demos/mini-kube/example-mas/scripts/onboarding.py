@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import quote
 import identity
 import json
-import cli_runtime
+from cli_runtime import runtime as cli_runtime
 
 DEMO = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(

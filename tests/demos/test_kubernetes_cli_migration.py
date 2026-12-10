@@ -29,7 +29,7 @@ def runtime(demo):
     spec = importlib.util.spec_from_file_location(demo.replace('-', '_') + '_cli', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module
+    return module.runtime
 
 
 @contextmanager

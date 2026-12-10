@@ -38,7 +38,7 @@ DEMO = Path(__file__).resolve().parents[1]
 SOURCE = "example-mas-identities"
 sys.path.append(str(ROOT / "scripts/lib"))
 import node_guard_transition
-import cli_runtime
+from cli_runtime import runtime as cli_runtime
 
 
 def obj(kind, name, namespace=NAMESPACE, **values):

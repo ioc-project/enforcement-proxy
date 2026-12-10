@@ -37,7 +37,7 @@ import cf_platform
 import protected
 import names
 import native_images
-import cli_runtime
+from cli_runtime import runtime as cli_runtime
 
 ENV = settings.environment()
 ADAPTER = ENV.get("DEMO_ADAPTER", "envoy")

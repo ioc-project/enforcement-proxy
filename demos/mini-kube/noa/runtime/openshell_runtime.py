@@ -172,7 +172,7 @@ def down(cluster, supplied, env):
     if source['data'].get('adapter') != 'openshell' or observed not in (expected, retired):
         raise ValueError('native down requires the exact current canonical owner')
     meta = source['metadata']
-    import cli_runtime
+    from cli_runtime import runtime as cli_runtime
     cli_runtime.down(cluster, source=source)
     deadline = time.monotonic() + 240
     while True:

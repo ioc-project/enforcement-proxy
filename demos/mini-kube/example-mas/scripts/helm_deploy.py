@@ -10,7 +10,7 @@ from copy import deepcopy
 import tempfile
 import re
 from pathlib import Path
-import cli_runtime
+from cli_runtime import runtime as cli_runtime
 
 ROOT = Path(__file__).resolve().parents[4]
 CHART = Path(__file__).resolve().parents[1] / "helm"
