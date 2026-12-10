@@ -196,6 +196,14 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 	}
 	disabled := false
 	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "agent"}, Spec: appsv1.DeploymentSpec{Paused: true, Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "agent"}}, Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "agent"}}, Spec: corev1.PodSpec{ServiceAccountName: "agent", Containers: []corev1.Container{{Name: "app", Image: "registry.invalid/qualification:unused", Env: []corev1.EnvVar{{Name: "OPENAI_BASE_URL", Value: "http://provider:8000/v1"}}, SecurityContext: &corev1.SecurityContext{AllowPrivilegeEscalation: &disabled, Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}}}}}}}
+	// Build the unrelated fixture before the operator injects runtime containers and volumes.
+	other := dep.DeepCopy()
+	other.ObjectMeta = metav1.ObjectMeta{Namespace: ns, Name: "unrelated"}
+	other.Spec.Template.Labels = map[string]string{"app": "unrelated"}
+	other.Spec.Selector.MatchLabels = map[string]string{"app": "unrelated"}
+	// The unrelated workload must not borrow the adopted app's protected
+	// runtime ServiceAccount; that would correctly suspend canonical admission.
+	other.Spec.Template.Spec.ServiceAccountName = ""
 	if err := admin.Create(ctx, &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "agent"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -293,18 +301,6 @@ func TestOperatorKubernetesLifecycle(t *testing.T) {
 	// Reconcile visits cannot identify the event that queued them: owned-resource
 	// changes and periodic requeues can arrive while unrelated events are tested.
 	// Check each event's production mapping against actual cached objects instead.
-	other := dep.DeepCopy()
-	other.ObjectMeta = metav1.ObjectMeta{Namespace: ns, Name: "unrelated"}
-	other.Spec.Template.Labels = map[string]string{"app": "unrelated"}
-	other.Spec.Selector.MatchLabels = map[string]string{"app": "unrelated"}
-	other.Spec.Template.Annotations = nil
-	other.Spec.Template.Spec.InitContainers = nil
-	other.Spec.Template.Spec.Volumes = nil
-	// The unrelated workload must not borrow the adopted app's protected
-	// runtime ServiceAccount; that would correctly suspend canonical admission.
-	other.Spec.Template.Spec.ServiceAccountName = ""
-	other.Spec.Template.Spec.DeprecatedServiceAccount = ""
-	other.Status = appsv1.DeploymentStatus{}
 	unrelated := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unrelated", Labels: map[string]string{"sidecar.istio.io/inject": "false"}}, Spec: corev1.PodSpec{SchedulerName: "qualification-no-scheduler", Containers: []corev1.Container{{Name: "unused", Image: "registry.invalid/qualification:unused"}}}}
 	unrelatedObjects := []client.Object{unrelated, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unrelated"}}, other}
 	for _, object := range unrelatedObjects {
