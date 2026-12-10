@@ -50,14 +50,15 @@ type ActivationGate interface {
 }
 
 type Config struct {
-	ResponseEnabled  bool
-	ResponsePolicy   *ResponsePolicy
-	ActiveSpanBridge bool
-	Routes           RouteTable
-	Mediation        mediation.Service
-	MaxBodyBytes     int
-	DecisionTimeout  time.Duration
-	ActivationGate   ActivationGate
+	ResponseEnabled    bool // A2A responses.
+	MCPResponseEnabled bool
+	ResponsePolicy     *ResponsePolicy
+	ActiveSpanBridge   bool
+	Routes             RouteTable
+	Mediation          mediation.Service
+	MaxBodyBytes       int
+	DecisionTimeout    time.Duration
+	ActivationGate     ActivationGate
 }
 
 type HTTPFilter struct {

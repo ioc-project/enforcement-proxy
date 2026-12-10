@@ -110,9 +110,9 @@ def runtime(env, adapter='envoy'):
                 'AUDIT_CAPTURE_MAX_BYTES': '65536',
                 'AUDIT_REDACT_PATTERNS': '[]', 'LOG_FORMAT': 'console',
                 'LOG_LEVEL': 'info', 'NO_COLOR': ''}
-    response = {"A2A_RESPONSE_ENABLED": "false"}
+    response = {key: "false" for key in ("A2A_RESPONSE_ENABLED", "MCP_RESPONSE_ENABLED")}
     if adapter == "envoy":
-        response["A2A_RESPONSE_ENABLED"] = str(env.get("A2A_RESPONSE_ENABLED") or "false")
+        response = {key: str(env.get(key) or default) for key, default in response.items()}
         for key in ("A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"):
             if env.get(key) not in (None, ""):
                 response[key] = str(env[key])

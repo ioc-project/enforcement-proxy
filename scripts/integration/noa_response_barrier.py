@@ -92,11 +92,18 @@ def check_informational_control(base):
 
 def pending(address, base, action, path):
     trace = uuid.uuid4().hex
-    control(base, '/arm?trace=' + trace + '&action=' + action)
+    protocol = 'mcp' if path.startswith('mcp-') else 'a2a'
+    control(base, '/arm?trace=' + trace + '&action=' + action + '&protocol=' + protocol)
     sock = socket.create_connection(address, timeout=6)
     try:
-        body = json.dumps({'message': {'messageId': trace, 'metadata': {'observe': {
-            'traceparent': '00-' + trace + '-1111111111111111-01', 'session_id': 'fixture-' + trace, 'event.id': 'sent-' + trace}}}})
+        traceparent = '00-' + trace + '-1111111111111111-01'
+        if protocol == 'mcp':
+            body = json.dumps({'jsonrpc': '2.0', 'id': trace, 'method': 'tools/call',
+                               'params': {'name': 'fixture', '_meta': {'traceparent': traceparent,
+                                          'session.id': 'fixture-' + trace, 'event.id': 'sent-' + trace}}})
+        else:
+            body = json.dumps({'message': {'messageId': trace, 'metadata': {'observe': {
+                'traceparent': traceparent, 'session_id': 'fixture-' + trace, 'event.id': 'sent-' + trace}}}})
         request = ('POST /' + path + ' HTTP/1.1\r\nHost: fixture\r\nContent-Type: application/json\r\n'
                    'Content-Length: ' + str(len(body)) + '\r\nConnection: close\r\n\r\n' + body)
         sock.sendall(request.encode())
@@ -143,7 +150,11 @@ def finish(trace, sock, base, action, path):
         body = response.read()
         assert response.status == (200 if action == 'allow' else 403), bytes(raw)
         if action == 'allow':
-            assert body == b'{"result":"body-secret"}', bytes(raw)
+            if path.startswith('mcp-'):
+                assert json.loads(body) == {'jsonrpc': '2.0', 'id': trace,
+                    'result': {'content': [{'type': 'text', 'text': 'body-secret'}]}}, bytes(raw)
+            else:
+                assert body == b'{"result":"body-secret"}', bytes(raw)
             assert response.getheader('X-Upstream-Secret') == 'header-secret', bytes(raw)
             assert response.getheader('X-Early-Secret') is None, bytes(raw)
         else:
@@ -165,7 +176,9 @@ def finish(trace, sock, base, action, path):
 
 def run_cases(address, base, evidence):
     for action, path in [('allow', 'data'), ('block', 'data'), ('timeout', 'data'),
-                         ('allow', 'early'), ('block', 'early')]:
+                         ('allow', 'early'), ('block', 'early'),
+                         ('allow', 'mcp-data'), ('block', 'mcp-data'), ('timeout', 'mcp-data'),
+                         ('allow', 'mcp-early'), ('block', 'mcp-early')]:
         trace, sock = pending(address, base, action, path)
         case = finish(trace, sock, base, action, path)
         evidence['cases'].append(case)
@@ -220,6 +233,11 @@ def main():
                        'destination_agent_id': 'worker', 'protocol': 'a2a', 'item_kind': 'l9_message',
                        'operating_model': 'hosted', 'activity_context': 'a2a_observe', 'allow_insecure_local': True,
                        'upstream_cluster': 'fixture'} for path in ('data', 'early')]
+            routes.extend({'path': '/' + path, 'mas_id': 'response-test', 'source_agent_id': 'caller',
+                           'destination_agent_id': 'mcp-server', 'protocol': 'mcp', 'item_kind': 'tool_call',
+                           'operating_model': 'hosted', 'activity_context': 'mcp_observe', 'allow_insecure_local': True,
+                           'upstream_cluster': 'fixture', 'jsonrpc_methods': ['tools/call']}
+                          for path in ('mcp-data', 'mcp-early'))
             (directory / 'profile.json').write_text(json.dumps({'mediation': {'inbound': {'routes': routes}, 'outbound': {'routes': []}}}))
             plugin = {'name': 'envoy.filters.http.golang', 'typed_config': {
                 '@type': 'type.googleapis.com/envoy.extensions.filters.http.golang.v3alpha.Config',
@@ -240,7 +258,7 @@ def main():
             environment = {'CF_ENFORCEMENT_ADDRESS': upstream + ':9003', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true',
                            'CF_ENFORCEMENT_TIMEOUT': '3s', 'AUDIT_QUEUE_CAPACITY': '256', 'AUDIT_RPC_TIMEOUT': '2s',
                            'AUDIT_CAPTURE_MAX_BYTES': '4096', 'AUDIT_REDACT_PATTERNS': '[]', 'MAX_MEDIATED_BODY_BYTES': '4096',
-                           'A2A_RESPONSE_ENABLED': 'true', 'A2A_RESPONSE_HOLD_TIMEOUT': '5s'}
+                           'A2A_RESPONSE_ENABLED': 'true', 'MCP_RESPONSE_ENABLED': 'true', 'A2A_RESPONSE_HOLD_TIMEOUT': '5s'}
             envoy = prefix + '-envoy'
             containers.append(envoy)
             docker('run', '-d', '--name', envoy, '--network', network, '--entrypoint', '/usr/local/bin/envoy',

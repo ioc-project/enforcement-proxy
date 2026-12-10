@@ -18,12 +18,19 @@ import (
 
 // ValidFilterChainsForRuntime qualifies the response profile selected by the
 // actual proxy runtime, independently of the operator process environment.
-func ValidFilterChainsForRuntime(raw []byte, binding string, inboundTLS bool, responseSetting string) bool {
-	if responseSetting == "" {
-		responseSetting = "false"
+func ValidFilterChainsForRuntime(raw []byte, binding string, inboundTLS bool, responseSettings ...string) bool {
+	responseEnabled := false
+	for _, setting := range responseSettings {
+		if setting == "" {
+			continue
+		}
+		enabled, err := strconv.ParseBool(setting)
+		if err != nil {
+			return false
+		}
+		responseEnabled = responseEnabled || enabled
 	}
-	responseEnabled, err := strconv.ParseBool(responseSetting)
-	return err == nil && validFilterChains(raw, binding, inboundTLS, responseEnabled)
+	return validFilterChains(raw, binding, inboundTLS, responseEnabled)
 }
 
 // ValidFilterChains conservatively requires informational suppression when no

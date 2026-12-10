@@ -34,6 +34,7 @@ services:
         condition: service_completed_successfully
     environment:
       A2A_RESPONSE_ENABLED: ${A2A_RESPONSE_ENABLED:-false}
+      MCP_RESPONSE_ENABLED: ${MCP_RESPONSE_ENABLED:-false}
       A2A_RESPONSE_HOLD_TIMEOUT: ${A2A_RESPONSE_HOLD_TIMEOUT:-5s}
       A2A_RESPONSE_MAX_CONCURRENT: ${A2A_RESPONSE_MAX_CONCURRENT:-32}
       CF_ENFORCEMENT_ADDRESS: ${CF_ENFORCEMENT_ADDRESS:?set the external CF address

@@ -23,6 +23,7 @@ import (
 type hold struct {
 	Ready        bool   `json:"ready"`
 	Action       string `json:"action"`
+	Protocol     string `json:"protocol"`
 	Released     bool   `json:"released"`
 	Pending      bool   `json:"pending"`
 	Canceled     bool   `json:"canceled"`
@@ -47,16 +48,20 @@ func (f *fixture) GetDisposition(ctx context.Context, r *cf.GetDispositionReques
 		f.mu.Unlock()
 		return nil, status.Error(codes.InvalidArgument, "unarmed activity")
 	}
-	if p.GetProtocol() != cf.InteractionProtocol_INTERACTION_PROTOCOL_A2A || p.GetSourceAgentId() != "caller" || p.GetDestinationId() != "worker" || p.GetDestinationAgentId() != p.GetDestinationId() {
+	protocol, destination, phase := cf.InteractionProtocol_INTERACTION_PROTOCOL_A2A, "worker", "a2a_response"
+	if h.Protocol == "mcp" {
+		protocol, destination, phase = cf.InteractionProtocol_INTERACTION_PROTOCOL_MCP, "mcp-server", ""
+	}
+	if p.GetProtocol() != protocol || p.GetSourceAgentId() != "caller" || p.GetDestinationId() != destination || p.GetDestinationAgentId() != p.GetDestinationId() {
 		f.mu.Unlock()
-		return nil, status.Error(codes.InvalidArgument, "expected A2A caller and callee in both phases")
+		return nil, status.Error(codes.InvalidArgument, "unexpected protocol or endpoints")
 	}
 	if p.GetDirection() == cf.Direction_DIRECTION_REQUEST {
 		h.RequestSpan = p.GetSpanId()
 		f.mu.Unlock()
 		return &cf.GetDispositionResponse{Action: cf.GetDispositionResponse_ACTION_ALLOW}, nil
 	}
-	if p.GetDirection() != cf.Direction_DIRECTION_RESPONSE || h.RequestSpan == "" || p.GetSpanId() != h.RequestSpan || r.Extra["ioc.enforcement.phase"] != "a2a_response" || r.Extra["ioc.observe.message_id"] != p.GetTraceId() || r.Extra["ioc.observe.event_id"] != "sent-"+p.GetTraceId() {
+	if p.GetDirection() != cf.Direction_DIRECTION_RESPONSE || h.RequestSpan == "" || p.GetSpanId() != h.RequestSpan || r.Extra["ioc.enforcement.phase"] != phase || r.Extra["ioc.observe.message_id"] != p.GetTraceId() || r.Extra["ioc.observe.event_id"] != "sent-"+p.GetTraceId() {
 		f.mu.Unlock()
 		return nil, status.Error(codes.InvalidArgument, "response did not retain SDK references, and response direction")
 	}
@@ -101,7 +106,12 @@ func (f *fixture) control(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid or reused activity", 400)
 			return
 		}
-		f.holds[trace] = &hold{Action: action, done: make(chan struct{})}
+		protocol := r.URL.Query().Get("protocol")
+		if protocol != "a2a" && protocol != "mcp" {
+			http.Error(w, "invalid protocol", 400)
+			return
+		}
+		f.holds[trace] = &hold{Action: action, Protocol: protocol, done: make(chan struct{})}
 		w.WriteHeader(204)
 		return
 	}
@@ -126,12 +136,26 @@ func (f *fixture) control(w http.ResponseWriter, r *http.Request) {
 
 func upstream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Upstream-Secret", "header-secret")
-	if r.URL.Path == "/early" {
+	if r.URL.Path == "/early" || r.URL.Path == "/mcp-early" {
 		w.Header().Set("X-Early-Secret", "early-secret")
 		w.WriteHeader(http.StatusEarlyHints)
 		w.Header().Del("X-Early-Secret")
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if r.URL.Path == "/mcp-data" || r.URL.Path == "/mcp-early" {
+		var call struct {
+			ID string `json:"id"`
+		}
+		if json.NewDecoder(r.Body).Decode(&call) != nil || call.ID == "" {
+			http.Error(w, "invalid MCP fixture request", 400)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"jsonrpc": "2.0", "id": call.ID,
+			"result": map[string]any{"content": []map[string]string{{"type": "text", "text": "body-secret"}}},
+		})
+		return
+	}
 	_, _ = fmt.Fprint(w, `{"result":"body-secret"}`)
 }
 
@@ -153,6 +177,8 @@ func main() {
 	}
 	mux.HandleFunc("/data", upstream)
 	mux.HandleFunc("/early", upstream)
+	mux.HandleFunc("/mcp-data", upstream)
+	mux.HandleFunc("/mcp-early", upstream)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }

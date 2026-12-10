@@ -5,8 +5,10 @@ package probe
 
 import (
 	"fmt"
-	corev1 "k8s.io/api/core/v1"
 	"strconv"
+
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
+	corev1 "k8s.io/api/core/v1"
 )
 
 // ProxyResponseSetting reads the actual admitted proxy's immutable runtime
@@ -25,23 +27,35 @@ func ProxyResponseSetting(pod corev1.Pod) (string, error) {
 	if proxy == nil {
 		return "", fmt.Errorf("missing injected proxy")
 	}
-	setting, found := "", false
+	settings := make(map[string]string, 2)
+	enabled := false
 	for _, variable := range proxy.Env {
-		if variable.Name != "A2A_RESPONSE_ENABLED" {
+		if variable.Name != runtimeconfig.EnvA2AResponseEnabled && variable.Name != runtimeconfig.EnvMCPResponseEnabled {
 			continue
 		}
-		if found || variable.ValueFrom != nil {
-			return "", fmt.Errorf("response setting must be one immutable literal")
+		if _, found := settings[variable.Name]; found || variable.ValueFrom != nil {
+			return "", fmt.Errorf("%s must be one immutable literal", variable.Name)
 		}
-		found, setting = true, variable.Value
-	}
-	if !found && len(proxy.EnvFrom) != 0 {
-		return "", fmt.Errorf("response setting cannot be resolved from envFrom")
-	}
-	if setting != "" {
-		if _, err := strconv.ParseBool(setting); err != nil {
-			return "", fmt.Errorf("invalid proxy response setting")
+		settings[variable.Name] = variable.Value
+		if variable.Value == "" {
+			continue
 		}
+		value, err := strconv.ParseBool(variable.Value)
+		if err != nil {
+			return "", fmt.Errorf("invalid proxy setting %s", variable.Name)
+		}
+		enabled = enabled || value
 	}
-	return setting, nil
+	if enabled {
+		return "true", nil
+	}
+	// A known enabled gate already requires the fence. Without one, a
+	// missing literal could let an envFrom source enable an unqualified gate.
+	if len(proxy.EnvFrom) != 0 && len(settings) != 2 {
+		return "", fmt.Errorf("proxy response settings cannot be resolved from envFrom")
+	}
+	if settings[runtimeconfig.EnvA2AResponseEnabled] != "" || settings[runtimeconfig.EnvMCPResponseEnabled] != "" {
+		return "false", nil
+	}
+	return "", nil
 }

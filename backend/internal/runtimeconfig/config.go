@@ -16,8 +16,14 @@ import (
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
+const (
+	EnvA2AResponseEnabled = "A2A_RESPONSE_ENABLED"
+	EnvMCPResponseEnabled = "MCP_RESPONSE_ENABLED"
+)
+
 type Config struct {
 	A2AResponseEnabled    bool
+	MCPResponseEnabled    bool
 	ResponseHoldTimeout   time.Duration
 	ResponseMaxConcurrent int
 	CF                    cf.Config
@@ -29,12 +35,16 @@ type Config struct {
 }
 
 func FromEnv(getenv func(string) string) (Config, error) {
-	responseEnabled, err := strconv.ParseBool(defaultValue(getenv("A2A_RESPONSE_ENABLED"), "false"))
+	a2aResponseEnabled, err := strconv.ParseBool(defaultValue(getenv(EnvA2AResponseEnabled), "false"))
 	if err != nil {
-		return Config{}, fmt.Errorf("invalid A2A_RESPONSE_ENABLED")
+		return Config{}, fmt.Errorf("invalid %s", EnvA2AResponseEnabled)
+	}
+	mcpResponseEnabled, err := strconv.ParseBool(defaultValue(getenv(EnvMCPResponseEnabled), "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid %s", EnvMCPResponseEnabled)
 	}
 	responseHold, responseConcurrent := 5*time.Second, 32
-	if responseEnabled {
+	if a2aResponseEnabled || mcpResponseEnabled {
 		responseHold, err = time.ParseDuration(defaultValue(getenv("A2A_RESPONSE_HOLD_TIMEOUT"), "5s"))
 		if err != nil || responseHold <= 0 {
 			return Config{}, fmt.Errorf("A2A_RESPONSE_HOLD_TIMEOUT must be positive")
@@ -67,7 +77,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{A2AResponseEnabled: responseEnabled, ResponseHoldTimeout: responseHold, ResponseMaxConcurrent: responseConcurrent, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
+	return Config{A2AResponseEnabled: a2aResponseEnabled, MCPResponseEnabled: mcpResponseEnabled, ResponseHoldTimeout: responseHold, ResponseMaxConcurrent: responseConcurrent, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

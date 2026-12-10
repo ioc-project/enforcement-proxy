@@ -257,7 +257,8 @@ def context(owner, adapter, selected=None, *, require_identity=True):
             else "linux/amd64"
         ),
     }
-    settings["A2A_RESPONSE_ENABLED"] = (values.get("A2A_RESPONSE_ENABLED") or "false") if adapter == "envoy" else "false"
+    for key in ("A2A_RESPONSE_ENABLED", "MCP_RESPONSE_ENABLED"):
+        settings[key] = (values.get(key) or "false") if adapter == "envoy" else "false"
     if adapter == "openshell":
         native = module("example_native_installation", DEMO / "openshell/setup.py")
         settings.update(native.installation_settings(values, DEMO / ".local/openshell"))
