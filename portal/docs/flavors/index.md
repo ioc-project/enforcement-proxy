@@ -19,7 +19,6 @@ traffic coverage still depend on the adapter.
 | **Destination identity** | Envoy's resolved upstream cluster | Exact method, scheme, host, port and path selector |
 | **Denial** | Envoy local `403` | OpenShell's platform-owned request denial |
 | **Install** | Helm chart (controller) or the Compose runtime; `adapter=envoy` | Helm `openshell.enabled` or the Compose runtime; `adapter=openshell` |
-| **Status** | December release scope | December release scope; experimental adapter |
 | **Not covered** | Opaque TLS, unmatched routes, unmediated ingress | HTTP/2/3, gRPC/SLIM, WebSocket frames, `tls: skip`, opaque TLS, browser ingress |
 
 ## Which one should I use?
@@ -33,10 +32,3 @@ Both need the same CF/CFN endpoint and canonical identities, so a MAS can switch
 without changing its MAS, member or MCP IDs. The
 [NOA qualification harness](../quickstart/noa.md#qualify-an-adapter) exercises both;
 the CF introductory sample uses Envoy.
-
-## Other adapters
-
-| Adapter | State |
-|---|---|
-| Cilium, in-process SDK | Deferred targets with no implementation |
-| eBPF | Not a mediation adapter; the NOA demo uses a scoped MCP ingress packet guard |
