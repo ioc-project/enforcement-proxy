@@ -64,6 +64,33 @@ class ResourceTest(unittest.TestCase):
             prepare_ce(config, identity)
             self.assertNotEqual(generation(), before)
 
+    def test_managed_ce_endpoint_for_current_and_legacy_images(self):
+        (self.root / 'policy.json').write_text('{"rules": []}')
+        identity = {'mas_id': 'mas-1'}
+        for infra in ('docker-compose', 'kubernetes'):
+            data = {'name': 'travel', 'infra': infra, 'kubernetes': {'namespace': 'agents'},
+                    'ce': {'mode': 'managed', 'image': 'ce:v1', 'address': 'travel-ce:18001',
+                           'health_url': 'http://travel-ce:18000/healthz', 'policy_file': 'policy.json'},
+                    'platform': {'mode': 'external', 'cfn_url': 'http://cfn:9002', 'oxp_url': 'http://oxp:8000'}}
+            config = Config(self.root / 'setup.yaml', data)
+            path = config.state / ('ce-compose.yaml' if infra == 'docker-compose' else 'ce-kubernetes.yaml')
+            for overrides, endpoint in (
+                ({}, 'http://oxp:8000'),
+                ({'OXP_API_URL': 'http://old'}, 'http://old'),
+                ({'SCOPE_API_URL': 'http://new', 'OXP_API_URL': 'http://old'}, 'http://new'),
+            ):
+                with self.subTest(infra=infra, overrides=overrides):
+                    data['ce']['environment'] = overrides
+                    prepare_ce(config, identity)
+                    resources = list(yaml.safe_load_all(path.read_text()))
+                    if infra == 'docker-compose':
+                        env = resources[0]['services']['travel-ce']['environment']
+                    else:
+                        pod = next(r for r in resources if r['kind'] == 'Deployment')['spec']['template']['spec']
+                        env = {v['name']: v['value'] for v in pod['containers'][0]['env']}
+                    self.assertEqual(env['SCOPE_API_URL'], endpoint)
+                    self.assertEqual(env['OXP_API_URL'], endpoint)
+
     @unittest.skipUnless(shutil.which('helm') or Path('/opt/homebrew/bin/helm').exists(), 'Helm is not installed')
     def test_kubernetes_proxy_chart_renders_envoy_with_exact_ids(self):
         helm = shutil.which('helm') or '/opt/homebrew/bin/helm'

@@ -32,7 +32,8 @@ def environment(path=None, environ=None):
     owner = Path(path or shell.get("EXAMPLE_K8S_ENV") or DEMO / "config/.env").resolve()
     result = load([owner])
     result.update(
-        {key: value for key, value in shell.items() if value or key not in result}
+        {key: value for key, value in shell.items()
+         if value or key not in result or key == "SCOPE_API_URL"}
     )
     result["_enforcement_files"] = [str(owner)]
     result["_enforcement_shell"] = shell | {"PYTHON": sys.executable}
@@ -84,7 +85,13 @@ def runtime(env, adapter="envoy"):
         "LOG_LEVEL": "info",
         "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
     }
-    return {key: str(env.get(key) or value) for key, value in defaults.items()} | {
+    response = {"A2A_RESPONSE_ENABLED": "false"}
+    if adapter == "envoy":
+        response["A2A_RESPONSE_ENABLED"] = str(env.get("A2A_RESPONSE_ENABLED") or "false")
+        for key in ("A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"):
+            if env.get(key) not in (None, ""):
+                response[key] = str(env[key])
+    return response | {key: str(env.get(key) or value) for key, value in defaults.items()} | {
         "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc.ioc-example-mas-demo.svc.cluster.local:9003",
         "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
     }

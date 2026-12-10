@@ -6,6 +6,7 @@ package qualification
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -15,7 +16,23 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
+// ValidFilterChainsForRuntime qualifies the response profile selected by the
+// actual proxy runtime, independently of the operator process environment.
+func ValidFilterChainsForRuntime(raw []byte, binding string, inboundTLS bool, responseSetting string) bool {
+	if responseSetting == "" {
+		responseSetting = "false"
+	}
+	responseEnabled, err := strconv.ParseBool(responseSetting)
+	return err == nil && validFilterChains(raw, binding, inboundTLS, responseEnabled)
+}
+
+// ValidFilterChains conservatively requires informational suppression when no
+// generation-bound runtime setting is supplied by the caller.
 func ValidFilterChains(raw []byte, binding string, inboundTLS ...bool) bool {
+	return validFilterChains(raw, binding, len(inboundTLS) == 0 || inboundTLS[0], true)
+}
+
+func validFilterChains(raw []byte, binding string, inboundTLS, responseEnabled bool) bool {
 	var root interface{}
 	if json.Unmarshal(raw, &root) != nil {
 		return false
@@ -38,7 +55,7 @@ func ValidFilterChains(raw []byte, binding string, inboundTLS ...bool) bool {
 				if v["disableStatefulSessionResumption"] == true {
 					stateful = true
 				}
-				if (len(inboundTLS) == 0 || inboundTLS[0]) && (!stateless || !stateful) {
+				if inboundTLS && (!stateless || !stateful) {
 					valid = false
 				}
 			}
@@ -124,6 +141,14 @@ func ValidFilterChains(raw []byte, binding string, inboundTLS ...bool) bool {
 						}
 					}
 					if goIndex >= 0 {
+						// The Go filter's encode1xxHeaders callback does not enter Go.
+						// Omitted is Envoy's false default (admin dumps omit it).
+						// Check both protobuf JSON spellings, even when both occur.
+						for _, key := range []string{"proxy_100_continue", "proxy100Continue"} {
+							if value, present := v[key]; responseEnabled && present && value != false {
+								valid = false
+							}
+						}
 						if localRequired && (localIndex < 0 || localIndex >= goIndex) {
 							valid = false
 						}

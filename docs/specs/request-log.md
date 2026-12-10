@@ -94,6 +94,18 @@ and an allow or unspecified disposition. An `allowed` record requires attempted/
 An arbitrary degradation reason cannot turn a returned allow into an accepted local-stop record.
 Authorization and response-observation variants have the separate semantics below.
 
+The opt-in Envoy A2A JSON gate adds a second **final mediation** record for proposed
+response delivery ([ADR 0052](../decisions/0052-envoy-a2a-json-response-delivery.md)).
+It retains the initiating caller, callee, SDK trace and span. The delivery record has its own audit ID and carries RESPONSE.
+`boundary_evidence.phase=response_delivery` and `upstream_semantics=response_delivery`
+make the invocation meaning explicit: BLOCK is `not_called`, and an encoder ALLOW is
+`attempted`, without claiming the receiving agent consumed the content. The original
+request record separately retains the actual specialist's invocation/completion.
+`request_audit_record_id`, `request_span_id` and `request_upstream_invocation` in boundary
+evidence link that execution to the held delivery. A blocked delivery must not overwrite
+the original completed execution or encode the invalid combination BLOCK + completed.
+No new CFN record variant or field is required.
+
 Example semantic records (abbreviated domain values, not literal protobuf JSON):
 
 ```json

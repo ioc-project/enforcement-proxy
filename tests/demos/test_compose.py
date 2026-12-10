@@ -71,6 +71,14 @@ class DemoComposeTest(unittest.TestCase):
     def render_noa_profile(self, adapter, overrides=None):
         return self.render_noa(adapter, overrides)["services"]
 
+    def test_ce_preserves_an_explicitly_empty_scope_endpoint(self):
+        for legacy in ({}, {"OXP_API_URL": "http://old"}):
+            with self.subTest(legacy=legacy):
+                services = self.render_noa_profile("envoy", {**legacy, "SCOPE_API_URL": ""})
+                ce = services["ioc-scale-cf-demo-ce"]["environment"]
+                self.assertEqual(ce["SCOPE_API_URL"], "")
+                self.assertEqual(ce["OXP_API_URL"], "")
+
     def test_native_files_use_one_public_component_recipe(self):
         for adapter, gateway in (("envoy", "envoy"), ("openshell", "openshell-middleware")):
             with self.subTest(adapter=adapter):
@@ -100,6 +108,9 @@ class DemoComposeTest(unittest.TestCase):
             with self.subTest(adapter=adapter):
                 config = self.render_noa(adapter, cf_compose=fixture / 'compose.yaml', cf_env=fixture / 'env.sample')
                 services = config['services']
+                ce = services['ioc-scale-cf-demo-ce']['environment']
+                self.assertEqual(ce['SCOPE_API_URL'], 'http://ioc-analytics-api:8000')
+                self.assertEqual(ce['OXP_API_URL'], ce['SCOPE_API_URL'])
                 self.assertNotIn('oxp-api', set(services))
                 self.assertIn('/scope-cognition-fabric-ioc-analytics-api:', services['ioc-analytics-api']['image'])
                 self.assertIn('/scope-norm-worker:', services['norm']['image'])
@@ -260,17 +271,24 @@ class DemoComposeTest(unittest.TestCase):
         compose = cf / "deploy/docker-compose.yml" if (cf / "deploy/docker-compose.yml").is_file() else cf / "docker-compose.yml"
         if not compose.is_file() or not (cf / ".env.example").is_file():
             self.skipTest("CF checkout required for actual native stack rendering")
-        model = self.render_noa("envoy", cf_compose=compose, cf_env=cf / ".env.example")
+        model = self.render_noa("envoy", {"SCOPE_API_URL": "http://external:8000",
+                                         "OXP_API_URL": "http://ignored:8000"},
+                                cf_compose=compose, cf_env=cf / ".env.example")
         self.assertIn("ioc-scale-db", model["services"])
         self.assertIn("ioc_scale_db_data", model["volumes"])
         self.assertNotIn("postgres", model["services"])
         ce = model["services"]["ioc-scale-cf-demo-ce"]
         self.assertEqual(ce["environment"]["CE_NAME"], "noa-demo-ce")
+        self.assertEqual(ce["environment"]["SCOPE_API_URL"], "http://external:8000")
+        self.assertEqual(ce["environment"]["OXP_API_URL"], ce["environment"]["SCOPE_API_URL"])
         bootstrap = json.loads((ROOT / "demos/docker-compose/noa/config/bootstrap.json").read_text())
         self.assertEqual(bootstrap["ce_address"], ce["environment"]["ADVERTISED_GRPC_ADDRESS"])
 
 
 def demo_ce_image():
+    # Qualify an unpublished paired CE change without retagging published images.
+    if image := os.environ.get("DEMO_CE_TEST_IMAGE"):
+        return image
     # Standalone image check: use the published default or explicit shell settings.
     # Launcher tests cover the .env precedence; do not parse implementation text for a tag.
     registry = os.environ.get("CF_REGISTRY") or "ghcr.io/ioc-project"
@@ -338,6 +356,7 @@ class ConfigLoadsInDemoCETest(unittest.TestCase):
             run = docker("run", "-d", "--name", name, "-v", f"{CONFIG}:/etc/demo-ce/config.json:ro",
                          "-e", "CFN_URL=http://127.0.0.1:1", "-e", "CE_MAS_FILE=/tmp/mas-id",
                          "-e", "CE_CONFIG_FILE=/etc/demo-ce/config.json", "-e", "LOG_FORMAT=json",
+                         "-e", "SCOPE_API_URL=http://127.0.0.1:1",
                          "-e", "OXP_API_URL=http://127.0.0.1:1", image)
             self.assertEqual(run.returncode, 0, run.stderr)
             for _ in range(30):

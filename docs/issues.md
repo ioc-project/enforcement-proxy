@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-04T08:38:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-10T08:22:18Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -63,10 +63,12 @@ This is local exported work state, not live remote state or runtime verification
 | `k1t` | DECISION: the mediation adapter is the only per-flavor component, and the SLIM one is the AgentBridge | closed | P1 | jdiaconu | — |
 | `k3ds` | Import the SHADi host cache in its own native build step | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `kwak` | Scope Kubernetes leader election to installation identity | closed | P1 | copasseron | — |
+| `lotg` | Migrate or disable legacy response-gate demo defaults after SDK output transition | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lqyw.10` | Recover SHADi Pods after lost credential installation acknowledgement | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `lvt1` | Remove deleted Go identity shim from NOA Minikube native build | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `m75b` | Allow main cold native adapter build to finish | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `nhg` | Fix CFN registration and audit database bootstrap for demos | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `noav` | Fence informational responses before enabling the A2A response gate | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `o8o7` | Publish qualified native OCI images without QEMU rebuilds | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `pvoc` | Persist the final policy-ce decision after content evaluation | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qe6h` | Select host identity CLI in SHADi protocol fixture | closed | P1 | Rafael Silva (rafaelsi) | — |
@@ -77,6 +79,7 @@ This is local exported work state, not live remote state or runtime verification
 | `sm8v.3` | Bind CLI receipts to actual Docker engine identity | closed | P1 | copasseron | — |
 | `sm8v.4` | Promote the exact qualified run image digests | closed | P1 | copasseron | — |
 | `ukb` | Verify remaining CI integration coverage and document fork limitations | closed | P1 | rafaelsi | — |
+| `uoan` | Qualify Sample response gates and accept disabled IPv6 metadata | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `vw0c` | Resolve current Dependabot vulnerability alerts across main manifests | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `w694` | Report applied SHADi outcomes and fix isolated NOA delegation failures | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `x3h` | DISAGREEMENT: should the proxy ever decide, or only apply? | closed | P1 | jdiaconu | 2026-09-04 |
@@ -97,8 +100,10 @@ This is local exported work state, not live remote state or runtime verification
 | `bnm1` | Investigate NOA positive-flow failures: LLM502 and sensitive tool-result match | closed | P2 | — | — |
 | `e9qj` | Correct recovered SHADi audit status and obsolete Minikube backend documentation | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `fd0o` | Align generated Compose TLS with strict peer-binding resumption requirements | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `g9x5` | Restore the six-second CE offline threshold in managed deployments | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `goak.4` | NOA UI: refresh API DNS after same-profile image recreation | closed | P2 | rafaelsi | — |
 | `gql` | DECISION: mediate inside AGNTCY's agentbridge as a second AgentBridge mode? | closed | P2 | jdiaconu | — |
+| `imz3` | Preserve literal SDK agent output when decoding its serialization wrapper | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
 | `n6yr` | NOA demo bootstrap registers the MAS agents in the CFN | closed | P2 | — | — |

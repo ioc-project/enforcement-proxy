@@ -5,6 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS Minikube validation
 
+**Response authorization update — 2026-12-03:** the response gate now defaults
+to disabled while this profile retains its legacy response policies. The dated
+response campaign below does not qualify SDK `agent.output` authorization. See
+the [current configuration](README.md) and
+[review fixes](../../../docs/validation/a2a-response-final-review.md#fixes--2026-12-03).
+
 **Deployment migration note — 2026-11-26:** dated OXP runs below preserve the
 versions and worker topology exercised at the time. The CF #139/SCOPE defaults
 now use `ioc-analytics-api`, normalization only and the event exporter. Retired
@@ -76,6 +82,10 @@ The profile was stopped after the campaign to run Docker Compose separately.
 Its PVCs, CFN/OXP data, provisioning receipt and protected inputs were retained.
 The NOA profile was also preserved. Generated identities, private environments,
 receipts and live evidence remain ignored and are excluded from the PR.
+
+## Envoy request and JSON response gates — 2026-11-27
+
+The November run used the historical ADR 0052 profile. The [response qualification record](../../../docs/validation/noa-sdk-agent-output.md#historical-campaigns) identifies the artifact and scope.
 
 ## OSS readiness integration campaign - 2026-11-30
 

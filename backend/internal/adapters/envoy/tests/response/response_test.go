@@ -55,10 +55,10 @@ func TestResponseBodyMarksAllowedAuditCompleted(t *testing.T) {
 	if got := <-cb.Result; got != 0 {
 		t.Fatalf("reply=%d", got)
 	}
-	if got := f.EncodeHeaders(false); got != envoy.Continue {
+	if got := f.EncodeHeaders(nil, false); got != envoy.Continue {
 		t.Fatalf("status=%v", got)
 	}
-	if got := f.EncodeData(true); got != envoy.Continue {
+	if got := f.EncodeData(nil, true); got != envoy.Continue {
 		t.Fatalf("status=%v", got)
 	}
 	f.CompleteUpstreamResponse()
@@ -76,7 +76,7 @@ func TestResponseTrailersMarkAllowedAuditCompleted(t *testing.T) {
 	if f.DecodeHeaders(support.Headers{":path": "/v1/chat"}, true) != envoy.Running || <-cb.Result != 0 {
 		t.Fatal("allow mediation did not continue")
 	}
-	f.EncodeHeaders(false)
+	f.EncodeHeaders(nil, false)
 	f.EncodeTrailers()
 	f.CompleteUpstreamResponse()
 	audit.Mu.Lock()
@@ -95,7 +95,7 @@ func TestLocalResponseAfterAllowKeepsAuditAttempted(t *testing.T) {
 	}
 	// Envoy encodes router-generated errors through this callback too. The
 	// transport-neutral filter must not treat that as an upstream response.
-	f.EncodeHeaders(true)
+	f.EncodeHeaders(nil, true)
 	f.OnStreamComplete()
 	audit.Mu.Lock()
 	defer audit.Mu.Unlock()

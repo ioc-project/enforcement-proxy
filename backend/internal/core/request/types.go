@@ -6,6 +6,14 @@ package request
 
 import "time"
 
+// Direction retains the numeric CF wire classification, including optional presence.
+type Direction int32
+
+const (
+	DirectionRequest  Direction = 1
+	DirectionResponse Direction = 2
+)
+
 type Action string
 
 // ActionModify and ActionInject remain explicit so a future CF enum expansion
@@ -90,6 +98,8 @@ type Record struct {
 	MASID              string
 	SourceAgentID      string
 	DestinationAgentID string
+	DestinationID      *string
+	Direction          *Direction
 	Protocol           string
 	Route              string
 	ItemKind           string

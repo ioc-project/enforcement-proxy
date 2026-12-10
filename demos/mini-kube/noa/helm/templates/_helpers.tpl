@@ -61,6 +61,6 @@ SPDX-License-Identifier: Apache-2.0
 {{- $suffixes := dict "noa" "api" "noa-moderator" "moderator" "noa-schedule-agent" "schedule-agent" "noa-itinerary-agent" "itinerary-agent" "noa-concierge-agent" "concierge-agent" "noa-mcp" "mcp" "noa-ui" "ui" "event-exporter" "event-exporter" -}}
 {{- $prefix := .root.Values.deploymentPrefix -}}
 {{- if or (gt (len $prefix) 27) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $prefix)) -}}{{ fail "deploymentPrefix must be a lowercase DNS label of 1 to 27 characters" }}{{- end -}}
-{{- $platform := dict "rabbitmq" "rabbitmq" "ioc-analytics-api" "scope-api" "redis" "redis" "neo4j" "neo4j" "clickhouse-server" "clickhouse" "otel-collector" "otel-collector" "norm" "norm" -}}
+{{- $platform := dict "rabbitmq" "rabbitmq" "ioc-analytics-api" "scope-api" "neo4j" "neo4j" "clickhouse-server" "clickhouse" "otel-collector" "otel-collector" "norm" "norm" -}}
 {{- if eq .name "ioc-analytics-api" -}}ioc-scale-scope-api{{- else if hasKey $platform .name -}}{{ printf "ioc-scale-oxp-%s" (index $platform .name) }}{{- else if hasKey $suffixes .name -}}{{ printf "%s-%s" $prefix (index $suffixes .name) }}{{- else -}}{{ .name }}{{- end -}}
 {{- end -}}

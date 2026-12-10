@@ -61,3 +61,22 @@ func TestOpenShellAdapterIsHTTPOnly(t *testing.T) {
 		t.Fatal("OpenShell cannot claim non-HTTP mediation")
 	}
 }
+
+func TestResponsePhaseRequiresCompleteSDKReferences(t *testing.T) {
+	extra := map[string]string{cfenforcement.KeyTransport: "http", cfenforcement.KeyItemKind: "l9_message", cfenforcement.KeyEnforcementPhase: "a2a_response", cfenforcement.KeyObserveSessionID: "session", cfenforcement.KeyObserveEventID: "sent", cfenforcement.KeyObserveMessageID: "message"}
+	if _, err := cfenforcement.ValidateExtra(extra); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{cfenforcement.KeyObserveSessionID, cfenforcement.KeyObserveEventID, cfenforcement.KeyObserveMessageID} {
+		old := extra[key]
+		delete(extra, key)
+		if _, err := cfenforcement.ValidateExtra(extra); err == nil {
+			t.Fatalf("missing %s accepted", key)
+		}
+		extra[key] = old
+	}
+	extra[cfenforcement.KeyEnforcementPhase] = "request"
+	if _, err := cfenforcement.ValidateExtra(extra); err == nil {
+		t.Fatal("unregistered phase accepted")
+	}
+}

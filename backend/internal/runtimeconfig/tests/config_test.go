@@ -81,6 +81,14 @@ func TestCaptureCannotExceedPublishedCFNBound(t *testing.T) {
 	}
 }
 
+func TestA2AResponseGateDoesNotRequirePublisher(t *testing.T) {
+	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100", "AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]", "A2A_RESPONSE_ENABLED": "true"}
+	cfg, err := runtimeconfig.FromEnv(func(k string) string { return env[k] })
+	if err != nil || !cfg.A2AResponseEnabled {
+		t.Fatalf("reference-only response gate must work without publisher: %+v %v", cfg, err)
+	}
+}
+
 func TestConnectionSettingsDoNotConsumeCaptureConfiguration(t *testing.T) {
 	env := map[string]string{
 		"CF_ENFORCEMENT_ADDRESS":  "cf.example:443",
@@ -128,5 +136,22 @@ func TestFullLoaderRetainsCaptureRequirementsAndErrorContext(t *testing.T) {
 				t.Fatalf("missing setting or error context for %s: %v", key, err)
 			}
 		})
+	}
+}
+
+func TestResponseBudgetsAreIndependentOfBoundaryPublication(t *testing.T) {
+	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100", "AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]", "A2A_RESPONSE_ENABLED": "true", "A2A_RESPONSE_HOLD_TIMEOUT": "17s", "A2A_RESPONSE_MAX_CONCURRENT": "3"}
+	get := func(k string) string { return env[k] }
+	cfg, err := runtimeconfig.FromEnv(get)
+	if err != nil || cfg.ResponseHoldTimeout != 17*time.Second || cfg.ResponseMaxConcurrent != 3 {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	for _, key := range []string{"A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"} {
+		old := env[key]
+		env[key] = "0"
+		if _, err := runtimeconfig.FromEnv(get); err == nil {
+			t.Fatalf("invalid %s accepted", key)
+		}
+		env[key] = old
 	}
 }

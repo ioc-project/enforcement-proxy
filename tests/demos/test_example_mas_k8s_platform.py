@@ -70,7 +70,7 @@ class PlatformRenderTest(unittest.TestCase):
         required = {'ioc-scale-db', 'ioc-scale-cf-mgmt-svc', 'ioc-scale-cfn-svc',
                     'ioc-scale-cf-demo-ce', 'ioc-scale-cf-mgmt-plane-ui',
                     'ioc-scale-scope-api', 'ioc-scale-oxp-clickhouse', 'ioc-scale-oxp-neo4j',
-                    'ioc-scale-oxp-redis', 'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-otel-collector',
+                    'ioc-scale-oxp-rabbitmq', 'ioc-scale-oxp-otel-collector',
                     'ioc-scale-demo-example-mas-event-exporter'}
         required.update('ioc-scale-oxp-' + worker for worker in platform.WORKERS)
         self.assertTrue(required <= self.deployments.keys())

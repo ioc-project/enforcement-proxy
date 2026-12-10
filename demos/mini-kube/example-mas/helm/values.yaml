@@ -35,9 +35,6 @@ images:
     repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cfn-svc
     tag: ${CFN_SVC_TAG:-latest}
   oxp: ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:latest
-  redis:
-    repository: redis
-    tag: ${REDIS_TAG:-7-alpine}
   neo4j:
     repository: neo4j
     tag: ${NEO4J_TAG:-latest}
@@ -49,7 +46,7 @@ images:
     tag: ${OTEL_COLLECTOR_TAG:-0.121.0}
   postgres:
     repository: postgres
-    tag: 17-alpine
+    tag: 16-alpine
   demo-ce:
     repository: ${CF_REGISTRY:-ghcr.io/ioc-project}/ioc-scale-cf-demo-ce/demo-ce
     tag: ${CF_DEMO_CE_TAG:-latest}

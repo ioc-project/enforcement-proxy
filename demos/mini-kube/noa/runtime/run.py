@@ -183,7 +183,25 @@ def build_binaries(directory):
     print("Linux artifacts ready:", directory, flush=True)
 
 
+CONTAINERD_REQUIRED = ("native NOA requires containerd for protected Pod identity; select a separate "
+                       "ioc-noa-* profile with NOA_K8S_PROFILE; existing profiles are not migrated or deleted")
+
+
+def require_containerd(cluster):
+    if native_images.node_runtime(cluster) != 'containerd':
+        raise ValueError(CONTAINERD_REQUIRED)
+
+
 def cluster_up(cluster):
+    # Inspect saved configuration even for stopped profiles. Starting a Docker
+    # profile with a different runtime must never become an implicit migration.
+    raw_profiles = command('minikube', 'profile', 'list', '--light', '-o', 'json', check=False)
+    profiles = json.loads(raw_profiles) if raw_profiles.strip() else {}
+    for profile in (profiles.get('valid') or []) + (profiles.get('invalid') or []):
+        if profile.get('Name') == cluster.context:
+            runtime = (profile.get('Config') or {}).get('KubernetesConfig', {}).get('ContainerRuntime')
+            if runtime != 'containerd':
+                raise ValueError(CONTAINERD_REQUIRED)
     raw = command("minikube", "status", "-p", cluster.context, "-o", "json", check=False)
     try:
         status = json.loads(raw)
@@ -194,8 +212,9 @@ def cluster_up(cluster):
     # Starting an already running Docker profile can restart containerd, Docker
     # and the control plane. Reuse it during a demo upgrade or adapter switch.
     if not healthy:
-        extra = ("--container-runtime=containerd", "--kubernetes-version=v1.35.1") if ADAPTER == "openshell" else ()
+        extra = ("--container-runtime=containerd", "--kubernetes-version=v1.35.1")
         command("minikube", "start", "-p", cluster.context, "--keep-context", "--driver=docker", "--cpus=8", "--memory=10240", "--cni=calico", *extra)
+    require_containerd(cluster)
     # minikube start keeps the old resource limits when a profile already exists.
     limits = json.loads(command("docker", "inspect", cluster.context, "--format", '{"memory":{{.HostConfig.Memory}},"cpus":{{.HostConfig.NanoCpus}}}'))
     update = ["docker", "update"]
@@ -215,7 +234,8 @@ def cluster_up(cluster):
 
 
 def require_network_policy(cluster):
-    """Only the demo's installed Calico profile is eligible for native admission."""
+    """Only the containerd/Calico profile is eligible for native admission."""
+    require_containerd(cluster)
     raw = cluster.kubectl('-n', 'kube-system', 'get', 'daemonset/calico-node', '-o', 'json',
                           '--ignore-not-found', '--request-timeout=3s')
     if not raw.strip():
@@ -501,7 +521,7 @@ def configure(cluster, directory, images=None):
             for name in LOCAL_IMAGES:
                 digest = command("crane", "digest", "--insecure", url.removeprefix("http://") + "/" + name + ":demo").strip()
                 images[name] = "localhost:5000/" + name + "@" + digest
-    for name in ("ioc-scale-db", "clickhouse-server", "neo4j", "redis"):
+    for name in ("ioc-scale-db", "clickhouse-server", "neo4j"):
         cluster.wait(name)
     # Helm-owned Jobs create databases and repair the existing OTLP schema.
     # Init containers gate dependent processes on those explicit prerequisites.
@@ -937,14 +957,14 @@ def lifecycle(cluster, action):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "prepare", "cluster-up", "up", "refresh", "configure", "adopt", "status", "logs", "template", "verify", "serve", "doctor", "images", "register-ce", "attach", "down", "cf-stop", "cf-start", "reset", "execution-containers", "test", "mcp-verify"))
+    parser.add_argument("action", choices=("build", "prepare", "cluster-up", "up", "refresh", "configure", "adopt", "status", "logs", "template", "verify", "serve", "doctor", "images", "register-ce", "attach", "down", "cf-stop", "cf-start", "reset", "execution-containers", "test", "mcp-verify", "response-verify"))
     parser.add_argument("--context", default=ENV.get("NOA_K8S_PROFILE") or "ioc-istio-qualification")
     parser.add_argument("--linux-dir", type=Path)
     parser.add_argument("--llm-env", type=Path)
     args = parser.parse_args()
     names.prefix(ENV)
     cluster = Cluster(args.context)
-    if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'verify', 'mcp-verify'):
+    if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'verify', 'mcp-verify', 'response-verify'):
         resolve_identity(cluster)
     if args.action in ("attach", "refresh"):
         import identity
@@ -1007,6 +1027,14 @@ def main():
         print(json.dumps({"apiVersion": "v1", "kind": "List", "items": infrastructure(IMAGE_SOURCES)}, indent=2))
     elif args.action == "verify":
         verify(cluster)
+    elif args.action == "response-verify":
+        if ADAPTER != 'envoy':
+            raise ValueError("native response-verify requires adapter=envoy")
+        import identity
+        wait_runtime_grants(cluster, identity.demo_config(env=ENV))
+        sys.path.insert(0, str(DEMO_ROOT))
+        from verification.responses import verify as verify_responses
+        verify_responses(cluster, ROOT, NAMESPACE, request)
     elif args.action == "mcp-verify":
         if ADAPTER != "openshell":
             raise ValueError("native mcp-verify currently requires adapter=openshell")

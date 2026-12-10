@@ -15,6 +15,14 @@ identity file**. The shared controller generates their configuration and injects
 `MAS_ID`, `WORKSPACE` and agent/MCP IDs into workloads. CFN owns durable audit records;
 the proxy has no database, UI or local audit fallback.
 
+A2A response enforcement is disabled by default (`A2A_RESPONSE_ENABLED=false`).
+This demo's policy still uses request evidence. Enabling the response gate requires
+a compatible Demo CE, `a2a_response_output` rules and qualification of the Sample
+SDK output shape. Existing explicit owner-file overrides remain effective; remove
+an old `A2A_RESPONSE_ENABLED=true` override to use the current default. Request
+enforcement remains enabled. [NOA Compose](../noa/README.md) is the qualified SDK
+output response profile.
+
 ## Prerequisites
 
 Use Docker Compose, a Python environment containing `tests/requirements.txt`, and

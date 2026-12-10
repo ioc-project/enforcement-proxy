@@ -234,6 +234,11 @@ from CFN after restoring outage dependencies. Evidence includes `cfn_audit` with
 exact IDs; missing, duplicate or changed records fail verification. Historical
 validation remains dated evidence for its prior architecture.
 
+The protected native profile requires containerd and a Calico CNI chain at
+version `1.0.0`. Existing Docker-runtime profiles are preserved and refused;
+select a separate `NOA_K8S_PROFILE`. Prepare the versioned Calico chain before
+node-guard installation as described in [configuration](docs/configuration.md).
+
 ## Names shared with Compose
 
 Physical Deployment/Pod names follow the Compose `container_name` pattern.
@@ -253,7 +258,7 @@ DNS label of 1–27 characters. Direct Helm renders use `deploymentPrefix`.
 | `event-exporter` | `ioc-scale-demo-noa-event-exporter` |
 
 The SCOPE API Deployment is `ioc-scale-scope-api`. Existing stateful infrastructure
-keeps `ioc-scale-oxp-clickhouse`, `ioc-scale-oxp-rabbitmq`, `ioc-scale-oxp-redis`
+keeps `ioc-scale-oxp-clickhouse`, `ioc-scale-oxp-rabbitmq`
 and `ioc-scale-oxp-neo4j`; the collector and normalization keep
 `ioc-scale-oxp-otel-collector` and `ioc-scale-oxp-norm`. CFN/management names are
 unchanged. Initializer Jobs now use the `scope-` prefix. These deliberate legacy

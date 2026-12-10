@@ -296,7 +296,7 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 		Controls                     []HTTPControlRoute
 		Policy                       string
 		Workloads                    map[string]WorkloadOverride
-	}{opts.Epoch, opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.ControlRoutes, "protected-http-v1", plan.Workloads})
+	}{opts.Epoch, opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.ControlRoutes, "protected-http-v2-informational-response-fence", plan.Workloads})
 	plan.Generation = contract.ShortHash(string(canonical))
 	input, _ := json.Marshal(struct {
 		Installation, Gateway string
@@ -305,7 +305,7 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 		Controls              []HTTPControlRoute
 		Policy                string
 		Workloads             map[string]WorkloadOverride
-	}{opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.ControlRoutes, "protected-http-v1", plan.Workloads})
+	}{opts.Installation, opts.GatewayHost, opts.ListenerPort, plan.Routes, plan.ControlRoutes, "protected-http-v2-informational-response-fence", plan.Workloads})
 	plan.InputFingerprint = contract.ShortHash(string(input))
 	// Fence credentials from a previous physical/identity generation. This
 	// physical fence is deliberately outside the logical input fingerprint.

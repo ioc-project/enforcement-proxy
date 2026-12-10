@@ -97,6 +97,9 @@ func TestStreamingResponsePassesThroughAndLinks(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatal(len(rows))
 	}
+	if rows[0].Direction == nil || *rows[0].Direction != req.DirectionRequest || rows[1].Direction == nil || *rows[1].Direction != req.DirectionResponse {
+		t.Fatalf("wrong middleware request/response directions: %v, %v", rows[0].Direction, rows[1].Direction)
+	}
 	response := rows[1].MiddlewareResponseObservation
 	if response == nil || response.AuthorizationRecordID != rows[0].ID || !response.StreamComplete || !response.BodyObserved || string(response.ResponseForm.Body) != "first [REDACTED]" || response.StatusCode != 200 {
 		t.Fatalf("incorrect response %+v", response)

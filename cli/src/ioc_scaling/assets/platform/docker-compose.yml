@@ -200,12 +200,12 @@ services:
       CLARIS_API_RELOAD: 'false'
       OXP_API_RELOAD: 'false'
       SCOPE_API_RELOAD: 'false'
-      CACHE_REDIS_URL: redis://redis:6379/0
+      CACHE_ENABLED: 'false'
       CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
       CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
       CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin}
-      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-oxp}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-default}
       NEO4J_HOST: neo4j
       NEO4J_PORT: ${NEO4J_PORT:-7687}
       NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
@@ -232,27 +232,14 @@ services:
       retries: 20
       start_period: 20s
     depends_on:
-      redis:
-        condition: service_healthy
+      ioc-scale-db-init:
+        condition: service_completed_successfully
       neo4j:
         condition: service_healthy
       ioc-scale-db:
         condition: service_healthy
       clickhouse-server:
         condition: service_healthy
-  redis:
-    image: redis:7-alpine
-    platform: ${SCOPE_INFRA_PLATFORM:-linux/arm64}
-    restart: unless-stopped
-    healthcheck:
-      test:
-      - CMD
-      - redis-cli
-      - ping
-      interval: 5s
-      timeout: 3s
-      retries: 5
-      start_period: 5s
   neo4j:
     image: neo4j:latest
     platform: ${SCOPE_INFRA_PLATFORM:-linux/arm64}
