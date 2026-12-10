@@ -3,6 +3,7 @@
 
 # The same published Observe SDK used by NOA, installed independently.
 ioa-observe-sdk==1.1.1
+a2a-sdk==1.2.3
 # Observe 1.1.1 imports the legacy LogExporter API.
 opentelemetry-sdk==1.45.3
 fastapi==0.141.1

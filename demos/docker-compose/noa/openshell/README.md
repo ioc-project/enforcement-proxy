@@ -103,6 +103,13 @@ signer, control credentials or Docker socket. Gateway Docker access stays in the
 
 ## Verification
 
+The 2026-12-10 Docker run used four vCPUs, 6 GiB of RAM and 6 GiB of swap for
+CF/SCOPE and the five NOA sandboxes. With swap disabled, the Linux OOM killer
+terminated ClickHouse during the concurrent A2A check. The passing run used
+`CE_CONTEXT_WAIT=2300ms` and `CF_ENFORCEMENT_TIMEOUT=2800ms` in the NOA
+installation environment. This leaves time inside the 3-second middleware and
+4-second supervisor deadlines. The two A2A calls overlapped for 3.24 seconds.
+
 ```sh
 NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true make demo name=noa adapter=openshell infra=docker action=verify
 ```

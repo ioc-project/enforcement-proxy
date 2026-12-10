@@ -76,6 +76,26 @@ class ExampleMasVerifyTest(unittest.TestCase):
             "block", 403, records("BLOCK")[:1], counts(), counts(), identities()
         )
 
+    def test_response_refusal_requires_execution_and_the_matching_admitted_request(self):
+        rows = records()
+        request = rows[0]
+        request.update(direction="DIRECTION_REQUEST", traceId="trace", spanId="send")
+        response = dict(request, auditRecordId="reply", direction="DIRECTION_RESPONSE",
+                        returnedDisposition="DISPOSITION_ACTION_BLOCK",
+                        boundaryEvidence={"request_audit_record_id": request["auditRecordId"],
+                                          "request_upstream_invocation": "completed"})
+        rows.append(response)
+        before = counts()
+        after = deepcopy(before)
+        for counter in after.values():
+            counter["count"] += 1
+        verify.assert_case("response-block", 403, rows, before, after, identities())
+        with self.assertRaises(AssertionError):
+            verify.assert_case("response-block", 403, rows, before, before, identities())
+        response["boundaryEvidence"]["request_audit_record_id"] = "unrelated"
+        with self.assertRaises(AssertionError):
+            verify.assert_case("response-block", 403, rows, before, after, identities())
+
     def test_http_refusal_without_cfn_block_is_rejected(self):
         for evidence in ([], records(), records("ALLOW")[:1]):
             with self.subTest(evidence=evidence), self.assertRaises(AssertionError):

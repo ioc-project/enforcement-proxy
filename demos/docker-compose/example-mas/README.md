@@ -16,12 +16,13 @@ identity file**. The shared controller generates their configuration and injects
 the proxy has no database, UI or local audit fallback.
 
 A2A response enforcement is disabled by default (`A2A_RESPONSE_ENABLED=false`).
-This demo's policy still uses request evidence. Enabling the response gate requires
-a compatible Demo CE, `a2a_response_output` rules and qualification of the Sample
-SDK output shape. Existing explicit owner-file overrides remain effective; remove
-an old `A2A_RESPONSE_ENABLED=true` override to use the current default. Request
-enforcement remains enabled. [NOA Compose](../noa/README.md) is the qualified SDK
-output response profile.
+With Envoy, the worker uses the instrumented A2A server handler. The CE evaluates the
+worker's SDK output on the coordinator → worker request identities with direction
+`RESPONSE`. Set `A2A_RESPONSE_ENABLED=true`, `A2A_RESPONSE_HOLD_TIMEOUT=20s`,
+`CF_ENFORCEMENT_TIMEOUT=15s` and `CE_CONTEXT_WAIT=12s` in the installation
+environment. The live verifier checks ordinary delivery, request denial before
+execution, withholding the `RESPONSE_ONLY_SECRET` output after execution and a
+subsequent successful response.
 
 ## Prerequisites
 

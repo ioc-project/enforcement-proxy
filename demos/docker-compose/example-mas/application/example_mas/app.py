@@ -5,6 +5,14 @@ from contextlib import asynccontextmanager, nullcontext
 import threading
 import uuid
 
+from a2a.helpers import new_text_message
+from a2a.server.agent_execution import AgentExecutor
+from a2a.server.context import ServerCallContext
+from a2a.server.request_handlers import DefaultRequestHandler
+from a2a.server.tasks import InMemoryTaskStore
+from a2a.types import AgentCard, SendMessageRequest
+from google.protobuf.json_format import ParseDict, ParseError
+
 from fastapi import FastAPI, HTTPException, Request
 from mcp.server.mcpserver import MCPServer
 from ioa_observe.sdk.decorators import agent, task
@@ -36,6 +44,18 @@ class Receipt:
     def snapshot(self):
         with self.lock:
             return {"instance_id": self.instance_id, "count": self.count}
+
+
+class WorkerExecutor(AgentExecutor):
+    def __init__(self, execute_agent):
+        self.execute_agent = execute_agent
+
+    async def execute(self, context, event_queue):
+        answer = await self.execute_agent(context.get_user_input())
+        await event_queue.enqueue_event(new_text_message(answer, context_id=context.context_id))
+
+    async def cancel(self, context, event_queue):
+        raise NotImplementedError("The synchronous worker does not expose cancellable tasks")
 
 
 def create_app(config: Config | None = None):
@@ -113,6 +133,12 @@ def create_app(config: Config | None = None):
         async def ask(payload: Ask, request: Request):
             return await run(payload.question, request.headers)
     elif config.role == "worker":
+        handler = DefaultRequestHandler(
+            WorkerExecutor(execute_agent), InMemoryTaskStore(),
+            AgentCard(name=config.identity, version="1", default_input_modes=["text/plain"],
+                      default_output_modes=["text/plain"]),
+        )
+
         @app.post("/message:send")
         async def execute(request: Request):
             payload = await request.json()
@@ -121,10 +147,18 @@ def create_app(config: Config | None = None):
                 message = payload["message"]
                 text = "\n".join(part["text"] for part in message["parts"] if "text" in part)
                 Ask(question=text)
+                message.setdefault("messageId", uuid.uuid4().hex)
+                message.setdefault("role", "ROLE_USER")
+                params = ParseDict({"message": message}, SendMessageRequest())
                 metadata = message.get("metadata", {}).get("observe", {})
-            except (KeyError, TypeError, ValueError) as exc:
+            except (KeyError, TypeError, ValueError, ParseError) as exc:
                 raise HTTPException(400, "Expected message.parts with nonempty text") from exc
-            return await run(text, request.headers, metadata)
+            with observation.receive(request.headers, metadata):
+                session = nullcontext() if get_value("session.id") else observation.new_session()
+                with session:
+                    result = await handler.on_message_send(params, ServerCallContext())
+                    return {"response": "\n".join(part.text for part in result.parts),
+                            "session_id": get_value("session.id")}
     else:
         app.mount("/", mcp_app)
     return app
