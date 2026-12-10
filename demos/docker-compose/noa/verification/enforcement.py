@@ -188,7 +188,8 @@ def wait_deployment_ready(timeout=None):
                             and state.get("Health", {}).get("Status") == "healthy"):
                         healthy.add(service)
                 if len(inspected) == len(services) and healthy == services:
-                    status = json.loads(read(["bash", str(ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh"), "status"]))
+                    status = json.loads(read([sys.executable, str(ROOT / "scripts/demos/docker_cli.py"),
+                                              "status", "--owner", str(Path(owner).resolve())]))
                     matches = [entry for entry in status.get("deployments", [])
                                if entry.get("project") == project and entry.get("desired_project") == project]
                     if (status.get("controller_running") is True and len(matches) == 1
@@ -300,14 +301,17 @@ def main():
         print("PASS: the same route with a neutral text is allowed and executes.", flush=True)
         cfn = container_for_service("ioc-scale-cfn-svc")
         oxp = container_for_service(SCOPE_API_SERVICE)
-        dependencies = [cfn, oxp]
-        for container in dependencies:
+        exporter = container_for_service("event-exporter")
+        # The direct CE callback can still deliver context while SCOPE is stopped.
+        for dependencies in ((cfn,), (oxp, exporter)):
+            container = dependencies[0]
             outage_before = counters()
-            with temporarily_unavailable(container):
+            with temporarily_unavailable(*dependencies):
                 marker = 'noa-outage-' + uuid.uuid4().hex
                 traceparent = '00-' + uuid.uuid4().hex + '-' + uuid.uuid4().hex[:16] + '-01'
                 status, result = ask(ALLOWED_QUESTION + '\nValidation marker: ' + marker, traceparent)
-                entry = {"outage": container, "status": status, "request_marker": marker, "traceparent": traceparent}
+                entry = {"outage": container, "dependencies": list(dependencies), "status": status,
+                         "request_marker": marker, "traceparent": traceparent}
                 evidence["cases"].append(entry)
                 if container == oxp:
                     entry['records'] = wait_context_outage(result, marker, traceparent, identities)

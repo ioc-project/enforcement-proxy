@@ -62,22 +62,23 @@ def configure(owner, repo, cf, adapter, images=None, identity=None, *, preview=F
     state = Path(values.get('RUNTIME_STATE_DIRECTORY') or demo / '.local/runtime')
     if not state.is_absolute():
         raise ValueError('RUNTIME_STATE_DIRECTORY must be absolute')
+    prefix = values.get('DEMO_CONTAINER_PREFIX') or 'ioc-noa'
     context = {
         'RUNTIME_ADAPTER': adapter, 'RUNTIME_IMAGES': mode,
         'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS': json.dumps({'noa': ['demo-noa-ui']}) if adapter == 'envoy' else '{}',
         'RUNTIME_IDENTITY_FILE': str(identity),
         'DEMO_CANONICAL_IDENTITY_FILE': str(identity),
-        'RUNTIME_IDENTITY_RECEIPT': str(directory / 'provisioning-receipt.json') if owned else '',
+        'RUNTIME_IDENTITY_RECEIPT': str(directory / 'provisioning-receipt.json') if owned and (directory / 'provisioning-receipt.json').is_file() else '',
         'RUNTIME_IDENTITY_PROJECTION': '{}',
         'RUNTIME_STATE_DIRECTORY': str(state),
-        'RUNTIME_CONTROLLER_NAME': (values.get('DEMO_CONTAINER_PREFIX') or 'ioc-scale-demo-noa') + '-enforcement-operator',
+        'RUNTIME_CONTROLLER_NAME': values.get('RUNTIME_CONTROLLER_NAME') or prefix + '-enforcement-operator',
         'RUNTIME_CONTROLLER_PROJECT': json.loads((demo / 'cf-contract.json').read_text())['project'],
         'COMPOSE_PROJECT_NAME': json.loads((demo / 'cf-contract.json').read_text())['project'],
         'COMPOSE_PROFILES': '',
         'COMPOSE_FILE': os.pathsep.join(str(path) for path in files),
         'COMPOSE_ENV_FILES': str(cf / '.env'),
         'DEMO_ROOT': str(demo), 'DEMO_PROXY_ROOT': str(repo),
-        'DEMO_CONTAINER_PREFIX': values.get('DEMO_CONTAINER_PREFIX') or 'ioc-scale-demo-noa',
+        'DEMO_CONTAINER_PREFIX': prefix,
         'DEMO_IDENTITY_DIRECTORY': str(directory),
         'DEMO_CE_CONFIG_FILE': str(directory / 'ce-config.json'),
         'DEMO_CE_INPUT_DIGEST': ce_input_digest(directory),

@@ -336,6 +336,9 @@ func (d *DockerRuntime) executeCommand(ctx context.Context, operation string, ti
 		return nil, fmt.Errorf("Docker %s: %w", operation, commandCtx.Err())
 	}
 	if err != nil {
+		if diagnostic := docker.FailureDiagnostic(err); diagnostic != "" {
+			return nil, fmt.Errorf("Docker %s failed: %s", operation, diagnostic)
+		}
 		return nil, fmt.Errorf("Docker %s failed", operation)
 	}
 	if len(raw) > docker.MaxOutput {

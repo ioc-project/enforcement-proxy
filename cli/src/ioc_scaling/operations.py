@@ -28,6 +28,30 @@ def execute(argv, *, environment=None, input=None, timeout=240, cwd=None):
     except (OSError, subprocess.TimeoutExpired):
         raise SetupError('native command could not start or timed out: ' + Path(argv[0]).name, 'native_command') from None
     if result.returncode:
+        # Match known native failures without exposing captured credentials or
+        # application output. Unknown failures retain the sanitized fallback.
+        diagnostic = (result.stderr or '').lower()
+        hints = (
+            ('native controller did not qualify the desired enrollment before timeout', 'runtime_not_ready',
+             'The controller did not confirm Active within the enrollment wait window. Inspect status and the selected controller logs; reconciliation may still be running. Preserve the canonical identity and registration receipt, then retry the same installation after resolving readiness. Configure proxy.timeout (RUNTIME_WAIT_TIMEOUT or DEMO_WAIT_TIMEOUT for demos) when a longer startup window is required.'),
+            ('bind source path does not exist', 'bind_source_unavailable',
+             'The Docker daemon cannot access a required bind source. Verify the selected Docker context and its file sharing, and that generated inputs are regular readable files. Preserve the installation state and registration receipt when retrying; local file existence alone does not prove daemon visibility.'),
+            ('password authentication failed for user', 'database_authentication_failed',
+             'PostgreSQL rejected the configured credentials. Check that the selected database volume was initialized with the credentials from this installation. Preserve the volume when recovering access.'),
+            ('pool overlaps', 'network_overlap',
+             'Docker subnet overlaps an existing network. Inspect networks on the selected engine and configure a non-overlapping subnet.'),
+            ('all predefined address pools have been fully subnetted', 'network_exhausted',
+             'Docker address pools are exhausted. Inspect networks on the selected engine and retire only verified unused networks or configure additional address pools.'),
+            ('port is already allocated', 'port_conflict',
+             'A required host port is occupied. Inspect the selected deployment ports and choose an available port or stop its owning service.'),
+            ('address already in use', 'port_conflict',
+             'A required address or port is occupied. Inspect the selected deployment ports and the service holding the address.'),
+            ('incorrect label com.docker.compose', 'resource_conflict',
+             'An existing Docker resource has missing or incompatible Compose ownership labels. Inspect its labels and use the original project or a distinct resource name. Declare an external network only when its existing ownership and intended sharing have been verified; do not delete shared networks.'),
+        )
+        for marker, code, message in hints:
+            if marker in diagnostic:
+                raise SetupError(message, code)
         raise SetupError('native command failed: ' + Path(argv[0]).name + ' (exit ' + str(result.returncode) + ')', 'native_command')
     return result.stdout
 
@@ -101,10 +125,12 @@ def proxy_values(config, identity, *, retire=False):
     operator = value['operator']
     operator.update(enabled=True, installationID=config.data['name'], workloadNamespaces=[config.data['kubernetes']['namespace']])
     entries = operator.setdefault('identities', {})
-    key = config.data['name'] + '-identities'
+    key = identity_source(config)
+    if set(entries) - {key}:
+        raise SetupError('proxy values contain identity sources outside this installation')
     entry = entries.setdefault(key, {})
     supplied = dict(identity, workloads=[]) if retire else identity
-    entry.update(namespace=config.data['kubernetes']['namespace'], adapter=config.data['adapter'], identity=yaml.safe_dump(supplied))
+    entry.update(namespace=config.data['kubernetes']['namespace'], adapter=config.data['adapter'], identity=json.dumps(supplied, sort_keys=True))
     operator.setdefault('runtime', {})['CF_ENFORCEMENT_ADDRESS'] = text(config.data['platform'].get('cf_address'), 'platform.cf_address')
     write_private(config.state / 'proxy-values.yaml', yaml.safe_dump(value))
     return value
@@ -187,11 +213,29 @@ def compose(config, component):
     if not files:
         raise SetupError(component + '.compose_files is required')
     result = ['docker', 'compose', '--project-name', project]
-    if options.get('env_file'):
-        result += ['--env-file', str(config.resolve(options['env_file']))]
+    if options.get('project_directory'):
+        result += ['--project-directory', str(config.resolve(options['project_directory']))]
+    if 'env_files' in options and options.get('env_file'):
+        raise SetupError('select either env_file or ordered env_files for ' + component)
+    env_files = options.get('env_files', [options['env_file']] if options.get('env_file') else [])
+    if not isinstance(env_files, list):
+        raise SetupError(component + '.env_files must be an array')
+    for path in env_files:
+        result += ['--env-file', str(config.resolve(path))]
+    if 'profiles' in options:
+        for profile in compose_names(options['profiles'], component + '.profiles'):
+            result += ['--profile', profile]
     for path in files:
         result += ['-f', str(path)]
     return result
+
+
+def compose_names(values, field):
+    if (not isinstance(values, list) or not values or
+            any(not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]*', value) for value in values) or
+            len(set(values)) != len(values)):
+        raise SetupError(field + ' must be a nonempty array of distinct exact Compose names')
+    return values
 
 
 def retirement_targets(options, component):
@@ -204,11 +248,81 @@ def retirement_targets(options, component):
     return workloads
 
 
+def platform_stages(config):
+    options = config.data['platform']
+    allowed = set(compose_names(options.get('services'), 'platform.services'))
+    stages = options['stages']
+    if not isinstance(stages, list) or not stages:
+        raise SetupError('platform.stages must be a nonempty array')
+    result = []
+    for stage in stages:
+        if not isinstance(stage, dict) or set(stage) - {'action', 'services', 'wait', 'container_name'}:
+            raise SetupError('platform stages accept action, services, wait and container_name')
+        services = compose_names(stage.get('services'), 'platform stage services')
+        action = stage.get('action')
+        if not set(services) <= allowed or action not in ('up', 'run', 'restart'):
+            raise SetupError('platform stage must select an up/run/restart action within platform.services')
+        if type(stage.get('wait', False)) is not bool or 'wait' in stage and action != 'up':
+            raise SetupError('platform stage wait must be a boolean for an up action')
+        if action == 'run' and len(services) != 1:
+            raise SetupError('a platform run stage must select exactly one job service')
+        args = {'up': ['up', '-d', '--no-build'], 'run': ['run', '--rm', '-T', '--no-deps'],
+                'restart': ['restart', '--no-deps']}[action]
+        if 'container_name' in stage:
+            if action != 'run':
+                raise SetupError('platform stage container_name is only supported for run jobs')
+            name = compose_names([stage['container_name']], 'platform stage container_name')[0]
+            args += ['--name', name]
+        if stage.get('wait'):
+            args += ['--wait']
+        result.append({'argv': compose(config, 'platform') + args + services, 'component': 'platform',
+                       'platform_stage': {'action': action, 'services': services}})
+    return result
+
+
+def restart_platform_steps(config):
+    options = config.data['platform']
+    if config.data['infra'] != 'docker-compose' or options['mode'] != 'managed':
+        raise SetupError('platform-restart requires a managed Docker Compose platform')
+    services = compose_names(options.get('restart_services'), 'platform.restart_services')
+    if not set(services) <= set(compose_names(options.get('services'), 'platform.services')):
+        raise SetupError('platform.restart_services must belong to platform.services')
+    return [{'argv': compose(config, 'platform') + ['restart', '--no-deps', *services], 'component': 'platform'},
+            {'operation': 'wait-platform', 'component': 'platform'}]
+
+
+def platform_value_paths(config):
+    return [config.state / ('platform-input-' + str(index) + '.yaml')
+            for index, _ in enumerate(config.data['platform'].get('values_files', []))]
+
+
+def apply_platform_steps(config):
+    options = config.data['platform']
+    if config.data['infra'] != 'kubernetes' or options['mode'] != 'managed' or not options.get('chart'):
+        raise SetupError('apply-platform requires an owner-supplied Kubernetes platform chart')
+    files = options.get('values_files')
+    if not isinstance(files, list) or not files or not config.resolve(options['chart']).is_dir():
+        raise SetupError('apply-platform requires an existing chart and nonempty values_files')
+    for path in files:
+        document(config.resolve(path))
+    argv = helm(config, 'upgrade', component='platform') + [str(config.resolve(options['chart'])), '--install', '--create-namespace']
+    if 'server_side' in options:
+        argv += ['--server-side=' + str(options['server_side']).lower()]
+    for path in platform_value_paths(config):
+        argv += ['-f', str(path)]
+    return [{'operation': 'snapshot-platform-values', 'component': 'platform'},
+            {'argv': argv, 'component': 'platform'},
+            {'operation': 'record-platform-revision', 'component': 'platform'}]
+
+
 def dependency_steps(config, component, *, stop=False):
     options = config.data[component]
     if (component == 'platform' and options['mode'] != 'managed') or (component == 'ce' and options['mode'] not in ('managed', 'custom')):
         raise SetupError(component + ' deployment is externally managed')
     steps = []
+    if config.data['infra'] == 'docker-compose' and component == 'platform' and not stop and 'stages' in options:
+        return ([{'operation': 'prepare-platform', 'component': 'platform'}] + platform_stages(config) +
+                [{'operation': 'wait-platform', 'component': 'platform'}])
     if config.data['infra'] == 'docker-compose':
         if not stop:
             steps.append({'operation': 'prepare-' + component, 'component': component})
@@ -222,6 +336,8 @@ def dependency_steps(config, component, *, stop=False):
             argv += ['up', '-d', '--no-build']
             if component == 'ce':
                 argv += ['--wait', options.get('service', config.data['name'] + '-ce')]
+        if component == 'platform' and 'services' in options:
+            argv += compose_names(options['services'], 'platform.services')
         steps.append({'argv': argv, 'component': component})
     else:
         kube = config.data['kubernetes']
@@ -252,6 +368,22 @@ def dependency_steps(config, component, *, stop=False):
                 for path in options['manifests']:
                     argv += ['-f', str(config.resolve(path))]
             steps.append({'argv': argv, 'component': component})
+        elif component == 'ce' and options.get('workloads'):
+            workloads = retirement_targets(options, component)
+            text(options.get('release'), 'ce.release')
+            if any(target.split('/')[0] not in ('deployment', 'statefulset') for target in workloads):
+                raise SetupError('existing CE workloads must select exact deployment or statefulset names')
+            steps.append({'operation': 'verify-ce-workloads', 'component': 'ce'})
+            if options.get('patches') and not stop:
+                from .ce_patches import inputs
+                inputs(config)
+                steps.append({'operation': 'patch-ce-inputs', 'component': 'ce'})
+            steps.append({'argv': kubectl(config, 'scale', *workloads,
+                '--replicas=' + ('0' if stop else '1'), namespace=namespace), 'component': 'ce'})
+            if not stop:
+                for workload in workloads:
+                    steps.append({'argv': kubectl(config, 'rollout', 'status', workload,
+                        '--timeout=180s', namespace=namespace), 'component': 'ce'})
         elif component == 'platform':
             if stop:
                 selector = ('app.kubernetes.io/instance=' + options.get('release', config.data['name'] + '-platform')
@@ -275,21 +407,86 @@ def dependency_steps(config, component, *, stop=False):
     return steps
 
 
-def proxy_steps(config, *, retire=False):
+def identity_source(config):
+    return config.data.get('kubernetes', {}).get('identity_source', config.data['name'] + '-identities')
+
+
+def proxy_steps(config, *, retire=False, staged=False):
     if config.data['infra'] == 'docker-compose':
         return [{'operation': 'prepare-runtime', 'component': 'proxy'}] * (not retire) + [
             {'argv': ['bash', str(LAUNCHER), 'down' if retire else 'up'], 'component': 'proxy', 'runtime': True}]
-    kube = config.data['kubernetes']
+    if retire:
+        return [{'operation': 'retire-source', 'component': 'proxy'}] + (
+            [] if staged else [{'operation': 'wait-retired', 'component': 'proxy'}])
     chart = str(CHART)
-    flags = ['--wait'] if retire else ['--install', '--wait', '--create-namespace']
-    return [{'operation': 'prepare-retirement' if retire else 'prepare-kubernetes', 'component': 'proxy'},
+    flags = ['--install', '--wait', '--create-namespace']
+    if 'server_side' in config.data['proxy']:
+        flags += ['--server-side=' + str(config.data['proxy']['server_side']).lower()]
+    return [{'operation': 'prepare-kubernetes', 'component': 'proxy'},
             {'argv': helm(config, 'upgrade') + [chart, *flags, '-f', str(config.state / 'proxy-values.yaml')], 'component': 'proxy'},
-            {'operation': 'wait-retired' if retire else 'wait-active', 'component': 'proxy'}]
+            {'operation': 'record-applied-identity', 'component': 'proxy'}] + (
+            [] if staged else [{'operation': 'wait-active', 'component': 'proxy'}])
 
 
-def binding_snapshot(config):
+def retire_source(config, source=None):
+    """Condition retirement on the exact source the application owner observed."""
     kube = config.data['kubernetes']
-    source = json.loads(execute(kubectl(config, 'get', 'configmap/' + config.data['name'] + '-identities', '-o', 'json', namespace=kube.get('operator_namespace', config.data['name'] + '-system'))))
+    namespace = kube.get('operator_namespace', config.data['name'] + '-system')
+    name = identity_source(config)
+    if source is None:
+        source = json.loads(execute(kubectl(config, 'get', 'configmap/' + name, '-o', 'json', namespace=namespace)))
+    selected_path = config.state / 'selected-identity.json'
+    pending_path = config.state / 'pending-identity.json'
+    applied = document(selected_path) if selected_path.is_file() else None
+    pending = document(pending_path) if pending_path.is_file() else None
+    # An already-empty source cannot by itself prove which pending workloads ran.
+    intent_path = config.state / 'pending-retirement.json'
+    intent = document(intent_path) if intent_path.is_file() else None
+    try:
+        metadata, data = source['metadata'], source['data']
+        annotations = metadata.get('annotations', {})
+        if (metadata['name'] != name or metadata['namespace'] != namespace or
+                not isinstance(metadata['uid'], str) or not metadata['uid'] or
+                not isinstance(metadata['resourceVersion'], str) or not metadata['resourceVersion'] or metadata.get('deletionTimestamp') or
+                annotations.get('meta.helm.sh/release-name') != kube.get('release', config.data['name'] + '-proxy') or
+                annotations.get('meta.helm.sh/release-namespace') != namespace or
+                metadata.get('labels', {}).get('app.kubernetes.io/managed-by') != 'Helm' or
+                data.get('namespace') != kube['namespace'] or data.get('adapter') != config.data['adapter']):
+            raise ValueError()
+        live = yaml.safe_load(data['identity.yaml'])
+        pending_intent = {'uid': metadata['uid'], 'identity': pending}
+        if pending is not None and (live == pending or
+                (intent == pending_intent and live == dict(pending, workloads=[]))):
+            selected = pending
+        elif applied is not None and live in (applied, dict(applied, workloads=[])):
+            selected = applied
+        else:
+            raise ValueError()
+        retired = dict(selected, workloads=[])
+    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
+        raise SetupError('retirement source differs from the exact owned canonical identity', 'ownership_conflict') from None
+    edits = [{'op': 'test', 'path': '/metadata/uid', 'value': metadata['uid']},
+             {'op': 'test', 'path': '/metadata/resourceVersion', 'value': metadata['resourceVersion']},
+             {'op': 'test', 'path': '/data', 'value': data},
+             {'op': 'replace', 'path': '/data/identity.yaml', 'value': json.dumps(retired, sort_keys=True)}]
+    if pending is not None and selected == pending:
+        save(intent_path, pending_intent)
+    execute(kubectl(config, 'patch', 'configmap/' + name, '--type=json', '-p', json.dumps(edits), namespace=namespace))
+    if pending_path.exists():
+        save(selected_path, selected)
+        pending_path.unlink()
+        intent_path.unlink(missing_ok=True)
+    return {'operation': 'retire-source', 'completed': True}
+
+
+def binding_snapshot(config, *, allow_missing=False):
+    kube = config.data['kubernetes']
+    flags = ['--ignore-not-found'] if allow_missing else []
+    raw = execute(kubectl(config, 'get', 'configmap/' + identity_source(config), '-o', 'json', *flags,
+                          namespace=kube.get('operator_namespace', config.data['name'] + '-system')))
+    if allow_missing and not raw.strip():
+        return None, []
+    source = json.loads(raw)
     uid = source['metadata']['uid']
     rows = json.loads(execute(kubectl(config, 'get', 'mediationbindings', '-o', 'json', namespace=kube['namespace'])))['items']
     return source, [row for row in rows if row['spec'].get('masUID') == uid]
@@ -310,7 +507,7 @@ def readiness(config, source, rows, desired, *, retire=False):
         openshell = config.data['adapter'] == 'openshell'
         if openshell:
             namespace = config.data['kubernetes']['namespace']
-            source_name = config.data['name'] + '-identities'
+            source_name = identity_source(config)
             if (source['metadata'].get('name') != source_name or not source['metadata'].get('uid') or
                 source['metadata'].get('deletionTimestamp') or source['data'].get('namespace') != namespace):
                 return False
@@ -352,7 +549,7 @@ def readiness(config, source, rows, desired, *, retire=False):
         workload_names = {m['workload_ref'].split('/', 1)[1].split(':', 1)[1] for m in desired['workloads']}
         expected_names = workload_names
         if config.data['adapter'] == 'openshell':
-            expected_names = {config.data['name'] + '-identities'}
+            expected_names = {identity_source(config)}
         live = [r for r in rows if r.get('status', {}).get('phase') != 'Retired']
         if len(live) != len(expected_names) or {r['spec'].get('workloadName') for r in live} != expected_names:
             return False

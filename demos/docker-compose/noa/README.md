@@ -16,6 +16,7 @@ before switching; the platform container names and ports overlap.
 
 Response authorization is opt-in. Before enabling it, select a CFN with typed A2A
 direction and a Demo CE with [SDK output support](https://github.com/ioc-project/cognition-fabric/pull/201).
+The response authorization keeps the request's source and destination IDs and sets the direction to `RESPONSE`.
 For a Moderator → Schedule Agent call, that CE evaluates the Schedule Agent's
 `agent.output` against its delivery policy for the Moderator. Existing installations
 keep the value in their protected `.env`.
@@ -44,11 +45,30 @@ the same protected `.env`, canonical IDs and controller state. Only the adapter 
 application runtime change. LLM December scope remains Proposed, not Accepted.
 
 NOA uses the published moderator, three specialists and native MCP application
-with AGNTCY Observe telemetry. Docker installs the selected adapter through the
-[public runtime launcher](../../../scripts/runtime/run-enforcement-proxy-runtime.sh)
-and its [single Compose recipe](../../../deployments/compose/enforcement-proxy-runtime/README.md).
+with AGNTCY Observe telemetry. Docker invokes the installed
+[`ioc-scaling` CLI](../../../cli/README.md) for platform startup, registration,
+workspace binding, CE lifecycle and proxy enrollment. Application builds, OpenShell
+gateway prerequisites, UI lifecycle and scenario verification remain demo-owned.
 The backend generates adapter routes, clusters, sidecar specifications, credentials and workload steering from native application connections
 and a complete canonical identity artifact. See [ADR0044](../../../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
+
+Install the development package in the Python environment used by `make demo`:
+
+```sh
+python3 -m pip install -e ./cli
+```
+
+The launcher fails before mutation if that package is missing. Generated inputs
+and CLI receipts live under `.local/ioc-scaling`; the original owner `.env`,
+`.local/runtime` controller locator and native enrollment identity are retained.
+New registrations keep their canonical JSON at `.local/automatic/identities.json`
+and their receipt at `.local/ioc-scaling/management/registration.json`.
+For a completed v2 receipt from main, the launcher verifies the original policy
+fingerprint and the canonical identity files, then refreshes the CE policy and
+records its current input fingerprint. MAS and member IDs are preserved.
+The original `provisioning-receipt.json` remains the ownership record. An incomplete legacy operation must first
+be recovered with its original `bootstrap/provision.py` command and exact recorded
+MAS ID. Keep its receipt, canonical artifacts and persistent volumes.
 
 ## Contract with the CF stack
 
@@ -135,7 +155,8 @@ CFN records once and captures the canonical IDs in
 owner-generated UUIDs verified against the exact created MAS; the MCP ID comes
 from the actual registered MCP server. Workspace is always `default`.
 Onboarding renders exact CE source/destination IDs into `ce-config.json` and writes
-`mas-id` for the CE. The CE starts, is associated with that exact MAS, and only then
+`mas-id` for the CE. Only that public ID file is mounted read-only; the private
+identity directory keeps its permissions. The CE starts, is associated with that exact MAS, and only then
 does public runtime enrollment qualify and start the governed workloads.
 
 A provisioning receipt makes retries resume the same creation. An ambiguous
@@ -212,11 +233,14 @@ The external CE association and its policy must also match the replacement MAS;
 the adapter controller does not rewrite CE policy. Keep those developer-owned
 management changes separate from verifying automatic workload propagation.
 
-The demo retains the explicit `ioc-scale-demo-noa-*` container names from `main`,
-including its applications, hosts and canonical runtime components. Display names
-are independent of the canonical IDs and native Compose service keys.
-The runtime controller is `ioc-scale-demo-noa-enforcement-operator`
-inside the same Compose project, rather than a separate Docker Desktop stack.
+The setup declares `ioc-*` container names for the CF/SCOPE services and
+`ioc-noa-*` names for NOA applications, hosts and runtime components. A single
+Envoy application instance keeps its declared name when the controller creates
+its protected Compose service. Display names are independent of the canonical IDs
+and native Compose service keys. The default controller name for a new setup is
+`ioc-noa-enforcement-operator`. Existing controller state retains its recorded name.
+OpenShell creates the selected applications as native sandboxes with their own
+`ioc-` names.
 The Docker UI resolves its API through Docker DNS as workload addresses change,
 so a controller-driven API recreation does not require restarting the UI. Its
 Nginx [dynamic upstream resolution](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve)
@@ -287,6 +311,15 @@ including image builds and the selected adapter's verification prerequisites.
 
 ## Verification and evidence
 
+### Enrollment wait expires
+
+`runtime_not_ready` means the controller has not confirmed Active within the CLI's
+wait window. Inspect `action=status` and the selected controller's logs; it can
+continue reconciling after the CLI exits. Keep the owner file, canonical identities
+and registration receipt, then repeat the same `up` after resolving readiness.
+For a slow cold start, set a longer `RUNTIME_WAIT_TIMEOUT` in the owner file;
+`DEMO_WAIT_TIMEOUT` is the fallback. A longer wait does not relax readiness checks.
+
 ### Docker address-pool exhaustion
 
 If startup reports `all predefined address pools have been fully subnetted`, it
@@ -356,7 +389,8 @@ assertions; a successful run requires checking each driver's result and any repo
   in ClickHouse. [`enforcement.py`](verification/enforcement.py) requests a sensitive
   delegation, checks CF BLOCK and unchanged specialist execution evidence when the moderator
   forwards it, then checks a neutral allowed control and specialist non-execution during
-  CFN/SCOPE outages. If the LLM refuses to delegate all sensitive wordings, the driver reports
+  a CFN outage and a context outage. The context test stops both SCOPE and the direct CE
+  event exporter, then restores both. If the LLM refuses to delegate all sensitive wordings, the driver reports
   that content case as skipped. [`sdk_events.py`](verification/sdk_events.py) separately
   asserts five event-backed cases: neutral MCP ALLOW, credential-export and personal-data
   MCP BLOCKs, neutral model-request ALLOW and credential-export model-request BLOCK.

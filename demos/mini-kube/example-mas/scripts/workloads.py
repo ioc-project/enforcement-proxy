@@ -66,14 +66,14 @@ def configure(values, env, images=None, activate=False):
         facts = {
             "EXAMPLE_ROLE": role,
             "EXAMPLE_TRANSPORT": "http",
-            "OTLP_HTTP_ENDPOINT": "http://otel-collector:4318",
+            "OTLP_HTTP_ENDPOINT": "http://ioc-otel-collector:4318",
         }
         port = 8001 if role == "mcp" else 8000
         ingress = 8002 if role == "mcp" and adapter == "envoy" else port
         if role == "coordinator":
-            facts["A2A_HTTP_URLS"] = '{"worker":"http://worker:8000"}'
+            facts["A2A_HTTP_URLS"] = '{"worker":"http://ioc-example-mas-worker:8000"}'
         elif role == "worker":
-            facts["MCP_SERVER_URL"] = "http://mcp:8001/mcp"
+            facts["MCP_SERVER_URL"] = "http://ioc-example-mas-mcp:8001/mcp"
         else:
             facts.update(MCP_SERVER_HOST="127.0.0.1", MCP_SERVER_PORT="8001")
             if adapter == "envoy":
@@ -193,7 +193,7 @@ def configure(values, env, images=None, activate=False):
             }
             facts["OTLP_HTTP_ENDPOINT"][
                 "value"
-            ] = "http://otel-collector.ioc-example-mas-demo.svc.cluster.local:4318"
+            ] = "http://ioc-otel-collector.ioc-example-mas-demo.svc.cluster.local:4318"
             if role == "mcp":
                 facts["MCP_SERVER_HOST"]["value"] = "0.0.0.0"
             app["env"] = list(facts.values())

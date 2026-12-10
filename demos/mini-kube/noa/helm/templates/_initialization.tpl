@@ -25,7 +25,7 @@ spec:
       env:
         {{- if eq $kind "postgres" }}
         - name: PGHOST
-          value: ioc-scale-db
+          value: ioc-db
         - name: PGUSER
           valueFrom:
             secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: db-user}
@@ -34,7 +34,7 @@ spec:
             secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: db-password}
         {{- else if eq $kind "clickhouse" }}
         - name: CLICKHOUSE_HOST
-          value: clickhouse-server
+          value: ioc-clickhouse
         - name: CLICKHOUSE_PORT
           value: "8123"
         - name: CLICKHOUSE_NATIVE_PORT
@@ -49,7 +49,7 @@ spec:
             secretKeyRef: {name: {{ $root.Values.credentialsSecret }}, key: ch-password}
         {{- else }}
         - name: RABBITMQ_HOST
-          value: rabbitmq
+          value: ioc-rabbitmq
         - name: RABBITMQ_PORT
           value: "5672"
         - name: RABBITMQ_MANAGEMENT_PORT

@@ -32,6 +32,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         value = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.posts.append((self.path, value))
+        if getattr(self.server, 'conflict', False):
+            self.send_response(409)
+            self.end_headers()
+            return
         if self.path.endswith('/cognition-engines'):
             response = {'ce_id': value['ce_id']}
         else:
@@ -116,6 +120,40 @@ providers:
         self.assertEqual(result['mas_id'], 'mas-1')
         self.assertEqual(len(self.server.posts), 1)
 
+    def test_definite_conflict_can_resume_same_request_after_owner_resolves_it(self):
+        self.server.conflict = True
+        with self.assertRaises(SetupError) as caught:
+            register(self.config, self.client)
+        self.assertEqual(caught.exception.code, 'management_conflict')
+        rejected = self.server.posts[0]
+        self.server.conflict = False
+        result = register(self.config, self.client)
+        self.assertEqual(result['mas_id'], 'mas-1')
+        self.assertEqual(self.server.posts, [rejected, rejected])
+
+    def test_json_identity_output_is_readable_by_native_demo_consumers(self):
+        self.config.data['mas']['identity_file'] = 'identities.json'
+        identity = register(self.config, self.client)
+        self.assertEqual(json.loads(self.config.identity_path.read_text()), identity)
+
+    def test_repeated_registration_preserves_existing_identity_bytes(self):
+        identity = register(self.config, self.client)
+        original = json.dumps(identity, separators=(',', ':')) + '\n'
+        self.config.identity_path.write_text(original)
+        register(self.config, self.client)
+        self.assertEqual(self.config.identity_path.read_text(), original)
+
+    def test_stable_management_origin_preserves_registration_across_forward_addresses(self):
+        self.client.origin = 'kubernetes:demo/namespace:agents/service:management:9000'
+        first = register(self.config, self.client)
+        self.client.base = self.client.base.replace('127.0.0.1', 'localhost')
+        self.assertEqual(register(self.config, self.client), first)
+        self.assertEqual(len(self.server.posts), 1)
+        self.client.origin = 'kubernetes:other/namespace:agents/service:management:9000'
+        with self.assertRaisesRegex(SetupError, 'different inputs'):
+            register(self.config, self.client)
+        self.assertEqual(len(self.server.posts), 1)
+
     def test_changed_member_manifest_does_not_create_another_mas(self):
         register(self.config, self.client)
         path = self.root / 'members.yaml'
@@ -151,6 +189,14 @@ providers:
         identity = register(self.config, self.client)
         self.config.data['ce'] = {'mode': 'existing', 'ce_id': 'ce-1', 'readiness_url': 'http://127.0.0.1:1/readyz'}
         with self.assertRaisesRegex(SetupError, 'health|ready'):
+            associate(self.config, self.client, identity)
+        self.assertEqual(len(self.server.posts), 1)
+
+    def test_association_rejects_changed_mas_members_before_remote_mutation(self):
+        identity = register(self.config, self.client)
+        self.config.data['ce'] = {'mode': 'existing', 'ce_id': 'ce-1'}
+        self.server.detail['agents'][0]['agent_id'] = 'foreign-agent'
+        with self.assertRaisesRegex(SetupError, 'members'):
             associate(self.config, self.client, identity)
         self.assertEqual(len(self.server.posts), 1)
 

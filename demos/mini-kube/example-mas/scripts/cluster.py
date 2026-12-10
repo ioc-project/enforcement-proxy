@@ -72,7 +72,7 @@ class Cluster:
                 namespace,
                 "port-forward",
                 "--address=127.0.0.1",
-                "service/" + service,
+                "service/" + names.service(service),
                 str(local) + ":" + str(port),
             ],
             stdout=subprocess.DEVNULL,
@@ -106,7 +106,7 @@ class Cluster:
             state = json.loads(raw)
         except (ValueError, TypeError):
             state = {}
-        if not all(
+        if not isinstance(state, dict) or not all(
             state.get(key) == value
             for key, value in {
                 "Host": "Running",

@@ -22,7 +22,8 @@ class NativeRegistryTest(unittest.TestCase):
             '--set', 'stack.enabled=false', *arguments,
         ], check=True, capture_output=True, text=True)
         return {item['kind']: item for item in yaml.safe_load_all(result.stdout)
-                if item and item['metadata']['name'] == 'demo-registry'}
+                if item and item['metadata']['name'] ==
+                ('demo-registry' if item['kind'] == 'PersistentVolumeClaim' else 'ioc-demo-registry')}
 
     def test_bounded_resources_persistent_blobs_and_nonoverlapping_upgrade(self):
         for demo in ('noa', 'example-mas'):

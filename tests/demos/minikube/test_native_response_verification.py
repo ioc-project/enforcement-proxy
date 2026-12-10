@@ -137,6 +137,16 @@ class ResponseCampaignTest(unittest.TestCase):
 
 
 class NativeEvidenceTest(unittest.TestCase):
+    def test_both_helm_policies_evaluate_output_on_the_original_delegation(self):
+        for filename in ('config.json', 'provision-policy.json'):
+            with self.subTest(filename=filename):
+                policy = json.loads((ROOT / 'demos/mini-kube/noa/helm/files' / filename).read_text())
+                delegation = next(r for r in policy['rules'] if r['id'] == 'NOA_APPROVED_DELEGATION')
+                output = next(r for r in policy['content_rules'] if r['id'] == 'NOA_RESPONSE_SENSITIVE_DATA_EXPOSURE')
+                self.assertEqual(output['evidence'], 'a2a_response_output')
+                for field in ('sources', 'destinations'):
+                    self.assertEqual(output[field], delegation[field])
+
     def test_native_verifier_rejects_changed_running_ce_image_and_saves_evidence(self):
         import contextlib
         import importlib

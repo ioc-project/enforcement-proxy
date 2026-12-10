@@ -55,6 +55,18 @@
       ],
       "pattern": "RESPONSE_ONLY_SECRET",
       "evidence": "a2a_message_input"
+    },
+    {
+      "id": "EXAMPLE_WORKER_OUTPUT",
+      "reason": "Response-only protected content must not reach the coordinator",
+      "sources": [
+        "coordinator"
+      ],
+      "destinations": [
+        "worker"
+      ],
+      "pattern": "RESPONSE_ONLY_SECRET",
+      "evidence": "a2a_response_output"
     }
   ]
 }

@@ -9,6 +9,7 @@ from copy import deepcopy
 import tempfile
 import re
 from pathlib import Path
+from cli_runtime import runtime as cli_runtime
 
 ROOT = Path(__file__).resolve().parents[4]
 CHART = Path(__file__).resolve().parents[1] / "helm"
@@ -66,13 +67,22 @@ def release_values(values):
 
 def check_ownership(cluster, objects):
     """Reject every existing object that is not owned by this exact Helm release."""
+    # Helm must not start a second writer on an existing database/registry PVC.
+    legacy_storage = {'ioc-db': 'ioc-scale-db', 'ioc-clickhouse': 'ioc-scale-oxp-clickhouse',
+                      'ioc-neo4j': 'ioc-scale-oxp-neo4j', 'ioc-redis': 'ioc-scale-oxp-redis',
+                      'ioc-demo-registry': 'demo-registry'}
     for desired in objects:
         meta = desired['metadata']
         namespace, name = meta['namespace'], meta['name']
         if namespace not in (NAMESPACE, OPERATOR_NAMESPACE):
             raise ValueError('demo chart crossed namespace boundary')
-        if namespace == OPERATOR_NAMESPACE and name != 'demo-registry':
+        registry_name = 'demo-registry' if desired['kind'] == 'PersistentVolumeClaim' else 'ioc-demo-registry'
+        if namespace == OPERATOR_NAMESPACE and name != registry_name:
             raise ValueError('demo chart attempted to own operator resources')
+        if desired['kind'] == 'Deployment' and name in legacy_storage:
+            previous = legacy_storage[name]
+            if cluster.kubectl('-n', namespace, 'get', 'deployment', previous, '-o', 'name', '--ignore-not-found').strip():
+                raise ValueError('Retire the existing NOA Deployment before applying its new name: ' + previous)
         raw = cluster.kubectl('-n', namespace, 'get', desired['kind'], name, '-o', 'json', '--ignore-not-found')
         if not raw.strip():
             continue
@@ -91,7 +101,7 @@ def retry_failed_initializers(cluster, objects):
     for desired in objects:
         meta = desired['metadata']
         name, namespace = meta['name'], meta.get('namespace')
-        if desired['kind'] != 'Job' or not re.fullmatch(r'(demo-postgres|scope-(clickhouse|rabbitmq))-init-[a-f0-9]{10}', name):
+        if desired['kind'] != 'Job' or not re.fullmatch(r'ioc-(db|scope-(clickhouse|rabbitmq))-init-[a-f0-9]{10}', name):
             continue
         if namespace != NAMESPACE:
             raise ValueError('initialization Job crossed namespace boundary')
@@ -181,6 +191,7 @@ def discover_api_server_egress(cluster):
 
 
 def install(cluster, command, images=None, mas_id="", stack=True, activate=True, ce_active=False):
+    cli_runtime.demo_cli.require_installed()
     from chart_values import values as demo_values
     values = release_values(demo_values(images, mas_id, stack=stack, activate=activate, ce_active=ce_active))
     if values.get('adapter')=='openshell' and values.get('stack',{}).get('enabled'):
@@ -193,17 +204,14 @@ def install(cluster, command, images=None, mas_id="", stack=True, activate=True,
     retry_failed_initializers(cluster, objects)
     # Helm owns update validation and three-way merging. A separate JSON merge
     # simulation drops operator-owned volumes while retaining its init containers.
-    with tempfile.TemporaryDirectory(prefix="ioc-noa-helm-") as temporary:
-        path = Path(temporary) / "values.json"
-        path.write_text(json.dumps(values))
-        command("helm", "upgrade", "--install", RELEASE, CHART, "--kube-context", cluster.context,
-                "--namespace", NAMESPACE, "-f", path, "--timeout=5m", *upgrade_flags(command))
+    cli_runtime.apply_platform(cluster, values, CHART, RELEASE, namespace=NAMESPACE,
+        server_side=False if '--server-side=false' in upgrade_flags(command) else None)
 
 
 def install_istio(cluster, command):
     """Use official pinned charts; preserve shared CRDs from an existing mesh."""
-    chart_base = f"https://istio-release.storage.googleapis.com/charts/base-{ISTIO_VERSION}.tgz"
-    chart_pilot = f"https://istio-release.storage.googleapis.com/charts/istiod-{ISTIO_VERSION}.tgz"
+    chart_base = f"oci://gcr.io/istio-release/charts/base:{ISTIO_VERSION}"
+    chart_pilot = f"oci://gcr.io/istio-release/charts/istiod:{ISTIO_VERSION}"
     if not cluster.kubectl("get", "crd", "proxyconfigs.networking.istio.io", "-o", "name", "--ignore-not-found").strip():
         command("helm", "upgrade", "--install", "istio-base", chart_base, "--kube-context", cluster.context,
                 "--namespace", "istio-system", "--create-namespace", "--set", "defaultRevision=noa", "--wait", "--timeout=5m", *upgrade_flags(command))
@@ -215,12 +223,15 @@ def install_istio(cluster, command):
               # scalar that Istio otherwise emits on governed HTTP managers.
               "env": {"ENABLE_100_CONTINUE_HEADERS": "false"},
               "meshConfig": {"extensionProviders": [{"name": "noa-otel", "opentelemetry": {
-                  "service": f"otel-collector.{NAMESPACE}.svc.cluster.local", "port": 4317}}]},
+                  "service": f"ioc-otel-collector.{NAMESPACE}.svc.cluster.local", "port": 4317}}]},
               "cni": {"enabled": local},
               "global": {"proxy": {"resources": {"requests": {"cpu": "100m", "memory": "128Mi"}, "limits": {"cpu": "2", "memory": "1Gi"}}}}}
     with tempfile.TemporaryDirectory(prefix="ioc-noa-istio-") as temporary:
         path = Path(temporary) / "values.json"
         path.write_text(json.dumps(values))
+        # Render the downloaded archive so OCI pull metadata cannot enter the manifest stream.
+        command("helm", "pull", chart_pilot, "--destination", temporary)
+        chart_pilot = Path(temporary) / f"istiod-{ISTIO_VERSION}.tgz"
         # These official templates are YAML; let kubectl convert each object to
         # JSON locally. The conversion is read-only and does not print Secrets.
         raw = command("helm", "template", "istio-noa", chart_pilot, "--namespace", "istio-system", "-f", path)
@@ -256,7 +267,7 @@ def install_istio(cluster, command):
         return
     # CNI owns Pod redirection; application Pods never receive NET_ADMIN.
     command("helm", "upgrade", "--install", "istio-cni",
-            f"https://istio-release.storage.googleapis.com/charts/cni-{ISTIO_VERSION}.tgz",
+            f"oci://gcr.io/istio-release/charts/cni:{ISTIO_VERSION}",
             "--kube-context", cluster.context, "--namespace", "istio-system",
             "--set", "cni.cniBinDir=/opt/cni/bin", "--set", "cni.cniConfDir=/etc/cni/net.d",
             "--wait", "--timeout=5m", *upgrade_flags(command))

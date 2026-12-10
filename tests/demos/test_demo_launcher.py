@@ -8,6 +8,7 @@ Here its entry point records the authoritative owner env; real provisioning call
 use the management API fixture and actual demo identity validation.
 """
 import json
+import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -104,7 +105,8 @@ if args[0] == 'compose':
     if args[-3:] == ['ps', '--all', '--services']:
         print(os.getenv('EXISTING_SERVICES', ''))
     if args[-2:] == ['config', '--services']:
-        print('envoy\\nopenshell-middleware\\nmediation-core\\npostgres')
+        names = list(json.load(open(os.environ['TEST_CF_CONTRACT']))['services'])
+        print('\\n'.join(names + ['demo-audit-init', 'demo-telemetry-init']))
 ''')
         docker.chmod(0o755)
         runtime = self.repo / "scripts/runtime/run-enforcement-proxy-runtime.sh"
@@ -121,6 +123,45 @@ with open(os.environ['TEST_RUNTIME_LOG'], 'a') as log:
         'build': os.environ['DEV_BUILD'], 'owner': load([Path(os.environ['RUNTIME_ENV'])])}) + '\\n')
 sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
 ''')
+        # Replace only the installed-package transport. The real demo bridge
+        # still generates and validates the declarative native owner inputs.
+        (self.repo / 'scripts/lib/demo_cli.py').write_text('''import json, os, subprocess, fcntl
+from contextlib import contextmanager
+from pathlib import Path
+class DemoCLIError(RuntimeError):
+    code = 'native_command'
+def require_installed():
+    if os.getenv('TEST_CLI_MISSING'):
+        raise DemoCLIError('Install the ioc-scaling package before running the demo')
+@contextmanager
+def operation_lock(directory):
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / '.demo-operation.lock').open('a+b') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+def write_private(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value))
+def invoke(config_path, action, **options):
+    config = json.loads(Path(config_path).read_text())
+    if action not in ('proxy-up', 'proxy-down', 'status', 'logs'):
+        from ioc_scaling.api import Setup
+        from ioc_scaling.config import Config, document
+        from ioc_scaling import operations
+        operations.docker_engine_id = lambda config: 'fixture-engine'
+        Setup._wait_platform = lambda self: None
+        if action == 'associate-ce' and document(config['mas']['identity_file'])['mas_id'] != 'fresh-mas-id':
+            return {'associated': True}
+        return Setup(Config(Path(config_path), config)).run(action)
+    environment = dict(os.environ, RUNTIME_ENV=config['proxy']['native_environment_file'], DEV_BUILD='false')
+    selected = {'proxy-up': 'up', 'proxy-down': 'down'}.get(action, action)
+    result = subprocess.run([os.environ['TEST_PYTHON'], os.environ['TEST_RUNTIME_RECORDER'], selected], env=environment)
+    if result.returncode:
+        raise DemoCLIError('native runtime failed')
+    return {}
+''')
         self.env = {key: value for key, value in os.environ.items()
                     if not key.startswith(('DEMO_', 'RUNTIME_', 'ENFORCEMENT_', 'COMPOSE_'))}
         self.env.update(PATH=str(tools) + os.pathsep + os.environ['PATH'],
@@ -132,16 +173,20 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                         TEST_LITERAL_LIBRARY=str(self.repo / 'scripts/lib'))
         self.script = self.repo / "scripts/demos/demo.sh"
 
-    def run_demo(self, action='config', adapter='envoy', make=False, **env):
+    def run_demo(self, action='config', adapter='envoy', make=False, timeout=30, **env):
         command = (["make", "--no-print-directory", "demo", "name=noa", f"action={action}", f"adapter={adapter}", "infra=docker"]
                    if make else ["/bin/bash", str(self.script), "noa", action, adapter, "docker"])
-        return subprocess.run(command, cwd=self.repo, env=self.env | env, text=True, capture_output=True, timeout=30)
+        return subprocess.run(command, cwd=self.repo, env=self.env | env, text=True, capture_output=True, timeout=timeout)
 
     def test_monorepo_deployment_uses_root_env_and_deploy_compose(self):
         (self.cf / 'deploy').mkdir()
         (self.cf / 'docker-compose.yml').rename(self.cf / 'deploy/docker-compose.yml')
-        result = self.run_demo()
+        symlink = self.cf.with_name('cf-link')
+        symlink.symlink_to(self.cf, target_is_directory=True)
+        result = self.run_demo(DEMO_CFN_DEPLOYMENT_ROOT=str(symlink))
         self.assertEqual(result.returncode, 0, result.stderr)
+        compose = next(call for call in self.calls() if '--project-directory' in call)
+        self.assertEqual(compose[compose.index('--project-directory') + 1], str((self.cf / 'deploy').resolve()))
         self.assertTrue(any(str(self.cf / 'deploy/docker-compose.yml') in call for call in self.calls()))
 
     def calls(self):
@@ -191,8 +236,15 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         path.write_text(json.dumps(identity))
         return path
 
+    def capture(self, adapter='envoy'):
+        result = subprocess.run([sys.executable, str(self.repo / 'scripts/demos/configure_noa.py'),
+            '--owner', str(self.owner), '--repo', str(self.repo), '--cf', str(self.cf), '--adapter', adapter],
+            env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_readonly_default_uses_owner_adapter_without_changing_live_desired_policy(self):
         self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=envoy\nRUNTIME_IMAGES=local\n")
+        self.capture()
         original = self.owner.read_bytes()
         for action in ('config', 'doctor', 'status', 'logs'):
             with self.subTest(action=action):
@@ -201,7 +253,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.owner.read_bytes(), original)
                 self.assertTrue(all(str(self.demo / 'compose/compose.envoy.yaml') in call for call in self.calls() if call[0] == 'compose'))
-        self.assertFalse((self.demo / '.local').exists())
+        self.assertFalse((self.demo / '.local/runtime').exists())
 
     def test_explicit_live_adapter_mismatch_fails_before_observation_or_retirement(self):
         self.owner.write_text(self.owner.read_text() + "RUNTIME_ADAPTER=openshell\n")
@@ -257,12 +309,21 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         result = self.run_demo('up', DEMO_MGMT_URL=url, DEMO_BUILD='true')
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        database = next(i for i, call in enumerate(calls) if call[-4:] == ['up', '-d', '--wait', 'ioc-scale-db'])
+        database = next(i for i, call in enumerate(calls) if 'up' in call and call[-1] == 'ioc-scale-db')
         builds = [i for i, call in enumerate(calls) if call[0] == 'build']
         self.assertTrue(builds)
         self.assertTrue(all(index < database for index in builds))
         self.assertEqual(len(fixture.created), 1)
-        self.assertEqual(self.runtime_calls()[0]['build'], 'true')
+        self.assertEqual(self.runtime_calls()[0]['build'], 'false')
+
+    def test_missing_cli_fails_before_owner_or_platform_mutation(self):
+        original = self.owner.read_bytes()
+        result = self.run_demo('up', TEST_CLI_MISSING='1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Install the ioc-scaling', result.stderr)
+        self.assertEqual(self.owner.read_bytes(), original)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.runtime_calls(), [])
 
     def test_public_config_selects_native_context_and_one_canonical_recipe_for_both_adapters(self):
         for adapter in ('envoy',):
@@ -317,6 +378,7 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
             self.assertEqual(self.runtime_calls(), [])
 
     def test_down_retires_only_the_selected_runtime_and_preserves_data(self):
+        self.capture()
         result = self.run_demo('down', 'envoy', EXISTING_SERVICES='noa\nnoa-moderator\nmcp-network\nioc-scale-db\nother-app')
         self.assertEqual(result.returncode, 0, result.stderr)
         runtime = self.runtime_calls()
@@ -326,6 +388,16 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
         for call in self.calls():
             self.assertFalse(any(arg in call for arg in ('--volumes', '--remove-orphans', '-v', 'down')))
         self.assertNotIn('other-app', removed)
+
+    def test_concurrent_mutation_refuses_before_runtime_or_cleanup(self):
+        self.capture()
+        directory = Path(self.values()['RUNTIME_STATE_DIRECTORY']).parent
+        with (directory / '.demo-operation.lock').open('a+b') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.run_demo('down', 'envoy')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.runtime_calls(), [])
+        self.assertEqual(self.calls(), [])
 
     def test_failed_retirement_prevents_manual_namespace_removal(self):
         result = self.run_demo('down', RUNTIME_EXIT='1', EXISTING_SERVICES='noa\nmcp-network')
@@ -354,9 +426,8 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(len(fixture.created), 1)
                 calls = self.calls()
-                database = next(
-                    i for i, call in enumerate(calls) if call[-4:] == ['up', '-d', '--wait', 'ioc-scale-db'])
-                createdb = next(i for i, call in enumerate(calls) if any('CREATE DATABASE cfn_audit' in arg for arg in call))
+                database = next(i for i, call in enumerate(calls) if 'up' in call and call[-1] == 'ioc-scale-db')
+                createdb = next(i for i, call in enumerate(calls) if 'run' in call and call[-1] == 'demo-audit-init')
                 cfn = next(i for i, call in enumerate(calls) if 'up' in call and 'ioc-scale-cfn-svc' in call)
                 self.assertLess(database, createdb)
                 self.assertLess(createdb, cfn)
@@ -449,9 +520,10 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
                     self.assertTrue(any(any(arg.endswith('/' + name) for arg in call) for call in builds))
                 self.assertFalse(any(any('envoy-setup' in arg for arg in call) for call in builds))
                 self.assertNotIn('RUNTIME_IDENTITY_FILE', self.values())
-                self.assertFalse((self.demo / '.local').exists())
+                self.assertEqual({path.name for path in (self.demo / '.local').iterdir()}, {'.demo-operation.lock'})
 
     def test_status_and_bounded_logs_keep_the_public_runtime_inspection_path(self):
+        self.capture()
         result = self.run_demo('status', 'envoy')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.runtime_calls()[0]['action'], 'status')
@@ -560,7 +632,17 @@ from openshell_identity import OpenShellIdentity
 context=configure(os.environ['DEMO_ENV_FILE'],root,os.environ['DEMO_CFN_DEPLOYMENT_ROOT'],'openshell',preview=True)
 with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
     log.write(json.dumps({'native_hook':sys.argv[1]})+'\\n')
+if sys.argv[1]=='bootstrap-needed':
+    print('false' if os.getenv('TEST_NATIVE_ACTIVE')=='true' else 'true')
 ''')
+
+    def test_openshell_retry_keeps_active_middleware_generation(self):
+        _, url = self.demo.management()
+        result = self.demo.run_demo('up', 'openshell', DEMO_MGMT_URL=url, TEST_NATIVE_ACTIVE='true', timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any('bootstrap.compose.json' in arg for call in self.demo.calls() for arg in call),
+                         'Retry must not replace an Active middleware with bootstrap mounts')
+        self.assertTrue(any(row.get('action') == 'up' for row in self.demo.runtime_calls()))
 
     def test_switches_reuse_owner_state_canonical_ids_and_backend_context(self):
         fixture, url = self.demo.management()
@@ -585,7 +667,7 @@ with open(os.environ['TEST_RUNTIME_LOG'],'a') as log:
                 canonical = json.loads(Path(owner['DEMO_CANONICAL_IDENTITY_FILE']).read_text())
                 if adapter == 'openshell':
                     from tests.demos.test_openshell import OpenShellIdentity
-                    projected = OpenShellIdentity(owner['RUNTIME_IDENTITY_FILE'], json.loads((self.demo.demo / 'cf-contract.json').read_text())['project'], receipt=owner['RUNTIME_IDENTITY_RECEIPT']).projection()
+                    projected = OpenShellIdentity(owner['RUNTIME_IDENTITY_FILE'], json.loads((self.demo.demo / 'cf-contract.json').read_text())['project'], receipt=owner['RUNTIME_IDENTITY_RECEIPT'] or None).projection()
                     self.assertEqual(projected['mas_id'], canonical['mas_id'])
                     self.assertEqual(len(projected['workloads']), 5)
                 else:

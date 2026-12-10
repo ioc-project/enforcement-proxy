@@ -365,7 +365,7 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
                 if row.get('unhealthy') or row.get('ambiguous') or row.get('stale_inspect'):
                     row['consumed'] = True
             else:
-                self.assertEqual(argv, ['bash', str(ROOT / 'scripts/runtime/run-enforcement-proxy-runtime.sh'), 'status'])
+                self.assertEqual(argv, [sys.executable, str(ROOT / 'scripts/demos/docker_cli.py'), 'status', '--owner', '/owner.env'])
                 self.assertEqual(options['env']['RUNTIME_ENV'], '/owner.env')
                 self.assertNotIn('RUNTIME_STATE_DIRECTORY', options['env'])
                 row = current[0]
@@ -522,6 +522,15 @@ class ExternalDependencyFaultTest(unittest.TestCase):
             ['docker', 'stop', 'cfn-id'],
             ['docker', 'start', 'cfn-id'],
         ])
+
+    def test_partial_context_outage_restores_the_dependency_already_stopped(self):
+        module = load('outage')
+        with patch.object(module.subprocess, 'run', side_effect=[None, RuntimeError('stop failed'), None]) as run:
+            with self.assertRaisesRegex(RuntimeError, 'stop failed'):
+                with module.temporarily_unavailable('scope-id', 'exporter-id'):
+                    self.fail('A partial context outage must not qualify a request')
+        self.assertEqual([call.args[0] for call in run.call_args_list], [
+            ['docker', 'stop', 'scope-id'], ['docker', 'stop', 'exporter-id'], ['docker', 'start', 'scope-id']])
 
     def test_external_dependency_stops_and_restores_without_touching_managed_components(self):
         module = load('outage')

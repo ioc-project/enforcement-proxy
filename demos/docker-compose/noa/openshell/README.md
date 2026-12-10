@@ -74,7 +74,9 @@ once and is recreated using its input digest. This step does not create registry
 infer a CFN association. CFN-only changes are not watched; reflect them in the owner artifact.
 
 The common launcher owns CF/OXP startup, CE registration, image policy and shared services.
-`bootstrap/platform.sh` and `bootstrap/provision.py` are reused. The small
+It supplies demo-owned platform stages, registration and CE inputs to the installed
+`ioc-scaling` CLI. Legacy completed provisioning receipts remain available for
+verified attachment. The small
 `scripts/demos/noa_openshell.py` helper only prepares NVIDIA trust, validates canonical input and
 starts/stops its gateway. `.local/openshell` contains native gateway state and credentials, not
 another installation env, CF stack, audit store.
@@ -100,6 +102,13 @@ qualifies readiness and grants bounded activation leases. App containers receive
 signer, control credentials or Docker socket. Gateway Docker access stays in the trusted boundary.
 
 ## Verification
+
+The 2026-12-10 Docker run used four vCPUs, 6 GiB of RAM and 6 GiB of swap for
+CF/SCOPE and the five NOA sandboxes. With swap disabled, the Linux OOM killer
+terminated ClickHouse during the concurrent A2A check. The passing run used
+`CE_CONTEXT_WAIT=2300ms` and `CF_ENFORCEMENT_TIMEOUT=2800ms` in the NOA
+installation environment. This leaves time inside the 3-second middleware and
+4-second supervisor deadlines. The two A2A calls overlapped for 3.24 seconds.
 
 ```sh
 NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true make demo name=noa adapter=openshell infra=docker action=verify

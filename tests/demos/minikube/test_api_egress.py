@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 import yaml
@@ -85,7 +86,15 @@ class APIServerEgressTest(unittest.TestCase):
                 captured['upgrade'] = json.loads(Path(args[args.index('-f') + 1]).read_text())
             return ''
         values = {'protectedLocal': True, 'stack': {'enabled': True}, 'workloads': {}}
-        with patch.object(chart_values, 'values', return_value=values):
+        def invoke(path, action):
+            self.assertEqual(action, 'apply-platform')
+            config = json.loads(path.read_text())
+            captured['upgrade'] = json.loads(Path(config['platform']['values_files'][0]).read_text())
+            return {'phase': 'Applied'}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(helm_deploy.cli_runtime, 'DEMO', Path(directory)), \
+                patch.object(helm_deploy.cli_runtime.demo_cli, 'invoke', side_effect=invoke), \
+                patch.object(chart_values, 'values', return_value=values):
             helm_deploy.install(cluster, command)
         self.assertEqual(captured['render'], captured['upgrade'])
         self.assertIn({'cidr': '172.17.0.2/32', 'port': 8443}, captured['upgrade']['apiServerEgress'])

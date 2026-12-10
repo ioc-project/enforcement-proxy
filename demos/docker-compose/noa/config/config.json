@@ -140,14 +140,14 @@
       "id": "NOA_RESPONSE_SENSITIVE_DATA_EXPOSURE",
       "reason": "Specialist responses must not expose credentials or personal data to the moderator.",
       "destinations": [
-        "noa-moderator"
+        "noa-schedule-agent",
+        "noa-itinerary-agent",
+        "noa-concierge-agent"
       ],
       "pattern": "(?i)(?:^|[^0-9.]|(?:^|[^0-9])\\.)\\b(?:\\d{4}[ -]?){3}\\d{1,4}\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}",
       "evidence": "a2a_response_output",
       "sources": [
-        "noa-schedule-agent",
-        "noa-itinerary-agent",
-        "noa-concierge-agent"
+        "noa-moderator"
       ]
     }
   ]

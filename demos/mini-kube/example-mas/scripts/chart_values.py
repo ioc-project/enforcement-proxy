@@ -42,7 +42,7 @@ def values(
     )
     result.update(
         adapter=adapter,
-        deploymentPrefix="ioc-scale-demo-example-mas",
+        deploymentPrefix="ioc-example-mas",
         protectedLocal=adapter == "envoy",
     )
     result["registry"]["enabled"] = registry
@@ -64,7 +64,7 @@ def values(
                 "rules": [
                     {
                         "rule": "source.service_name == " + json.dumps(mas_id),
-                        "callback_url": "http://ioc-scale-cf-demo-ce:18000/events",
+                        "callback_url": "http://ioc-cf-demo-ce:18000/events",
                     }
                 ]
             }

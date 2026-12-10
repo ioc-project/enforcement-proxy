@@ -160,6 +160,7 @@ fi
         # This is NVIDIA's own gateway lifecycle metadata, not another audit/policy store.
         services = {
             'gateway': {'image': PINS['gateway'], 'user': '0',
+                'container_name': (self.env.get('DEMO_CONTAINER_PREFIX') or 'ioc-noa') + '-openshell-gateway',
                 'command': ['--bind-address', '0.0.0.0', '--port', '18820', '--health-port', '18821'],
                 'ports': ['0.0.0.0:18820:18820', '127.0.0.1:18821:18821'],
                 'extra_hosts': ['host.docker.internal:host-gateway'],

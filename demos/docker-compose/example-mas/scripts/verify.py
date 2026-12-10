@@ -61,7 +61,7 @@ def counter(role, values, ids, env, command):
     return json.loads(raw)
 
 
-def assert_case(action, status, records, before, after, ids):
+def assert_case(action, status, records, before, after, ids, *, check_responses=False):
     members = {
         m["workload_ref"].split("/service:")[1]: m.get(
             "agent_id", m.get("mcp_server_id")
@@ -79,9 +79,10 @@ def assert_case(action, status, records, before, after, ids):
             before[role]["instance_id"] == after[role]["instance_id"]
         ), "Application restarted during the check"
         delta = after[role]["count"] - before[role]["count"]
-        assert (
-            delta > 0 if action == "allow" else delta == 0
-        ), "Protected destination effect differs from decision"
+        if action == "response-block":
+            assert delta == 1, "Output refusal must follow one destination execution"
+        else:
+            assert (delta > 0 if action == "allow" else delta == 0), "Protected destination effect differs from decision"
 
     def edge(source, destination):
         return [
@@ -93,8 +94,14 @@ def assert_case(action, status, records, before, after, ids):
 
     first = edge("coordinator", "worker")
     assert first, "Missing governed A2A edge"
+    if action == "response-block":
+        assert status == 403, "Expected the completed worker response to be withheld"
+        assert_linked_response(first, "BLOCK")
+        return
     if action == "allow":
         assert status == 200, "Allowed workflow failed"
+        if check_responses:
+            assert_linked_response(first, "ALLOW")
         for route in (first, edge("worker", "mcp")):
             assert any(
                 r.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW"
@@ -105,6 +112,20 @@ def assert_case(action, status, records, before, after, ids):
         assert any(
             r.get("returnedDisposition") == "DISPOSITION_ACTION_BLOCK" for r in first
         ), "A refusal alone does not prove CFN BLOCK"
+
+
+def assert_linked_response(records, verdict):
+    requests = {row["auditRecordId"]: row for row in records
+                if row.get("direction") == "DIRECTION_REQUEST"
+                and row.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW"}
+    responses = [row for row in records if row.get("direction") == "DIRECTION_RESPONSE"]
+    assert len(requests) == len(responses) == 1, "Expected one request and its response"
+    response, = responses
+    boundary = response.get("boundaryEvidence", {})
+    parent = requests.get(boundary.get("request_audit_record_id"))
+    assert parent and (parent["traceId"], parent["spanId"]) == (response["traceId"], response["spanId"])
+    assert boundary.get("request_upstream_invocation") == "completed"
+    assert response.get("returnedDisposition") == "DISPOSITION_ACTION_" + verdict
 
 
 def native_backend():
@@ -210,7 +231,11 @@ def verify(values, ids, env, command):
                 audit_qualified=False,
                 qualification="native_committed_audit",
             )
-        for action, text in (("allow", allowed), ("block", blocked)):
+        cases = [("allow", allowed), ("block", blocked)]
+        check_responses = not native and values.get("A2A_RESPONSE_ENABLED", "").lower() in ("true", "1", "t")
+        if check_responses:
+            cases.extend([("response-block", "Please normalize RESPONSE_ONLY_SECRET"), ("allow", allowed)])
+        for action, text in cases:
             if native:
                 assert (
                     native.inventory(values, ids, env, command) == bound
@@ -252,7 +277,9 @@ def verify(values, ids, env, command):
                 records = audit_records(request, base, trace_id=trace)
                 entry["records"] = records
                 try:
-                    assert_case(action, status, records, before, after, ids)
+                    assert_case(action, status, records, before, after, ids, check_responses=check_responses)
+                    if action == "response-block":
+                        assert "RESPONSE_ONLY_SECRET" not in json.dumps(result), "Blocked output reached the caller"
                     if native:
                         assert_native_case(
                             action,

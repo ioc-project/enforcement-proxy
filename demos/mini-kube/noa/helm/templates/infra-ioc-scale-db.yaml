@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ioc-scale-db
+  name: ioc-db
   namespace: {{ .Release.Namespace | quote }}
   labels: &id001
     app: ioc-scale-db
@@ -93,7 +93,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: ioc-scale-db
+  name: ioc-db
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app: ioc-scale-db

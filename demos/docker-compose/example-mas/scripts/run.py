@@ -11,6 +11,7 @@ import os
 import platform
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,7 @@ PROJECT = "ioc-scale-demo-example-mas"
 ROLES = {"coordinator": "agent", "worker": "agent", "mcp": "mcp_server"}
 sys.path.insert(0, str(ROOT / "scripts/lib"))
 from literal_dotenv import load
+from demo_cli import operation_lock, require_installed
 
 
 class IdentityLoader(yaml.SafeLoader):
@@ -161,6 +163,11 @@ def context(owner, adapter, selected=None, *, require_identity=True):
     )
     cf = None
     if mode == "managed":
+        # Earlier owner files used host-published ports for these Compose services.
+        if values.get("CF_ENFORCEMENT_ADDRESS") == "host.docker.internal:9003":
+            values["CF_ENFORCEMENT_ADDRESS"] = "ioc-scale-cfn-svc:9003"
+        if values.get("OTLP_HTTP_ENDPOINT") == "http://host.docker.internal:4318":
+            values["OTLP_HTTP_ENDPOINT"] = "http://otel-collector:4318"
         common = Path(
             run(
                 "git",
@@ -187,7 +194,6 @@ def context(owner, adapter, selected=None, *, require_identity=True):
         else []
     ) + [
         DEMO / f"compose/compose.{adapter}.yaml",
-        ROOT / "deployments/compose/enforcement-proxy-runtime/compose.yaml",
     ]
     directory = automatic.parent if identity == automatic else DEMO / ".local/external"
 
@@ -218,7 +224,7 @@ def context(owner, adapter, selected=None, *, require_identity=True):
         "RUNTIME_IDENTITY_FILE": str(identity.resolve()),
         "RUNTIME_IDENTITY_RECEIPT": (
             str(automatic.with_name("provisioning-receipt.json"))
-            if identity == automatic
+            if identity == automatic and automatic.with_name("provisioning-receipt.json").is_file()
             else ""
         ),
         "RUNTIME_IDENTITY_PROJECTION": "{}",
@@ -237,7 +243,7 @@ def context(owner, adapter, selected=None, *, require_identity=True):
         "EXAMPLE_EVENT_RULES_FILE": values.get("EXAMPLE_EVENT_RULES_FILE")
         or str(DEMO / "config/telemetry/event-rules.yaml"),
         "RUNTIME_STATE_DIRECTORY": str(DEMO / ".local/runtime"),
-        "RUNTIME_CONTROLLER_NAME": PROJECT + "-enforcement-operator",
+        "RUNTIME_CONTROLLER_NAME": values.get("RUNTIME_CONTROLLER_NAME") or "ioc-example-mas-enforcement-operator",
         "RUNTIME_CONTROLLER_PROJECT": PROJECT,
         "COMPOSE_PROJECT_NAME": PROJECT,
         "COMPOSE_PROJECT_DIRECTORY": str(cf_compose.parent if cf else DEMO),
@@ -265,6 +271,7 @@ def context(owner, adapter, selected=None, *, require_identity=True):
         host = (
             "host.openshell.internal"
             if endpoint.hostname == "host.docker.internal"
+            or (mode == "managed" and endpoint.hostname == "otel-collector")
             else endpoint.hostname
         )
         authority = ("[" + host + "]" if ":" in host else host) + (
@@ -293,18 +300,41 @@ def persist(owner, values):
         Path(name).unlink(missing_ok=True)
 
 
-def run(*args, env=None, capture=True):
-    result = subprocess.run(
-        list(map(str, args)), env=env, text=True, capture_output=capture, timeout=600
-    )
-    if result.returncode:
+def run(*args, env=None, capture=True, timeout=600):
+    with subprocess.Popen(list(map(str, args)), env=env, text=True, start_new_session=True,
+                          stdout=subprocess.PIPE if capture else None,
+                          stderr=subprocess.PIPE if capture else None) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except BaseException as error:
+            # Killing only the shell leaves its Docker/build descendants running.
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.communicate()
+            if isinstance(error, subprocess.TimeoutExpired):
+                raise RuntimeError(f'Command timed out after {timeout}s: {Path(args[0]).name}; '
+                                   'child processes stopped; installation state retained') from None
+            raise
+    if process.returncode:
         # Do not print a rendered Compose document or environment on failure.
         raise RuntimeError(
             "Command failed: "
             + str(args[0])
-            + (": " + result.stderr[-1500:] if capture else "")
+            + (": " + stderr[-1500:] if capture else "")
         )
-    return result.stdout if capture else ""
+    return stdout if capture else ""
+
+
+def build_timeout(values):
+    try:
+        value = int(values.get('DEMO_BUILD_TIMEOUT') or 1800)
+    except (TypeError, ValueError):
+        raise ValueError('DEMO_BUILD_TIMEOUT must be a positive number of seconds') from None
+    if value <= 0:
+        raise ValueError('DEMO_BUILD_TIMEOUT must be a positive number of seconds')
+    return value
 
 
 def environment(values):
@@ -349,6 +379,7 @@ def compose(values, env, *args, overlay=None):
         for path in values["COMPOSE_FILE"].split(os.pathsep)
         for part in ("-f", path)
     ]
+    files += ['-f', str(ROOT / 'deployments/compose/enforcement-proxy-runtime/compose.yaml')]
     if overlay:
         files += ["-f", str(overlay)]
     envfiles = [
@@ -376,6 +407,17 @@ def compose(values, env, *args, overlay=None):
     )
 
 
+def validate_platform_services(values, env):
+    platform_module = module('example_platform_inputs', DEMO / 'scripts/stack.py')
+    available = set(compose(values, env, '--profile', '*', 'config', '--services',
+                            overlay=DEMO / 'compose/compose.init.yaml').splitlines())
+    required = {service for stage in platform_module.PLATFORM_STAGES for service in stage['services']}
+    missing = sorted(required - available)
+    if missing:
+        raise ValueError('Configured CF/SCOPE Compose is missing required platform services: '
+                         + ', '.join(missing) + '. Select the compatible CF deployment before startup.')
+
+
 def build(values):
     run(
         "docker",
@@ -388,6 +430,7 @@ def build(values):
         values["EXAMPLE_IMAGE"],
         DEMO / "application",
         capture=False,
+        timeout=build_timeout(values),
     )
 
 
@@ -483,6 +526,30 @@ def native_images(native, selected_platform, env):
     return images
 
 
+def retire_ingress(values):
+    """Release the demo-owned Envoy ingress port before another adapter binds it."""
+    found = run('docker', 'ps', '-q', '--filter',
+                'label=com.docker.compose.project=' + PROJECT,
+                '--filter', 'label=com.docker.compose.service=example-ingress').split()
+    if not found:
+        return
+    rows = json.loads(run('docker', 'inspect', *found))
+    if len(rows) != len(found):
+        raise ValueError('Example ingress ownership could not be verified')
+    for row in rows:
+        labels = row.get('Config', {}).get('Labels') or {}
+        if (labels.get('com.docker.compose.project') != PROJECT
+                or labels.get('com.docker.compose.service') != 'example-ingress'
+                or str(DEMO / 'compose/compose.envoy.yaml') not in
+                labels.get('com.docker.compose.project.config_files', '').split(',')
+                or str(OWNER) not in
+                labels.get('com.docker.compose.project.environment_file', '').split(',')):
+            raise ValueError('Example ingress is outside this installation ownership')
+    # The old Envoy generation must not restart its trusted ingress during handover.
+    pause_controller(values)
+    run('docker', 'stop', '--time', '15', *found)
+
+
 def pause_controller(values):
     """Bootstrap gateway trust while this controller cannot replace the bootstrap middleware."""
     name = values["RUNTIME_CONTROLLER_NAME"]
@@ -505,7 +572,7 @@ def pause_controller(values):
 OWNER = DEMO / ".env"
 
 
-def main():
+def _main():
     global OWNER
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -532,7 +599,8 @@ def main():
         raise ValueError("example-mas currently supports Docker only")
     OWNER = Path(os.environ.get("EXAMPLE_ENV_FILE", str(OWNER))).resolve()
     if args.action == "runtime-test":
-        run("docker", "build", "--target", "test", DEMO / "application", capture=False)
+        run("docker", "build", "--target", "test", DEMO / "application", capture=False,
+            timeout=build_timeout(os.environ))
         return
     if not OWNER.is_file():
         raise ValueError(
@@ -556,13 +624,15 @@ def main():
             raise ValueError("Installation has no captured example-mas scope")
         if adapter != stored.get("RUNTIME_ADAPTER"):
             raise ValueError("Use the adapter stored in the installation owner file")
+        run(sys.executable, ROOT / "scripts/demos/docker_cli.py", "check")
         env = (
             os.environ | stored | {"PYTHON": sys.executable, "RUNTIME_ENV": str(OWNER)}
         )
         run(
-            "bash",
-            ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
+            sys.executable,
+            ROOT / "scripts/demos/docker_cli.py",
             args.action,
+            "--owner", str(OWNER),
             env=controller_environment(env),
             capture=False,
         )
@@ -586,6 +656,9 @@ def main():
             "Select the adapter already stored in the installation owner file"
         )
     if args.action in ("up", "attach", "register-ce"):
+        run(sys.executable, ROOT / "scripts/demos/docker_cli.py", "check")
+        if values['EXAMPLE_PLATFORM'] == 'managed':
+            validate_platform_services(values, environment(values))
         if adapter == "openshell" and args.action in ("up", "attach"):
             values["OPENSHELL_NATIVE_PLATFORM"] = native_platform()
             if values["DEMO_PLATFORM"] != values["OPENSHELL_NATIVE_PLATFORM"]:
@@ -594,10 +667,16 @@ def main():
                     + values["OPENSHELL_NATIVE_PLATFORM"]
                 )
             pause_controller(values)
+        if adapter != 'envoy' and args.action in ('up', 'attach'):
+            retire_ingress(values)
         persist(OWNER, values)
     env = environment(values)
     if args.action in ("config", "doctor"):
+        if args.action == "doctor":
+            run(sys.executable, ROOT / "scripts/demos/docker_cli.py", "check")
         compose(values, env, "config", "--quiet")
+        if args.action == 'doctor' and values['EXAMPLE_PLATFORM'] == 'managed':
+            validate_platform_services(values, env)
         print(
             f"Validated {adapter}: "
             + (
@@ -613,7 +692,7 @@ def main():
         if values["EXAMPLE_PLATFORM"] == "managed":
             platform_module = module("example_platform", DEMO / "scripts/stack.py")
             installation_platform = platform_module.ExamplePlatform(
-                values, env, run, lambda *args: compose(values, env, *args)
+                values, env, run, lambda *args: compose(values, env, *args), owner=OWNER
             )
             installation_platform.up()
             owned = (
@@ -638,15 +717,16 @@ def main():
             return
         if os.environ.get("DEMO_BUILD", "true") == "true":
             build(values)
-        native, installation = native_installation(values, controller_environment(env))
-        if adapter == "openshell":
             run(
                 "bash",
                 ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
                 "build",
                 env=controller_environment(env) | {"RUNTIME_ENV": str(OWNER)},
                 capture=False,
+                timeout=build_timeout(values),
             )
+        native, installation = native_installation(values, controller_environment(env))
+        if adapter == "openshell":
             for image in native_images(
                 native, values["OPENSHELL_NATIVE_PLATFORM"], env
             ):
@@ -668,14 +748,16 @@ def main():
                 "-d",
                 "--no-build",
                 "--wait",
+                "--pull", "missing" if values["RUNTIME_IMAGES"] == "pull" else "never",
                 "openshell-middleware",
                 overlay=DEMO / ".local/openshell/bootstrap.compose.json",
             )
             installation.start_gateway()
         run(
-            "bash",
-            ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
+            sys.executable,
+            ROOT / "scripts/demos/docker_cli.py",
             "up",
+            "--owner", str(OWNER),
             env=controller_environment(env) | {"RUNTIME_ENV": str(OWNER)},
             capture=False,
         )
@@ -683,9 +765,10 @@ def main():
             installation.down()
         observed = json.loads(
             run(
-                "bash",
-                ROOT / "scripts/runtime/run-enforcement-proxy-runtime.sh",
+                sys.executable,
+                ROOT / "scripts/demos/docker_cli.py",
                 "status",
+                "--owner", str(OWNER),
                 env=controller_environment(env) | {"RUNTIME_ENV": str(OWNER)},
             )
         )
@@ -713,6 +796,16 @@ def main():
     elif args.action == "smoke":
         native = module("example_native_smoke", DEMO / "scripts/openshell_smoke.py")
         native.smoke(values, ids, env, run)
+
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else ''
+    if action in ('up', 'attach', 'register-ce', 'down', 'build', 'runtime-test'):
+        if action not in ('build', 'runtime-test'):
+            require_installed()
+        with operation_lock(DEMO / '.local'):
+            return _main()
+    return _main()
 
 
 if __name__ == "__main__":

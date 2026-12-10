@@ -87,12 +87,12 @@ concurrency. MCE, embedding and the other retired workers are not deployed;
 their former configuration and queue settings are ignored. Initialization Jobs are bounded and content
 addressed; workload init containers wait for their database/schema prerequisites.
 
-The Envoy demo profile defaults to `A2A_RESPONSE_ENABLED=false`. Its Helm policies
-still select request evidence, so response enforcement must stay disabled until
-they are migrated to `a2a_response_output` and qualified with a compatible Demo CE.
-Existing owner files with an explicit `true` retain that override; remove it to
-adopt the current default. Request enforcement is unchanged. The qualified SDK
-output response profile is [NOA Compose](../../../docker-compose/noa/README.md).
+The Envoy demo profile defaults to `A2A_RESPONSE_ENABLED=false`. To verify
+response blocking, enable it in the owner environment, run `up`, then run
+`make demo name=noa infra=mini-kube adapter=envoy action=response-verify`.
+The response rule selects SDK `agent.output` for the original delegation from
+moderator to specialist. The response gate checks the specialist execution count,
+the caller's result and both mesh observations before restoring the CE policy.
 When opting in with Envoy, set `A2A_RESPONSE_HOLD_TIMEOUT` and
 `A2A_RESPONSE_MAX_CONCURRENT` in the owner environment to override the runtime
 defaults of 5 seconds and 32 simultaneous held responses.
@@ -164,9 +164,9 @@ volatile and best-effort. Successful committed CFN receipts establish reachabili
 independent CFN readback establishes persisted evidence. Installation signers and
 adapter credentials retain their existing ownership and lifecycle.
 
-Physical Pod names use the Compose container-name pattern, configured by
-`DEMO_CONTAINER_PREFIX` (default `ioc-scale-demo-noa`, 1–27 lowercase DNS-label
-characters). Helm uses `deploymentPrefix`. This setting is part of the explicit
+NOA Deployment names use `DEMO_CONTAINER_PREFIX` (default `ioc-noa`, 1–27
+lowercase DNS-label characters). Helm uses `deploymentPrefix`. Service names are
+fixed and Kubernetes adds suffixes to Pods. This setting is part of the explicit
 workload identity/provisioning inputs. Changing it on an existing installation
 requires retiring the old generation and supplying new exact workload refs with
 the same canonical IDs; see [resource naming](../README.md#names-shared-with-compose).

@@ -6,12 +6,12 @@
 workspace: default
 mas_id: ""
 workloads:
-  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-scale-demo-example-mas-coordinator
+  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-example-mas-coordinator
     kind: agent
     agent_id: ""
-  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-scale-demo-example-mas-worker
+  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-example-mas-worker
     kind: agent
     agent_id: ""
-  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-scale-demo-example-mas-mcp
+  - workload_ref: kubernetes:ioc-example-mas-demo/Deployment:ioc-example-mas-mcp
     kind: mcp_server
     mcp_server_id: ""

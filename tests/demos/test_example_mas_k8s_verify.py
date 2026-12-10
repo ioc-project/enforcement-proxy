@@ -18,9 +18,9 @@ SPEC.loader.exec_module(verify)
 
 def identities():
     return {'mas_id': 'owned-mas', 'workloads': [
-        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-scale-demo-example-mas-coordinator', 'agent_id': 'owned-coordinator'},
-        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-scale-demo-example-mas-worker', 'agent_id': 'owned-worker'},
-        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-scale-demo-example-mas-mcp', 'mcp_server_id': 'owned-toolbox'}]}
+        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-example-mas-coordinator', 'agent_id': 'owned-coordinator'},
+        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-example-mas-worker', 'agent_id': 'owned-worker'},
+        {'workload_ref': f'kubernetes:{verify.PROJECT}/Deployment:ioc-example-mas-mcp', 'mcp_server_id': 'owned-toolbox'}]}
 
 
 def records(disposition='ALLOW'):
@@ -62,6 +62,28 @@ class ExampleMasVerifyTest(unittest.TestCase):
 
     def test_allow_requires_both_cfn_edges_and_independent_execution_deltas(self):
         verify.assert_case('allow', 200, records(), counts(), counts(worker=8, mcp=12), identities())
+
+    def test_response_block_requires_both_linked_observations_and_one_execution(self):
+        evidence = []
+        for proxy in ('source', 'destination'):
+            parent = dict(records()[0], auditRecordId=proxy, direction='DIRECTION_REQUEST',
+                          traceId='trace', spanId=proxy)
+            response = dict(parent, auditRecordId=proxy + '-response', direction='DIRECTION_RESPONSE',
+                            returnedDisposition='DISPOSITION_ACTION_BLOCK', appliedOutcome='APPLIED_OUTCOME_BLOCKED',
+                            upstreamInvocation='UPSTREAM_INVOCATION_STATE_NOT_CALLED',
+                            boundaryEvidence={'request_audit_record_id': proxy, 'request_upstream_invocation': 'completed'})
+            evidence.extend([parent, response])
+        def verify_block(rows, after):
+            verify.assert_case('response-block', 403, rows, counts(), after, identities(), check_responses=True)
+
+        verify_block(evidence, counts(worker=8, mcp=12))
+        with self.assertRaises(AssertionError):
+            verify_block(evidence[:-1], counts(worker=8, mcp=12))
+        with self.assertRaises(AssertionError):
+            verify_block(evidence, counts(worker=9, mcp=12))
+        evidence[-1]['spanId'] = 'unrelated'
+        with self.assertRaises(AssertionError):
+            verify_block(evidence, counts(worker=8, mcp=12))
 
     def test_block_requires_cfn_denial_and_zero_destination_effects(self):
         verify.assert_case('block', 403, records('BLOCK')[:1], counts(), counts(), identities())

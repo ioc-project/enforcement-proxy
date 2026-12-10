@@ -62,7 +62,7 @@ class NoaKubernetesTest(unittest.TestCase):
         objects = self.render()
         for kind in ('Deployment', 'Service'):
             names = {o['metadata']['name'] for o in objects if o['kind'] == kind}
-            self.assertFalse(({'ioc-scale-demo-noa-enforcement-mediation-core', 'ioc-scale-demo-noa-enforcement-postgres'} if kind == 'Deployment' else {'mediation-core', 'postgres'}) & names)
+            self.assertFalse(({'ioc-noa-enforcement-mediation-core', 'ioc-noa-enforcement-postgres'} if kind == 'Deployment' else {'mediation-core', 'postgres'}) & names)
             self.assertFalse(any(n.startswith('enforcement-') for n in names))
 
     def test_cfn_audit_queue_defaults_have_no_local_persistence_destination(self):
@@ -182,6 +182,13 @@ class NoaKubernetesTest(unittest.TestCase):
             path.write_text("AI_GATEWAY_BASE_URL=https://file.example/v1\nAI_GATEWAY_API_KEY='$(do-not-execute)'\nNOA_LLM_MODEL=test-model\n")
             with patch.dict(os.environ, {'AI_GATEWAY_BASE_URL': 'https://shell.example/v1'}, clear=True):
                 values = demo.credentials(path)
+        objects = self.render()
+        auth = values['neo4j-auth']
+        worker = next(obj for obj in objects if obj['kind'] == 'Deployment' and
+                      obj['spec']['template']['metadata']['labels'].get('app') == 'norm')
+        env = {v['name']: v for v in worker['spec']['template']['spec']['containers'][0]['env']}
+        self.assertEqual(env['NEO4J_USERNAME']['value'], auth.split('/', 1)[0])
+        self.assertEqual(env['NEO4J_HOST']['value'], 'ioc-neo4j:7687')
         self.assertEqual(values['llm-base'], 'https://shell.example/v1')
         self.assertEqual(values['llm-key'], '$(do-not-execute)')
         self.assertEqual(values['llm-model'], 'test-model')
@@ -486,7 +493,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                     self.assertNotIn('nodeSelector', pod)
                     self.assertEqual(container['envFrom'], [{'secretRef': {'name': 'demo-worker-env', 'optional': True}}])
                     entries = {e['name']: e for e in container['env']}
-                    self.assertEqual(entries['API_BASE_URL']['value'], 'http://ioc-analytics-api:8000')
+                    self.assertEqual(entries['API_BASE_URL']['value'], 'http://ioc-scope-api:8000')
                     self.assertEqual(entries['RABBITMQ_PASSWORD']['valueFrom']['secretKeyRef']['key'], 'rabbitmq-password')
                 receiver_containers = deployments[receiver]['spec']['template']['spec']['containers']
                 mcp = next(c for c in receiver_containers if c['name'] == 'app')
@@ -519,14 +526,17 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                 self.assertFalse({'CE_EVIDENCE', 'CE_TOOL_PREFIX', 'CE_POLICY_FILE'} & ce.keys())
                 self.assertEqual(ce['CE_MAS_FILE'], '/demo-state/mas-id')
                 self.assertEqual(ce['CE_CONFIG_FILE'], '/etc/demo-ce/config.json')
-                self.assertEqual(ce['ADVERTISED_GRPC_ADDRESS'], 'ioc-scale-cf-demo-ce:18001')
-                self.assertEqual(ce['ADVERTISED_HEALTH_URL'].rstrip('/') + '/healthz', 'http://ioc-scale-cf-demo-ce:18000/healthz')
+                self.assertEqual(ce['ADVERTISED_GRPC_ADDRESS'], 'ioc-cf-demo-ce:18001')
+                self.assertEqual(ce['ADVERTISED_HEALTH_URL'].rstrip('/') + '/healthz', 'http://ioc-cf-demo-ce:18000/healthz')
                 health = deployments['ioc-scale-cf-demo-ce']['spec']['template']['spec']['containers'][0]['livenessProbe']
                 self.assertEqual(health['httpGet']['path'], '/healthz')
                 configs = next(o['data'] for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-configs')
                 self.assertEqual(json.loads(configs['config.json']), {'rules': [], 'content_rules': []})
-                self.assertIn('http://ioc-scale-cf-demo-ce:18000/events', configs['event-rules.yaml'])
-                self.assertIn('otlp/events', json.loads(configs['collector.json'])['service']['pipelines']['logs']['exporters'])
+                self.assertIn('http://ioc-cf-demo-ce:18000/events', configs['event-rules.yaml'])
+                pipelines = json.loads(configs['collector.json'])['service']['pipelines']
+                self.assertEqual(pipelines['logs']['exporters'], ['clickhouse', 'otlp/events'])
+                self.assertNotIn('processors', pipelines['logs'])
+                self.assertNotIn('logs/ce-events', pipelines)
 
     def test_public_selectors_preserve_published_tags_and_explicit_digest_overrides(self):
         pinned = 'registry.example/custom@sha256:' + 'a' * 64
@@ -661,19 +671,19 @@ class PlatformTest(unittest.TestCase):
         default = self.objects()
         reduced = self.objects(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'})
         omitted = {(o['kind'], o['metadata']['name']) for o in default} - {(o['kind'], o['metadata']['name']) for o in reduced}
-        self.assertEqual(omitted, {('Deployment', 'ioc-scale-oxp-' + name) for name in platform.WORKERS})
+        self.assertEqual(omitted, {('Deployment', 'ioc-' + name) for name in platform.WORKERS})
         self.assertTrue(any(o['kind'] == 'Job' for o in reduced))
-        self.assertTrue(any(o['metadata']['name'] == 'rabbitmq' for o in reduced))
+        self.assertTrue(any(o['metadata']['name'] == 'ioc-rabbitmq' for o in reduced))
         reduced_broker = next(o for o in reduced if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'rabbitmq')
         self.assertNotIn('lifecycle', reduced_broker['spec']['template']['spec']['containers'][0])
-        binding = next(o for o in reduced if o['kind'] == 'Job' and o['metadata']['name'].startswith('scope-rabbitmq-init-'))
+        binding = next(o for o in reduced if o['kind'] == 'Job' and o['metadata']['name'].startswith('ioc-scope-rabbitmq-init-'))
         self.assertTrue(binding['spec']['suspend'])
         self.assertFalse(any(o['spec'].get('suspend') for o in default if o['kind'] == 'Job'))
         cluster = Mock()
         cluster.kubectl.return_value = json.dumps({"status": {"conditions": [{"type": "Complete", "status": "True"}]}})
         platform.initialize(cluster, self.objects(env={'NOA_K8S_ANALYSIS_WORKERS': 'false'}))
         self.assertEqual(cluster.kubectl.call_count, 2)
-        self.assertTrue(any(arg.startswith('scope-clickhouse-init-') for call in cluster.kubectl.call_args_list for arg in call.args))
+        self.assertTrue(any(arg.startswith('ioc-scope-clickhouse-init-') for call in cluster.kubectl.call_args_list for arg in call.args))
         with self.assertRaises(ValueError):
             platform.values(env={'NOA_K8S_ANALYSIS_WORKERS': 'maybe'})
 
@@ -694,7 +704,7 @@ class PlatformTest(unittest.TestCase):
             self.assertIn(Path(command[1]).name, files)
             self.assertEqual(job['spec']['backoffLimit'], 2)
             self.assertEqual(job['spec']['activeDeadlineSeconds'], 900)
-            self.assertRegex(job['metadata']['name'], r'(scope-(clickhouse|rabbitmq)|demo-postgres)-init-[a-f0-9]{10}$')
+            self.assertRegex(job['metadata']['name'], r'ioc-(scope-(clickhouse|rabbitmq)|db)-init-[a-f0-9]{10}$')
         changed = self.objects({'rabbitmq': 'rabbitmq:other'})
         self.assertNotEqual([j['metadata']['name'] for j in jobs], [j['metadata']['name'] for j in changed if j['kind'] == 'Job'])
 

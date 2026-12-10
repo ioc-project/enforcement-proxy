@@ -10,7 +10,7 @@ import unicodedata
 import yaml
 
 NAMESPACE = "ioc-example-mas-demo"
-PREFIX = "ioc-scale-demo-example-mas"
+PREFIX = "ioc-example-mas"
 ROLES = {"coordinator": "agent", "worker": "agent", "mcp": "mcp_server"}
 
 

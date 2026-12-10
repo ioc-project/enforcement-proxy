@@ -200,6 +200,14 @@ own generated enforcement resources and reconciliation. MAS application deployme
 NOA/Example MAS launchers and application-specific verification remain separate. Local
 package tests and offline manifest rendering are not live enforcement qualification.
 
+The NOA and Example MAS launchers invoke the installed CLI for managed platform
+setup, canonical registration, workspace binding, CE association and proxy lifecycle
+across Docker Compose and Minikube. Demo-owned inputs preserve their existing
+service topology. Kubernetes uses staged enrollment and retirement so the demo
+can verify prepared templates and grants before activating or draining applications.
+Docker retains verified native controller receipts. These migration changes require
+their own live qualification; historical campaigns do not qualify this revision.
+
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that

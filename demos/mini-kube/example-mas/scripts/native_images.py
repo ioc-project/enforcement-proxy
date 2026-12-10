@@ -36,24 +36,6 @@ def pull(cluster, command, image, platform=None):
     command("minikube", "ssh", "-p", cluster.context, "--", *args, image)
 
 
-def tag(cluster, command, image, target):
-    raw = command("kubectl", "--context", cluster.context, "get", "nodes", "-o", "json")
-    try:
-        nodes = json.loads(raw or '{"items": []}')["items"]
-    except ValueError:
-        nodes = json.loads(cluster.kubectl("get", "nodes", "-o", "json"))["items"]
-    containerd = bool(nodes) and all(
-        n["status"]["nodeInfo"]["containerRuntimeVersion"].startswith("containerd://")
-        for n in nodes
-    )
-    args = (
-        ["sudo", "ctr", "-n", "k8s.io", "images", "tag", "--force"]
-        if containerd
-        else ["docker", "tag"]
-    )
-    command("minikube", "ssh", "-p", cluster.context, "--", *args, image, target)
-
-
 def push_local(cluster, command, key, source, registry):
     """Import cached foreign-architecture artifacts explicitly; minikube skips them."""
     meta = json.loads(command("docker", "image", "inspect", source))[0]

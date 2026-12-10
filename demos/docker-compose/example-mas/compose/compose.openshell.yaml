@@ -58,18 +58,18 @@ services:
     healthcheck: *id001
   sidecar-installer:
     platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-sidecar-init
+    container_name: ioc-example-mas-enforcement-sidecar-init
   traceparent-wasm-installer:
     platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-traceparent-init
+    container_name: ioc-example-mas-enforcement-traceparent-init
   envoy:
     platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-envoy
+    container_name: ioc-example-mas-enforcement-envoy
     extra_hosts:
     - host.docker.internal:host-gateway
   openshell-middleware:
     platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-openshell-middleware
+    container_name: ioc-example-mas-enforcement-openshell-middleware
     extra_hosts:
     - host.docker.internal:host-gateway
     user: ${EXAMPLE_RUNTIME_UID}:${EXAMPLE_RUNTIME_GID}
@@ -77,5 +77,5 @@ services:
       OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME: host.docker.internal
   openshell-client:
     platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-openshell-client
+    container_name: ioc-example-mas-enforcement-openshell-client
     user: ${EXAMPLE_RUNTIME_UID}:${EXAMPLE_RUNTIME_GID}

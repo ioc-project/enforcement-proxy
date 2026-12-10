@@ -5,6 +5,7 @@
 from copy import deepcopy
 import json
 import os
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -42,7 +43,8 @@ class HelmKubernetesLifecycleTest(unittest.TestCase):
         self.cluster.kubectl('delete', 'namespace', self.namespace, '--wait=true', '--timeout=60s')
 
     def install(self, desired):
-        with patch.object(helm, 'CHART', self.chart), patch.object(helm, 'NAMESPACE', self.namespace), \
+        with patch.object(helm.cli_runtime, 'DEMO', self.chart), \
+             patch.object(helm, 'CHART', self.chart), patch.object(helm, 'NAMESPACE', self.namespace), \
              patch.object(chart_values, 'values', return_value={'workloads': {}, 'fixture': desired}):
             helm.install(self.cluster, driver.command)
 
@@ -53,7 +55,7 @@ class HelmKubernetesLifecycleTest(unittest.TestCase):
         _, objects = helm.render(driver.command, resolved=helm.release_values(
             chart_values.values(env={'DEMO_ADAPTER': 'envoy'})))
         desired = next(obj for obj in objects if obj['kind'] == 'Deployment'
-                       and obj['metadata']['name'] == 'noa-schedule-agent')
+                       and obj['metadata']['name'] == 'ioc-noa-schedule-agent')
         desired['metadata']['namespace'] = self.namespace
         desired['spec']['replicas'] = 0
         self.install(desired)
@@ -90,6 +92,36 @@ class HelmKubernetesLifecycleTest(unittest.TestCase):
                 entry = next(env for env in pod['containers'][0]['env'] if env['name'] == 'AI_GATEWAY_BASE_URL')
                 self.assertNotIn('value', entry)
                 self.assertIn('secretKeyRef', entry['valueFrom'])
+
+    def test_gateway_identity_survives_adapter_switch_without_rbac(self):
+        templates = self.chart / 'templates'
+        (templates / 'workload.yaml').unlink()
+        source = ROOT / 'deployments/helm/ioc-enforcement-proxy/templates'
+        (templates / 'operator').mkdir()
+        for name in ('_helpers.tpl', 'operator/_helpers.tpl', 'operator/openshell-rbac.yaml'):
+            shutil.copyfile(source / name, templates / name)
+        gateway = 'fixture-operator-openshell-gateway'
+        def upgrade(native):
+            driver.command('helm', 'upgrade', '--install', helm.RELEASE, str(self.chart),
+                           '--kube-context', self.cluster.context, '-n', self.namespace,
+                           '--set', 'fullnameOverride=fixture,operator.enabled=true,operator.installationID=fixture',
+                           '--set', 'operator.workloadNamespaces[0]=' + self.namespace,
+                           '--set', 'openshell.enabled=' + str(native).lower())
+        def exists(kind):
+            return bool(self.cluster.kubectl('-n', self.namespace, 'get', kind, gateway,
+                                             '--ignore-not-found', '-o', 'name').strip())
+        upgrade(False)
+        self.assertFalse(exists('serviceaccount'))
+        upgrade(True)
+        uid = self.get('serviceaccount', gateway)['metadata']['uid']
+        self.assertTrue(exists('rolebinding'))
+        upgrade(False)
+        self.assertEqual(self.get('serviceaccount', gateway)['metadata']['uid'], uid)
+        self.assertFalse(exists('rolebinding'))
+        self.assertFalse(exists('role'))
+        upgrade(True)
+        self.assertEqual(self.get('serviceaccount', gateway)['metadata']['uid'], uid)
+        self.assertTrue(exists('rolebinding'))
 
     def test_unmarked_name_collision_leaves_resource_unowned(self):
         desired = {'apiVersion': 'v1', 'kind': 'ConfigMap',

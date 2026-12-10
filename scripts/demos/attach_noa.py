@@ -7,6 +7,7 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
+from stat import S_IMODE
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,8 +29,15 @@ def attach(adapter, identity, project, output):
     if (output / provision.RECEIPT_NAME).exists():
         raise ValueError('External attachment cannot overwrite owned provisioning artifacts')
     output.mkdir(parents=True, exist_ok=True)
-    provision._atomic_write(output / 'ce-config.json', provision._json_bytes(configuration))
-    provision._atomic_write(output / 'mas-id', (expected.mas_id + '\n').encode())
+    inputs = {'ce-config.json': provision._json_bytes(configuration),
+              'mas-id': (expected.mas_id + '\n').encode()}
+    for name, content in inputs.items():
+        path = output / name
+        # Replacing identical bytes can invalidate an active Docker Desktop file bind.
+        if (not path.is_symlink() and path.is_file() and S_IMODE(path.stat().st_mode) == 0o644
+                and path.read_bytes() == content):
+            continue
+        provision._atomic_write(path, content)
 
 
 if __name__ == '__main__':

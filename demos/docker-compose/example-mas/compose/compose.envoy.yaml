@@ -23,7 +23,7 @@ services:
       timeout: 3s
       retries: 30
       start_period: 15s
-    container_name: ioc-scale-demo-example-mas-coordinator
+    container_name: ioc-example-mas-coordinator
     read_only: true
     tmpfs:
     - /tmp
@@ -46,7 +46,7 @@ services:
       EXAMPLE_TRANSPORT: http
       MCP_SERVER_URL: http://mcp:8000/mcp
     healthcheck: *id001
-    container_name: ioc-scale-demo-example-mas-worker
+    container_name: ioc-example-mas-worker
     read_only: true
     tmpfs:
     - /tmp
@@ -68,7 +68,7 @@ services:
       EXAMPLE_ROLE: mcp
       EXAMPLE_TRANSPORT: http
     healthcheck: *id001
-    container_name: ioc-scale-demo-example-mas-mcp
+    container_name: ioc-example-mas-mcp
     read_only: true
     tmpfs:
     - /tmp
@@ -79,6 +79,7 @@ services:
     extra_hosts:
     - host.docker.internal:host-gateway
   example-ingress:
+    container_name: ioc-example-mas-ingress
     image: ${EXAMPLE_IMAGE:-ioc-example-mas:dev}
     platform: ${DEMO_PLATFORM:-linux/amd64}
     pull_policy: never
@@ -95,17 +96,17 @@ services:
       protocol: tcp
   sidecar-installer:
     platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-sidecar-init
+    container_name: ioc-example-mas-enforcement-sidecar-init
   traceparent-wasm-installer:
     platform: ${DEMO_PLATFORM}
-    container_name: ioc-scale-demo-example-mas-enforcement-traceparent-init
+    container_name: ioc-example-mas-enforcement-traceparent-init
   envoy:
     platform: ${DEMO_PLATFORM}
     extra_hosts:
     - host.docker.internal:host-gateway
-    container_name: ioc-scale-demo-example-mas-enforcement-envoy
+    container_name: ioc-example-mas-enforcement-envoy
   openshell-middleware:
     platform: ${DEMO_PLATFORM}
     extra_hosts:
     - host.docker.internal:host-gateway
-    container_name: ioc-scale-demo-example-mas-enforcement-openshell-middleware
+    container_name: ioc-example-mas-enforcement-openshell-middleware

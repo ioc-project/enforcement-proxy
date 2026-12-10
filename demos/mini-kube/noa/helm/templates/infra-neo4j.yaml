@@ -90,7 +90,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: neo4j
+  name: ioc-neo4j
   namespace: {{ .Release.Namespace | quote }}
   labels:
     app: neo4j

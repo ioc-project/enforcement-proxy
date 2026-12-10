@@ -320,29 +320,8 @@ def down(cluster, supplied, env):
     ):
         raise ValueError("native down requires the exact current canonical owner")
     meta = source["metadata"]
-    if observed != retired:
-        patch = [
-            {"op": "test", "path": "/metadata/uid", "value": meta["uid"]},
-            {
-                "op": "test",
-                "path": "/metadata/resourceVersion",
-                "value": meta["resourceVersion"],
-            },
-            {
-                "op": "replace",
-                "path": "/data/identity.yaml",
-                "value": json.dumps(retired, sort_keys=True),
-            },
-        ]
-        cluster.kubectl(
-            "-n",
-            "ioc-example-mas-operator",
-            "patch",
-            "configmap/example-mas-identities",
-            "--type=json",
-            "--patch",
-            json.dumps(patch),
-        )
+    from cli_runtime import runtime as cli_runtime
+    cli_runtime.down(cluster, source=source)
     deadline = time.monotonic() + 240
     while True:
         current = adapter_transition._source(cluster)

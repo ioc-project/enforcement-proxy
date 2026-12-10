@@ -102,7 +102,7 @@ def qualify(identities, read_policy, write_policy, restart, counter, invoke, rec
         check('request and response allowed', NEUTRAL, 'ALLOW', 'ALLOW', True)
         check('request blocked before specialist', SENSITIVE, 'BLOCK', None, False)
         modified = json.loads(original)
-        source, destination = identities.route('noa-schedule-agent', 'noa-moderator')
+        source, destination = identities.route('noa-moderator', 'noa-schedule-agent')
         modified['content_rules'].append({'id': 'NOA_RESPONSE_VALIDATION_DENY', 'reason': 'Temporary native response-delivery qualification rule.',
                                          'sources': [source], 'destinations': [destination], 'evidence': 'a2a_response_output', 'pattern': '(?s).+'})
         restore_pending = True

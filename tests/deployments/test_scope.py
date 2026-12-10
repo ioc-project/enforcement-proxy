@@ -17,7 +17,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 API_IMAGE = 'ghcr.io/ioc-project/container-images/scope-cognition-fabric-ioc-analytics-api:test'
 CE_ENDPOINT_CASES = (
-    ({}, 'http://ioc-analytics-api:8000'),
     ({'OXP_API_URL': 'http://old'}, 'http://old'),
     ({'OXP_API_URL': 'http://old', 'SCOPE_API_URL': 'http://new'}, 'http://new'),
     ({'SCOPE_API_URL': ''}, ''),
@@ -47,7 +46,7 @@ class ScopeDeploymentTest(unittest.TestCase):
     def test_demo_charts_forward_one_scope_endpoint_to_both_ce_versions(self):
         for demo, modules in (('noa', 'runtime'), ('example-mas', 'scripts')):
             root = ROOT / 'demos/mini-kube' / demo
-            for overrides, expected in CE_ENDPOINT_CASES:
+            for overrides, expected in (({}, 'http://ioc-scope-api:8000'), *CE_ENDPOINT_CASES):
                 with self.subTest(demo=demo, overrides=overrides):
                     values = subprocess.check_output([
                         sys.executable, '-c', 'import json, sys, chart_values; '
@@ -68,14 +67,17 @@ class ScopeDeploymentTest(unittest.TestCase):
             base = Path(directory) / 'compose.yaml'
             base.write_text(yaml.safe_dump({'services': {
                 name: {'image': 'fixture', 'healthcheck': {'test': ['CMD', 'true']}}
-                for name in ('ioc-analytics-api', 'clickhouse-server', 'otel-collector', 'ioc-scale-cf-demo-ce')
+                for name in ('ioc-analytics-api', 'clickhouse-server', 'otel-collector', 'ioc-scale-cf-demo-ce',
+                             'ioc-scale-db', 'ioc-scale-db-init', 'ioc-scale-cf-mgmt-svc',
+                             'ioc-scale-cf-mgmt-plane-ui', 'ioc-scale-cfn-svc', 'rabbitmq', 'neo4j',
+                             'norm', 'scope-clickhouse-init', 'scope-rabbitmq-init')
             }}))
             args = ['docker', 'compose', '--project-name', 'scope-test', '--env-file', '/dev/null',
                     '-f', str(base), '-f', str(root / 'compose/compose.platform.yaml'),
                     '--profile', 'demo-ce', 'config', '--format', 'json']
             env = {'PATH': os.environ['PATH'], 'DEMO_ROOT': str(root),
                    'SCOPE_API_IMAGE': API_IMAGE, 'SCOPE_ANALYTICS_API_IMAGE': 'legacy:ignored'}
-            for overrides, expected in CE_ENDPOINT_CASES:
+            for overrides, expected in (({}, 'http://ioc-analytics-api:8000'), *CE_ENDPOINT_CASES):
                 with self.subTest(overrides=overrides):
                     result = subprocess.run(args, env={**env, **overrides}, capture_output=True, text=True, check=True)
                     services = json.loads(result.stdout)['services']

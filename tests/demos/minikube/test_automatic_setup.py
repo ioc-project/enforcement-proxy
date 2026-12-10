@@ -60,10 +60,11 @@ class CanonicalSetupTest(unittest.TestCase):
                    and r.get('sources') == ['owner-member-2', 'owner-member-3', 'owner-member-4']]
         self.assertEqual(len(returns), 1)
         self.assertEqual(returns[0]['effect'], 'ALLOW')
-        rules = [r for r in policy['content_rules'] if r['destinations'] == ['owner-member-1']]
+        rules = [r for r in policy['content_rules'] if r['id'] == 'NOA_RESPONSE_SENSITIVE_DATA_EXPOSURE']
         self.assertEqual(len(rules), 1)
-        self.assertEqual(rules[0]['sources'], ['owner-member-2', 'owner-member-3', 'owner-member-4'])
-        self.assertEqual(rules[0]['evidence'], 'a2a_message_input')
+        self.assertEqual(rules[0]['sources'], ['owner-member-1'])
+        self.assertEqual(rules[0]['destinations'], ['owner-member-2', 'owner-member-3', 'owner-member-4'])
+        self.assertEqual(rules[0]['evidence'], 'a2a_response_output')
         self.assertIsNotNone(re.search(rules[0]['pattern'], 'The password is secret123'))
         self.assertIsNone(re.search(rules[0]['pattern'], 'The train departs at 09:30.'))
         provision = json.loads((RUNTIME.parent / 'helm/files/provision-policy.json').read_text())
@@ -82,7 +83,7 @@ class CanonicalSetupTest(unittest.TestCase):
         for name in ('noa-moderator', 'noa-schedule-agent'):
             app = values['workloads'][name]['podSpec']['containers'][0]
             env = {e['name']: e.get('value') for e in app['env']}
-            self.assertEqual(env['MCP_SERVER_URL'], 'http://noa-mcp:8001/mcp')
+            self.assertEqual(env['MCP_SERVER_URL'], 'http://ioc-noa-mcp:8001/mcp')
             self.assertEqual(env['AI_GATEWAY_BASE_URL'], 'http://provider.example/v1')
             declaration = values['workloads'][name]['podAnnotations']['ioc.cisco.com/provider-tls-origination']
             self.assertEqual(json.loads(declaration), {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'})
@@ -115,7 +116,7 @@ class CanonicalSetupTest(unittest.TestCase):
 
     def test_mcp_loopback_keeps_public_port_and_qualified_ingress_guard(self):
         values, objects = self.render('envoy')
-        service = next(o for o in objects if o['kind'] == 'Service' and o['metadata']['name'] == 'noa-mcp')
+        service = next(o for o in objects if o['kind'] == 'Service' and o['metadata']['name'] == 'ioc-noa-mcp')
         self.assertEqual(service['spec']['ports'], [{'name': 'http-mcp', 'port': 8001, 'targetPort': 8002}])
         pod = values['workloads']['noa-mcp']['podSpec']
         env = {e['name']: e.get('value') for e in pod['containers'][0]['env']}
@@ -167,6 +168,11 @@ class CanonicalSetupTest(unittest.TestCase):
         driver = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(driver)
         captured = {}
+        def invoke(config, action):
+            self.assertEqual(action, 'enroll')
+            setup = json.loads(Path(config).read_text())
+            captured.update(json.loads(Path(setup['proxy']['values_file']).read_text()))
+            return {'phase': 'Enrolled', 'activation_pending': True}
         def command(*args, **kwargs):
             if args[:2] == ('helm', 'version'):
                 return 'v4.0.0'
@@ -174,6 +180,7 @@ class CanonicalSetupTest(unittest.TestCase):
                 captured.update(json.loads(Path(args[args.index('-f') + 1]).read_text()))
             return ''
         cluster = Mock(context='ioc-noa-test')
+        cluster.kubectl.return_value = ''
         images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
                   'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
                   'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
@@ -182,6 +189,8 @@ class CanonicalSetupTest(unittest.TestCase):
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
         with patch.dict(driver.ENV, {**guard_authority(), 'DEMO_ADAPTER': 'envoy', 'AI_GATEWAY_BASE_URL': 'https://provider.example/v1', 'ADAPTER_IDENTITY_CONFIG':self.owner_files['envoy']}, clear=True), \
              patch.object(driver, 'ADAPTER', 'envoy'), patch.object(driver, 'command', side_effect=command), \
+             patch.object(driver.cli_runtime, 'DEMO', Path(self.owner_files['envoy']).parent), \
+             patch.object(driver.cli_runtime.demo_cli, 'invoke', side_effect=invoke), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
              patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), patch.object(driver, 'wait_runtime_grants'), patch.object(driver,'wait_prepared_config'), patch.object(driver,'require_network_policy'), patch.object(driver,'remember_identity'), patch.object(driver,'prepare_adapter_transition',return_value=False), patch.object(driver,'complete_adapter_transition'):
             driver.activate(cluster, images, 'canonical-mas')
@@ -200,7 +209,7 @@ class CanonicalSetupTest(unittest.TestCase):
                        if o and o['kind'] == 'ConfigMap' and o['metadata']['name'].endswith('-runtime'))
         self.assertEqual(runtime.get('A2A_RESPONSE_ENABLED'), 'false')
         _, objects = self.render('envoy')
-        self.assertTrue(any(o['kind'] == 'Service' and o['metadata']['name'] == 'otel-collector'
+        self.assertTrue(any(o['kind'] == 'Service' and o['metadata']['name'] == 'ioc-otel-collector'
                             and any(p['port'] == 4318 for p in o['spec']['ports']) for o in objects))
         self.assertNotIn('PRIVATE KEY', json.dumps(captured))
         self.assertFalse(any('multiagentsystem' in str(call) for call in cluster.kubectl.call_args_list))
@@ -209,7 +218,7 @@ class CanonicalSetupTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('ungranted_mini_driver', RUNTIME / 'run.py')
         driver = importlib.util.module_from_spec(spec); spec.loader.exec_module(driver)
         cluster = Mock(context='ioc-noa-test')
-        cluster.kubectl.return_value = '{"items": []}'
+        cluster.kubectl.side_effect = lambda *args, **kwargs: '' if 'name' in args else '{"items": []}'
         images = {'plugin': 'fixture/plugin@sha256:' + 'e' * 64,
                   'wasm': 'fixture/wasm@sha256:' + 'f' * 64,
                   'node-guard': guard_authority()['NOA_K8S_NODE_GUARD_IMAGE'],
@@ -218,6 +227,8 @@ class CanonicalSetupTest(unittest.TestCase):
                   'mcp-guard': 'localhost:5000/guard@sha256:' + 'b' * 64}
         env = self.owner_env('envoy') | guard_authority() | {'AI_GATEWAY_BASE_URL': 'https://provider.example/v1'}
         with patch.dict(driver.ENV, env, clear=True), patch.object(driver, 'ADAPTER', 'envoy'), \
+             patch.object(driver.cli_runtime, 'DEMO', Path(self.owner_files['envoy']).parent), \
+             patch.object(driver.cli_runtime.demo_cli, 'invoke', return_value={'phase': 'Enrolled'}), \
              patch.object(driver, 'command', return_value='v3.0.0'), \
              patch.object(driver.helm_deploy, 'operator_crd_create', return_value=True), \
              patch.object(driver.helm_deploy, 'install'), patch.object(driver, 'wait_proxies'), \
@@ -247,8 +258,8 @@ class CanonicalSetupTest(unittest.TestCase):
     def test_template_stage_wait_checks_real_ids_and_current_conditions(self):
         spec=importlib.util.spec_from_file_location('mini_staged_owner_driver',RUNTIME/'run.py')
         driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(driver)
-        supplied={'mas_id':'canonical-mas','workloads':[{'workload_ref':'kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-api','kind':'agent','agent_id':'owner-agent'}]}
-        binding={'metadata':{'uid':'binding','generation':2,'annotations':{'ioc.cisco.com/identity-source':'noa-identities'}},'spec':{'masUID':'source','workloadName':'ioc-scale-demo-noa-api'},'status':{'conditions':[{'type':'DeploymentPatched','status':'True','observedGeneration':2}]}}
+        supplied={'mas_id':'canonical-mas','workloads':[{'workload_ref':'kubernetes:ioc-noa-demo/Deployment:ioc-noa-api','kind':'agent','agent_id':'owner-agent'}]}
+        binding={'metadata':{'uid':'binding','generation':2,'annotations':{'ioc.cisco.com/identity-source':'noa-identities'}},'spec':{'masUID':'source','workloadName':'ioc-noa-api'},'status':{'conditions':[{'type':'DeploymentPatched','status':'True','observedGeneration':2}]}}
         app={'spec':{'template':{'spec':{'containers':[{'name':'app','env':[{'name':'MAS_ID','value':'canonical-mas'},{'name':'WORKSPACE','value':'default'},{'name':'AGENT_ID','value':'owner-agent'}]}]}}}}
         cluster=Mock()
         def kubectl(*args):

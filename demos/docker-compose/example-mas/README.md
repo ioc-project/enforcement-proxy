@@ -16,12 +16,13 @@ identity file**. The shared controller generates their configuration and injects
 the proxy has no database, UI or local audit fallback.
 
 A2A response enforcement is disabled by default (`A2A_RESPONSE_ENABLED=false`).
-This demo's policy still uses request evidence. Enabling the response gate requires
-a compatible Demo CE, `a2a_response_output` rules and qualification of the Sample
-SDK output shape. Existing explicit owner-file overrides remain effective; remove
-an old `A2A_RESPONSE_ENABLED=true` override to use the current default. Request
-enforcement remains enabled. [NOA Compose](../noa/README.md) is the qualified SDK
-output response profile.
+With Envoy, the worker uses the instrumented A2A server handler. The CE evaluates the
+worker's SDK output on the coordinator → worker request identities with direction
+`RESPONSE`. Set `A2A_RESPONSE_ENABLED=true`, `A2A_RESPONSE_HOLD_TIMEOUT=20s`,
+`CF_ENFORCEMENT_TIMEOUT=15s` and `CE_CONTEXT_WAIT=12s` in the installation
+environment. The live verifier checks ordinary delivery, request denial before
+execution, withholding the `RESPONSE_ONLY_SECRET` output after execution and a
+subsequent successful response.
 
 ## Prerequisites
 
@@ -32,11 +33,13 @@ if it is elsewhere. Its `.env` supplies the CF/SCOPE credentials; keep
 `CACHE_ENABLED=false` for repeated evidence checks. Registry access must permit
 pulling the published CF/SCOPE/proxy images. Product tags default to `latest`.
 
-The platform uses CF's published fixed container names and ports. Run one managed
+The platform declares `ioc-*` container names and uses CF's published ports. Run one managed
 CF stack at a time: the launcher refuses containers owned by another project,
 including stopped containers, before starting the platform. It never removes the
 other stack or prunes volumes. The three example adapters also share port `18100`,
-so switch adapters sequentially.
+so switch adapters sequentially. Switching away from Envoy stops its trusted ingress
+after checking the Compose project, source manifest and installation owner file;
+the other adapter can then bind the same port. Foreign ingress resources are refused.
 
 ```sh
 cp demos/docker-compose/example-mas/.env.example demos/docker-compose/example-mas/.env
@@ -51,6 +54,19 @@ explicit onboarding is under `bootstrap/`, and the application is a Python packa
 files and the proxy's public runtime remain their respective sources of truth.
 
 ## Complete stack with automatic onboarding
+
+Install the setup package in the Python environment used by the demo:
+
+```sh
+python3 -m pip install -e ./cli
+```
+
+The launcher invokes the installed `ioc-scaling` CLI for platform startup,
+workspace binding, registration, CE lifecycle and native proxy enrollment. Missing
+packages fail before mutation. Application images, authenticated OpenShell gateways
+and scenario verification remain demo-owned. Generated configurations and receipts
+live under `.local/ioc-scaling`; existing owner `.env` and `.local/runtime` controller
+state remain authoritative and retain their native enrollment identity.
 
 ```sh
 make demo name=example-mas adapter=envoy action=doctor
@@ -69,6 +85,11 @@ registers two agents and one MCP server in a new MAS; and associates the real
 `.local/automatic/identities.json`. The receipt prevents duplicate creation on
 rerun; an ambiguous creation requires `recover_mas_id=<exact-owned-id>`.
 Runtime reconciliation never resolves identities by names or URLs.
+New CLI registration receipts live at `.local/ioc-scaling/management/registration.json`.
+Completed legacy `provisioning-receipt.json` files are verified before attaching
+their unchanged identities. An incomplete legacy operation must first be recovered
+with the original `bootstrap/provision.py` command and its exact recorded MAS ID;
+keep its receipt, canonical artifacts and persistent volumes.
 
 The published CE policy allows coordinator → worker and worker → MCP, and blocks
 credential-bearing delegation using genuine Observe A2A evidence. Try the configured
@@ -77,9 +98,15 @@ Called directly without enforcement, the application normalizes that text normal
 
 `doctor` renders and validates inputs without starting services; it can run before
 onboarding. `up` builds the application and acquires the published adapter images.
-`build=false` reuses the application image. `images=local` selects the public
-runtime's local development image policy. Private product source builds are not
+`build=false` reuses the acquired application and runtime images. `images=local`
+builds the selected adapter's runtime images from this checkout when builds are enabled.
+Private product source builds are not
 required by the default published-image flow.
+
+Cold source builds use a separate 1800-second timeout. Set `DEMO_BUILD_TIMEOUT`
+in the owner environment when a constrained machine needs longer. A timeout
+terminates the command's process group, preserves installation state and receipts,
+and allows the next attempt to reuse completed image layers.
 
 ## Complete stack with identities you supply
 
@@ -97,11 +124,18 @@ before application enrollment. `attach` validates your complete canonical YAML,
 prepares and associates the actual CE using those exact IDs, and enrolls the MAS.
 External CE artifacts stay under `.local/external`; they never overwrite automatic
 onboarding receipts or your input YAML. `identities.test.yaml` and `.env` are ignored.
+The CE receives a read-only mount of the public `mas-id` file; it does not mount
+the private identity directory or require broader directory permissions.
 The workspace is always `default`.
 
 With managed CF and Envoy, use Compose service DNS for the gateway's CFN and
-telemetry connections. Set `CF_ENFORCEMENT_ADDRESS=ioc-scale-cfn-svc:9003`
-and `OTLP_HTTP_ENDPOINT=http://otel-collector:4318` in the example `.env`.
+telemetry connections. The example defaults to `CF_ENFORCEMENT_ADDRESS=ioc-scale-cfn-svc:9003`
+and `OTLP_HTTP_ENDPOINT=http://otel-collector:4318`. Managed setup also translates the
+previous `host.docker.internal` defaults on ports 9003 and 4318.
+When selecting OpenShell, the launcher translates this managed collector endpoint
+to `host.openshell.internal:4318`: native sandboxes use the collector's published
+port because they do not share Compose service DNS. The owner setting stays intact
+for subsequent adapter switches.
 The local verifier continues reading the committed audit over `CFN_AUDIT_HTTP_URL`
 and sends requests to `127.0.0.1:18100/ask` through the dedicated ingress peer.
 
@@ -127,7 +161,7 @@ Envoy discovers the application HTTP connections and creates routes/clusters.
 OpenShell creates three real native sandboxes and automatically
 prepares scoped gateway trust. The gateway belongs to the same Compose project
 `ioc-scale-demo-example-mas`, with container name
-`ioc-scale-demo-example-mas-openshell-gateway`; it does not create a separate
+`ioc-example-mas-openshell-gateway`; it does not create a separate
 installation stack. Its pinned NVIDIA v0.1.6 gateway uses development
 ports `18840/18841/15092`; native sandbox UUIDs remain distinct from canonical CFN
 identities. The launcher selects native NVIDIA image manifests for the Docker

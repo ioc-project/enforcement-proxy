@@ -48,12 +48,18 @@ if [[ "$infra" == mini-kube ]]; then
   exec bash "$repo_root/scripts/demos/run-noa-mini-kube.sh" "$action"
 fi
 case "$action" in up|doctor|config|images|build|verify|mcp-verify|status|logs|down|execution-containers|cf-stop|cf-start|reset|test|register-ce|attach) ;; *) usage >&2; exit 2;; esac
+case "$action" in
+  up|attach|register-ce|status|down|doctor)
+    "$python" "$repo_root/scripts/demos/docker_cli.py" check;;
+esac
 demo_root="$repo_root/demos/docker-compose/noa"
 demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 [[ -f "$demo_env_file" ]] || { echo "Copy $demo_root/.env.example to $demo_env_file" >&2; exit 2; }
 cf_compose_dir="$cfn_deployment_root"
 [[ ! -f "$cfn_deployment_root/deploy/docker-compose.yml" ]] || cf_compose_dir="$cfn_deployment_root/deploy"
 [[ -f "$cf_compose_dir/docker-compose.yml" && -f "$cfn_deployment_root/.env" ]] || { echo "Missing configured CF deployment: $cfn_deployment_root" >&2; exit 2; }
+# The operator verifies this exact path against Compose container ownership labels.
+cf_compose_dir="$(cd -- "$cf_compose_dir" && pwd -P)"
 owner_adapter="$("$python" "$repo_root/scripts/lib/literal_dotenv.py" --key RUNTIME_ADAPTER "$demo_env_file")"
 explicit_adapter="$adapter"
 adapter="${adapter:-${owner_adapter:-envoy}}"
@@ -129,7 +135,9 @@ qualify_audits() {
   [[ -n "$cfn_binding" ]] || { echo 'CFN audit HTTP port is not published' >&2; return 2; }
   "$python" "$repo_root/scripts/demos/check_cf_contract.py" --audit-since "$1" --cfn-url "http://$cfn_binding"
 }
-runtime() { DEV_BUILD="${1:-false}" bash "$repo_root/scripts/runtime/run-enforcement-proxy-runtime.sh" "$2"; }
+runtime() {
+  "$python" "$repo_root/scripts/demos/docker_cli.py" "$2" --owner "$demo_env_file"
+}
 openshell() {
   DEMO_ENV_FILE="$demo_env_file" DEMO_CFN_DEPLOYMENT_ROOT="$cfn_deployment_root" "$python" "$repo_root/scripts/demos/noa_openshell.py" "$1"
 }
@@ -139,7 +147,15 @@ preflight() {
   compose config --quiet
   compose --profile '*' config --format json | "$python" "$repo_root/scripts/demos/check_cf_contract.py" "$demo_root/cf-contract.json"
 }
-source "$demo_root/bootstrap/platform.sh"
+noa_cli() {
+  "$python" "$repo_root/scripts/demos/noa_cli.py" "$1" --owner "$demo_env_file" \
+    --management-url "$mgmt_url" --cfn-name "$cfn_name" "${@:2}"
+}
+bind_workspace() {
+  noa_cli bind-workspace
+}
+up_platform() { noa_cli platform-up; bind_workspace; }
+reload_cfn() { noa_cli platform-restart; }
 prepare_helpers() {
   local mas="$(setting DEMO_MAS_IMAGE)"
   mas="${mas:-ghcr.io/ioc-project/noa-trip-planner-a2a:latest}"
@@ -200,12 +216,19 @@ PY
 start_workload() {
   validate_identity
   persist_configuration
-  compose up -d --no-build --wait ioc-scale-cf-demo-ce
+  noa_cli ce-up
+  noa_cli associate-ce
   reload_cfn
   # Public enrollment builds/acquires the controller and selected adapters,
   # then waits for Active. It creates routes/hosts/credentials and steers apps.
   if [[ "$adapter" == openshell ]]; then
-    compose -f "$(context_key NOA_OPENSHELL_STATE_DIRECTORY)/bootstrap.compose.json" up -d --no-build --wait openshell-middleware
+    local needs_bootstrap
+    needs_bootstrap="$(openshell bootstrap-needed)"
+    if [[ "$needs_bootstrap" == true ]]; then
+      compose -f "$(context_key NOA_OPENSHELL_STATE_DIRECTORY)/bootstrap.compose.json" up -d --no-build --wait openshell-middleware
+    elif [[ "$needs_bootstrap" != false ]]; then
+      echo 'Invalid OpenShell bootstrap observation' >&2; return 2
+    fi
     openshell gateway-up
     runtime false up
   else
@@ -238,6 +261,14 @@ stop_workload() {
   fi
 }
 case "$action" in
+  up|attach|register-ce|down|build|cf-stop|cf-start)
+    if [[ "${IOC_DEMO_LOCK_PARENT:-}" != "$PPID" ]]; then
+      exec "$python" "$repo_root/scripts/demos/docker_cli.py" dispatch \
+        --directory "$(dirname "$(context_key RUNTIME_STATE_DIRECTORY)")" \
+        --command bash "$repo_root/scripts/demos/demo.sh" "$@"
+    fi;;
+esac
+case "$action" in
   config) compose config --quiet; compose config --services;;
   images) compose config --images | sort -u;;
   doctor) preflight; echo 'Native configuration and CF contract validated; live enforcement still requires up and verify.';;
@@ -247,6 +278,8 @@ case "$action" in
   up)
     trap 'echo "NOA startup failed; application data and volumes retained." >&2' ERR
     preflight; prepare_helpers
+    # Source builds remain demo-owned; installed packages contain no build contexts.
+    if [[ "$adapter" != openshell && "$demo_build" == true ]]; then build_runtime_images; fi
     if [[ "$adapter" == openshell ]]; then
       if [[ "$demo_build" == true || "$demo_images" == pull ]]; then build_runtime_images
       else
@@ -263,12 +296,8 @@ case "$action" in
         "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$canonical_identity_file" --project "$cf_project" --output "$identity_directory"
       else
         recover=(); [[ -z "${DEMO_RECOVER_MAS_ID:-}" ]] || recover=(--recover-mas-id "$DEMO_RECOVER_MAS_ID")
-        "$python" "$demo_root/bootstrap/provision.py" --platform docker --project "$cf_project" --adapter "$adapter" \
-          --config "$demo_root/config/bootstrap.json" --output "$identity_directory" --mgmt "$mgmt_url" --cfn-name "$cfn_name" --defer-ce-association ${recover[@]+"${recover[@]}"}
+        noa_cli register ${recover[@]+"${recover[@]}"}
         persist_configuration
-        compose up -d --no-build --wait ioc-scale-cf-demo-ce
-        "$python" "$demo_root/bootstrap/provision.py" --platform docker --project "$cf_project" --adapter "$adapter" \
-          --config "$demo_root/config/bootstrap.json" --output "$identity_directory" --mgmt "$mgmt_url" --cfn-name "$cfn_name"
       fi
       start_workload
     fi;;
@@ -276,6 +305,7 @@ case "$action" in
     [[ -n "${DEMO_IDENTITY_FILE:-}" ]] || { echo 'attach requires identity=/absolute/identities.yaml with all canonical IDs' >&2; exit 2; }
     preflight
     validate_identity
+    if [[ "$demo_build" == true ]]; then build_runtime_images; fi
     [[ "$adapter" != openshell ]] || openshell prepare
     "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$canonical_identity_file" --project "$cf_project" --output "$identity_directory"
     persist_configuration
@@ -287,7 +317,7 @@ case "$action" in
     fi
     [[ -f "$identity_directory/mas-id" && -f "$identity_directory/ce-config.json" ]] || { echo 'Prepare the complete identity artifact with attach first.' >&2; exit 2; }
     persist_configuration
-    compose up -d --no-build --wait ioc-scale-cf-demo-ce;;
+    noa_cli ce-up; noa_cli associate-ce;;
   down) stop_workload;;
   cf-stop) compose stop ioc-scale-cfn-svc;;
   cf-start) compose up -d --wait --no-deps ioc-scale-cfn-svc;;

@@ -26,7 +26,7 @@ CONFIG = ROOT / "demos/docker-compose/noa/config/config.json"
 class DemoComposeTest(unittest.TestCase):
     """Render the actual native files with the public recipe, in launcher order."""
 
-    def render_noa(self, adapter, overrides=None, cf_compose=None, cf_env=None):
+    def render_noa(self, adapter, overrides=None, cf_compose=None, cf_env=None, platform_only=False):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
             project_directory = directory / "deploy" if cf_compose else directory
@@ -39,10 +39,11 @@ class DemoComposeTest(unittest.TestCase):
                 base.write_text("services:\n" + "".join(
                     f'  {name}:\n    image: fixture\n    healthcheck:\n      test: [CMD, "true"]\n'
                     for name in ("ioc-analytics-api", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
-                                 "ioc-scale-cf-mgmt-svc", "ioc-scale-db", "ioc-scale-db-init")) + CF_DEMO_CE_STUB)
+                                 "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-mgmt-plane-ui", "ioc-scale-db", "ioc-scale-db-init",
+                                 "rabbitmq", "neo4j", "norm", "scope-clickhouse-init", "scope-rabbitmq-init")) + CF_DEMO_CE_STUB)
             root = ROOT / "demos/docker-compose/noa"
             values = dict(DEMO_ROOT=str(root), DEMO_PLATFORM="linux/arm64", DEMO_MAS_IMAGE=MAS_FIXTURE,
-                          DEMO_CONTAINER_PREFIX="ioc-scale-demo-noa", DEMO_IDENTITY_DIRECTORY=str(root / ".generated/fixture"),
+                          DEMO_IDENTITY_DIRECTORY=str(root / ".generated/fixture"),
                           AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1",
                           CF_ENFORCEMENT_ADDRESS="ioc-scale-cfn-svc:9003", CF_ENFORCEMENT_ALLOW_PLAINTEXT="true",
                           MAX_MEDIATED_BODY_BYTES="65536", AUDIT_CAPTURE_MAX_BYTES="4096", AUDIT_REDACT_PATTERNS="[]",
@@ -59,6 +60,9 @@ class DemoComposeTest(unittest.TestCase):
             command += ["--env-file", str(settings)]
             files = (base, root / "compose/compose.yaml", root / f"compose/compose.{adapter}.yaml",
                      ROOT / "deployments/compose/enforcement-proxy-runtime/compose.yaml")
+            if platform_only:
+                command += ['--profile', 'demo-init']
+                files = (base, root / "compose/compose.platform.yaml", root / "compose/compose.init.yaml")
             for path in files:
                 command += ["-f", str(path)]
             interpolation = set(re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)", "\n".join(path.read_text() for path in files)))
@@ -70,6 +74,20 @@ class DemoComposeTest(unittest.TestCase):
 
     def render_noa_profile(self, adapter, overrides=None):
         return self.render_noa(adapter, overrides)["services"]
+
+    def test_platform_startup_preserves_declared_container_names(self):
+        services = self.render_noa('envoy', platform_only=True)['services']
+        expected = {'ioc-scale-db': 'ioc-db', 'ioc-scale-db-init': 'ioc-db-init',
+                    'ioc-scale-cfn-svc': 'ioc-cfn-svc', 'ioc-scale-cf-mgmt-svc': 'ioc-cf-mgmt-svc',
+                    'ioc-scale-cf-mgmt-plane-ui': 'ioc-cf-mgmt-plane-ui', 'rabbitmq': 'ioc-rabbitmq',
+                    'neo4j': 'ioc-neo4j', 'clickhouse-server': 'ioc-clickhouse', 'norm': 'ioc-norm',
+                    'scope-clickhouse-init': 'ioc-scope-clickhouse-init',
+                    'scope-rabbitmq-init': 'ioc-scope-rabbitmq-init',
+                    'demo-audit-init': 'ioc-noa-audit-init',
+                    'demo-telemetry-init': 'ioc-noa-telemetry-init'}
+        for service, name in expected.items():
+            with self.subTest(service=service):
+                self.assertEqual(services[service].get('container_name'), name)
 
     def test_ce_preserves_an_explicitly_empty_scope_endpoint(self):
         for legacy in ({}, {"OXP_API_URL": "http://old"}):
@@ -156,7 +174,7 @@ class DemoComposeTest(unittest.TestCase):
             names = []
             for service, suffix in expected.items():
                 with self.subTest(adapter=adapter, service=service):
-                    name = "ioc-scale-demo-noa-" + suffix
+                    name = "ioc-noa-" + suffix
                     self.assertIn(service, services)
                     self.assertEqual(services[service].get("container_name"), name)
                     self.assertNotIn(name, services, "display names must not become identity workload references")
@@ -167,12 +185,25 @@ class DemoComposeTest(unittest.TestCase):
         for adapter in ('envoy',):
             services = self.render_noa_profile(adapter)
             self.assertIn('noa-moderator', services)
-            self.assertEqual(services['noa']['container_name'], 'ioc-scale-demo-noa-api')
-            self.assertEqual(services['noa-moderator']['container_name'], 'ioc-scale-demo-noa-moderator')
+            self.assertEqual(services['noa']['container_name'], 'ioc-noa-api')
+            self.assertEqual(services['noa-moderator']['container_name'], 'ioc-noa-moderator')
             self.assertNotIn('AGENT_ROLE', services['noa']['environment'])
         envoy = self.render_noa_profile('envoy')
         self.assertEqual(envoy['noa']['environment']['NOA_MODERATOR_URL'], 'http://noa-moderator:8000')
         self.assertEqual(envoy['noa-moderator']['environment']['AGENT_ROLE'], 'moderator')
+
+    def test_noa_declares_names_for_every_compose_container(self):
+        for adapter in ('envoy', 'openshell'):
+            services = self.render_noa_profile(adapter)
+            if adapter == 'openshell':
+                # These are source descriptors for native ioc- sandboxes.
+                sandbox_sources = {'noa', 'noa-schedule-agent', 'noa-itinerary-agent',
+                                   'noa-concierge-agent', 'noa-mcp'}
+                services = {key: spec for key, spec in services.items() if key not in sandbox_sources}
+            with self.subTest(adapter=adapter):
+                for service, spec in services.items():
+                    name = spec.get('container_name', '')
+                    self.assertRegex(name, r'^ioc-(?!scale-).+(?<!-1)$', service)
 
     def test_application_urls_are_original_connections_before_reconciliation(self):
         services = self.render_noa_profile("envoy")
@@ -259,7 +290,7 @@ class DemoComposeTest(unittest.TestCase):
         ce = envoy["ioc-scale-cf-demo-ce"]
         self.assertEqual(ce["environment"]["CE_MAS_FILE"], "/demo-state/mas-id")
         self.assertEqual(ce["environment"]["CE_EVENT_SERVICE"], "noa-trip-planner-mas")
-        self.assertTrue(next(v["read_only"] for v in ce["volumes"] if v["target"] == "/demo-state"))
+        self.assertTrue(next(v["read_only"] for v in ce["volumes"] if v["target"] == "/demo-state/mas-id"))
         self.assertEqual(envoy["event-exporter"]["image"], "ghcr.io/ioc-project/container-images/scope-cognition-fabric-event-exporter:latest")
         self.assertIn("event-exporter", envoy["otel-collector"]["depends_on"])
         self.assertFalse(any(name in envoy for name in ("demo-fake-ce", "ioc-scale-cf-policy-ce")))

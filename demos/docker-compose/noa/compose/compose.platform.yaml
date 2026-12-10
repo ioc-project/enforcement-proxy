@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Native platform inputs exclude applications and retain their telemetry networks.
+services:
+  ioc-scale-db:
+    container_name: ioc-db
+  ioc-scale-db-init:
+    container_name: ioc-db-init
+  ioc-scale-cfn-svc:
+    container_name: ioc-cfn-svc
+  ioc-scale-cf-mgmt-svc:
+    container_name: ioc-cf-mgmt-svc
+  ioc-scale-cf-mgmt-plane-ui:
+    container_name: ioc-cf-mgmt-plane-ui
+  rabbitmq:
+    container_name: ioc-rabbitmq
+  neo4j:
+    container_name: ioc-neo4j
+  clickhouse-server:
+    container_name: ioc-clickhouse
+  norm:
+    container_name: ioc-norm
+  scope-clickhouse-init:
+    container_name: ioc-scope-clickhouse-init
+  scope-rabbitmq-init:
+    container_name: ioc-scope-rabbitmq-init
+  ioc-analytics-api:
+    extends:
+      file: ${DEMO_ROOT}/compose/compose.yaml
+      service: ioc-analytics-api
+  event-exporter:
+    extends:
+      file: ${DEMO_ROOT}/compose/compose.yaml
+      service: event-exporter
+  otel-collector:
+    extends:
+      file: ${DEMO_ROOT}/compose/compose.yaml
+      service: otel-collector
+networks:
+  noa-moderator:
+    internal: true
+  noa-schedule:
+    internal: true
+  noa-itinerary:
+    internal: true
+  noa-concierge:
+    internal: true
+  noa-mcp:
+    internal: true

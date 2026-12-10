@@ -20,6 +20,7 @@ class DockerOwnershipTest(unittest.TestCase):
         root = Path(directory.name)
         initialize(root / 'setup.yaml', 'envoy', 'docker-compose', name='travel', platform='managed')
         self.config = Config.load(root / 'setup.yaml')
+        self.config.data['platform'].update(services=['ioc-scale-cfn-svc'], restart_services=['ioc-scale-cfn-svc'])
         self.config.data['ce'] = {'mode': 'custom', 'compose_files': ['compose.yaml'], 'service': 'ce'}
         write_private(root / 'compose.yaml', 'services: {ce: {image: ce:test}, planner: {image: planner:test}}\n')
         save(self.config.identity_path, {'workspace': 'default', 'mas_id': 'mas-1', 'workloads': [
@@ -64,7 +65,8 @@ class DockerOwnershipTest(unittest.TestCase):
             with self.subTest(action=action), \
                  patch('ioc_scaling.operations.execute', return_value='engine-b\n'), \
                  patch.object(self.setup, '_step') as step:
-                with self.assertRaisesRegex(SetupError, 'scope'):
+                expected = 'Kubernetes' if action in ('enroll', 'retire', 'apply-platform') else 'scope'
+                with self.assertRaisesRegex(SetupError, expected):
                     self.setup.run(action)
                 step.assert_not_called()
 
@@ -103,6 +105,10 @@ class DockerOwnershipTest(unittest.TestCase):
              patch('urllib.request.OpenerDirector.open', side_effect=AssertionError('network in preview')), \
              patch('ioc_scaling.api.shutil.which', return_value='/mock/tool'):
             for action in PLAN_ACTIONS:
+                if action in ('enroll', 'retire', 'apply-platform'):
+                    with self.assertRaisesRegex(SetupError, 'Kubernetes'):
+                        self.setup.run(action, dry_run=True)
+                    continue
                 self.setup.run(action, dry_run=True)
                 self.setup.plan(action)
             self.assertTrue(self.setup.doctor()['ready'])

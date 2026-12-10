@@ -7,15 +7,16 @@ SPDX-License-Identifier: Apache-2.0
 
 [NOA](noa/README.md) runs the published moderator, three specialists, native MCP
 and Observe SDK with Envoy or OpenShell. The launcher overlays the configured sibling
-CF/OXP deployment and enrolls its native context through the
-[public runtime](../../deployments/compose/enforcement-proxy-runtime/README.md).
+CF/OXP deployment and enrolls its native context through the installed
+[`ioc-scaling` CLI](../../cli/README.md), which delegates to the public runtime.
 
 The [Example MAS](example-mas/README.md) is an independent developer integration
 example with two small agents, one MCP tool and genuine Observe SDK instrumentation.
 It starts the full CFN/OXP/demo-ce stack, captures or adopts canonical IDs, and uses
-the public runtime without the NOA application or its bootstrap files.
+the installed CLI without the NOA application or its bootstrap files.
 
 ```sh
+python3 -m pip install -e ./cli
 make demo name=noa adapter=envoy infra=docker
 make demo name=noa adapter=openshell infra=docker
 ```

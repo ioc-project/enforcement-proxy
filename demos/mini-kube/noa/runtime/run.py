@@ -37,6 +37,7 @@ import cf_platform
 import protected
 import names
 import native_images
+from cli_runtime import runtime as cli_runtime
 
 ENV = settings.environment()
 ADAPTER = ENV.get("DEMO_ADAPTER", "envoy")
@@ -106,7 +107,7 @@ class Cluster:
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             local = sock.getsockname()[1]
-        process = subprocess.Popen(["kubectl", "--context", self.context, "-n", namespace, "port-forward", "--address=127.0.0.1", "service/" + service, f"{local}:{port}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        process = subprocess.Popen(["kubectl", "--context", self.context, "-n", namespace, "port-forward", "--address=127.0.0.1", "service/" + names.service(service), f"{local}:{port}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(100):
                 if process.poll() is not None:
@@ -156,7 +157,7 @@ def registry(cluster):
     cluster.apply([obj("Namespace", ns, namespace=ns)])
     cluster.apply([obj("Namespace", NAMESPACE, namespace=NAMESPACE)])
     # Never downgrade a full existing release to a registry-only release.
-    if not cluster.kubectl("-n", ns, "get", "deployment", "demo-registry", "-o", "name", "--ignore-not-found").strip():
+    if not cluster.kubectl("-n", ns, "get", "deployment", names.deployment("demo-registry"), "-o", "name", "--ignore-not-found").strip():
         helm_deploy.install(cluster, command, stack=False)
     cluster.wait("demo-registry", ns)
 
@@ -361,6 +362,8 @@ def prepare_qualification(directory):
 
 
 def up(cluster, directory, llm_env=None):
+    cli_runtime.demo_cli.require_installed()
+    cli_runtime.check_ownership(cluster)
     names.prefix(ENV)
     resolve_identity(cluster)
     if ENV.get('DEMO_CONTENT_CONFIG'):
@@ -371,6 +374,8 @@ def up(cluster, directory, llm_env=None):
     else:
         require_fresh_installation(cluster)
     require_network_policy(cluster)
+    if ADAPTER == 'envoy':
+        node_guard_transition.check_backends(cluster, command, IMAGE_SOURCES['node-guard'])
     directory = directory.resolve()
     local_images = LOCAL_IMAGES
     if ADAPTER == "openshell":
@@ -628,11 +633,14 @@ def require_fresh_installation(cluster):
                 or annotations.get('meta.helm.sh/release-name') != 'noa'
                 or annotations.get('meta.helm.sh/release-namespace') != OPERATOR_NAMESPACE):
             raise ValueError()
-        supplied = onboarding.provisioner.validate_local_artifacts(
-            onboarding.config(), NAMESPACE, output,
-            cfn_name=ENV.get('CFN_NAME') or 'noa-minikube', adapter=ADAPTER,
-            ce_template_path=DEMO_ROOT / 'helm/files' / ('provision-policy.json'),
-            management_origin='kubernetes:' + cluster.context + '/namespace:' + NAMESPACE + '/service:ioc-scale-cf-mgmt-svc:9000')
+        if (cli_runtime.config_path(cluster).parent / 'management-state/registration.json').is_file():
+            supplied = cli_runtime.registered_identity(cluster, output / 'identities.json')
+        else:
+            supplied = onboarding.provisioner.validate_local_artifacts(
+                onboarding.config(), NAMESPACE, output,
+                cfn_name=ENV.get('CFN_NAME') or 'noa-minikube', adapter=ADAPTER,
+                ce_template_path=DEMO_ROOT / 'helm/files' / ('provision-policy.json'),
+                management_origin='kubernetes:' + cluster.context + '/namespace:' + NAMESPACE + '/service:ioc-scale-cf-mgmt-svc:9000')
         owner = {'ADAPTER_IDENTITY_CONFIG': str((output / 'identities.json').resolve()),
                  'DEMO_ADAPTER': ADAPTER, 'DEMO_CONTAINER_PREFIX': names.prefix(ENV)}
         if identity.demo_config(env=owner) != supplied:
@@ -679,6 +687,8 @@ def complete_adapter_transition(cluster, supplied):
 
 
 def adopt(cluster, images=None):
+    cli_runtime.demo_cli.require_installed()
+    cli_runtime.check_ownership(cluster)
     if ENV.get('DEMO_CONTENT_CONFIG'):
         raise ValueError('DEMO_CONTENT_CONFIG cannot override the native canonical identity policy')
     if images is None:
@@ -687,6 +697,8 @@ def adopt(cluster, images=None):
     import onboarding
     resolve_identity(cluster)
     if not ENV.get("ADAPTER_IDENTITY_CONFIG") and not require_fresh_installation(cluster):
+        if ENV.get('DEMO_BOOTSTRAP', 'yes') == 'no':
+            raise ValueError('bootstrap=no requires identity=/absolute/identities.yaml before CE association or attachment; no MAS was registered')
         output = provisioning_output(cluster)
         onboarding.prepare(cluster, NAMESPACE, output, ADAPTER, ENV)
         select_artifacts(output)
@@ -704,8 +716,17 @@ def adopt(cluster, images=None):
 
 
 def activate(cluster, images, mas_id):
+    cli_runtime.demo_cli.require_installed()
+    cli_runtime.check_ownership(cluster)
     import identity
     supplied=identity.demo_config(mas_id,ENV)
+    if not supplied['workloads']:
+        cli_runtime.retire(cluster)
+        helm_deploy.install(cluster, command, images, mas_id, activate=False)
+        cli_runtime.down(cluster)
+        remember_identity(cluster)
+        print("Canonical bindings retired; application data retained.", flush=True)
+        return
     required = {"envoy": ("operator", "mcp-guard"),
                 "openshell": ("operator", "openshell-middleware", "openshell-mas")}[ADAPTER]
     for name in required:
@@ -722,10 +743,10 @@ def activate(cluster, images, mas_id):
         os.environ["AI_GATEWAY_BASE_URL"] = base64.b64decode(secret["data"]["llm-base"]).decode()
     import identity
     declaration = identity.entry(mas_id, ENV, adapter=ADAPTER)
-    operator_tag = images["operator"].split("@sha256:")[1][:16]
+    repository, digest = images["operator"].rsplit("@", 1)
     operator_values = {"enabled": True, "installationID": "noa-minikube",
         "crd": {"create": helm_deploy.operator_crd_create(cluster)},
-        "image": {"repository": "localhost:5000/operator", "tag": operator_tag, "pullPolicy": "IfNotPresent"},
+        "image": {"repository": repository, "tag": "demo@" + digest, "pullPolicy": "IfNotPresent"},
         "workloadNamespaces": [NAMESPACE], "release": {"bundleConfigMap": "demo-release"},
         "istio": {"telemetryProvider": "noa-otel"}, "development": {"allowInsecure": True},
         "runtime": settings.runtime(ENV, ADAPTER),
@@ -747,15 +768,8 @@ def activate(cluster, images, mas_id):
         operator_values["release"]["bundleConfigMap"] = ""
         operator_values["istio"]["telemetryProvider"] = ""
         values["openshell"] = {"enabled": True, "cniQualified": True, "agentSandboxInstalled": True}
-    native_images.tag(cluster, command, images["operator"], "localhost:5000/operator:" + operator_tag)
-    with tempfile.TemporaryDirectory(prefix="ioc-noa-values-") as temp:
-        file = Path(temp) / "values.json"
-        file.write_text(json.dumps(values))
-        chart = ROOT / "deployments/helm/ioc-enforcement-proxy"
-        command("helm", "lint", chart, "-f", file)
-        rendered = command("helm", "template", "noa", chart, "--namespace", OPERATOR_NAMESPACE, "-f", file, "--include-crds")
-        cluster.kubectl("apply", "--dry-run=server", "-f", "-", data=rendered)
-        command("helm", "upgrade", "--install", "noa", chart, "--kube-context", cluster.context, "--namespace", OPERATOR_NAMESPACE, "-f", file, *helm_deploy.upgrade_flags(command))
+    cli_runtime.enroll(cluster, values, ENV['ADAPTER_IDENTITY_CONFIG'], supplied,
+        server_side=False if '--server-side=false' in helm_deploy.upgrade_flags(command) else None)
     cluster.wait(names.deployment("operator", ENV), OPERATOR_NAMESPACE)
     if ADAPTER != "openshell":
         wait_prepared_config(cluster,supplied)
@@ -884,10 +898,10 @@ def serve(cluster):
                 process = processes.get(service)
                 if process and process.poll() is None:
                     continue
-                raw = cluster.kubectl("-n", NAMESPACE, "get", "endpoints", service, "-o", "json", "--ignore-not-found")
+                raw = cluster.kubectl("-n", NAMESPACE, "get", "endpoints", names.service(service), "-o", "json", "--ignore-not-found")
                 if not raw.strip() or not any(part.get("addresses") for part in json.loads(raw).get("subsets", [])):
                     continue
-                processes[service] = subprocess.Popen(["kubectl", "--context", cluster.context, "-n", NAMESPACE, "port-forward", "--address=127.0.0.1", "service/" + service, f"{local}:{remote}"])
+                processes[service] = subprocess.Popen(["kubectl", "--context", cluster.context, "-n", NAMESPACE, "port-forward", "--address=127.0.0.1", "service/" + names.service(service), f"{local}:{remote}"])
                 print(service + ": http://127.0.0.1:" + str(local), flush=True)
             time.sleep(5)
     finally:
@@ -908,9 +922,18 @@ def workload_names(cluster):
 
 def lifecycle(cluster, action):
     if action == "register-ce":
-        cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + names.deployment("ioc-scale-cf-demo-ce"), "--replicas=1")
-        cluster.wait("ioc-scale-cf-demo-ce")
-        print("CE registered. Associate it with the MAS in CFN UI, then action=attach with ADAPTER_IDENTITY_CONFIG.")
+        import identity
+        import onboarding
+        resolve_identity(cluster)
+        if not ENV.get('ADAPTER_IDENTITY_CONFIG') and not require_fresh_installation(cluster):
+            raise ValueError('bootstrap=no requires identity=/absolute/identities.yaml before CE association; register-ce never creates a MAS')
+        supplied = identity.demo_config(env=ENV)
+        import chart_values
+        values = chart_values.values(mas_id=supplied['mas_id'], env=ENV, activate=False, ce_active=True)
+        _, objects = helm_deploy.render(command, resolved=values)
+        cli_runtime.start_ce(cluster, objects)
+        onboarding.associate(cluster, NAMESPACE, supplied['mas_id'], ENV)
+        print("Existing CE started and associated; application activation retained", flush=True)
     elif action == "attach":
         import identity
         supplied=identity.config(env=ENV)
@@ -921,6 +944,8 @@ def lifecycle(cluster, action):
         if source and source["data"].get("adapter") != ADAPTER:
             actual = source["data"].get("adapter")
             raise ValueError(f"down adapter={ADAPTER} differs from the protected source; select adapter={actual}")
+        if ADAPTER != "openshell":
+            cli_runtime.retire(cluster, source=source)
         if ADAPTER == "openshell":
             import openshell_runtime as openshell
             import identity
@@ -928,6 +953,8 @@ def lifecycle(cluster, action):
             openshell.down(cluster, identity.demo_config(env=ENV), ENV)
         for name in workload_names(cluster):
             cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + names.deployment(name), "--replicas=0")
+        if ADAPTER != "openshell":
+            cli_runtime.down(cluster)
         print("NOA workload stopped; shared platform, audit records and PVCs retained.")
     elif action in ("cf-stop", "cf-start"):
         cluster.kubectl("-n", NAMESPACE, "scale", "deployment/" + names.deployment("ioc-scale-cfn-svc"), "--replicas=" + ("0" if action == "cf-stop" else "1"))
@@ -964,6 +991,15 @@ def main():
     args = parser.parse_args()
     names.prefix(ENV)
     cluster = Cluster(args.context)
+    if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'register-ce', 'down', 'status', 'doctor'):
+        cli_runtime.demo_cli.require_installed()
+    if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'register-ce', 'down', 'cluster-up'):
+        with cli_runtime.demo_cli.operation_lock(cli_runtime.config_path(cluster).parent):
+            return dispatch(args, cluster, parser)
+    return dispatch(args, cluster, parser)
+
+
+def dispatch(args, cluster, parser):
     if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'verify', 'mcp-verify', 'response-verify'):
         resolve_identity(cluster)
     if args.action in ("attach", "refresh"):
@@ -1000,6 +1036,7 @@ def main():
             parser.error("configure requires --linux-dir")
         configure(cluster, args.linux_dir)
     elif args.action == "status":
+        print(json.dumps(cli_runtime.status(cluster), sort_keys=True))
         print(cluster.kubectl("-n", NAMESPACE, "get", "deployments,pods,mediationbindings"))
         print(cluster.kubectl("-n", OPERATOR_NAMESPACE, "get", "deployments,pods"))
     elif args.action == "logs":

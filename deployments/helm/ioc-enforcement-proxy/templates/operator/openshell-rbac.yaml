@@ -87,4 +87,19 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $gateway }}}
 subjects:
   - {kind: ServiceAccount, name: {{ $gateway }}, namespace: {{ $namespace }}}
 {{- end }}
+{{- else if and .Values.operator.enabled .Release.IsUpgrade }}
+{{- /* The retired gateway keeps its pod and bound token. Preserve its account UID
+       while withdrawing all OpenShell role bindings until reactivation. */}}
+{{- $gateway := printf "%s-openshell-gateway" (include "operator.name" .) }}
+{{- range $namespace := .Values.operator.workloadNamespaces }}
+{{- $account := lookup "v1" "ServiceAccount" $namespace $gateway }}
+{{- if and $account (eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" $account) $.Release.Name) (eq (dig "metadata" "annotations" "meta.helm.sh/release-namespace" "" $account) $.Release.Namespace) (eq (dig "metadata" "labels" "app.kubernetes.io/managed-by" "" $account) $.Release.Service) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $gateway }}
+  namespace: {{ $namespace }}
+{{- end }}
+{{- end }}
 {{- end }}

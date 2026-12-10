@@ -58,7 +58,7 @@ class ExampleOpenShell(unittest.TestCase):
             )
             self.assertEqual(
                 facts["OTLP_HTTP_ENDPOINT"],
-                "http://otel-collector.ioc-example-mas-demo.svc.cluster.local:4318",
+                "http://ioc-otel-collector.ioc-example-mas-demo.svc.cluster.local:4318",
             )
             self.assertNotIn("MAS_ID", facts)
             self.assertNotIn("AGENT_ID", facts)
@@ -67,6 +67,19 @@ class ExampleOpenShell(unittest.TestCase):
             for e in result["application"]["mcp"]["podSpec"]["containers"][0]["env"]
         }
         self.assertEqual(facts["MCP_SERVER_HOST"], "0.0.0.0")
+
+    def test_null_status_starts_the_selected_openshell_profile(self):
+        import cluster as native_cluster
+
+        cluster = native_cluster.Cluster("ioc-example-mas-live-test")
+        pods = {"items": [{"metadata": {"name": "calico-node-test"}, "status": {"phase": "Running"}}]}
+        with mock.patch.object(native_cluster, "command", side_effect=["null", ""]) as command, mock.patch.object(
+            cluster, "kubectl", return_value=json.dumps(pods)
+        ):
+            cluster.start("openshell")
+        start = command.call_args.args
+        self.assertEqual(start[:4], ("minikube", "start", "-p", cluster.context))
+        self.assertIn("--container-runtime=containerd", start)
 
     def test_new_profile_waits_for_calico_before_checking_its_contract(self):
         import cluster as native_cluster
@@ -261,7 +274,7 @@ class ExampleOpenShell(unittest.TestCase):
         services = {o["metadata"]["name"]: o for o in objects if o["kind"] == "Service"}
         for role in values["nativeServiceRouting"]:
             self.assertEqual(
-                services[role]["spec"], values["nativeServiceRouting"][role]
+                services['ioc-example-mas-' + role]["spec"], values["nativeServiceRouting"][role]
             )
         deployments = {
             o["metadata"]["name"]: o for o in objects if o["kind"] == "Deployment"

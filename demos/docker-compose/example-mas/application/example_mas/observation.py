@@ -10,6 +10,7 @@ from contextlib import contextmanager
 
 from ioa_observe.sdk import Observe
 from ioa_observe.sdk.instruments import Instruments
+from ioa_observe.sdk.instrumentations.a2a import A2AInstrumentor
 from ioa_observe.sdk.instrumentations.mcp import McpInstrumentor
 from ioa_observe.sdk.tracing import session_start, set_session_id
 from ioa_observe.sdk.tracing.pre_call_events import emit_tool_started_before_send
@@ -25,9 +26,9 @@ def initialize(config):
                  instruments={Instruments.REQUESTS, Instruments.URLLIB3},
                  resource_attributes={"mas.id": config.mas_id, "workspace": config.workspace,
                                       "agent.id" if config.role != "mcp" else "mcp.server.id": config.identity})
-    instrumentor = McpInstrumentor()
-    if not instrumentor.is_instrumented_by_opentelemetry:
-        instrumentor.instrument()
+    for instrumentor in (A2AInstrumentor(), McpInstrumentor()):
+        if not instrumentor.is_instrumented_by_opentelemetry:
+            instrumentor.instrument()
 
 
 @contextmanager

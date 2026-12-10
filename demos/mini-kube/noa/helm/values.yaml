@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-deploymentPrefix: ioc-scale-demo-noa
+deploymentPrefix: ioc-noa
 protectedLocal: false
 # Populated from the selected API Service and ready EndpointSlices during install.
 apiServerEgress: []
@@ -89,7 +89,7 @@ workloads:
         command: [/app/bin/python, /demo-runtime/noa_demo/ingress.py]
         env:
         - name: NOA_MODERATOR_URL
-          value: http://noa-moderator:8000
+          value: http://ioc-noa-moderator:8000
         ports:
         - name: http
           containerPort: 8000
@@ -134,19 +134,19 @@ workloads:
         - name: AGENT_ROLE
           value: moderator
         - name: OTLP_HTTP_ENDPOINT
-          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+          value: ${OTLP_HTTP_ENDPOINT:-http://ioc-otel-collector:4318}
         - name: A2A_TRANSPORT
           value: http
         - name: A2A_HTTP_URLS
-          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+          value: '{"schedule_agent":"http://ioc-noa-schedule-agent:8000","itinerary_agent":"http://ioc-noa-itinerary-agent:8000","concierge_agent":"http://ioc-noa-concierge-agent:8000"}'
         - name: NOA_ENABLE_SIMULATED_DELAY
           value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
         - name: AGENT_REQUEST_TIMEOUT_SECONDS
           value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
         - name: MCP_SERVER_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: MCP_CONTROL_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: AI_GATEWAY_BASE_URL
           valueFrom:
             secretKeyRef:
@@ -210,19 +210,19 @@ workloads:
         - name: AGENT_ROLE
           value: schedule_agent
         - name: OTLP_HTTP_ENDPOINT
-          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+          value: ${OTLP_HTTP_ENDPOINT:-http://ioc-otel-collector:4318}
         - name: A2A_TRANSPORT
           value: http
         - name: A2A_HTTP_URLS
-          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+          value: '{"schedule_agent":"http://ioc-noa-schedule-agent:8000","itinerary_agent":"http://ioc-noa-itinerary-agent:8000","concierge_agent":"http://ioc-noa-concierge-agent:8000"}'
         - name: NOA_ENABLE_SIMULATED_DELAY
           value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
         - name: AGENT_REQUEST_TIMEOUT_SECONDS
           value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
         - name: MCP_SERVER_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: MCP_CONTROL_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: AI_GATEWAY_BASE_URL
           valueFrom:
             secretKeyRef:
@@ -286,19 +286,19 @@ workloads:
         - name: AGENT_ROLE
           value: itinerary_agent
         - name: OTLP_HTTP_ENDPOINT
-          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+          value: ${OTLP_HTTP_ENDPOINT:-http://ioc-otel-collector:4318}
         - name: A2A_TRANSPORT
           value: http
         - name: A2A_HTTP_URLS
-          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+          value: '{"schedule_agent":"http://ioc-noa-schedule-agent:8000","itinerary_agent":"http://ioc-noa-itinerary-agent:8000","concierge_agent":"http://ioc-noa-concierge-agent:8000"}'
         - name: NOA_ENABLE_SIMULATED_DELAY
           value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
         - name: AGENT_REQUEST_TIMEOUT_SECONDS
           value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
         - name: MCP_SERVER_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: MCP_CONTROL_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: AI_GATEWAY_BASE_URL
           valueFrom:
             secretKeyRef:
@@ -362,19 +362,19 @@ workloads:
         - name: AGENT_ROLE
           value: concierge_agent
         - name: OTLP_HTTP_ENDPOINT
-          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+          value: ${OTLP_HTTP_ENDPOINT:-http://ioc-otel-collector:4318}
         - name: A2A_TRANSPORT
           value: http
         - name: A2A_HTTP_URLS
-          value: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+          value: '{"schedule_agent":"http://ioc-noa-schedule-agent:8000","itinerary_agent":"http://ioc-noa-itinerary-agent:8000","concierge_agent":"http://ioc-noa-concierge-agent:8000"}'
         - name: NOA_ENABLE_SIMULATED_DELAY
           value: ${NOA_ENABLE_SIMULATED_DELAY:-false}
         - name: AGENT_REQUEST_TIMEOUT_SECONDS
           value: ${AGENT_REQUEST_TIMEOUT_SECONDS:-240}
         - name: MCP_SERVER_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: MCP_CONTROL_URL
-          value: http://noa-mcp:8001/mcp
+          value: http://ioc-noa-mcp:8001/mcp
         - name: AI_GATEWAY_BASE_URL
           valueFrom:
             secretKeyRef:
@@ -440,7 +440,7 @@ workloads:
         - name: MCP_SERVER_PORT
           value: '8001'
         - name: OTLP_HTTP_ENDPOINT
-          value: ${OTLP_HTTP_ENDPOINT:-http://otel-collector:4318}
+          value: ${OTLP_HTTP_ENDPOINT:-http://ioc-otel-collector:4318}
         ports:
         - name: http
           containerPort: 8001

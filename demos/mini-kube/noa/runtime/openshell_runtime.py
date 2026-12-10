@@ -29,8 +29,8 @@ def values_overlay(base_values, images=None):
             'PYTHONPATH': '/demo-runtime', 'PATH': '/app/bin:/usr/local/bin:/usr/bin:/bin',
             'PYTHONDONTWRITEBYTECODE': '1'}.items()})
         telemetry = next((entry.get('value') for entry in env.values() if entry['name'] == 'OTLP_HTTP_ENDPOINT'), None)
-        if telemetry in (None, 'http://otel-collector:4318'):
-            env['OTLP_HTTP_ENDPOINT'] = {'name': 'OTLP_HTTP_ENDPOINT', 'value': 'http://otel-collector.ioc-noa-demo.svc.cluster.local:4318'}
+        if telemetry in (None, 'http://otel-collector:4318', 'http://ioc-otel-collector:4318'):
+            env['OTLP_HTTP_ENDPOINT'] = {'name': 'OTLP_HTTP_ENDPOINT', 'value': 'http://ioc-otel-collector.ioc-noa-demo.svc.cluster.local:4318'}
         app['env'] = list(env.values())
         app['command'] = ['/app/bin/python', '-m', 'noa_demo.ingress' if name == 'noa' else 'noa_demo.openshell']
         app.pop('args', None)
@@ -172,11 +172,8 @@ def down(cluster, supplied, env):
     if source['data'].get('adapter') != 'openshell' or observed not in (expected, retired):
         raise ValueError('native down requires the exact current canonical owner')
     meta = source['metadata']
-    if observed != retired:
-        patch = [{'op': 'test', 'path': '/metadata/uid', 'value': meta['uid']},
-                 {'op': 'test', 'path': '/metadata/resourceVersion', 'value': meta['resourceVersion']},
-                 {'op': 'replace', 'path': '/data/identity.yaml', 'value': json.dumps(retired, sort_keys=True)}]
-        cluster.kubectl('-n', 'ioc-noa-operator', 'patch', 'configmap/noa-identities', '--type=json', '--patch', json.dumps(patch))
+    from cli_runtime import runtime as cli_runtime
+    cli_runtime.down(cluster, source=source)
     deadline = time.monotonic() + 240
     while True:
         current = adapter_transition._source(cluster)

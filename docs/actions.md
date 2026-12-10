@@ -31,6 +31,7 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|---|---|---|
 | `18wi` | Run live deployment matrix for PR 396 review fixes | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `1wba` | Retire SHADi flavor before OSS release | in_progress | P1 | copasseron | — |
+| `dzt3` | Migrate both demos across all adapters and infrastructures to the setup CLI | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `myg2` | Prepare external contribution CI, dependency fixes, image licensing and repository protections | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `3g4f` | Enable Sample Envoy response authorization by default on Compose and Minikube | in_progress | P2 | Rafael Silva (rafaelsi) | — |

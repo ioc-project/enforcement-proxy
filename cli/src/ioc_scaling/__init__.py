@@ -4,6 +4,8 @@
 """IoC Scaling installation helpers."""
 
 __version__ = '0.1.0'
+# Contract 2 includes scoped dependency stages and conditional owner lifecycle.
+LIFECYCLE_CONTRACT_VERSION = 2
 
 
 def __getattr__(name):

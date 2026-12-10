@@ -33,7 +33,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ $role }}
+  name: {{ include "example.service" $role }}
   namespace: {{ $.Release.Namespace }}
   labels: {{ $labels | toJson }}
 spec:

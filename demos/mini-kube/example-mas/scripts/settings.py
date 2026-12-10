@@ -92,7 +92,7 @@ def runtime(env, adapter="envoy"):
             if env.get(key) not in (None, ""):
                 response[key] = str(env[key])
     return response | {key: str(env.get(key) or value) for key, value in defaults.items()} | {
-        "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc.ioc-example-mas-demo.svc.cluster.local:9003",
+        "CF_ENFORCEMENT_ADDRESS": "ioc-cfn-svc.ioc-example-mas-demo.svc.cluster.local:9003",
         "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",
     }
 

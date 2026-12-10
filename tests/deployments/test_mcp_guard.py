@@ -45,7 +45,7 @@ class McpBoundaryTest(unittest.TestCase):
             with self.subTest(adapter=adapter):
                 values=chart_values.values(env={'DEMO_ADAPTER':adapter})
                 _,objects=helm_deploy.render(command,resolved=values)
-                matches=[o for o in objects if o['kind']=='Service' and o['metadata']['name']=='noa-mcp']
+                matches=[o for o in objects if o['kind']=='Service' and o['metadata']['name']=='ioc-noa-mcp']
                 self.assertEqual(len(matches),1)
                 self.assertEqual(matches[0]['spec']['ports'],[{'name':'http-mcp','port':8001,'targetPort':8002}])
                 self.assertNotIn('envoy',values['workloads'])

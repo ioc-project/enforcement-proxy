@@ -35,9 +35,10 @@ def exporter():
     Observe.init("test-example-mas", exporter=exporter, telemetry_enabled=False, disable_batch=True,
                  instruments={Instruments.REQUESTS, Instruments.URLLIB3})
     from ioa_observe.sdk.instrumentations.mcp import McpInstrumentor
-    instrumentor = McpInstrumentor()
-    if not instrumentor.is_instrumented_by_opentelemetry:
-        instrumentor.instrument()
+    from ioa_observe.sdk.instrumentations.a2a import A2AInstrumentor
+    for instrumentor in (A2AInstrumentor(), McpInstrumentor()):
+        if not instrumentor.is_instrumented_by_opentelemetry:
+            instrumentor.instrument()
     return exporter
 
 
@@ -101,7 +102,7 @@ def test_real_sdk_http_and_mcp_flow(exporter):
     assert len(agents) == 4
     # Real SDK runtime events, including MCP send and pre-call tool content, share the session.
     attributes = [dict(record.log_record.attributes or {}) for record in exporter.runtime_logs.get_finished_logs()]
-    for name in ("a2a.message.sent", "mcp.message.sent", "mcp.message.received", "tool.started"):
+    for name in ("a2a.message.sent", "a2a.message.received", "mcp.message.sent", "mcp.message.received", "tool.started"):
         assert any(a.get("event.name") == name and a.get("session.id") == session for a in attributes), name
     rendered = json.dumps(attributes, default=str)
     assert "a2a.message.sent" in rendered

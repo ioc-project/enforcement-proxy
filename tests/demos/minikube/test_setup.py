@@ -51,44 +51,36 @@ class SetupOwnershipTest(unittest.TestCase):
         cluster.forward.return_value.__enter__ = Mock(return_value='http://127.0.0.1:49871')
         cluster.forward.return_value.__exit__ = Mock(return_value=False)
         for adapter in ('envoy',):
-            with patch.object(onboarding, 'bind'), patch.object(onboarding.provisioner, 'provision', return_value='canonical') as provision:
-                self.assertEqual(onboarding.prepare(cluster, 'ioc-noa-demo', '/fixture/artifacts', adapter, {}), 'canonical')
-            args, kwargs = provision.call_args
-            self.assertEqual(args[2], 'ioc-noa-demo')
-            self.assertEqual(args[3], '/fixture/artifacts')
-            self.assertEqual(kwargs['management_origin'], 'kubernetes:ioc-noa-fixture/namespace:ioc-noa-demo/service:ioc-scale-cf-mgmt-svc:9000')
-            self.assertTrue(kwargs['defer_ce_association'])
-            self.assertEqual(kwargs['ce_template_path'], DEMO/'helm/files/provision-policy.json')
-            policy=json.loads(kwargs['ce_template_path'].read_text())
-            self.assertTrue(any(rule['id']=='NOA_INGRESS' for rule in policy['rules']))
-
+            with tempfile.TemporaryDirectory() as directory, \
+                    patch.object(onboarding.cli_runtime, 'DEMO', Path(directory)), \
+                    patch.object(onboarding, 'bind'), \
+                    patch.object(onboarding.cli_runtime, 'registered_identity', return_value={'mas_id': 'canonical'}), \
+                    patch.object(onboarding.cli_runtime.demo_cli, 'invoke', return_value={'results': [{'mas_id': 'canonical'}]}) as invoke:
+                output = Path(directory) / 'artifacts'
+                self.assertEqual(onboarding.prepare(cluster, 'ioc-noa-demo', output, adapter, {}), 'canonical')
+                config = json.loads(invoke.call_args.args[0].read_text())
+                self.assertEqual(invoke.call_args.args[1], 'register')
+                self.assertEqual(config['adapter'], adapter)
+                self.assertEqual(config['platform']['management_origin'],
+                    'kubernetes:ioc-noa-fixture/namespace:ioc-noa-demo/service:ioc-scale-cf-mgmt-svc:9000')
+                self.assertEqual(config['mas']['identity_file'], str((output / 'identities.json').resolve()))
+                manifest = json.loads(Path(config['mas']['registration_file']).read_text())
+                self.assertEqual(len(manifest['agents']), 5)
+                self.assertTrue(all(member['workload_ref'].startswith('kubernetes:ioc-noa-demo/') for member in manifest['agents']))
 
     def test_blank_owner_recovery_setting_means_fresh_provisioning(self):
         onboarding = module('onboarding')
         settings = module('settings')
-        cluster = Mock(context='ioc-noa-recovery')
-        cluster.forward.return_value.__enter__ = Mock(return_value='http://127.0.0.1:49871')
-        cluster.forward.return_value.__exit__ = Mock(return_value=False)
-        with tempfile.TemporaryDirectory() as temporary:
-            owner = Path(temporary) / 'native.env'
+        with tempfile.TemporaryDirectory() as directory:
+            owner = Path(directory) / 'native.env'
             owner.write_text('DEMO_RECOVER_MAS_ID=\n')
             env = settings.environment(owner, {})
             self.assertEqual(env['DEMO_RECOVER_MAS_ID'], '')
-            for adapter in ('envoy',):
-                with patch.object(onboarding, 'bind'), \
-                     patch.object(onboarding.provisioner, 'provision', return_value='created') as provision:
-                    onboarding.prepare(cluster, 'ioc-noa-demo', temporary, adapter, env)
-                self.assertIsNone(provision.call_args.kwargs['recover_mas_id'])
-            with patch.object(onboarding, 'bind'), \
-                 patch.object(onboarding.provisioner, 'provision', return_value='recovered') as provision:
-                onboarding.prepare(cluster, 'ioc-noa-demo', temporary, 'envoy',
-                                   {'DEMO_RECOVER_MAS_ID': 'exact-canonical-mas'})
-            self.assertEqual(provision.call_args.kwargs['recover_mas_id'], 'exact-canonical-mas')
-            with patch.object(onboarding, 'bind'), \
-                 self.assertRaisesRegex(onboarding.provisioner.ProvisioningError,
-                                        'exact canonical MAS ID'):
-                onboarding.prepare(cluster, 'ioc-noa-demo', temporary, 'envoy',
-                                   {'DEMO_RECOVER_MAS_ID': '  '})
+            self.assertEqual(onboarding.cli_runtime.recovery_options(env), ())
+        self.assertEqual(onboarding.cli_runtime.recovery_options({'DEMO_RECOVER_MAS_ID': 'exact-canonical-mas'}),
+                         ('--recover-mas-id', 'exact-canonical-mas'))
+        with self.assertRaisesRegex(ValueError, 'exact canonical MAS ID'):
+            onboarding.cli_runtime.recovery_options({'DEMO_RECOVER_MAS_ID': '  '})
 
     def test_native_demo_renders_when_docker_demo_is_absent(self):
         with tempfile.TemporaryDirectory() as temporary:

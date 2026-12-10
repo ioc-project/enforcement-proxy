@@ -10,6 +10,7 @@ from copy import deepcopy
 import tempfile
 import re
 from pathlib import Path
+from cli_runtime import runtime as cli_runtime
 
 ROOT = Path(__file__).resolve().parents[4]
 CHART = Path(__file__).resolve().parents[1] / "helm"
@@ -98,13 +99,20 @@ def release_values(values):
 
 def check_ownership(cluster, objects):
     """Reject every existing object that is not owned by this exact Helm release."""
+    legacy_storage = {'ioc-db': 'ioc-scale-db', 'ioc-clickhouse': 'ioc-scale-oxp-clickhouse',
+                      'ioc-neo4j': 'ioc-scale-oxp-neo4j', 'ioc-redis': 'ioc-scale-oxp-redis',
+                      'ioc-demo-registry': 'demo-registry'}
     for desired in objects:
         meta = desired["metadata"]
         namespace, name = meta["namespace"], meta["name"]
         if namespace not in (NAMESPACE, OPERATOR_NAMESPACE):
             raise ValueError("demo chart crossed namespace boundary")
-        if namespace == OPERATOR_NAMESPACE and name != "demo-registry":
+        if namespace == OPERATOR_NAMESPACE and name != ("demo-registry" if desired["kind"] == "PersistentVolumeClaim" else "ioc-demo-registry"):
             raise ValueError("demo chart attempted to own operator resources")
+        if desired['kind'] == 'Deployment' and name in legacy_storage:
+            previous = legacy_storage[name]
+            if cluster.kubectl('-n', namespace, 'get', 'deployment', previous, '-o', 'name', '--ignore-not-found').strip():
+                raise ValueError('Retire the existing Example MAS Deployment before applying its new name: ' + previous)
         raw = cluster.kubectl(
             "-n",
             namespace,
@@ -137,7 +145,7 @@ def retry_failed_initializers(cluster, objects):
         meta = desired["metadata"]
         name, namespace = meta["name"], meta.get("namespace")
         if desired["kind"] != "Job" or not re.fullmatch(
-            r"(demo-postgres|scope-(clickhouse|rabbitmq))-init-[a-f0-9]{10}", name
+            r"ioc-(db|scope-(clickhouse|rabbitmq))-init-[a-f0-9]{10}", name
         ):
             continue
         if namespace != NAMESPACE:
@@ -331,6 +339,7 @@ def install(
 
 
 def install_resolved(cluster, command, resolved):
+    cli_runtime.demo_cli.require_installed()
     values = release_values(resolved)
     if values.get("adapter") == "openshell" and values.get("stack", {}).get("enabled"):
         from openshell_services import prepare_values
@@ -341,33 +350,17 @@ def install_resolved(cluster, command, resolved):
     _, objects = render(command, resolved=values)
     check_ownership(cluster, objects)
     retry_failed_initializers(cluster, objects)
-    with tempfile.TemporaryDirectory(prefix="ioc-example-mas-helm-") as temporary:
-        path = Path(temporary) / "values.json"
-        path.write_text(json.dumps(values))
-        command(
-            "helm",
-            "upgrade",
-            "--install",
-            RELEASE,
-            CHART,
-            "--kube-context",
-            cluster.context,
-            "--namespace",
-            NAMESPACE,
-            "-f",
-            path,
-            "--timeout=5m",
-            *upgrade_flags(command),
-        )
+    cli_runtime.apply_platform(cluster, values, CHART, RELEASE, namespace=NAMESPACE,
+        server_side=False if '--server-side=false' in upgrade_flags(command) else None)
     return objects
 
 
 def install_istio(cluster, command, env=None):
     """Use official pinned charts; preserve shared CRDs from an existing mesh."""
     chart_base = (
-        f"https://istio-release.storage.googleapis.com/charts/base-{ISTIO_VERSION}.tgz"
+        f"oci://gcr.io/istio-release/charts/base:{ISTIO_VERSION}"
     )
-    chart_pilot = f"https://istio-release.storage.googleapis.com/charts/istiod-{ISTIO_VERSION}.tgz"
+    chart_pilot = f"oci://gcr.io/istio-release/charts/istiod:{ISTIO_VERSION}"
     if not cluster.kubectl(
         "get",
         "crd",
@@ -409,7 +402,7 @@ def install_istio(cluster, command, env=None):
                 {
                     "name": "example-otel",
                     "opentelemetry": {
-                        "service": f"otel-collector.{NAMESPACE}.svc.cluster.local",
+                        "service": f"ioc-otel-collector.{NAMESPACE}.svc.cluster.local",
                         "port": 4317,
                     },
                 }
@@ -428,6 +421,9 @@ def install_istio(cluster, command, env=None):
     with tempfile.TemporaryDirectory(prefix="ioc-example-istio-") as temporary:
         path = Path(temporary) / "values.json"
         path.write_text(json.dumps(values))
+        # Render the downloaded archive so OCI pull metadata cannot enter the manifest stream.
+        command("helm", "pull", chart_pilot, "--destination", temporary)
+        chart_pilot = Path(temporary) / f"istiod-{ISTIO_VERSION}.tgz"
         # These official templates are YAML; let kubectl convert each object to
         # JSON locally. The conversion is read-only and does not print Secrets.
         raw = command(
@@ -533,7 +529,7 @@ def install_istio(cluster, command, env=None):
         "upgrade",
         "--install",
         "istio-cni",
-        f"https://istio-release.storage.googleapis.com/charts/cni-{ISTIO_VERSION}.tgz",
+        f"oci://gcr.io/istio-release/charts/cni:{ISTIO_VERSION}",
         "--kube-context",
         cluster.context,
         "--namespace",

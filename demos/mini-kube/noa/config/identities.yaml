@@ -5,22 +5,22 @@
 workspace: default
 mas_id: ""
 workloads:
-- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-api
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-noa-api
   kind: agent
   agent_id: ""
-- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-moderator
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-noa-moderator
   kind: agent
   agent_id: ""
-- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-schedule-agent
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-noa-schedule-agent
   kind: agent
   agent_id: ""
-- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-itinerary-agent
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-noa-itinerary-agent
   kind: agent
   agent_id: ""
-- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-concierge-agent
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-noa-concierge-agent
   kind: agent
   agent_id: ""
-- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-scale-demo-noa-mcp
+- workload_ref: kubernetes:ioc-noa-demo/Deployment:ioc-noa-mcp
   kind: mcp_server
   mcp_server_id: ""
 external_destinations:

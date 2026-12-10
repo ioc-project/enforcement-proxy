@@ -249,7 +249,7 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
         raise ProvisioningError("bootstrap configuration is incomplete")
     if adapter not in ("envoy", "openshell"):
         raise ProvisioningError("adapter must be envoy or openshell")
-    deployment_prefix = names.prefix({"DEMO_CONTAINER_PREFIX": config.get("deployment_prefix", "ioc-scale-demo-noa")})
+    deployment_prefix = names.prefix({"DEMO_CONTAINER_PREFIX": config.get("deployment_prefix", names.DEFAULT_PREFIX)})
     agents = _agents(adapter)
     management_url = management.base.rstrip("/")
     url = urlsplit(management_url)
@@ -293,7 +293,7 @@ def provision(management, config, namespace, output, timeout=90, cfn_name="", de
             request = {"name": f"{config['mas_name']}-{operation_id}", "description": config["mas_description"],
                        "agents": [{"agent_id": mapping[alias], "name": name} for alias, _, name in agents],
                        "mcp_servers": [{"name": f"NOA MCP tool server {operation_id}", "transport": "streamable-http",
-                                        "config": {"url": "http://noa-mcp:8001/mcp"}}]}
+                                        "config": {"url": "http://ioc-noa-mcp:8001/mcp"}}]}
             receipt = {"version": 2, "state": "creation_pending", "operation_id": operation_id, "platform": platform, "scope": scope,
                        "management_origin": management_origin, "input_hash": input_hash, "workspace_id": workspace_id,
                        "workspace": "default", "request": request, "identity_map": mapping,

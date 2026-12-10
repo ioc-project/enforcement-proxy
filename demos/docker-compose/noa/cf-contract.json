@@ -2,6 +2,7 @@
   "comment": "What the NOA demo assumes from the ioc-scale-cf-deployment Compose stack. scripts/demos/check_cf_contract.py checks it against the rendered configuration on every `make demo` (up, doctor, build). If the CF stack changes one of these, update this file in the same change as the demo.",
   "project": "ioc-scale-cf-deployment",
   "services": [
+    "rabbitmq",
     "clickhouse-server",
     "ioc-scale-cf-demo-ce",
     "ioc-scale-cf-mgmt-plane-ui",

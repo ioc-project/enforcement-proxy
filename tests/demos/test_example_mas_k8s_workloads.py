@@ -55,7 +55,7 @@ class NativeWorkloads(unittest.TestCase):
         self.assertEqual(guard['securityContext']['capabilities']['add'], ['NET_ADMIN', 'BPF'])
         self.assertNotIn('command', guard)
         self.assertNotIn('env', guard)
-        self.assertEqual(environment(actual['application']['coordinator'])['A2A_HTTP_URLS'], '{"worker":"http://worker:8000"}')
+        self.assertEqual(environment(actual['application']['coordinator'])['A2A_HTTP_URLS'], '{"worker":"http://ioc-example-mas-worker:8000"}')
 
     def test_active_guard_requires_immutable_release_image(self):
         with self.assertRaisesRegex(ValueError, 'immutable'):
@@ -110,19 +110,19 @@ class NativeRender(unittest.TestCase):
         objects = self.render('envoy')
         deployments = {o['metadata']['name']: o for o in objects if o['kind'] == 'Deployment'}
         for role in workloads.ROLES:
-            pod = deployments['ioc-scale-demo-example-mas-' + role]['spec']['template']
+            pod = deployments['ioc-example-mas-' + role]['spec']['template']
             self.assertEqual(pod['metadata']['labels']['istio.io/rev'], 'example')
             self.assertNotIn('sidecar.istio.io/inject', pod['metadata']['annotations'])
             self.assertEqual([c['name'] for c in pod['spec']['containers']], ['app'])
         by_kind_name = {(o['kind'], o['metadata']['name']): o for o in objects}
-        mcp = by_kind_name[('Service', 'mcp')]
+        mcp = by_kind_name[('Service', 'ioc-example-mas-mcp')]
         self.assertEqual(mcp['spec']['ports'][0]['port'], 8001)
         self.assertEqual(mcp['spec']['ports'][0]['targetPort'], 8002)
-        ingress = by_kind_name[('NetworkPolicy', 'mcp-ingress')]['spec']['ingress']
+        ingress = by_kind_name[('NetworkPolicy', 'ioc-example-mas-mcp-ingress')]['spec']['ingress']
         self.assertEqual(ingress, [{'from': [{'podSelector': {'matchLabels': {'app': 'worker'}}}],
                                     'ports': [{'protocol': 'TCP', 'port': 8002}]}])
         for role, caller in (('worker', 'coordinator'), ('mcp', 'worker')):
-            policy = by_kind_name[('AuthorizationPolicy', role)]
+            policy = by_kind_name[('AuthorizationPolicy', 'ioc-example-mas-' + role)]
             self.assertEqual(policy['spec']['rules'][0]['from'][0]['source']['principals'],
                              ['cluster.local/ns/ioc-example-mas-demo/sa/' + caller])
         accounts = {o['metadata']['name'] for o in objects if o['kind'] == 'ServiceAccount'}

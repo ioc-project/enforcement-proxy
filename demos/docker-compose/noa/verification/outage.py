@@ -4,7 +4,7 @@
 """Correlate outage evidence to the request which exercised enforcement."""
 import base64
 import binascii
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import re
 import subprocess
 
@@ -12,13 +12,13 @@ CF_FAILURES = {'posture=fail_closed trigger=cf_unreachable', 'posture=fail_close
 
 
 @contextmanager
-def temporarily_unavailable(container):
-    """Stop an external CF/SCOPE dependency and restore it even after assertion failure."""
-    subprocess.run(['docker', 'stop', container], check=True, stdout=subprocess.DEVNULL)
-    try:
+def temporarily_unavailable(*containers):
+    """Restore each stopped dependency, including after a partial stop."""
+    with ExitStack() as recovery:
+        for container in containers:
+            subprocess.run(['docker', 'stop', container], check=True, stdout=subprocess.DEVNULL)
+            recovery.callback(subprocess.run, ['docker', 'start', container], check=True, stdout=subprocess.DEVNULL)
         yield
-    finally:
-        subprocess.run(['docker', 'start', container], check=True, stdout=subprocess.DEVNULL)
 
 
 def assert_envoy_cf_outage(status, records, marker, identities):

@@ -231,13 +231,10 @@ class PlatformTest(unittest.TestCase):
 
     def test_supplied_ids_are_checked_against_exact_cfn_resource_ids_before_association(self):
         self.platform.prepare_ce(self.ids)
-        self.platform.management = mock.Mock()
-        self.platform.management.call.side_effect = [
-            {'workspaces': [{'name': 'Default Workspace', 'id': 'default-id', 'cfn_id': 'cfn-id'}]},
-            {'id': 'assigned-mas', 'agents': [{'agent_id': 'foreign-coordinator'}, {'agent_id': 'worker-id'}], 'mcp_servers': [{'id': 'mcp-id'}]}]
-        with self.assertRaisesRegex(ValueError, 'workload IDs'):
-            self.platform.associate()
-        self.assertFalse(any(call.args[1:] for call in self.platform.management.call.call_args_list))
+        with mock.patch.object(self.platform, 'cli', side_effect=ValueError('workload IDs differ')) as cli:
+            with self.assertRaisesRegex(ValueError, 'workload IDs'):
+                self.platform.associate()
+        cli.assert_called_once_with('associate-ce')
 
     def test_automatic_ce_restart_revalidates_receipt_and_preserves_canonical_ids(self):
         management = Management()
@@ -260,14 +257,29 @@ class PlatformTest(unittest.TestCase):
 
     def test_supplied_ids_associate_only_the_exact_registered_mas(self):
         self.platform.prepare_ce(self.ids)
-        management = Management()
-        management.detail = {'id': 'assigned-mas', 'agents': [{'agent_id': 'coordinator-id'}, {'agent_id': 'worker-id'}], 'mcp_servers': [{'id': 'mcp-id'}]}
-        self.platform.management = management
-        self.platform.associate()
-        posts = [(path, body) for method, path, body in management.calls if method == 'POST']
-        self.assertEqual(posts, [('/api/workspaces/workspace-id/multi-agentic-systems/assigned-mas/cognition-engines', {'ce_id': 'ce-id'})])
+        with mock.patch.object(self.platform, 'cli', return_value={'mas_id': 'assigned-mas'}) as cli:
+            self.assertEqual(self.platform.associate(), {'mas_id': 'assigned-mas'})
+        cli.assert_called_once_with('associate-ce')
 
     def test_start_ce_requires_prepared_context(self):
         with self.assertRaisesRegex(ValueError, 'Prepare'):
             self.platform.start_ce()
         self.assertFalse(self.compose.called)
+
+    def test_fresh_cli_registration_renders_ce_artifacts_without_legacy_receipts(self):
+        automatic = self.demo / '.local/automatic'
+        automatic.mkdir(parents=True)
+        identity = automatic / 'identities.json'
+        identity.write_text(json.dumps(self.ids))
+        receipt = self.demo / '.local/ioc-scaling/management/registration.json'
+        receipt.parent.mkdir(parents=True)
+        receipt.write_text(json.dumps({'state': 'complete', 'identity': self.ids}))
+        self.values['RUNTIME_IDENTITY_FILE'] = str(identity)
+        before = identity.read_bytes()
+        self.assertEqual(self.platform.prepare_ce(self.ids), automatic)
+        self.assertEqual((automatic / 'mas-id').read_text(), 'assigned-mas\n')
+        self.assertEqual(identity.read_bytes(), before)
+        self.assertFalse((automatic / 'provisioning-receipt.json').exists())
+        with mock.patch.object(self.platform, 'cli') as cli:
+            self.platform.start_ce()
+        self.assertEqual(cli.call_args_list, [mock.call('platform-up'), mock.call('ce-up')])

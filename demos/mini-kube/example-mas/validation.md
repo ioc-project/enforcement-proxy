@@ -5,11 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS Minikube validation
 
-**Response authorization update — 2026-12-03:** the response gate now defaults
-to disabled while this profile retains its legacy response policies. The dated
-response campaign below does not qualify SDK `agent.output` authorization. See
-the [current configuration](README.md) and
-[review fixes](../../../docs/validation/a2a-response-final-review.md#fixes--2026-12-03).
+**Envoy response authorization, 2026-12-10.** On Kubernetes 1.35.1, the opt-in
+verification returned HTTP 200 for an allowed request and HTTP 403 for a blocked
+request with no worker or MCP execution. When the CE blocked the SDK output,
+the worker and MCP each executed once, both mesh proxies recorded the blocked
+response, and the caller received HTTP 403. A fresh allowed request returned
+HTTP 200. The response gate defaults to disabled. [Configuration and commands](README.md).
 
 **Deployment migration note — 2026-11-26:** dated OXP runs below preserve the
 versions and worker topology exercised at the time. The CF #139/SCOPE defaults

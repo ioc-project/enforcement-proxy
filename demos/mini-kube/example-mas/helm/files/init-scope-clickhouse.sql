@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS default.otel_traces_end_rmq
 )
 ENGINE = RabbitMQ
 SETTINGS
-    rabbitmq_host_port = 'rabbitmq:5672',
+    rabbitmq_host_port = 'ioc-rabbitmq:5672',
     rabbitmq_vhost = '/',
     rabbitmq_exchange_name = 'claris',
     rabbitmq_exchange_type = 'direct',

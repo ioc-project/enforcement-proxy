@@ -148,7 +148,11 @@ The installer manages only the chosen conflist and dedicated root-owned paths un
 conflist backup and refreshes its private API token. Pod permissions remain namespace
 scoped (`get`/`patch`). A separate `kube-system` Role grants exact-name claim `get` and
 Lease `create` (Kubernetes RBAC cannot name-restrict top-level creation), never update
-or delete. The runtime nodes need host `nsenter`, iptables
+or delete. The node CNI and guard container must use the same iptables backend
+for each IP family. Check `iptables --version` and `ip6tables --version` on
+both sides before enrollment. The Minikube demos check the selected guard
+image against the selected node. A mismatch leaves the installed chains
+invisible to the guard container. The runtime nodes need host `nsenter`, iptables
 and ip6tables with the required owner/conntrack/hop-limit matches. CNI versions 0.4.0,
 1.0.0 and 1.1.0 are supported. The installer rejects unsupported conflists before writing credentials, binaries or the chain. CNI `STATUS` and `GC` succeed without removing live kernel fences; fences belong to the sandbox namespace lifetime. The generated trusted helper requires a namespace security
 policy permitting that specific root/NET_ADMIN component; application privileges remain

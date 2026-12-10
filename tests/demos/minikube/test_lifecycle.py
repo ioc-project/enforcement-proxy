@@ -8,14 +8,15 @@ import json
 from pathlib import Path
 import unittest
 import sys
+import tempfile
 from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa/runtime'))
 spec = importlib.util.spec_from_file_location('noa_helm_ownership', ROOT / 'demos/mini-kube/noa/runtime/helm_deploy.py')
 helm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helm)
-sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa/runtime'))
 import chart_values
 import onboarding
 SPEC = importlib.util.spec_from_file_location('minikube_image_driver', ROOT / 'demos/mini-kube/noa/runtime/run.py')
@@ -44,7 +45,7 @@ class HelmPreflightTest(unittest.TestCase):
         objects = helm.documents(driver.command('helm', 'template', helm.RELEASE, helm.CHART,
             '--namespace', helm.NAMESPACE, '--values', '-', data=json.dumps(helm.release_values(desired))))
         deployment = next(obj for obj in objects if obj['kind'] == 'Deployment'
-                          and obj['metadata']['name'] == 'ioc-scale-demo-noa-schedule-agent')
+                          and obj['metadata']['name'] == 'ioc-noa-schedule-agent')
         live = deepcopy(deployment)
         live['metadata']['annotations'] = {'meta.helm.sh/release-name': helm.RELEASE,
                                           'meta.helm.sh/release-namespace': helm.NAMESPACE}
@@ -77,11 +78,16 @@ class HelmPreflightTest(unittest.TestCase):
             return ''
         cluster = Mock(context='ioc-istio-qualification', kubectl=Mock(side_effect=kubectl))
         command = Mock(return_value='v4.0.0')
-        with patch.object(helm, 'render', return_value=('rendered', [deployment])), \
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(helm.cli_runtime, 'DEMO', Path(directory)), \
+             patch.object(helm.cli_runtime.demo_cli, 'invoke', return_value={'phase': 'Applied'}) as invoke, \
+             patch.object(helm, 'render', return_value=('rendered', [deployment])), \
              patch.object(chart_values, 'values', return_value=desired), \
              patch.object(helm, 'discover_api_server_egress', return_value=[{'cidr': '172.17.0.2/32', 'port': 8443}]):
             helm.install(cluster, command)
-        self.assertTrue(any(call.args[:3] == ('helm', 'upgrade', '--install') for call in command.call_args_list))
+            config, action = invoke.call_args.args
+            self.assertEqual(action, 'apply-platform')
+            self.assertFalse(json.loads(config.read_text())['platform']['server_side'])
 
     def test_install_resolves_once_and_uses_the_same_configuration_for_both_helm_calls(self):
         resolved = {'workloads': {}, 'fixture': 'one configuration'}
@@ -96,7 +102,15 @@ class HelmPreflightTest(unittest.TestCase):
                 observed['installed'] = json.loads(Path(args[args.index('-f') + 1]).read_text())
             return ''
         cluster = Mock(context='ioc-istio-qualification')
-        with patch.object(chart_values, 'values', return_value=resolved) as values:
+        def invoke(path, action):
+            self.assertEqual(action, 'apply-platform')
+            config = json.loads(path.read_text())
+            observed['installed'] = json.loads(Path(config['platform']['values_files'][0]).read_text())
+            return {'phase': 'Applied'}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(helm.cli_runtime, 'DEMO', Path(directory)), \
+             patch.object(helm.cli_runtime.demo_cli, 'invoke', side_effect=invoke), \
+             patch.object(chart_values, 'values', return_value=resolved) as values:
             helm.install(cluster, command)
         values.assert_called_once()
         self.assertEqual(observed['rendered'], observed['installed'])
@@ -114,7 +128,7 @@ class HelmPreflightTest(unittest.TestCase):
 class InitializationRetryTest(unittest.TestCase):
     def job(self, condition='Failed', **metadata):
         return {'apiVersion': 'batch/v1', 'kind': 'Job',
-                'metadata': {'name': 'demo-postgres-init-0123456789', 'namespace': helm.NAMESPACE,
+                'metadata': {'name': 'ioc-db-init-0123456789', 'namespace': helm.NAMESPACE,
                              'uid': 'original-uid', 'resourceVersion': '12',
                              'labels': {'ioc.cisco.com/demo': 'noa-minikube', 'app.kubernetes.io/managed-by': 'Helm'},
                              'annotations': {'meta.helm.sh/release-name': helm.RELEASE,
@@ -157,7 +171,16 @@ class InitializationRetryTest(unittest.TestCase):
                 state['job'] = self.job('Complete', uid='replacement-uid', resourceVersion='20')
             return ''
 
-        with patch.object(helm, 'render', return_value=('rendered', [desired])), \
+        def invoke(path, action):
+            self.assertEqual(action, 'apply-platform')
+            events.append(('cli', (action,)))
+            if state['job'] is None:
+                state['job'] = self.job('Complete', uid='replacement-uid', resourceVersion='20')
+            return {'phase': 'Applied'}
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(helm.cli_runtime, 'DEMO', Path(directory)), \
+             patch.object(helm.cli_runtime.demo_cli, 'invoke', side_effect=invoke), \
+             patch.object(helm, 'render', return_value=('rendered', [desired])), \
              patch.object(chart_values, 'values', return_value={'workloads': {}}):
             helm.install(cluster, command)
             driver.cf_platform.initialize(cluster, [desired])
@@ -165,7 +188,7 @@ class InitializationRetryTest(unittest.TestCase):
             driver.cf_platform.initialize(cluster, [desired])
         deletions = [i for i, event in enumerate(events) if '--raw' in event[1]]
         self.assertEqual(len(deletions), 1)
-        upgrade = next(i for i, event in enumerate(events) if event[1][:3] == ('helm', 'upgrade', '--install'))
+        upgrade = next(i for i, event in enumerate(events) if event == ('cli', ('apply-platform',)))
         self.assertLess(deletions[0], upgrade)
         self.assertEqual(state['job']['metadata']['uid'], 'replacement-uid')
 
@@ -369,7 +392,7 @@ class OnboardingTest(unittest.TestCase):
         driver = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(driver)
         cluster = Mock(context='ioc-istio-qualification')
-        cluster.kubectl.side_effect = lambda *args: json.dumps({'subsets': [] if 'noa-ui' in args else [{'addresses': [{'ip': '127.0.0.1'}]}]})
+        cluster.kubectl.side_effect = lambda *args: json.dumps({'subsets': [] if 'ioc-noa-ui' in args else [{'addresses': [{'ip': '127.0.0.1'}]}]})
         process = Mock()
         process.poll.return_value = None
         with patch.object(driver.subprocess, 'Popen', return_value=process) as popen, patch.object(driver.time, 'sleep', side_effect=KeyboardInterrupt):
@@ -377,8 +400,8 @@ class OnboardingTest(unittest.TestCase):
                 driver.serve(cluster)
         services = [call.args[0] for call in popen.call_args_list]
         self.assertEqual(len(services), 2)
-        self.assertFalse(any('service/noa-ui' in command for command in services))
-        self.assertTrue(any('service/ioc-scale-cf-mgmt-plane-ui' in command for command in services))
+        self.assertFalse(any('service/ioc-noa-ui' in command for command in services))
+        self.assertTrue(any('service/ioc-cf-mgmt-plane-ui' in command for command in services))
 
 
 
