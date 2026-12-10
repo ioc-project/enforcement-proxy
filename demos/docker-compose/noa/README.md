@@ -16,6 +16,7 @@ before switching; the platform container names and ports overlap.
 
 Response authorization is opt-in. Before enabling it, select a CFN with typed A2A
 direction and a Demo CE with [SDK output support](https://github.com/ioc-project/cognition-fabric/pull/201).
+The response authorization keeps the request's source and destination IDs and sets the direction to `RESPONSE`.
 For a Moderator → Schedule Agent call, that CE evaluates the Schedule Agent's
 `agent.output` against its delivery policy for the Moderator. Existing installations
 keep the value in their protected `.env`.

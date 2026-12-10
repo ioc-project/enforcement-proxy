@@ -38,6 +38,9 @@ class AttachNoaTest(unittest.TestCase):
 
     def test_owner_yaml_renders_exact_ce_ids_without_network_or_changing_owner_artifact(self):
         original_policy = json.loads((ROOT / "demos/docker-compose/noa/config/config.json").read_text())
+        output_rule, = [rule for rule in original_policy['content_rules'] if rule['evidence'] == 'a2a_response_output']
+        self.assertEqual(output_rule['sources'], ['noa-moderator'])
+        self.assertCountEqual(output_rule['destinations'], ['noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'])
         original_render = None
         for adapter in ("envoy", "openshell", "envoy"):
             with self.subTest(adapter=adapter):
