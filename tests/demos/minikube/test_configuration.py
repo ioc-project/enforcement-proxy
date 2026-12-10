@@ -182,6 +182,13 @@ class NoaKubernetesTest(unittest.TestCase):
             path.write_text("AI_GATEWAY_BASE_URL=https://file.example/v1\nAI_GATEWAY_API_KEY='$(do-not-execute)'\nNOA_LLM_MODEL=test-model\n")
             with patch.dict(os.environ, {'AI_GATEWAY_BASE_URL': 'https://shell.example/v1'}, clear=True):
                 values = demo.credentials(path)
+        objects = self.render()
+        auth = values['neo4j-auth']
+        worker = next(obj for obj in objects if obj['kind'] == 'Deployment' and
+                      obj['spec']['template']['metadata']['labels'].get('app') == 'norm')
+        env = {v['name']: v for v in worker['spec']['template']['spec']['containers'][0]['env']}
+        self.assertEqual(env['NEO4J_USERNAME']['value'], auth.split('/', 1)[0])
+        self.assertEqual(env['NEO4J_HOST']['value'], 'ioc-neo4j:7687')
         self.assertEqual(values['llm-base'], 'https://shell.example/v1')
         self.assertEqual(values['llm-key'], '$(do-not-execute)')
         self.assertEqual(values['llm-model'], 'test-model')

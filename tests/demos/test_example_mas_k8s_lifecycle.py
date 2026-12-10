@@ -266,6 +266,14 @@ class NativeLifecycleTest(unittest.TestCase):
         cluster.kubectl.side_effect = kubectl
         cluster.apply.side_effect = apply
         driver.credentials(cluster, {})
+        from tests.demos.test_example_mas_k8s_platform import render
+        objects = render()
+        auth = base64.b64decode(stored['demo-credentials']['data']['neo4j-auth']).decode()
+        worker = next(obj for obj in objects if obj['kind'] == 'Deployment' and
+                      obj['spec']['template']['metadata']['labels'].get('app') == 'norm')
+        env = {v['name']: v for v in worker['spec']['template']['spec']['containers'][0]['env']}
+        self.assertEqual(env['NEO4J_USERNAME']['value'], auth.split('/', 1)[0])
+        self.assertEqual(env['NEO4J_HOST']['value'], 'ioc-neo4j:7687')
         before = deepcopy(stored)
         self.assertEqual(set(stored), {'demo-credentials', 'demo-worker-env'})
         cluster.apply.reset_mock()
