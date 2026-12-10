@@ -208,77 +208,18 @@ CFN restoration runs in `finally`.
 
 ## A2A JSON response qualification
 
-**SDK output transition — 2026-12-03:** this profile now defaults to
-`A2A_RESPONSE_ENABLED=false`. The campaign below describes the legacy response
-path; it does not qualify the new SDK `agent.output` path. Migrate the response
-policies and qualify this profile with a compatible CE before enabling it. See
-[configuration](configuration.md) and the
-[review fixes](../../../../docs/validation/a2a-response-final-review.md#fixes--2026-12-03).
-
-Run `make demo name=noa infra=mini-kube adapter=envoy action=response-verify`
-after deploying the current native Envoy artifacts. The focused campaign runs
-the real NOA HTTP A2A client in the moderator and verifies four outcomes: request
-and response allowed; request blocked before specialist execution; response
-blocked after specialist execution; and response allowed after policy restoration.
-It compares independent specialist execution counters, client HTTP/body results,
-and separate linked request/response audit records read from CFN. An admitted
-native call has two request and two response observations: moderator outbound
-and specialist inbound. Each response must link to its own request audit ID,
-with unique response spans. An outbound request denial has exactly one request
-record and no response record. This campaign requires both physical gates enabled.
-
-The response-deny case temporarily adds a canonical pair-scoped JSON content
-rule to `demo-configs` and restarts the existing CE. A `finally` block restores
-the original policy, including on failed qualification. The evidence records
-both declared and running CE image identities before and after; image changes
-fail the campaign. This command leaves CFN/CE binaries and contracts unchanged.
-Configuration/unit-test success does not establish live native qualification.
-The response profile is bounded, uncompressed JSON; SSE, compression, trailers
-and other unsupported response envelopes fail closed.
+The native Envoy profile defaults to `A2A_RESPONSE_ENABLED=false`. To qualify
+a compatible Demo CE and migrated policies, enable both physical gates and run
+`make demo name=noa infra=mini-kube adapter=envoy action=response-verify`.
+The verifier compares the Moderator’s HTTP result, specialist execution counters
+and CFN audits for request and response ALLOW, separate request and delivery
+BLOCKs, and recovery. Each delivery audit links to the corresponding request
+audit and retains its SDK span. The verifier restores the original CE policy.
+See the [supported response profile](configuration.md).
 
 ## Native response qualification — 2026-11-27
 
-The isolated `ioc-noa-response-containerd` profile passed the four real NOA
-request/response cases twice, including a repeat with the final operator and
-node-guard images. Each allowed request had two physical request records and
-two separately linked response records. Response BLOCK followed one specialist
-execution and returned only the safe denial; request BLOCK caused no specialist
-execution. The original policy and unchanged CE image were checked after each run.
-
-The full native campaign also passed the three-specialist flow, five MCP/model
-SDK cases, CFN and SCOPE fail-closed outages and fresh recovery calls. Independent
-CFN readback verified 98 selected persisted audit records. One preliminary
-LLM-sensitive prompt did not produce a delegation and was not counted as a gate
-pass; the subsequent controlled delegation exercised the real denial.
-
-Qualification initially refused all bindings because Istio generated
-`proxy_100_continue=true`; 23 governed moderator HCMs retained that default despite
-the false MERGE. Setting the demo-owned Istiod revision's
-`ENABLE_100_CONTINUE_HEADERS=false` produced safe active dumps. The final six Pods
-had 140 governed HCMs with forwarding disabled and six qualified bindings.
-Request-only native deployments retain their previous HCM behavior; response
-qualification uses the actual immutable proxy setting, not the operator's flag.
-
-The profile uses Kubernetes 1.35.1, containerd 2.2.1, Istio 1.30.2 and Calico with
-a verified `1.0.0` CNI chain. The old Docker/CRI profile was preserved: cri-dockerd
-does not supply the Pod UID required by the guard. No identity or containment
-check was relaxed. CFN and Demo CE remained the existing `2026-11-24-a5d8370`
-images, with registry digests respectively
-`0dcd0bd90a6ddd957406c019de5fdf5cba54cbe4de3a252b57dd99cf1b5cd19c` and
-`2fa403cc069dbad0c262dafc4cbce2e8f54184a95b5f86b7943f2b1794a09e3d`.
-The policy changes use NOA JSON; CF code, contracts and images were not modified.
-
-Evidence under `integration-results/`:
-
-- Full native campaign: `noa-mini-kube-cbee13fbe2d84639bbcbb23fc69bc62c/evidence.json`.
-- Final two-hop response campaign: `noa-mini-kube-response-gates-d73dc09982cc41ee8fc9ddd19f46cfdd/evidence.json`.
-- Initial response campaign: `noa-mini-kube-response-gates-e860f21a1fbb41848a858c5b9deea01d/evidence.json`.
-- Active HCMs, refused unsafe settings, image identities and final grants:
-  `noa-response-fixes-20261127/`.
-
-These are local JSON qualifications, not streaming, general CNI or production
-publisher qualification. The controlled raw-socket barrier remains a separate
-test of zero bytes while the response decision is held.
+The November run used the historical ADR 0052 profile. The [response qualification record](../../../../docs/validation/noa-sdk-agent-output.md#historical-campaigns) identifies the artifact and scope.
 
 ## Evidence output
 

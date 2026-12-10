@@ -15,6 +15,9 @@ profile's policy and SDK output shape are migrated and qualified with the matchi
 Demo CE. An explicit `true` in an existing owner file still overrides that default.
 Request enforcement remains enabled. The qualified SDK-output response profile is
 [NOA Compose](../../docker-compose/noa/README.md).
+When opting in with Envoy, set `A2A_RESPONSE_HOLD_TIMEOUT` and
+`A2A_RESPONSE_MAX_CONCURRENT` in the owner environment to override the runtime
+defaults of 5 seconds and 32 simultaneous held responses.
 
 Envoy and OpenShell use native HTTP A2A and MCP connections. Retired adapters
 and transports are rejected explicitly; there is no fallback.

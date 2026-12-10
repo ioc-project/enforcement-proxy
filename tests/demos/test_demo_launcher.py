@@ -502,6 +502,12 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
             self.assertEqual(result.returncode, 9, result.stderr)
             self.assertEqual(checks.read_text().splitlines()[-1], 'cfn-readback')
 
+    def test_noa_owner_template_requires_explicit_response_opt_in(self):
+        template = ROOT / 'demos/docker-compose/noa/.env.example'
+        flags = [line for line in template.read_text().splitlines()
+                 if line.startswith('A2A_RESPONSE_ENABLED=')]
+        self.assertEqual(flags, ['A2A_RESPONSE_ENABLED=false'])
+
     def test_response_gate_verification_runs_when_enabled_and_propagates_failure(self):
         checks = self.fixture / 'checks.jsonl'
         for name in ('verify.py', 'enforcement.py', 'sdk_events.py', 'responses.py'):

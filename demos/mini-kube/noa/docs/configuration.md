@@ -93,6 +93,9 @@ they are migrated to `a2a_response_output` and qualified with a compatible Demo 
 Existing owner files with an explicit `true` retain that override; remove it to
 adopt the current default. Request enforcement is unchanged. The qualified SDK
 output response profile is [NOA Compose](../../../docker-compose/noa/README.md).
+When opting in with Envoy, set `A2A_RESPONSE_HOLD_TIMEOUT` and
+`A2A_RESPONSE_MAX_CONCURRENT` in the owner environment to override the runtime
+defaults of 5 seconds and 32 simultaneous held responses.
 
 
 The application namespace is `ioc-noa-demo`; the operator/registry namespace is

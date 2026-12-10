@@ -139,13 +139,17 @@ integration-controller-image:
 	docker build --target posix-runtime -f scripts/integration/Dockerfile.fixture -t $(CONTROLLER_APPLICATION_IMAGE) .
 endif
 
+COMPOSED_SIDECAR_IMAGE ?= ioc-composed-sidecar:integration
+COMPOSED_ENVOY_IMAGE ?= envoyproxy/envoy:contrib-v1.38.0
+
 integration-envoy:
 	python3 scripts/integration/composed_envoy_e2e.py$(if $(filter 1,$(INTEGRATION_IMAGES_PREBUILT)), --skip-build)
+	$(MAKE) integration-response SIDECAR_IMAGE="$(COMPOSED_SIDECAR_IMAGE)" ENVOY_RUNTIME_IMAGE="$(COMPOSED_ENVOY_IMAGE)"
 	$(MAKE) integration-controller-image
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_controller_e2e.py --adapter envoy
 	CONTROLLER_APPLICATION_IMAGE=$(CONTROLLER_APPLICATION_IMAGE) CONTROLLER_OPERATOR_DOCKER_IMAGE=$(CONTROLLER_OPERATOR_DOCKER_IMAGE) python3 scripts/integration/canonical_mcp_e2e.py --adapter envoy
 
-# Opt-in real Envoy response barrier, plus a deliberately unsafe 103 negative control.
+# Native Envoy barrier and direct HTTP 103 fixture control.
 # Use images already qualified/built from this checkout; CFN/CE are not touched.
 RESPONSE_TEST_PYTHON ?= python3
 RESPONSE_TEST_NETWORK ?=
@@ -156,7 +160,6 @@ integration-response:
 	mkdir -p integration-results/response-barrier
 	arch="$$(docker image inspect --format '{{.Architecture}}' "$(ENVOY_RUNTIME_IMAGE)")"; cd backend && CGO_ENABLED=0 GOOS=linux GOARCH="$$arch" go build -o ../integration-results/response-barrier/fixture ./tests/fixtures/responsebarrier
 	$(RESPONSE_TEST_PYTHON) scripts/integration/noa_response_barrier.py $(RESPONSE_TEST_ARGS)
-	$(RESPONSE_TEST_PYTHON) scripts/integration/noa_response_barrier.py $(RESPONSE_TEST_ARGS) --proxy-100-continue --expect-leak
 
 # Native OpenShell qualification uses isolated Docker resources and protocol fixtures.
 OPENSHELL_APPLICATION_IMAGE ?= ioc-openshell-application:integration

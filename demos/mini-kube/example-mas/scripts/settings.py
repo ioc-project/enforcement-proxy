@@ -85,7 +85,12 @@ def runtime(env, adapter="envoy"):
         "LOG_LEVEL": "info",
         "ENFORCEMENT_FAILURE_POSTURE": "fail_closed",
     }
-    response = {"A2A_RESPONSE_ENABLED": str(env.get("A2A_RESPONSE_ENABLED") or "false") if adapter == "envoy" else "false"}
+    response = {"A2A_RESPONSE_ENABLED": "false"}
+    if adapter == "envoy":
+        response["A2A_RESPONSE_ENABLED"] = str(env.get("A2A_RESPONSE_ENABLED") or "false")
+        for key in ("A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"):
+            if env.get(key) not in (None, ""):
+                response[key] = str(env[key])
     return response | {key: str(env.get(key) or value) for key, value in defaults.items()} | {
         "CF_ENFORCEMENT_ADDRESS": "ioc-scale-cfn-svc.ioc-example-mas-demo.svc.cluster.local:9003",
         "CF_ENFORCEMENT_ALLOW_PLAINTEXT": "true",

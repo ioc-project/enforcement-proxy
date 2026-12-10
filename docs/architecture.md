@@ -72,27 +72,20 @@ Audit delivery is asynchronous and does not gate the decision. The current 2s CF
 configurable development default, not an agreed p95/p99 objective.
 
 The opt-in [A2A JSON response gate](decisions/0053-sdk-agent-output-response-authorization.md)
-adds a second Envoy disposition loop before response delivery. It buffers headers and
-the complete body, preserves the SDK request references, reverses the configured agent
-pair and submits `ioc.enforcement.phase=a2a_response` through the same GetDisposition.
-Demo CE resolves and evaluates the server's SDK `agent.output` through SCOPE; the proxy
-publishes no response content event and performs no SCOPE reads. Request and response
-retain separate linked audit IDs but share their SDK anchor span. CFN and SDK remain unchanged.
-See the [NOA qualification](../demos/docker-compose/noa/README.md)
-for the measured Compose scope and unsupported response profiles. The native Go
-encoder does not intercept informational headers: generated HCMs suppress them with
-`proxy_100_continue=false`, and native qualification refuses incompatible configuration
-before activating a response-enabled runtime. Request-only native profiles retain
-their previous behavior; the check uses the actual admitted proxy runtime setting. Because an Istio false MERGE cannot clear its generated true default,
-the demo-owned NOA Istiod revision sets `ENABLE_100_CONTINUE_HEADERS=false` at the
-source. Other mesh owners enabling response authorization must configure equivalent suppression; the operator does
-not mutate shared Istiod settings. The [controlled response barrier regression](decisions/0052-envoy-a2a-json-response-delivery.md#informational-header-correction--2026-11-27),
-run through `make integration-response`, passed nine safe cases and detected the
-intentional HTTP 103 leak with the current real Envoy binary on 2026-11-27. It uses
-controlled CF/Collector/upstream services. Separate [native Minikube qualification](../demos/mini-kube/noa/docs/validation.md)
-passed the four response cases at both physical hops, the complete NOA campaign
-and CFN/SCOPE outage/recovery. Six final Pods exposed 140 governed HCMs with
-informational forwarding disabled. These are bounded local JSON profiles.
+holds the upstream headers and complete JSON body until CF authorizes delivery.
+Both calls to `GetDisposition` carry the initiating caller and callee, protocol A2A
+and the original SDK request references. The first carries `DIRECTION_REQUEST` and
+the second `DIRECTION_RESPONSE`. For Moderator → Schedule Agent, the Demo CE
+uses RESPONSE to evaluate the Schedule Agent’s SDK `agent.output` against its
+delivery policy for the Moderator. Envoy emits separate, linked request and delivery
+audits sharing the SDK span. The SDK supplies the content evidence through SCOPE.
+
+The Go encoder cannot intercept informational headers. Generated HTTP connection managers
+suppress informational forwarding and the operator verifies the admitted configuration
+before activating a response-enabled runtime. The NOA Istiod revision sets
+`ENABLE_100_CONTINUE_HEADERS=false`. Other mesh owners must provide equivalent suppression.
+See the [enforcement contract](specs/enforcement-contract.md) and
+[qualification results](validation/noa-sdk-agent-output.md).
 
 ### Cognitive detection belongs to CF/CE
 

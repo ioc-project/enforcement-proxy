@@ -72,13 +72,11 @@ The response authorization audit uses `boundary_evidence.phase=response_delivery
 delivery; the original request record preserves actual specialist execution. Neither an
 ALLOW nor an encoder continuation proves that the receiving agent consumed the response.
 
-`make integration-response` runs the real Envoy raw-socket regression with a controlled
-response-decision barrier and an unsafe HTTP 103 negative control. The
-[dated ADR correction](../decisions/0052-envoy-a2a-json-response-delivery.md#informational-header-correction--2026-11-27)
-records its nine safe cases, reproduction and evidence limits. Historical ADR 0052 [native
-Minikube qualification](../../demos/mini-kube/noa/docs/validation.md)
-passed both request and response gates at the moderator-outbound and
-specialist-inbound hops, with unchanged CFN/CE images and restored policy.
+`make integration-envoy` includes the `integration-response` target. It checks the
+downstream socket while a real Envoy awaits a controlled CF decision, including an
+upstream HTTP 103 and concurrent decisions. A direct request to the fixture checks
+that the same detector can observe a real HTTP 103. See the
+[qualification record](../validation/noa-sdk-agent-output.md).
 
 ## Repository transfer and Go module adoption
 

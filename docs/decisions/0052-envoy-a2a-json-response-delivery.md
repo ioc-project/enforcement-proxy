@@ -6,7 +6,7 @@
 
 ## Amendment — SDK-owned output, 2026-11-27
 
-[ADR 0053](0053-sdk-agent-output-response-authorization.md) supersedes the response publication mechanism below. The original qualification remains historical evidence; its unchanged-CE approach is no longer the current response path.
+[ADR 0053](0053-sdk-agent-output-response-authorization.md) supersedes the response publication mechanism below. ADR 0053's December contract update also supersedes the reversed identity pair. The original qualification below records the historical unchanged-CE implementation.
 
 ## Decision
 
@@ -88,11 +88,11 @@ With compatible plugin/runtime images already built and ABI-qualified, run:
 make integration-response SIDECAR_IMAGE="$SIDECAR_IMAGE" ENVOY_RUNTIME_IMAGE="$ENVOY_RUNTIME_IMAGE"
 ```
 
-The target builds the fixture for the runtime image's Linux architecture and runs
-both the safe profile and a deliberately unsafe `proxy_100_continue=true` negative
-control. It observes the client's raw socket while the response `GetDisposition`
-is explicitly pending; request latency cannot satisfy that assertion. The negative
-control succeeds only when it detects actual premature bytes.
+**Qualification update, 2026-12-09.** The target builds the Linux fixture for the
+runtime image architecture. The CI Envoy suite uses the same plugin and runtime images
+as its composition test. A direct request to the fixture checks that the raw-socket
+detector sees HTTP 103. Mediated calls check that the client socket stays silent
+while the response decision is pending.
 
 On 2026-11-27, the current real Envoy binary passed all nine safe cases: ALLOW,
 BLOCK, decision timeout, ALLOW/BLOCK with upstream 103, and four concurrent calls.

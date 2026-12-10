@@ -85,54 +85,8 @@ receipts and live evidence remain ignored and are excluded from the PR.
 
 ## Envoy request and JSON response gates — 2026-11-27
 
-The isolated `ioc-example-mas-response` profile qualified the unchanged Sample
-application with Kubernetes v1.35.1, containerd 2.2.1, Calico CNI 1.0 and Istio
-1.30.2. All three workload bindings were qualified, with current grants and three
-ready containers per Pod. Inspection of the actual proxy configuration found 68
-governed HTTP Connection Managers with informational forwarding disabled.
+The November run used the historical ADR 0052 profile. The [response qualification record](../../../docs/validation/noa-sdk-agent-output.md#historical-campaigns) identifies the artifact and scope.
 
-The campaign applied explicit runtime values through the public operator chart:
-`A2A_RESPONSE_ENABLED=true`, boundary publication and the local OTLP endpoint.
-Its demo-owned Istiod used `ENABLE_100_CONTINUE_HEADERS=false`. Sample-owned CE
-JSON allowed the reverse worker-to-coordinator edge and applied a response content
-rule to that destination. These campaign overrides do not change the native
-launcher's default `BOUNDARY_ACTIVITY_ENABLED=false` settings. The private harness
-and exact deployed image/Pod/binding evidence are retained with the local report.
-
-| Case | HTTP | Worker / MCP executions | Result |
-|---|---|---|---|
-| Normal message | 200 | 1 / 1 | Requests and responses allowed at both physical hops |
-| Credential-bearing request | 403 | 0 / 0 | Blocked before worker execution |
-| Response-only content rule | 403 | 1 / 1 | Worker response blocked; marker absent from caller result |
-| Normal message after block | 200 | 1 / 1 | Requests and responses allowed again |
-
-The sender and receiver proxies produce separate audits. Each response used a
-fresh span, reversed the canonical pair and linked its own request audit ID. When
-the worker-side proxy blocked the response, the coordinator-side proxy evaluated
-the resulting denial response before delivery. Actual Pod UIDs and application
-instances stayed stable within every case. A preliminary call before admission
-finished failed closed locally; it is not a passing policy case. A first verifier
-assumed one physical hop and was corrected to require both rather than discard
-the additional records.
-
-CFN and Demo CE code, contracts and image contents were unchanged. Their immutable
-registry digests matched the preceding NOA campaign:
-`cfn@sha256:0dcd0bd90a6ddd957406c019de5fdf5cba54cbe4de3a252b57dd99cf1b5cd19c`
-and
-`demo-ce@sha256:2fa403cc069dbad0c262dafc4cbce2e8f54184a95b5f86b7943f2b1794a09e3d`.
-The filter was `ioc-enforcement-sidecar:response-dev`, the proxy runtime was
-`ioc-enforcement-envoy-runtime:dev`, and the native operator/guard used the
-previously qualified `ioc-noa-response-review-operator:fix` and
-`ioc-noa-response-review-node-guard:fix` artifacts.
-
-Final local evidence is
-`integration-results/sample-response-20261127/gates-minikube-064d5c75e0ba422a8458bab041b7ecf2.json`,
-with immutable images, Pod UIDs, effective response flags, binding status and
-`native-safe-hcm.json` beside it. The profile was stopped with its data retained
-before restoring the Compose campaign. This is live qualification of the declared
-Sample paths with these explicit inputs, not general containment or production
-acceptance. The separate controlled-CF raw-socket barrier campaign is documented
-in the [Compose validation](../../docker-compose/example-mas/validation.md#envoy-request-and-json-response-gates--2026-11-27).
 ## OSS readiness integration campaign - 2026-11-30
 
 The combined local branch `integration/oss-readiness-qualification` at `e93739dd`

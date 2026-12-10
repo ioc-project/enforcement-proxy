@@ -21,6 +21,7 @@ import socket
 import subprocess
 import tempfile
 import time
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 import uuid
 
@@ -30,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class PrematureResponse(AssertionError):
-    """The negative control must fail for actual leaked bytes, not a timeout."""
+    """The downstream socket contained bytes while the decision was pending."""
 
 
 class BarrierLease(ActivationLease):
@@ -69,6 +70,24 @@ def assert_silent(sock, seconds=0):
         if data:
             raise PrematureResponse(error)
         raise AssertionError(error)
+
+
+def check_informational_control(base):
+    """Verify that the same socket assertion detects the fixture's native HTTP 103."""
+    endpoint = urlsplit(base)
+    with socket.create_connection((endpoint.hostname, endpoint.port), timeout=3) as sock:
+        sock.sendall(b'GET /early HTTP/1.1\r\nHost: fixture\r\nConnection: close\r\n\r\n')
+        try:
+            assert_silent(sock, 3)
+        except PrematureResponse as error:
+            prefix = b'HTTP/1.1 103 '
+            wire = error.args[0]['wire'].encode()
+            if len(wire) < len(prefix):
+                with sock.makefile('rb') as remaining:
+                    wire += remaining.read(len(prefix) - len(wire))
+            assert wire.startswith(prefix), wire
+            return 103
+        raise AssertionError('socket detector missed the informational control')
 
 
 def pending(address, base, action, path):
@@ -171,16 +190,12 @@ def main():
     parser.add_argument('--fixture-binary', type=Path, required=True, help='Linux build of backend/tests/fixtures/responsebarrier')
     parser.add_argument('--network', help='Reuse an existing test network; otherwise create an isolated network')
     parser.add_argument('--subnet', help='Explicit subnet for a newly created test network')
-    parser.add_argument('--proxy-100-continue', action='store_true', help='Negative control: deliberately leak 103; the test MUST fail')
-    parser.add_argument('--expect-leak', action='store_true', help='For CI: succeed only when the unsafe negative control leaks bytes')
     args = parser.parse_args()
-    if args.expect_leak and not args.proxy_100_continue:
-        parser.error('--expect-leak requires --proxy-100-continue')
     prefix = 'noa-response-barrier-' + uuid.uuid4().hex[:10]
     out = ROOT / 'integration-results/noa' / prefix
     out.mkdir(parents=True)
     evidence = {'passed': False, 'scope': 'real Envoy, controlled CF decision barrier; test-only activation lease',
-                'proxy_100_continue': args.proxy_100_continue, 'cases': []}
+                'proxy_100_continue': False, 'cases': []}
     containers = []
     network = args.network or prefix
     created_network = False
@@ -212,7 +227,7 @@ def main():
                 'plugin_config': {'@type': 'type.googleapis.com/google.protobuf.StringValue',
                                   'value': json.dumps(lease.reference('/config/profile.json') | {'direction': 'inbound'})}}}
             hcm = {'@type': 'type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager',
-                   'stat_prefix': 'barrier', 'proxy_100_continue': args.proxy_100_continue,
+                   'stat_prefix': 'barrier', 'proxy_100_continue': False,
                    'route_config': {'name': 'local', 'virtual_hosts': [{'name': 'fixture', 'domains': ['*'],
                        'routes': [{'match': {'prefix': '/'}, 'route': {'cluster': 'fixture', 'timeout': '10s'}}]}]},
                    'http_filters': [plugin, {'name': 'envoy.filters.http.router', 'typed_config': {'@type': 'type.googleapis.com/envoy.extensions.filters.http.router.v3.Router'}}]}
@@ -249,17 +264,12 @@ def main():
                     time.sleep(.1)
             else:
                 raise AssertionError('fixture/Envoy did not become ready')
+            evidence['direct_fixture_control'] = check_informational_control(base)
             run_cases(address, base, evidence)
-            if args.expect_leak:
-                raise AssertionError('negative control did not expose the unsafe HCM')
             evidence['passed'] = True
     except PrematureResponse as error:
         evidence['error'] = error.args[0]
-        leaked = error.args[0]['wire']
-        if not args.expect_leak or not leaked.startswith('HTTP/1.1 103 ') or 'early-secret' not in leaked:
-            raise
-        evidence['negative_control_passed'] = True
-        print('PASS: negative control detected actual bytes before the decision', flush=True)
+        raise
     except Exception as error:
         evidence['error'] = str(error)
         raise

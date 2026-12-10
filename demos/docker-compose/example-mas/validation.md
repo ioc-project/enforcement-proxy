@@ -115,44 +115,4 @@ Use `images=local` for current-checkout product builds; public CF modules need n
 build token. `build=false` reuses the application image.
 ## Envoy request and JSON response gates — 2026-11-27
 
-The Sample application passed four live cases against the existing CFN/SCOPE
-platform, using `EXAMPLE_PLATFORM=external`. An independent Demo CE instance used
-exactly the existing image, with Sample-owned identities and JSON rules. The NOA
-services and policy inputs were preserved. CFN and Demo CE code, contracts and
-images were unchanged.
-
-| Case | HTTP | Worker / MCP executions | CFN A2A decisions |
-|---|---|---|---|
-| Normal message | 200 | 1 / 1 | Request ALLOW, response ALLOW |
-| Credential-bearing request | 403 | 0 / 0 | Request BLOCK; no response decision |
-| Response-only content rule | 403 | 1 / 1 | Request ALLOW, response BLOCK |
-| Normal message after block | 200 | 1 / 1 | Request ALLOW, response ALLOW |
-
-All cases retained stable application instances. Ten independently read committed
-CFN records matched the exact MAS and trace IDs. Each response record reversed the
-agent pair, used a fresh span and linked the request audit ID. The blocked response
-marker was absent from the result delivered to the coordinator.
-
-The campaign enabled `A2A_RESPONSE_ENABLED`, boundary publication and its local
-OTLP endpoint in the protected owner environment. The CE JSON allowed the reverse
-worker-to-coordinator edge and applied a content rule only to that destination.
-The application code was unchanged. An isolated collector/exporter delivered
-Observe evidence to the existing SCOPE storage and the Sample CE. These are
-explicit campaign inputs, not a change to the example's default policy.
-
-Source was local commit `6746e152` plus a Docker network compatibility correction:
-accept the daemon's explicit `com.docker.network.enable_ipv6=false` default while
-continuing to reject enabled IPv6, disabled IPv4 and unknown driver options.
-The operator image was `ioc-operator-docker:sample-network-fix`; the filter and
-Envoy images were `ioc-enforcement-sidecar:response-dev` and
-`ioc-enforcement-envoy-runtime:dev`. CFN and CE retained the
-`2026-11-24-a5d8370` images, verified by image IDs.
-
-Local evidence is
-`integration-results/sample-response-20261127/gates-compose-da4e5161c2db4fe4973b007821be4dc4.json`.
-The separate official `make integration-response` campaign passed nine raw-socket
-cases with zero bytes before the response decision, and its deliberately unsafe
-103 control detected premature bytes. Those transport tests use a controlled CF
-fixture; they are separate from the real CFN/SCOPE/CE cases above. Their evidence
-is `noa/noa-response-barrier-5dd985466e` and
-`noa/noa-response-barrier-5ec729347e` under `integration-results/`.
+The November run used the historical ADR 0052 profile. The [response qualification record](../../../docs/validation/noa-sdk-agent-output.md#historical-campaigns) identifies the artifact and scope.
