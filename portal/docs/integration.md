@@ -5,11 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # IoC integration
 
-This page is the technical summary of how the proxy integrates with the Internet of
-Cognition (IoC) platform. It applies to both documented flavors. The canonical sources are the
-[enforcement contract](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-contract.md),
-the [CFN audit specification](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/audit-persistence-settings.md)
-and the [architecture](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/architecture.md).
+This page explains how the proxy connects to the Internet of Cognition (IoC) platform,
+requests decisions and reports what happened. It applies to both Envoy and OpenShell.
 
 ## Responsibilities
 
@@ -79,14 +76,13 @@ must be queryable by CF/CE in time for evaluation; trace/span IDs alone do not e
 readiness or completeness. Qualify that evidence path end to end.
 
 The decision request carries references, not message bytes. The proxy does not query
-SCOPE or use asynchronous `AppendAuditRecord` as pre-decision ingestion. See the
-[evidence contract](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/tracing-contract.md#application-scope-evidence-path).
+SCOPE or use asynchronous `AppendAuditRecord` as pre-decision ingestion.
 
 ## The enforcement contract
 
 `ioc.cf.enforcement.v1.Enforcement/GetDisposition` is a blocking, reference-only call. CF
-owns the [protobuf](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/proto/enforcement/v1/enforcement.proto)
-and its generated Go module, which the proxy consumes at a pinned public revision.
+owns the protobuf and its generated Go module, which the proxy consumes at a pinned
+public revision.
 
 | Request field | Meaning |
 |---|---|
@@ -114,14 +110,11 @@ rejects unregistered keys and malformed values before the RPC.
 | `ioc.observe.session_id` | opaque string | Observe SDK session pointer; sender-asserted, never evidence by itself |
 | `ioc.observe.message_id`, `ioc.observe.fork_id` | opaque string | Pair sends with receives and group fan-out activity |
 
-The full registry, including L9 keys, is in the
-[key registry](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-contract.md#the-key-registry).
-
 ## Identity
 
 Canonical MAS, agent, MCP server and provider IDs are **supplied by the deployment** and
 propagated by the installation controller to workloads and generated adapter
-configuration ([ADR 0044](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md)).
+configuration.
 The workspace is always `default`.
 
 - The controller performs no CFN registry read, name/URL resolution or membership check.
@@ -148,14 +141,12 @@ Report the `GetDisposition` wait separately from local processing and end-to-end
 Envoy's `fail_open` is not a CF allow: it forwards the original request in a recorded
 degraded state when a decision is unavailable. It never overrides CF block, invalid
 identity/metadata, cancellation or an unsupported disposition. OpenShell permits
-continuation only after explicit CF allow. See the
-[outcome matrix](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-rules.md#dispositions).
+continuation only after explicit CF allow.
 
 ## Audit evidence
 
 Adapters send final records directly to CFN with `AppendAuditRecord` over the same
-protected connection used for decisions, and validate committed receipts
-([ADR 0047](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md)).
+protected connection used for decisions, and validate committed receipts.
 
 | Setting | Default | Behavior |
 |---|---|---|
@@ -175,8 +166,8 @@ response observations do not prove receiver execution or client delivery.
 
 ## Trace context
 
-The decision request carries the application's `(trace_id, span_id)` activity pair
-([ADR 0036](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0036-cfn-enforcement-contract-v1.md)).
+The proxy sends the application's trace ID and span ID to Cognition Fabric, so the
+decision can be associated with the correct activity.
 The Envoy composition propagates W3C `traceparent`. The CF tracing contract
 (`ioc.cf.tracing.v1`) is deferred, so no flavor exports traces to CF's tracing API.
 
@@ -192,3 +183,11 @@ The Envoy composition propagates W3C `traceparent`. The CF tracing contract
 
 Credential files must be readable inside the adapter workload; setting a host path alone
 does not provision them.
+
+## Technical reference
+
+- [Enforcement contract](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-contract.md), including the [metadata key registry](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-contract.md#the-key-registry) and [CF-owned protobuf](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/proto/enforcement/v1/enforcement.proto).
+- [Decision and failure outcomes](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-rules.md#dispositions).
+- [Application evidence requirements](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/tracing-contract.md#application-scope-evidence-path).
+- [CFN audit specification](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/audit-persistence-settings.md).
+- [Architecture](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/architecture.md) and [design decisions](reference.md#decisions).

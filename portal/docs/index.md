@@ -93,11 +93,9 @@ availability posture. [Compare them side by side](flavors/index.md).
 ## Project status
 
 !!! info "December 15, 2026 delivery"
-    [ADR 0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
-    sets the release scope to the Sidecar (Envoy/Kubernetes) and OpenShell flavors,
+    The release scope covers the Sidecar (Envoy/Kubernetes) and OpenShell flavors,
     including AgentBridge A2A/MCP over HTTP/1.x on OpenShell.
-    [ADR 0051](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0051-retire-shadi-flavor-for-oss.md)
-    retires SHADi from OSS; it is not an experimental install option.
+    SHADi is retired from OSS; it is not an experimental install option.
     Dated demo campaigns record scoped local evidence against real CF/SCOPE services;
     they are not production qualification or proof of arbitrary-MAS compatibility.
 
@@ -122,6 +120,6 @@ availability posture. [Compare them side by side](flavors/index.md).
 
     The `ioc-scaling` CLI configures owner-supplied Compose or Kubernetes workloads.
 
-    [Setup CLI guide →](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
+    [Onboard your agent →](quickstart/agent.md)
 
 </div>
