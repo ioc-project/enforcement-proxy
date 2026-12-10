@@ -63,8 +63,10 @@ and CLI receipts live under `.local/ioc-scaling`; the original owner `.env`,
 `.local/runtime` controller locator and native enrollment identity are retained.
 New registrations keep their canonical JSON at `.local/automatic/identities.json`
 and their receipt at `.local/ioc-scaling/management/registration.json`.
-Completed legacy `provisioning-receipt.json` files are verified before attachment;
-they are not rewritten as CLI receipts. An incomplete legacy operation must first
+For a completed v2 receipt from main, the launcher verifies the original policy
+fingerprint and the canonical identity files, then refreshes the CE policy and
+records its current input fingerprint. MAS and member IDs are preserved.
+The original `provisioning-receipt.json` remains the ownership record. An incomplete legacy operation must first
 be recovered with its original `bootstrap/provision.py` command and exact recorded
 MAS ID. Keep its receipt, canonical artifacts and persistent volumes.
 

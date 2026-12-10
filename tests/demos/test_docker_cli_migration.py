@@ -29,6 +29,31 @@ class DockerCLIMigrationTest(unittest.TestCase):
                          [str(self.compose), noa_cli.DEMO / 'compose/compose.platform.yaml',
                           noa_cli.DEMO / 'compose/compose.ce.yaml'])
 
+    def test_noa_overrides_reach_effective_ce_and_platform_models_in_order(self):
+        directory = noa_cli.DEMO / 'compose'
+        first, last = self.root / 'first.yaml', self.root / 'last.yaml'
+        for path, value in ((first, 'first'), (last, 'last')):
+            path.write_text(yaml.safe_dump({'volumes': {'ioc_scale_db_data': {'name': value + '-database'}}}))
+        cf = ROOT / 'tests/deployments/fixtures/cf139'
+        files = [cf / 'compose.yaml', directory / 'compose.yaml', directory / 'compose.envoy.yaml', first, last]
+        with patch.object(noa_cli, 'load', return_value={'COMPOSE_FILE': os.pathsep.join(map(str, files))}), \
+                patch.object(noa_cli, 'management') as management:
+            noa_cli.action(self.owner, 'platform-up', management_url='http://owned.test', cfn_name='owned')
+        for key in ('platform_files', 'compose_files'):
+            with self.subTest(component=key):
+                selected = management.call_args.kwargs[key]
+                self.assertEqual(selected[-2:], [str(first), str(last)])
+                command = ['docker', 'compose', '--env-file', str(cf / 'env.sample'), '-p', 'overrides-test']
+                for path in selected:
+                    command.extend(['-f', str(path)])
+                env = dict(os.environ, DEMO_ROOT=str(noa_cli.DEMO), DEMO_IDENTITY_DIRECTORY=str(self.root))
+                result = subprocess.run([*command, 'config', '--no-consistency', '--no-env-resolution',
+                                         '--format', 'json'], env=env, capture_output=True, text=True, check=True)
+                model = json.loads(result.stdout)
+                self.assertEqual(model['volumes']['ioc_scale_db_data']['name'], 'last-database')
+                mounts = model['services']['ioc-scale-db']['volumes']
+                self.assertIn('ioc_scale_db_data', [mount['source'] for mount in mounts])
+
     def test_nonroot_ce_mounts_only_public_mas_file_not_private_identity_directory(self):
         for relative in ('noa/compose/compose.yaml', 'noa/compose/compose.ce.yaml',
                          'example-mas/compose/compose.platform.yaml'):
@@ -186,11 +211,22 @@ class DockerCLIMigrationTest(unittest.TestCase):
         module = noa_cli.provisioner()
         fixture = ManagementFixture()
         bootstrap = json.loads((noa_cli.DEMO / 'config/bootstrap.json').read_text())
-        module.provision(fixture, bootstrap, 'demo', self.identity.parent, timeout=0, cfn_name='fixture')
+        legacy_policy = noa_cli.DEMO / 'config/migrations/receipt-v2-ce-template.json'
+        import hashlib
+        self.assertEqual(hashlib.sha256(legacy_policy.read_bytes()).hexdigest(),
+                         'a703d75a9880b0e4aa1b50344adc8a2a8a19efedc67ebc93d6d5d4f5129692e5')
+        module.provision(fixture, bootstrap, 'demo', self.identity.parent, timeout=0, cfn_name='fixture',
+                         ce_template_path=legacy_policy)
+        old_policy = (self.identity.parent / 'ce-config.json').read_bytes()
         before = self.identity.read_bytes()
         with patch.object(noa_cli, 'require_installed'), patch.object(noa_cli, 'action') as action:
+            with self.assertRaisesRegex(ValueError, 'different inputs'):
+                noa_cli.register(self.owner, management_url=fixture.base, cfn_name='another-cfn')
+            self.assertEqual((self.identity.parent / 'ce-config.json').read_bytes(), old_policy)
             result = noa_cli.register(self.owner, management_url=fixture.base, cfn_name='fixture')
             self.assertTrue(result['legacy_identity_verified'])
+            self.assertNotEqual((self.identity.parent / 'ce-config.json').read_bytes(), old_policy)
+            self.assertEqual(noa_cli.register(self.owner, management_url=fixture.base, cfn_name='fixture'), result)
             action.assert_not_called()
             receipt = self.identity.parent / 'provisioning-receipt.json'
             record = json.loads(receipt.read_text())
