@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Reference
 
-This portal summarizes the repository. The documents below are the sources of truth;
-when they differ from a summary here, they win.
+Use these detailed specifications, installation guides and design records when you
+need more than the portal's summaries. The specifications define the current requirements.
 
 ## Specifications
 
@@ -24,7 +24,9 @@ when they differ from a summary here, they win.
 ## Decisions
 
 The [ADR index](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/README.md)
-preserves the decision history. These shape the documented adapters and release scope:
+contains Architecture Decision Records: why the design was chosen and how it evolved.
+You do not need to read them to install or use the proxy. Some describe historical or
+proposed behavior; use the specifications above for current requirements.
 
 | ADR | Decision |
 |---|---|
@@ -35,6 +37,8 @@ preserves the decision history. These shape the documented adapters and release 
 | [0036](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0036-cfn-enforcement-contract-v1.md) | CFN enforcement contract v1 |
 | [0044](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Automatic adapter discovery and continuous reconciliation |
 | [0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | December releases Sidecar and OpenShell (amended by 0051) |
+| [0046](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0046-proposed-december-llm-http-coverage.md) | Proposed LLM HTTP release coverage |
+| [0048](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0048-envoy-protected-workloads-deny-network-bypass.md) | Envoy workload network containment |
 | [0050](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0050-retire-envoy-boundary-activity-publication.md) | Envoy boundary activity publication retired; existing activity references remain |
 | [0047](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md) | CFN-only audit without proxy persistence |
 
