@@ -71,6 +71,22 @@ not a new isolated measurement; existing NOA authorization timings include the d
 Audit delivery is asynchronous and does not gate the decision. The current 2s CF timeout is a
 configurable development default, not an agreed p95/p99 objective.
 
+The opt-in [A2A JSON response gate](decisions/0053-sdk-agent-output-response-authorization.md)
+holds the upstream headers and complete JSON body until CF authorizes delivery.
+Both calls to `GetDisposition` carry the initiating caller and callee, protocol A2A
+and the original SDK request references. The first carries `DIRECTION_REQUEST` and
+the second `DIRECTION_RESPONSE`. For Moderator → Schedule Agent, the Demo CE
+uses RESPONSE to evaluate the Schedule Agent’s SDK `agent.output` against its
+delivery policy for the Moderator. Envoy emits separate, linked request and delivery
+audits sharing the SDK span. The SDK supplies the content evidence through SCOPE.
+
+The Go encoder cannot intercept informational headers. Generated HTTP connection managers
+suppress informational forwarding and the operator verifies the admitted configuration
+before activating a response-enabled runtime. The NOA Istiod revision sets
+`ENABLE_100_CONTINUE_HEADERS=false`. Other mesh owners must provide equivalent suppression.
+See the [enforcement contract](specs/enforcement-contract.md) and
+[qualification results](validation/noa-sdk-agent-output.md).
+
 ### Cognitive detection belongs to CF/CE
 
 Semantic misalignment, drift, deadlock and degraded coordination are CF/CE policy concerns.

@@ -363,7 +363,44 @@ func (d *DockerRuntime) Verify(ctx context.Context, plan planmodel.HTTPPlan) (st
 			return "", err
 		}
 	}
+	if !safeEnvoyInformationalResponses(plan.EnvoyConfig) {
+		return "", errors.New("Envoy HTTP managers must suppress upstream informational responses")
+	}
 	return d.verifyApplied(ctx, plan)
+}
+
+// Standalone Envoy uses the exact generated bootstrap through a protected,
+// read-only generation mount. Do not qualify a bootstrap that forwards 1xx
+// headers: those bypass the Go encoder's response authorization callbacks.
+func safeEnvoyInformationalResponses(raw []byte) bool {
+	var root any
+	if json.Unmarshal(raw, &root) != nil {
+		return false
+	}
+	found, safe := false, true
+	var walk func(any)
+	walk = func(value any) {
+		switch node := value.(type) {
+		case map[string]any:
+			if node["@type"] == "type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager" {
+				found = true
+				for _, key := range []string{"proxy_100_continue", "proxy100Continue"} {
+					if value, present := node[key]; present && value != false {
+						safe = false
+					}
+				}
+			}
+			for _, child := range node {
+				walk(child)
+			}
+		case []any:
+			for _, child := range node {
+				walk(child)
+			}
+		}
+	}
+	walk(root)
+	return found && safe
 }
 
 func (d *DockerRuntime) selectedComposeContainers(ctx context.Context, plan planmodel.HTTPPlan, operation string, services []string) ([]string, error) {

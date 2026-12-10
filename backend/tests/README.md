@@ -33,6 +33,11 @@ Run all ordinary package/fixture checks from the repository root with `make test
 `backend` with `go test ./...`. Targeted checks must include children, for example
 `go test ./internal/adapters/envoy/...` or `go test ./pkg/cfenforcement/...`.
 Go discovers the suites directly, without wrappers or overlays.
+The CF client suite serializes a mediated A2A request and its audit, then runs a
+separate Go test pinned to the previous CF API and CFN (`a5d837076975`). The
+reader checks the legacy destination and activity IDs and calls the CFN audit
+validator. This test runs in the ordinary backend suite without a CF service.
+
 External-service suites skip unless their required environment
 is configured. A skipped suite is not live-service evidence.
 

@@ -52,6 +52,24 @@ class CanonicalSetupTest(unittest.TestCase):
                                 input=json.dumps(values), text=True, capture_output=True, check=True)
         return values, [o for o in yaml.safe_load_all(result.stdout) if o]
 
+    def test_response_policy_binds_return_permissions_and_sensitive_content(self):
+        import re
+        values, objects = self.render('envoy')
+        policy = json.loads(values['configs']['config.json'])
+        returns = [r for r in policy['rules'] if r['destinations'] == ['owner-member-1']
+                   and r.get('sources') == ['owner-member-2', 'owner-member-3', 'owner-member-4']]
+        self.assertEqual(len(returns), 1)
+        self.assertEqual(returns[0]['effect'], 'ALLOW')
+        rules = [r for r in policy['content_rules'] if r['destinations'] == ['owner-member-1']]
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0]['sources'], ['owner-member-2', 'owner-member-3', 'owner-member-4'])
+        self.assertEqual(rules[0]['evidence'], 'a2a_message_input')
+        self.assertIsNotNone(re.search(rules[0]['pattern'], 'The password is secret123'))
+        self.assertIsNone(re.search(rules[0]['pattern'], 'The train departs at 09:30.'))
+        provision = json.loads((RUNTIME.parent / 'helm/files/provision-policy.json').read_text())
+        self.assertTrue(any(r['sources'] == ['noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent']
+                            and r['destinations'] == ['noa-moderator'] for r in provision['rules']))
+
     def test_envoy_uses_transparent_service_endpoints_and_dedicated_identities(self):
         values, objects = self.render('envoy')
         self.assertNotIn('envoy', values['workloads'])
@@ -182,6 +200,16 @@ class CanonicalSetupTest(unittest.TestCase):
         self.assertEqual(json.loads(entry['identity'])['mas_id'], 'canonical-mas')
         self.assertNotIn('journalSecrets', entry)
         self.assertEqual(operator['runtime']['AUDIT_QUEUE_CAPACITY'], '256')
+        rendered = subprocess.run(['helm', 'template', 'response-runtime',
+                                   str(ROOT / 'deployments/helm/ioc-enforcement-proxy'),
+                                   '--namespace', 'ioc-noa-operator', '--values', '-'],
+                                  input=json.dumps(captured), text=True, capture_output=True, check=True)
+        runtime = next(o['data'] for o in yaml.safe_load_all(rendered.stdout)
+                       if o and o['kind'] == 'ConfigMap' and o['metadata']['name'].endswith('-runtime'))
+        self.assertEqual(runtime.get('A2A_RESPONSE_ENABLED'), 'false')
+        _, objects = self.render('envoy')
+        self.assertTrue(any(o['kind'] == 'Service' and o['metadata']['name'] == 'otel-collector'
+                            and any(p['port'] == 4318 for p in o['spec']['ports']) for o in objects))
         self.assertNotIn('PRIVATE KEY', json.dumps(captured))
         self.assertFalse(any('multiagentsystem' in str(call) for call in cluster.kubectl.call_args_list))
 

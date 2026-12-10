@@ -7,7 +7,6 @@ ROLES = ("coordinator", "worker", "mcp")
 PLATFORM = {
     "rabbitmq": "rabbitmq",
     "ioc-analytics-api": "scope-api",
-    "redis": "redis",
     "neo4j": "neo4j",
     "clickhouse-server": "clickhouse",
     "otel-collector": "otel-collector",

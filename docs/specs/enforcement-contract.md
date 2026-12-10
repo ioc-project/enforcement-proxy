@@ -3,24 +3,97 @@
 Wire authority: CF-owned
 [`api/enforcement/proto/enforcement/v1/enforcement.proto`](https://github.com/ioc-project/cognition-fabric/blob/main/api/enforcement/proto/enforcement/v1/enforcement.proto)
 in [`ioc-project/cognition-fabric`](https://github.com/ioc-project/cognition-fabric).
-Use CF-generated types. The activity span is published; response enrichment below remains a proposal.
+Use CF-generated types. The activity span is published; CF disposition-response enrichment below remains a proposal.
+
+## Envoy A2A JSON response delivery
+
+`A2A_RESPONSE_ENABLED=true` enables a second authorization for admitted SDK-backed
+A2A streams. It defaults to false and requires a compatible Demo CE output reader,
+not a boundary publisher. [ADR 0053](../decisions/0053-sdk-agent-output-response-authorization.md)
+replaces ADR 0052's proxy-generated response evidence without changing CFN protobufs.
+
+The encoder holds headers and the complete JSON object within `MAX_MEDIATED_BODY_BYTES`.
+Its independent `A2A_RESPONSE_HOLD_TIMEOUT` begins at response headers and covers body
+reception and CF evaluation. `A2A_RESPONSE_MAX_CONCURRENT` bounds held responses separately
+from optional request publication (defaults: 5s and 32).
+Only an unmodified ALLOW permits delivery, with activation and peer binding checked again
+before release. Response handling always fails closed. BLOCK returns a safe JSON-RPC
+error with HTTP 403; unsupported media, encoding or trailers return 415, oversized bodies
+413, invalid JSON 502, and acquisition timeout 504. No original response headers/body
+are released on rejection. SSE/streaming, compression and trailers are unsupported.
+
+Upstream informational headers must also remain private. The native Go bridge does
+not invoke the Go response gate for `encode1xxHeaders`, so every governed HTTP
+connection manager must have `proxy_100_continue=false` (or its equivalent omitted
+false default in an active admin dump). Generated standalone and Istio configurations
+set false explicitly. For a response-enabled runtime, native qualification rejects
+true or malformed HCM values under either protobuf JSON spelling before granting
+or renewing activation. Request-only native deployments are exempt from this added
+suppression requirement. The operator reads the setting from the actual admitted
+`istio-proxy` container's immutable literal environment; mutable references, unresolved
+`envFrom`, duplicates and invalid booleans fail closed. The nodeguard supervisor checks
+the inherited setting it passes to its Envoy child after validating the mounted
+profile and Pod generation. Neither uses an unrelated controller process setting. An Istio MERGE
+of scalar false may leave an inherited true unchanged; such a dump fails qualification
+rather than relying on the patch to clear it. The demo-owned NOA Istiod revision
+therefore sets `ENABLE_100_CONTINUE_HEADERS=false` to suppress forwarding at the
+source. This overrides the true default in
+[Istio 1.30.2](https://github.com/istio/istio/blob/1.30.2/pilot/pkg/features/experimental.go).
+For response-enabled profiles on an existing control plane outside the demo, its
+owner must configure the same safe source behavior; the operator does not mutate shared Istiod settings and refuses
+activation while any governed HCM still forwards informational responses.
+
+Standalone qualification checks every generated HCM and binds that bootstrap through
+existing immutable artifact verification, protected read-only mounts and exact Envoy
+startup arguments. The `protected-http-v2-informational-response-fence` policy revision
+changes both input and generation identities so existing Compose installations replace
+their old bootstrap through normal reconciliation. Configuration writers remain trusted;
+these checks do not promise instantaneous revocation after an arbitrary configuration
+change between observations.
+
+The Go ABI permits encoder replies only during an active encode callback/decision.
+During body reception, an expired budget is enforced at the next frame or terminal
+callback; it does not immediately send a timer-driven reply. Native Envoy route/stream
+timeouts must remain finite to terminate a peer that stops sending. The controller's
+current Compose routes have a 240s total upstream timeout; the transport qualification
+uses 2s. The concurrency slot remains held until rejection or stream destruction.
+
+Both submissions carry A2A and the initiating caller and callee IDs. The first
+uses REQUEST and the second uses RESPONSE. The response carries the original SDK
+trace/span and session, event and message IDs (plus fork when present), together
+with `ioc.enforcement.phase=a2a_response`. Missing SDK references fail closed.
+The compatible Demo CE applies the callee-to-caller delivery rule to the server’s
+`agent.output` and resolves the output from the SDK evidence chain. Deployment
+requires the typed response support in [CF #201](https://github.com/ioc-project/cognition-fabric/pull/201).
+
+The response authorization audit uses `boundary_evidence.phase=response_delivery`,
+`upstream_semantics=response_delivery`, `request_audit_record_id`, `request_span_id` and
+`request_upstream_invocation`. Its top-level invocation describes attempted/blocked
+delivery; the original request record preserves actual specialist execution. Neither an
+ALLOW nor an encoder continuation proves that the receiving agent consumed the response.
+
+`make integration-envoy` includes the `integration-response` target. It checks the
+downstream socket while a real Envoy awaits a controlled CF decision, including an
+upstream HTTP 103 and concurrent decisions. A direct request to the fixture checks
+that the same detector can observe a real HTTP 103. See the
+[qualification record](../validation/noa-sdk-agent-output.md).
 
 ## Repository transfer and Go module adoption
 
-The proxy adopts the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
+The proxy adopted the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
 fixed to its merged main commit [`a5d837076975`](https://github.com/ioc-project/cognition-fabric/tree/a5d837076975a657405b51000a800777efa632e9).
 At that revision, `api/go.mod`, `cfn/go.mod`, imports and generated protobuf options
 use `github.com/ioc-project/cognition-fabric/...`. The enforcement Go package is
 `github.com/ioc-project/cognition-fabric/api/enforcement/v1`.
 
-Both API and CFN use that exact revision in [backend/go.mod](../../backend/go.mod),
+The proxy currently pins both API and CFN to the merged revision of [CF #197](https://github.com/ioc-project/cognition-fabric/pull/197), `c5bf267de54b`, in [backend/go.mod](../../backend/go.mod),
 with downloaded-module checksums in `go.sum`. CFN still requests the unreleased API
 version `v1.0.0`; a version-specific replacement maps it to the API pseudo-version
 from the same commit. The proxy consumes upstream source and generated types directly,
 without locally rewriting the CF modules.
 
 **Adoption status, 2026-11-24:** CF #135 is merged and the repository is public.
-Both modules at this main revision were retrieved through `proxy.golang.org` with
+Both modules at the #135 main revision were retrieved through `proxy.golang.org` with
 the default checksum database, without credentials or private-module exceptions.
 CI/container builds use the same public module resolution. This is a pinned commit,
 not a released API/CFN version; no private-module token or checksum bypass is needed.
@@ -56,14 +129,21 @@ The same published service also exposes `AppendAuditRecord` for
 |---|---|
 | `payload.mas_id` | Configured MAS identity |
 | `payload.source_agent_id` | Configured/resolved source identity |
-| `payload.destination_agent_id` | Intended destination identity |
+| `payload.destination_id` | Canonical agent, model endpoint or MCP server identity |
+| `payload.destination_agent_id` | Same identity in field 3 for older CFNs |
+| `payload.protocol` | Route protocol: LLM, A2A or MCP. Unclassified routes send UNSPECIFIED. |
+| `payload.direction` | REQUEST for pre-call authorization and RESPONSE for A2A delivery |
 | `payload.trace_id` | OTel trace ID, paired with `span_id` |
 | `payload.span_id` | OTel activity span ID; protobuf field 5 |
 | `extra` | Registered flat string metadata; never message content |
 
 The response has `action` and `modify`. Only allow/block are executable; modify/inject and
 unknown actions fail explicitly. There is no executable content-modification contract.
-All five payload fields are required by CFN. It preserves `span_id` in CE `EvaluateRequest`
+New request audit records carry the same destination aliases, the producer’s protocol and REQUEST.
+An OpenShell response observation records RESPONSE and retains its authorization record ID.
+Re-encoding an older audit preserves absent fields.
+
+CFN requires MAS, source, destination, trace and span identities. It preserves `span_id` in CE `EvaluateRequest`
 field 18. The published module has no reason, deciding-component identity or `GetInfo`.
 Its commented `reserved 3` is not an active protobuf reservation.
 
@@ -106,9 +186,12 @@ Publication and forwarding do not establish SCOPE evidence completeness or a CAS
 message GetDispositionPayload {
   string mas_id = 1;
   string source_agent_id = 2;
-  string destination_agent_id = 3;
+  string destination_agent_id = 3 [deprecated = true];
   string trace_id = 4;
-  string span_id = 5; // application activity, not a proxy/transport wrapper
+  string span_id = 5; // application activity
+  InteractionProtocol protocol = 6;
+  optional string destination_id = 7;
+  optional Direction direction = 8;
 }
 
 message GetDispositionResponse {
@@ -294,6 +377,7 @@ implementations follow that rule. Values carry addressing/provenance, never cont
 | Key | Owner | Meaning | Value grammar | Status |
 |---|---|---|---|---|
 | `ioc.transport` | Enforcement Proxy | Transport of the mediated item; required on every submit | `http` | Allocated - 0031, narrowed by 0051 |
+| `ioc.enforcement.phase` | Enforcement Proxy | Authorize the response using SDK request references as a causal anchor | `a2a_response`; HTTP `l9_message` only, session/event/message required | Allocated — 0053; absent on requests |
 | `ioc.item.kind` | Enforcement Proxy | Whether the item is an agent-to-agent message or a tool call — the distinction the HTTP-shaped payload cannot express | `l9_message` \| `tool_call` | Allocated — 0031 |
 | `ioc.adapter` | IoC Enforcement Proxy | Hosted adapter profile | `openshell_middleware` | Requires `ioc.transport=http` and authenticated sandbox mapping; Envoy omits this key |
 | `ioc.l9.episode_urn` | Enforcement Proxy | The L9 `message.episode` URN, the correlation key an episode-reasoning CE needs | L9 episode URN | Allocated — 0031; present where the payload is L9 |

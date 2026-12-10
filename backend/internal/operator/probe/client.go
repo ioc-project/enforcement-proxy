@@ -97,8 +97,12 @@ func (p PodProbe) Check(ctx context.Context, pod corev1.Pod, release common.Rele
 			return false, false, fmt.Errorf("active filter generation gate differs from the protected binding")
 		}
 	}
-	if !envoyadapter.ValidFilterChains(dump, binding, envoyadapter.RequiresInboundTLS(spec)) {
-		return false, false, fmt.Errorf("required active filter chain is missing or out of order")
+	responseSetting, err := ProxyResponseSetting(pod)
+	if err != nil {
+		return false, false, err
+	}
+	if !envoyadapter.ValidFilterChainsForRuntime(dump, binding, envoyadapter.RequiresInboundTLS(spec), responseSetting) {
+		return false, false, fmt.Errorf("required active filter chain is missing, out of order, or forwards informational responses")
 	}
 	if spec.Mediation.Outbound != nil && spec.Mediation.Outbound.UnmatchedAction == "deny" && !envoyadapter.ValidEgressContainment(dump, binding) {
 		return false, false, fmt.Errorf("outbound opaque traffic containment is not installed")

@@ -110,7 +110,13 @@ def runtime(env, adapter='envoy'):
                 'AUDIT_CAPTURE_MAX_BYTES': '65536',
                 'AUDIT_REDACT_PATTERNS': '[]', 'LOG_FORMAT': 'console',
                 'LOG_LEVEL': 'info', 'NO_COLOR': ''}
-    return {**{key: str(env.get(key) or defaults[key]) for key in RUNTIME_KEYS},
+    response = {"A2A_RESPONSE_ENABLED": "false"}
+    if adapter == "envoy":
+        response["A2A_RESPONSE_ENABLED"] = str(env.get("A2A_RESPONSE_ENABLED") or "false")
+        for key in ("A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"):
+            if env.get(key) not in (None, ""):
+                response[key] = str(env[key])
+    return {**response, **{key: str(env.get(key) or defaults[key]) for key in RUNTIME_KEYS},
             'CF_ENFORCEMENT_ADDRESS': 'ioc-cfn-svc.ioc-noa-demo.svc.cluster.local:9003',
             'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'true'}
 

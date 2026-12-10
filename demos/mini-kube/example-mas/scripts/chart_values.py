@@ -74,11 +74,17 @@ def values(
             {"rules": [], "content_rules": []}
         )
     result["environment"] = {"CFN_NAME": env.get("CFN_NAME") or "example-mas-minikube"}
+    if env.get("SCOPE_POSTGRES_DB"):
+        result["environment"]["SCOPE_POSTGRES_DB"] = env["SCOPE_POSTGRES_DB"]
     result["ceEnvironment"] = {
         "CE_EVENT_SERVICE": mas_id or "example-mas",
         "CE_NAME": "example-mas-demo-ce",
         "CE_CONTEXT_WAIT": env.get("CE_CONTEXT_WAIT") or "1s",
     }
+    if "SCOPE_API_URL" in env:
+        result["ceEnvironment"]["SCOPE_API_URL"] = env["SCOPE_API_URL"]
+    if env.get("OXP_API_URL"):
+        result["ceEnvironment"]["OXP_API_URL"] = env["OXP_API_URL"]
     result["workloads"]["ioc-scale-cf-demo-ce"]["replicas"] = (
         1 if ids and (activate or ce_active) else 0
     )

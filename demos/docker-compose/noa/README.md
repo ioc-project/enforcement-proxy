@@ -5,6 +5,38 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA A2A MAS
 
+This is the proxy's **developer qualification harness**. For first-time platform
+setup and a mediated request, start with the
+[CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
+Its NOA runtime, identities and Template CE are separate from this harness.
+Follow the [workflow handoff](#switch-demo-workflows)
+before switching; the platform container names and ports overlap.
+
+## Envoy A2A JSON response gate
+
+Response authorization is opt-in. Before enabling it, select a CFN with typed A2A
+direction and a Demo CE with [SDK output support](https://github.com/ioc-project/cognition-fabric/pull/201).
+For a Moderator → Schedule Agent call, that CE evaluates the Schedule Agent's
+`agent.output` against its delivery policy for the Moderator. Existing installations
+keep the value in their protected `.env`.
+
+The NOA qualification used these owner settings with a working SDK → SCOPE telemetry path.
+
+```dotenv
+A2A_RESPONSE_ENABLED=true
+A2A_RESPONSE_HOLD_TIMEOUT=20s
+A2A_RESPONSE_MAX_CONCURRENT=32
+CF_ENFORCEMENT_TIMEOUT=15s
+CE_CONTEXT_WAIT=12s
+```
+
+Run `make demo name=noa adapter=envoy action=verify` for the live campaign. With the
+gate enabled it checks request denial before execution, response denial after execution
+and recovery after restoring the temporary CE policy. Reserve the demo for this run
+because it restarts the CE. The independent `make integration-response` target checks
+downstream bytes with a controlled decision. See the [response profile and limits](../../../docs/specs/enforcement-contract.md)
+and [qualification results](../../../docs/validation/noa-sdk-agent-output.md).
+
 The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
 Both adapters use the same running CF/SCOPE services and their external storage,
@@ -216,6 +248,63 @@ CFN UI at http://localhost:9001. `down` retires this enrollment and stops its NO
 workloads, retaining platform services, databases and volumes. `cf-start` lets the
 existing adapter connection recover; it does not restart an adapter manually.
 `reset` explains CFN audit ownership without deleting records or other data.
+
+## Switch demo workflows
+
+The following handoff is for the **Docker deployment workflows**, not CF's separate
+source-development mode. Use the same configured CF checkout, environment and project
+selection that started the services. Preserve its credentials and data volumes.
+
+**One owner at a time.** The workflows share CF container names, platform ports and,
+by default, the `ioc-scale-cf-deployment` Compose project. Different NOA ports do not
+isolate them. Stop the active MAS through its owning launcher, then stop the shared
+platform before the other workflow recreates it with its own CE and telemetry
+configuration. Coordinate this interruption with other users of the stack.
+
+### CF quickstart to proxy harness
+
+From the **CF checkout that started the quickstart**:
+
+```sh
+task noa:down
+task deploy:down
+```
+
+Wait for the foreground NOA task to exit. In the proxy checkout, complete the
+[harness setup](#run), then run its `doctor`, `up` and `verify` sequence.
+Do not also run `task deploy:up`: the harness starts its selected CF/SCOPE overlay
+itself.
+
+### Proxy harness to CF quickstart
+
+From the **proxy checkout that owns the active demo**:
+
+```sh
+make demo name=noa adapter=envoy infra=docker action=down
+```
+
+Use `adapter=openshell` instead if that is the active installation. This retires
+the proxy enrollment and stops its NOA workloads; it **leaves CF/SCOPE running**.
+Then, from the **configured CF checkout used by that harness**:
+
+```sh
+task deploy:down
+```
+
+Resume the [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/)
+with its documented CE/platform settings and saved sample identities, or onboard
+the sample if it has not been registered. Do not reuse the harness's MAS merely
+because both applications are named NOA. Check the intended CE association in CF.
+
+These teardown commands preserve volumes. Do not use `down -v`, delete databases,
+or prune Docker to switch workflows. If a container or port is still occupied,
+identify its owning project with `docker ps -a` and stop it through that workflow;
+do not remove unrelated resources. Stop any Kubernetes port-forward terminals that
+publish the same UI/platform ports before starting a Docker demo.
+
+Switching **Envoy/OpenShell within the proxy harness** is different: it preserves
+that harness's MAS and IDs. Follow the [adapter-switching guide](#switching-adapters-with-one-mas),
+including image builds and the selected adapter's verification prerequisites.
 
 ## Verification and evidence
 

@@ -106,7 +106,7 @@ def main():
         "sidecar": os.environ.get("COMPOSED_SIDECAR_IMAGE", "ioc-composed-sidecar:integration"),
         "wasm": os.environ.get("COMPOSED_WASM_IMAGE", "ioc-composed-wasm:integration"),
         "fixture": os.environ.get("COMPOSED_FIXTURE_IMAGE", "ioc-composed-fixture:integration"),
-        "envoy": "envoyproxy/envoy:contrib-v1.38.0",
+        "envoy": os.environ.get("COMPOSED_ENVOY_IMAGE", "envoyproxy/envoy:contrib-v1.38.0"),
     }
     if not args.skip_build:
         dockerfiles = {

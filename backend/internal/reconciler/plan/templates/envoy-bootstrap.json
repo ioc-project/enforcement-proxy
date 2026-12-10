@@ -43,6 +43,7 @@
                 "typed_config": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager",
                   "stat_prefix": "ioc_outbound",
+                  "proxy_100_continue": false,
                   "route_config": {
                     "name": "ioc_outbound",
                     "virtual_hosts": [

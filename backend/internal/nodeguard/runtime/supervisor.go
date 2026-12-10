@@ -47,7 +47,10 @@ func protectedProxyReady(ctx context.Context) bool {
 		return false
 	}
 	dump, err := ReadProxyConfiguration(ctx, "http://127.0.0.1:15000/config_dump")
-	return err == nil && qualification.ValidFilterChains(dump, binding, nativeenvoy.RequiresInboundTLS(spec)) && qualification.ValidEgressContainment(dump, binding) && qualification.ValidRuntimeGateDump(dump, expected, common.Hash(profile))
+	// This supervisor starts pilot-agent/Envoy directly with its inherited
+	// environment. After the profile/generation checks above, this setting is
+	// the governed child's runtime, not an unrelated controller process value.
+	return err == nil && qualification.ValidFilterChainsForRuntime(dump, binding, nativeenvoy.RequiresInboundTLS(spec), os.Getenv("A2A_RESPONSE_ENABLED")) && qualification.ValidEgressContainment(dump, binding) && qualification.ValidRuntimeGateDump(dump, expected, common.Hash(profile))
 }
 
 const proxyConfigurationTimeout = time.Second

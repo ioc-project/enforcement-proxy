@@ -165,12 +165,17 @@ def prepare_ce(config, identity):
     image = text(ce.get('image'), 'ce.image')
     address, health = text(ce.get('address'), 'ce.address'), text(ce.get('health_url'), 'ce.health_url')
     cfn_url = ce.get('cfn_url') or ('http://ioc-scale-cfn-svc:9002' if platform['mode'] == 'managed' else platform.get('cfn_url'))
-    oxp_url = ce.get('oxp_url') or ('http://ioc-analytics-api:8000' if platform['mode'] == 'managed' else platform.get('oxp_url'))
-    env = {'CFN_URL': text(cfn_url, 'CE CFN endpoint'), 'OXP_API_URL': text(oxp_url, 'CE SCOPE endpoint'),
+    scope_url = ce.get('oxp_url') or ('http://ioc-analytics-api:8000' if platform['mode'] == 'managed' else platform.get('oxp_url'))
+    env = {'CFN_URL': text(cfn_url, 'CE CFN endpoint'), 'SCOPE_API_URL': text(scope_url, 'CE SCOPE endpoint'),
            'CE_NAME': config.data['name'] + '-ce', 'CE_TYPE': ce.get('type', 'CASA'),
            'CE_CONFIG_FILE': '/etc/ce/config.json', 'CE_MAS_FILE': '/state/mas-id',
            'ADVERTISED_GRPC_ADDRESS': address, 'ADVERTISED_HEALTH_URL': health, 'LOG_FORMAT': 'console'}
-    env.update(ce.get('environment', {}))
+    overrides = ce.get('environment', {})
+    env.update(overrides)
+    # Images before CF #179 read only the legacy name.
+    if 'OXP_API_URL' in overrides and 'SCOPE_API_URL' not in overrides:
+        env['SCOPE_API_URL'] = overrides['OXP_API_URL']
+    env['OXP_API_URL'] = env['SCOPE_API_URL']
     if config.data['infra'] == 'docker-compose':
         service = ce.get('service', config.data['name'] + '-ce')
         value = {'services': {service: {'image': image, 'environment': env, 'restart': 'unless-stopped',

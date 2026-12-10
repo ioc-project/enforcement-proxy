@@ -302,7 +302,7 @@ class OperatorCRDOwnershipTest(unittest.TestCase):
 
 
 class IstioOwnershipTest(unittest.TestCase):
-    def run_install(self, annotations):
+    def run_install(self, annotations, captured_values=None):
         desired = {'apiVersion': 'v1', 'kind': 'ServiceAccount',
                    'metadata': {'name': 'istiod-noa', 'namespace': 'istio-system'}}
         live = desired | {'metadata': desired['metadata'] | {'annotations': annotations,
@@ -320,11 +320,23 @@ class IstioOwnershipTest(unittest.TestCase):
         commands = []
         def command(*args, **kwargs):
             commands.append(args)
+            if captured_values is not None and '-f' in args:
+                captured_values.append((args[:2], json.loads(Path(args[args.index('-f') + 1]).read_text())))
             if args[:2] == ('helm', 'version'):
                 return 'v4.0.0'
             return ''
         helm.install_istio(Cluster(), command)
         return commands
+
+    def test_render_and_install_disable_upstream_100_continue_in_istiod(self):
+        captured_values = []
+        self.run_install({'meta.helm.sh/release-name': 'istio-noa',
+                          'meta.helm.sh/release-namespace': 'istio-system'}, captured_values)
+        self.assertEqual([action for action, _ in captured_values],
+                         [('helm', 'template'), ('helm', 'upgrade')])
+        for action, values in captured_values:
+            with self.subTest(action=action):
+                self.assertEqual(values.get('env', {}).get('ENABLE_100_CONTINUE_HEADERS'), 'false')
 
     def test_rerun_accepts_only_the_existing_istio_release_and_namespace(self):
         for release, namespace in (('istio-noa', 'istio-system'), ('other', 'istio-system'), ('istio-noa', 'other')):

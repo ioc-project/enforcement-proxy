@@ -35,8 +35,13 @@ spec:
         env:
         - name: CFN_URL
           value: {{ include "noa.ceEnv" (dict "root" . "name" "CFN_URL" "default" "http://ioc-cfn-svc:9002") | quote }}
+        {{- $settings := mergeOverwrite (deepCopy .Values.ceEnvironment) .Values.environment }}
+        {{- $scopeURL := dig "SCOPE_API_URL" (dig "OXP_API_URL" "http://ioc-scope-api:8000" $settings) $settings }}
+        - name: SCOPE_API_URL
+          value: {{ $scopeURL | quote }}
+        # Images before CF #179 read only the legacy name.
         - name: OXP_API_URL
-          value: {{ include "noa.ceEnv" (dict "root" . "name" "OXP_API_URL" "default" "http://ioc-scope-api:8000") | quote }}
+          value: {{ $scopeURL | quote }}
         - name: ADVERTISED_GRPC_ADDRESS
           value: {{ include "noa.ceEnv" (dict "root" . "name" "ADVERTISED_GRPC_ADDRESS" "default" "ioc-cf-demo-ce:18001") | quote }}
         - name: ADVERTISED_HEALTH_URL

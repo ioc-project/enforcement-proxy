@@ -45,6 +45,15 @@ def owned_metadata(driver, name, namespace=None, release=None):
 
 
 class NativeLifecycleTest(unittest.TestCase):
+    def test_unqualified_response_defaults_stay_off_and_explicit_opt_in_is_envoy_only(self):
+        runtime = self.driver.settings.runtime({})
+        self.assertEqual(runtime['A2A_RESPONSE_ENABLED'], 'false')
+        self.assertEqual(self.driver.settings.runtime({'A2A_RESPONSE_ENABLED': 'true'})[
+            'A2A_RESPONSE_ENABLED'], 'true')
+        for adapter in ('openshell',):
+            runtime = self.driver.settings.runtime({'A2A_RESPONSE_ENABLED': 'true'}, adapter)
+            self.assertEqual(runtime['A2A_RESPONSE_ENABLED'], 'false')
+
     def setUp(self):
         self.scope = native_modules()
         self.driver = self.scope.__enter__()
@@ -88,6 +97,12 @@ class NativeLifecycleTest(unittest.TestCase):
         values = self.driver.chart_values.values(mas_id=ids['mas_id'], activate=False, env={'ADAPTER_IDENTITY_CONFIG': str(path)})
         rules = json.loads(values['configs']['event-rules.yaml'])['rules']
         self.assertEqual(rules[0]['callback_url'], 'http://ioc-cf-demo-ce:18000/events')
+
+    def test_empty_scope_endpoint_from_shell_overrides_owner_file(self):
+        settings = self.driver.settings
+        with mock.patch.object(settings, 'load', return_value={'SCOPE_API_URL': 'http://owner'}):
+            env = settings.environment(environ={'SCOPE_API_URL': ''})
+        self.assertEqual(env['SCOPE_API_URL'], '')
 
     def test_existing_owned_registry_loads_digests_without_downgrading_full_release(self):
         driver, cluster = self.driver, self.cluster

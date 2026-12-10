@@ -385,8 +385,12 @@ class OpenShellConfigurationTest(unittest.TestCase):
             source = yaml.safe_load((DEMO / f'compose/compose.{adapter}.yaml').read_text())
             self.assertFalse(shared & source['services'].keys(), adapter)
         service = common['services']['ioc-scale-cf-demo-ce']
-        self.assertEqual(set(service['environment']), {'CE_MAS_FILE', 'CE_CONTEXT_WAIT', 'CE_EVENT_SERVICE'})
-        self.assertEqual(service['environment']['CE_MAS_FILE'], '/demo-state/mas-id')
+        environment = service['environment']
+        self.assertEqual(set(environment), {
+            'CE_MAS_FILE', 'CE_CONTEXT_WAIT', 'CE_EVENT_SERVICE', 'SCOPE_API_URL', 'OXP_API_URL',
+        })
+        self.assertEqual(environment['OXP_API_URL'], environment['SCOPE_API_URL'])
+        self.assertEqual(environment['CE_MAS_FILE'], '/demo-state/mas-id')
         mount, = service['volumes']
         self.assertEqual(mount['source'], '${DEMO_IDENTITY_DIRECTORY:?set the canonical identity directory}/mas-id')
         self.assertEqual(mount['target'], '/demo-state/mas-id')

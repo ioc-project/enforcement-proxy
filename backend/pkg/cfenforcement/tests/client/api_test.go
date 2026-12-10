@@ -224,6 +224,32 @@ func TestDialFailsWhenCFIsUnreachable(t *testing.T) {
 	}
 }
 
+func TestDispositionCarriesRouteMetadata(t *testing.T) {
+	for protocol, want := range map[string]cfpb.InteractionProtocol{
+		"a2a":  cfpb.InteractionProtocol_INTERACTION_PROTOCOL_A2A,
+		"mcp":  cfpb.InteractionProtocol_INTERACTION_PROTOCOL_MCP,
+		"llm":  cfpb.InteractionProtocol_INTERACTION_PROTOCOL_LLM,
+		"http": cfpb.InteractionProtocol_INTERACTION_PROTOCOL_UNSPECIFIED,
+		"":     cfpb.InteractionProtocol_INTERACTION_PROTOCOL_UNSPECIFIED,
+	} {
+		t.Run(protocol, func(t *testing.T) {
+			rpc := &fakeRPC{response: &cfpb.GetDispositionResponse{Action: cfpb.GetDispositionResponse_ACTION_ALLOW}}
+			client := cfenforcement.NewForClient(rpc, time.Second)
+			_, err := client.GetDisposition(context.Background(), cfenforcement.Request{
+				SourceAgentID: "caller", DestinationAgentID: "target", Protocol: protocol,
+				Extra: map[string]string{cfenforcement.KeyTransport: cfenforcement.TransportHTTP},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := rpc.got.GetPayload()
+			if p.GetProtocol() != want || p.Direction == nil || p.GetDirection() != cfpb.Direction_DIRECTION_REQUEST || p.GetSourceAgentId() != "caller" || p.GetDestinationId() != "target" || p.GetDestinationAgentId() != p.GetDestinationId() {
+				t.Fatalf("wrong request metadata: %v", p)
+			}
+		})
+	}
+}
+
 func TestPublishedSpanSurvivesGRPCSerialization(t *testing.T) {
 	field := (&cfpb.GetDispositionPayload{}).ProtoReflect().Descriptor().Fields().ByName("span_id")
 	if field == nil || field.Number() != 5 {

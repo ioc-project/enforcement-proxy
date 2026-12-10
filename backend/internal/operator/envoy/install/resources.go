@@ -44,7 +44,7 @@ func DesiredResources(namespace, binding string, values map[string]string, cfg c
 		patch := map[string]interface{}{"applyTo": "HTTP_FILTER", "match": match, "patch": map[string]interface{}{
 			"operation": "INSERT_BEFORE", "value": map[string]interface{}{"name": "envoy.filters.http.golang", "typed_config": typedConfig},
 		}}
-		ef.Object["spec"] = map[string]interface{}{"workloadSelector": map[string]interface{}{"labels": selector}, "configPatches": []interface{}{patch, ActiveSpanBridgePatch(context), OpaqueTCPDenyPatch(context)}}
+		ef.Object["spec"] = map[string]interface{}{"workloadSelector": map[string]interface{}{"labels": selector}, "configPatches": []interface{}{patch, ActiveSpanBridgePatch(context), OpaqueTCPDenyPatch(context), informationalResponseFencePatch(context)}}
 		if direction == "outbound" {
 			patches := ef.Object["spec"].(map[string]interface{})["configPatches"].([]interface{})
 			ef.Object["spec"].(map[string]interface{})["configPatches"] = append(patches, LocalOriginPatch(context))
@@ -132,4 +132,15 @@ func object(gvk schema.GroupVersionKind, namespace, name string) *unstructured.U
 	o.SetNamespace(namespace)
 	o.SetName(name)
 	return o
+}
+
+// The Go encoder cannot authorize informational headers. Emit the safe default
+// for every governed HCM. A proto3 scalar MERGE cannot reliably clear an
+// inherited true, so active config_dump qualification also rejects that case.
+func informationalResponseFencePatch(context string) map[string]interface{} {
+	return map[string]interface{}{
+		"applyTo": "NETWORK_FILTER",
+		"match":   map[string]interface{}{"context": context, "listener": map[string]interface{}{"filterChain": map[string]interface{}{"filter": map[string]interface{}{"name": "envoy.filters.network.http_connection_manager"}}}},
+		"patch":   map[string]interface{}{"operation": "MERGE", "value": map[string]interface{}{"name": "envoy.filters.network.http_connection_manager", "typed_config": map[string]interface{}{"@type": "type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager", "proxy_100_continue": false}}},
+	}
 }

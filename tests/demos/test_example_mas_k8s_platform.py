@@ -70,7 +70,7 @@ class PlatformRenderTest(unittest.TestCase):
         required = {'ioc-db', 'ioc-cf-mgmt-svc', 'ioc-cfn-svc',
                     'ioc-cf-demo-ce', 'ioc-cf-mgmt-plane-ui',
                     'ioc-scope-api', 'ioc-clickhouse', 'ioc-neo4j',
-                    'ioc-redis', 'ioc-rabbitmq', 'ioc-otel-collector',
+                    'ioc-rabbitmq', 'ioc-otel-collector',
                     'ioc-example-mas-event-exporter'}
         required.update('ioc-' + worker for worker in platform.WORKERS)
         self.assertTrue(required <= self.deployments.keys())

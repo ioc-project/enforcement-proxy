@@ -52,15 +52,51 @@ immutable digests. Local operator builds retain the cached, network-isolated Go 
 current kubectl context. `KUBECONFIG` is inherited by the Kubernetes CLI processes;
 export an independent absolute path in the shell before invoking `make demo`.
 Putting `KUBECONFIG` in the parsed native `.env` does not export it to those
-processes. New profiles use Calico, eight CPUs and ten GiB. OpenShell selects containerd
-and requires native Strict supplemental-group support; existing incompatible
-profiles are refused without data replacement. The full
-SCOPE normalization stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
+processes. New profiles use containerd, Kubernetes 1.35.1, Calico, eight CPUs and ten GiB
+inside the Docker-backed Minikube node. Envoy requires the runtime's
+`K8S_POD_UID` CNI argument for the node guard; cri-dockerd omits it. The launcher
+checks saved profile configuration even when stopped and refuses existing Docker
+runtime profiles before starting or modifying them. Select a separate
+`NOA_K8S_PROFILE=ioc-noa-<session>`; existing profiles and their data are preserved.
+Direct native admission also verifies the running node uses containerd.
+OpenShell additionally requires native Strict supplemental-group support.
+
+Before installing the Envoy node guard, the isolated Calico
+`calico-config` ConfigMap's `cni_network_config` and the exact selected node
+conflist (normally `/etc/cni/net.d/10-calico.conflist`) must declare
+`cniVersion: "1.0.0"`. Back up the original chain, verify every installed plugin
+supports that version, and preserve plugin order. Minikube's default Calico
+`0.3.1` configuration is rejected by the guard installer before it writes any
+credentials, binaries or chain changes. The guard supports `0.4.0`, `1.0.0` and
+`1.1.0`; this native profile uses `1.0.0`. The launcher does not rewrite the CNI
+chain or weaken Pod UID validation.
+
+The demo-owned Istiod revision sets `env.ENABLE_100_CONTINUE_HEADERS: "false"`
+in its Helm values. [Istio 1.30.2 declares this flag with a true default](https://github.com/istio/istio/blob/1.30.2/pilot/pkg/features/experimental.go#L163-L164).
+Disabling it during generation prevents upstream `100 Continue` forwarding;
+an EnvoyFilter protobuf `MERGE` with a false scalar cannot clear an existing true
+value. Native qualification still checks every governed active HTTP connection
+manager for `proxy_100_continue=false` and rejects incompatible active config.
+Rerunning the demo's Istio installation updates its owned revision; qualification
+must observe the resulting proxy configuration before granting native readiness.
+
+The full SCOPE normalization stack can need additional capacity. `NOA_K8S_ANALYSIS_WORKERS=false`
 omits only the normalization worker; it preserves CFN, SCOPE API, broker, stores, SDK,
 Observe collector and CE. `NORM_MAX_INFLIGHT_MESSAGES` controls normalization
 concurrency. MCE, embedding and the other retired workers are not deployed;
 their former configuration and queue settings are ignored. Initialization Jobs are bounded and content
 addressed; workload init containers wait for their database/schema prerequisites.
+
+The Envoy demo profile defaults to `A2A_RESPONSE_ENABLED=false`. Its Helm policies
+still select request evidence, so response enforcement must stay disabled until
+they are migrated to `a2a_response_output` and qualified with a compatible Demo CE.
+Existing owner files with an explicit `true` retain that override; remove it to
+adopt the current default. Request enforcement is unchanged. The qualified SDK
+output response profile is [NOA Compose](../../../docker-compose/noa/README.md).
+When opting in with Envoy, set `A2A_RESPONSE_HOLD_TIMEOUT` and
+`A2A_RESPONSE_MAX_CONCURRENT` in the owner environment to override the runtime
+defaults of 5 seconds and 32 simultaneous held responses.
+
 
 The application namespace is `ioc-noa-demo`; the operator/registry namespace is
 `ioc-noa-operator`. Helm owns application resources, accounts, persistent stores

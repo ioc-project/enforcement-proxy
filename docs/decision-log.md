@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-04T10:05:19Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-10T08:22:18Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Records
@@ -60,6 +60,8 @@ This is local exported work state, not live remote state or runtime verification
 | [0049 — Native node guard and proxy instance startup fencing](decisions/0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
 | [0050 — Retire Envoy boundary activity publication](decisions/0050-retire-envoy-boundary-activity-publication.md) | Accepted |
 | [0051 - Retire the SHADi flavor from OSS](decisions/0051-retire-shadi-flavor-for-oss.md) | Accepted |
+| [0052 — Envoy A2A JSON response delivery authorization](decisions/0052-envoy-a2a-json-response-delivery.md) | Accepted |
+| [0053 — Use SDK agent output for A2A response authorization](decisions/0053-sdk-agent-output-response-authorization.md) | Accepted |
 
 ## Pending Work
 
