@@ -5,9 +5,6 @@ SPDX-License-Identifier: Apache-2.0
 
 # OpenShell — sandbox supervisor middleware
 
-<span class="ioc-status ioc-status--release">December release scope</span>
-<span class="ioc-status ioc-status--experimental">experimental adapter</span>
-
 [NVIDIA OpenShell](https://docs.nvidia.com/openshell/v0.1.6/extensibility/overview) is a
 sandboxed runtime for autonomous agents. Its supervisor owns each sandbox's network
 namespace and forces egress through its proxy. Before forwarding an admitted HTTP/1.x
@@ -16,7 +13,7 @@ that middleware: a Go service implementing `openshell.middleware.v1` (`Describe`
 `ValidateConfig`, `EvaluateHttpRequest`) on top of the shared mediation core.
 
 This flavor replaces the proxy-owned container supervisor that will not be built, and it
-is the December enforcement point for **AgentBridge agents running in OpenShell sandboxes**.
+is the enforcement point for **AgentBridge agents running in OpenShell sandboxes**.
 
 ## Pinned upstream
 

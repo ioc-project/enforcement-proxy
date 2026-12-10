@@ -48,11 +48,11 @@ only the adapter that puts it in the traffic path changes.
 
 ## Enforcement flavors
 
-Sidecar (Envoy) and OpenShell are the two supported adapters and the December release scope.
+Sidecar (Envoy) and OpenShell are the two released adapters.
 
 <div class="grid cards ioc-flavors" markdown>
 
-- **Sidecar** <span class="ioc-status ioc-status--release">release scope</span>
+- **Sidecar**
 
     <span class="ioc-flavor-subtitle">Envoy on Kubernetes</span>
 
@@ -61,7 +61,7 @@ Sidecar (Envoy) and OpenShell are the two supported adapters and the December re
 
     [Sidecar technical spec →](flavors/sidecar.md)
 
-- **OpenShell** <span class="ioc-status ioc-status--experimental">experimental</span>
+- **OpenShell**
 
     <span class="ioc-flavor-subtitle">Sandbox supervisor middleware</span>
 
@@ -89,15 +89,6 @@ availability posture. [Compare them side by side](flavors/index.md).
 | Deliver audit records directly to CFN through a bounded queue | Keep a database, UI or local audit history; evidence can be lost on overflow or restart |
 
 </div>
-
-## Project status
-
-!!! info "December 15, 2026 delivery"
-    The release scope covers the Sidecar (Envoy/Kubernetes) and OpenShell flavors,
-    including AgentBridge A2A/MCP over HTTP/1.x on OpenShell.
-    SHADi is retired from OSS; it is not an experimental install option.
-    Dated demo campaigns record scoped local evidence against real CF/SCOPE services;
-    they are not production qualification or proof of arbitrary-MAS compatibility.
 
 ## Next steps
 

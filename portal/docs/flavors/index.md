@@ -19,7 +19,6 @@ traffic coverage still depend on the adapter.
 | **Destination identity** | Envoy's resolved upstream cluster | Exact method, scheme, host, port and path selector |
 | **Denial** | Envoy local `403` | OpenShell's platform-owned request denial |
 | **Install** | Helm chart (controller) or the Compose runtime; `adapter=envoy` | Helm `openshell.enabled` or the Compose runtime; `adapter=openshell` |
-| **Status** | December release scope | December release scope; experimental adapter |
 | **Not covered** | Opaque TLS, unmatched routes, unmediated ingress | HTTP/2/3, gRPC/SLIM, WebSocket frames, `tls: skip`, opaque TLS, browser ingress |
 
 ## Which one should I use?
