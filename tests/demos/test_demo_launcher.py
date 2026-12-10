@@ -181,8 +181,12 @@ def invoke(config_path, action, **options):
     def test_monorepo_deployment_uses_root_env_and_deploy_compose(self):
         (self.cf / 'deploy').mkdir()
         (self.cf / 'docker-compose.yml').rename(self.cf / 'deploy/docker-compose.yml')
-        result = self.run_demo()
+        symlink = self.cf.with_name('cf-link')
+        symlink.symlink_to(self.cf, target_is_directory=True)
+        result = self.run_demo(DEMO_CFN_DEPLOYMENT_ROOT=str(symlink))
         self.assertEqual(result.returncode, 0, result.stderr)
+        compose = next(call for call in self.calls() if '--project-directory' in call)
+        self.assertEqual(compose[compose.index('--project-directory') + 1], str((self.cf / 'deploy').resolve()))
         self.assertTrue(any(str(self.cf / 'deploy/docker-compose.yml') in call for call in self.calls()))
 
     def calls(self):

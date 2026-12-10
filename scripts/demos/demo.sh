@@ -58,6 +58,8 @@ demo_env_file="${DEMO_ENV_FILE:-$demo_root/.env}"
 cf_compose_dir="$cfn_deployment_root"
 [[ ! -f "$cfn_deployment_root/deploy/docker-compose.yml" ]] || cf_compose_dir="$cfn_deployment_root/deploy"
 [[ -f "$cf_compose_dir/docker-compose.yml" && -f "$cfn_deployment_root/.env" ]] || { echo "Missing configured CF deployment: $cfn_deployment_root" >&2; exit 2; }
+# The operator verifies this exact path against Compose container ownership labels.
+cf_compose_dir="$(cd -- "$cf_compose_dir" && pwd -P)"
 owner_adapter="$("$python" "$repo_root/scripts/lib/literal_dotenv.py" --key RUNTIME_ADAPTER "$demo_env_file")"
 explicit_adapter="$adapter"
 adapter="${adapter:-${owner_adapter:-envoy}}"
