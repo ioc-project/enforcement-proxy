@@ -210,8 +210,8 @@ def install(cluster, command, images=None, mas_id="", stack=True, activate=True,
 
 def install_istio(cluster, command):
     """Use official pinned charts; preserve shared CRDs from an existing mesh."""
-    chart_base = f"https://istio-release.storage.googleapis.com/charts/base-{ISTIO_VERSION}.tgz"
-    chart_pilot = f"https://istio-release.storage.googleapis.com/charts/istiod-{ISTIO_VERSION}.tgz"
+    chart_base = f"oci://gcr.io/istio-release/charts/base:{ISTIO_VERSION}"
+    chart_pilot = f"oci://gcr.io/istio-release/charts/istiod:{ISTIO_VERSION}"
     if not cluster.kubectl("get", "crd", "proxyconfigs.networking.istio.io", "-o", "name", "--ignore-not-found").strip():
         command("helm", "upgrade", "--install", "istio-base", chart_base, "--kube-context", cluster.context,
                 "--namespace", "istio-system", "--create-namespace", "--set", "defaultRevision=noa", "--wait", "--timeout=5m", *upgrade_flags(command))
@@ -264,7 +264,7 @@ def install_istio(cluster, command):
         return
     # CNI owns Pod redirection; application Pods never receive NET_ADMIN.
     command("helm", "upgrade", "--install", "istio-cni",
-            f"https://istio-release.storage.googleapis.com/charts/cni-{ISTIO_VERSION}.tgz",
+            f"oci://gcr.io/istio-release/charts/cni:{ISTIO_VERSION}",
             "--kube-context", cluster.context, "--namespace", "istio-system",
             "--set", "cni.cniBinDir=/opt/cni/bin", "--set", "cni.cniConfDir=/etc/cni/net.d",
             "--wait", "--timeout=5m", *upgrade_flags(command))

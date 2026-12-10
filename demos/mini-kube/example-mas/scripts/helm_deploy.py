@@ -358,9 +358,9 @@ def install_resolved(cluster, command, resolved):
 def install_istio(cluster, command, env=None):
     """Use official pinned charts; preserve shared CRDs from an existing mesh."""
     chart_base = (
-        f"https://istio-release.storage.googleapis.com/charts/base-{ISTIO_VERSION}.tgz"
+        f"oci://gcr.io/istio-release/charts/base:{ISTIO_VERSION}"
     )
-    chart_pilot = f"https://istio-release.storage.googleapis.com/charts/istiod-{ISTIO_VERSION}.tgz"
+    chart_pilot = f"oci://gcr.io/istio-release/charts/istiod:{ISTIO_VERSION}"
     if not cluster.kubectl(
         "get",
         "crd",
@@ -526,7 +526,7 @@ def install_istio(cluster, command, env=None):
         "upgrade",
         "--install",
         "istio-cni",
-        f"https://istio-release.storage.googleapis.com/charts/cni-{ISTIO_VERSION}.tgz",
+        f"oci://gcr.io/istio-release/charts/cni:{ISTIO_VERSION}",
         "--kube-context",
         cluster.context,
         "--namespace",
