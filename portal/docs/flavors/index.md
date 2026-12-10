@@ -31,8 +31,9 @@ traffic coverage still depend on the adapter.
   runtime already owns, including AgentBridge agents speaking A2A or MCP over HTTP/1.x.
 
 Both need the same CF/CFN endpoint and canonical identities, so a MAS can switch flavors
-without changing its MAS, member or MCP IDs. The [NOA demo](../quickstart/noa.md) does
-exactly that.
+without changing its MAS, member or MCP IDs. The
+[NOA qualification harness](../quickstart/noa.md#qualify-an-adapter) exercises both;
+the CF introductory sample uses Envoy.
 
 ## Other adapters
 

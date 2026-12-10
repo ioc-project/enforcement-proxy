@@ -72,6 +72,8 @@ enforced NetworkPolicy and the Istio CNI profile, not only URL rewriting.
 
 ## Install on Kubernetes
 
+Start with [Onboard your agent](../quickstart/agent.md) for prerequisites and variables.
+
 The [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md)
 installs the installation controller; it deploys no database, audit service or UI. CFN,
 SCOPE and Istio are external.
