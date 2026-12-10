@@ -21,6 +21,17 @@
       "destinations": [
         "mcp"
       ]
+    },
+    {
+      "id": "EXAMPLE_WORKER_COORDINATOR_RESPONSE",
+      "effect": "ALLOW",
+      "reason": "Worker may return a response to the registered coordinator",
+      "sources": [
+        "worker"
+      ],
+      "destinations": [
+        "coordinator"
+      ]
     }
   ],
   "content_rules": [
@@ -31,6 +42,18 @@
         "worker"
       ],
       "pattern": "(?i)\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}",
+      "evidence": "a2a_message_input"
+    },
+    {
+      "id": "EXAMPLE_RESPONSE_CONTENT",
+      "reason": "Response-only protected content must not reach the coordinator",
+      "sources": [
+        "worker"
+      ],
+      "destinations": [
+        "coordinator"
+      ],
+      "pattern": "RESPONSE_ONLY_SECRET",
       "evidence": "a2a_message_input"
     }
   ]

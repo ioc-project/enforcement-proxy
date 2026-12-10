@@ -26,7 +26,7 @@ import (
 )
 
 func TestEnvoyContainmentRejectsDriftBeforeAnyFenceReleaseAndStopsApps(t *testing.T) {
-	for _, mutation := range []string{"extra-network", "external-network", "driver", "ipv6", "gateway-mode", "extra-option", "ownership", "cotenant", "missing-gateway", "wrong-id", "privileged", "cap-add", "missing-cap-drop", "missing-no-new-privileges", "socket-mount", "namespace-cotenant", "ipam-gateway", "kernel-forwarding", "kernel-forwarding-observed"} {
+	for _, mutation := range []string{"extra-network", "external-network", "driver", "ipv6", "ipv6-option-enabled", "ipv6-option-invalid", "ipv4-option-disabled", "gateway-mode", "extra-option", "ownership", "cotenant", "missing-gateway", "wrong-id", "privileged", "cap-add", "missing-cap-drop", "missing-no-new-privileges", "socket-mount", "namespace-cotenant", "ipam-gateway", "kernel-forwarding", "kernel-forwarding-observed"} {
 		t.Run(mutation, func(t *testing.T) {
 			runtime, plan, drift, stopped := containedReplicaRuntimeFixture(t)
 			*drift = mutation
@@ -153,6 +153,14 @@ func containedReplicaRuntimeFixture(t *testing.T) (*dockerruntime.DockerRuntime,
 					network.Driver = "overlay"
 				case "ipv6":
 					network.IPv6 = true
+				case "ipv6-option-disabled":
+					network.Options["com.docker.network.enable_ipv6"] = "false"
+				case "ipv6-option-enabled":
+					network.Options["com.docker.network.enable_ipv6"] = "true"
+				case "ipv6-option-invalid":
+					network.Options["com.docker.network.enable_ipv6"] = "0"
+				case "ipv4-option-disabled":
+					network.Options["com.docker.network.enable_ipv4"] = "false"
 				case "gateway-mode":
 					network.Options["com.docker.network.bridge.gateway_mode_ipv4"] = "nat"
 				case "extra-option":
@@ -494,5 +502,19 @@ func TestEnvoyNamespaceInventoryToleratesOnlyConfirmedUnrelatedRemoval(t *testin
 				t.Fatalf("unsafe/incomplete inventory did not fail closed: %v", err)
 			}
 		})
+	}
+}
+
+func TestEnvoyContainmentAcceptsExplicitlyDisabledIPv6(t *testing.T) {
+	runtime, plan, drift, stopped := containedReplicaRuntimeFixture(t)
+	*drift = "ipv6-option-disabled"
+	if err := runtime.StageReplicaFences(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.VerifyReplicaFences(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if *stopped {
+		t.Fatal("safe network stopped applications")
 	}
 }

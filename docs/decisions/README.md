@@ -79,6 +79,8 @@ for its exact amendment or supersession boundary.
 | [0049 — Native node guard and proxy instance startup fencing](0049-native-node-guard-and-proxy-startup-fencing.md) | Accepted |
 | [0050 — Retire Envoy boundary activity publication](0050-retire-envoy-boundary-activity-publication.md) | Accepted |
 | [0051 - Retire the SHADi flavor from OSS](0051-retire-shadi-flavor-for-oss.md) | Accepted |
+| [0052 — Envoy A2A JSON response delivery authorization](0052-envoy-a2a-json-response-delivery.md) | Accepted |
+| [0053 — Use SDK agent output for A2A response authorization](0053-sdk-agent-output-response-authorization.md) | Accepted |
 
 ## Superseded
 

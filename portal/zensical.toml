@@ -18,7 +18,10 @@ nav = [
     { "Sidecar (Envoy · Kubernetes)" = "flavors/sidecar.md" },
     { "OpenShell" = "flavors/openshell.md" },
   ] },
-  { "Get started" = [{ "CF quickstart and next steps" = "quickstart/noa.md" }] },
+  { "Get started" = [
+    { "CF quickstart and next steps" = "quickstart/noa.md" },
+    { "Onboard your agent" = "quickstart/agent.md" },
+  ] },
   { "Reference" = "reference.md" },
 ]
 

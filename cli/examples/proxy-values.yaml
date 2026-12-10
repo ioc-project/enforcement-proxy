@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Merge with qualified adapter images and installation-owned CF trust.
+# Envoy also requires an installed, qualified node guard. This is not a complete
+# cluster installation file: see deployments/node-guard/README.md#installation-inputs
+# for nodeGuard values, signing Secret/public key, CNI/DNS and immutable artifacts.
 operator:
   image:
     repository: ghcr.io/ioc-project/ioc-operator

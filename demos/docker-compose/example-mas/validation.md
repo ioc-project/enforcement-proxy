@@ -113,3 +113,6 @@ make demo name=example-mas infra=docker action=verify
 
 Use `images=local` for current-checkout product builds; public CF modules need no
 build token. `build=false` reuses the application image.
+## Envoy request and JSON response gates — 2026-11-27
+
+The November run used the historical ADR 0052 profile. The [response qualification record](../../../docs/validation/noa-sdk-agent-output.md#historical-campaigns) identifies the artifact and scope.

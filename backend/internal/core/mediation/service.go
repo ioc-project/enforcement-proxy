@@ -30,6 +30,7 @@ type Store interface {
 }
 
 type Metadata struct {
+	Direction                                 req.Direction // Unset for ordinary request mediation.
 	MASID, SourceAgentID, DestinationAgentID  string
 	Protocol, Route, ItemKind, OperatingModel string
 	// Transport is the registered ioc.transport value for the carrier this item
@@ -124,7 +125,7 @@ func (s Service) Authorize(ctx context.Context, in Input) (decision Decision, re
 	if err := validateActivity(in); err != nil {
 		return rejectRecord(record, err)
 	}
-	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, SpanID: in.SpanID, Protocol: in.Metadata.Protocol, Extra: record.Extra})
+	action, err := s.CF.GetDisposition(ctx, cf.Request{MASID: in.Metadata.MASID, SourceAgentID: in.Metadata.SourceAgentID, DestinationAgentID: in.Metadata.DestinationAgentID, TraceID: in.TraceID, SpanID: in.SpanID, Protocol: in.Metadata.Protocol, Direction: *record.Direction, Extra: record.Extra})
 	if err != nil {
 		if errors.Is(err, cf.ErrInvalidExtra) || errors.Is(err, cf.ErrUnregisteredExtraKey) {
 			return rejectRecord(record, err)
@@ -199,13 +200,17 @@ func (s Service) newRecord(in Input) req.Record {
 		now = s.Now
 	}
 	extra := in.Metadata.EnforcementExtra()
+	direction := in.Metadata.Direction
+	if direction == 0 {
+		direction = req.DirectionRequest
+	}
 	var destinationID *string
 	if in.Metadata.DestinationAgentID != "" {
 		destinationID = new(in.Metadata.DestinationAgentID)
 	}
 	return req.Record{
 		DestinationID:       destinationID,
-		Direction:           new(req.DirectionRequest),
+		Direction:           &direction,
 		ID:                  uuid.NewString(),
 		RecordedAt:          now(),
 		TraceID:             in.TraceID,

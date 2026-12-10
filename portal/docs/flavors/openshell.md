@@ -105,6 +105,8 @@ execution receipt, a second authorization or a client-delivery guarantee.
 
 ## Install
 
+Start with [Onboard your agent](../quickstart/agent.md) for prerequisites and variables.
+
 === "Kubernetes"
 
     The [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md#experimental-native-openshell)
@@ -129,10 +131,11 @@ execution receipt, a second authorization or a client-delivery guarantee.
 === "Docker"
 
     Set `RUNTIME_ADAPTER=openshell` in the [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
-    installation environment. The controller provisions real sandboxes, binds discovered
-    sandbox UUIDs to canonical IDs and generates gateway trust. The gateway needs trusted
-    Docker access; workloads never receive the Docker socket, signer, middleware keys or
-    installation state.
+    installation environment. Supply an existing authenticated gateway, TLS/JWT trust
+    and middleware registration; the generic installer does not bootstrap gateway trust.
+    The controller provisions sandboxes and binds discovered UUIDs to canonical IDs.
+    The gateway needs trusted Docker access; workloads never receive the Docker socket,
+    signer, middleware keys or installation state.
 
 Workload rules: MCP services run exactly one replica (the ingress tunnel balances per TCP
 connection, not per MCP session), and each sandbox's policy and readiness are qualified

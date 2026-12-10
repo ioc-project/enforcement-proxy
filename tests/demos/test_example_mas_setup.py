@@ -52,6 +52,21 @@ def canonical():
 
 
 class ExampleMasSetupTest(unittest.TestCase):
+    def test_unqualified_response_defaults_stay_off_and_explicit_opt_in_is_preserved(self):
+        # Existing owner files also receive defaults; no dependency on a new template.
+        original = self.owner.read_text()
+        self.owner.write_text('\n'.join(line for line in original.splitlines()
+                                       if not line.startswith(('A2A_RESPONSE_', 'BOUNDARY_'))))
+        values, _ = setup.context(self.owner, 'envoy')
+        self.assertEqual(values['A2A_RESPONSE_ENABLED'], 'false')
+        with self.owner.open('a') as owner:
+            owner.write('\nA2A_RESPONSE_ENABLED=true\n')
+        values, _ = setup.context(self.owner, 'envoy')
+        self.assertEqual(values['A2A_RESPONSE_ENABLED'], 'true')
+        for adapter in ('openshell',):
+            values, _ = setup.context(self.owner, adapter)
+            self.assertEqual(values['A2A_RESPONSE_ENABLED'], 'false')
+
     def test_managed_monorepo_uses_deploy_compose_and_root_env(self):
         cf = self.root / 'cognition-fabric'
         (cf / 'deploy').mkdir(parents=True)

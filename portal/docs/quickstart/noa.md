@@ -20,25 +20,17 @@ adapter-specific qualification tests.
 | Goal | Continue here |
 |---|---|
 | Understand CF decisions and inspect a first mediated interaction | [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/) |
-| Configure the proxy for your own MAS | [Setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md), then [proxy configuration](#configure-the-proxy) |
+| Configure the proxy for your own MAS | [Onboard your agent](agent.md): prerequisites and configuration |
 | Compare Envoy and OpenShell with controlled allow/block/outage tests | [Proxy qualification](#qualify-an-adapter) |
 | Deploy on Kubernetes | [Helm guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) and [native NOA qualification](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/README.md) |
 
 ## Configure the proxy
 
-For an existing MAS, use the [setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
-with its native Compose files or Kubernetes workloads. Connect it to the existing CF
-platform; do not launch another managed platform just to add an adapter.
-
-1. Choose [Envoy or OpenShell](../flavors/index.md) for the traffic and runtime you need.
-2. Supply the complete canonical MAS, agent, MCP and provider identity artifact.
-   Display names and URLs are not identity joins. The two IDs copied during CF's NOA
-   quickstart are not a complete proxy installation artifact.
-3. Configure [CFN connectivity and trust](../integration.md#connecting-to-cfn),
-   [failure posture and deadlines](../integration.md#failure-posture-and-deadlines),
-   and [audit capture limits](../integration.md#audit-evidence).
-4. Run the CLI's `doctor` and `plan`, review the generated installation, then `up`.
-   Readiness alone is not enforcement qualification.
+Follow [Onboard your agent](agent.md) for Envoy/OpenShell prerequisites, application
+variables, activity metadata and proxy settings. Connect to the existing CF platform;
+do not launch another managed platform just to add an adapter. Supply the complete
+canonical identity artifact: the two IDs copied during CF's NOA quickstart are not
+a complete proxy installation artifact.
 
 The [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
 and [Kubernetes guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md)

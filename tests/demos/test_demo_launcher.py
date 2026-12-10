@@ -502,6 +502,27 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
             self.assertEqual(result.returncode, 9, result.stderr)
             self.assertEqual(checks.read_text().splitlines()[-1], 'cfn-readback')
 
+    def test_noa_owner_template_requires_explicit_response_opt_in(self):
+        template = ROOT / 'demos/docker-compose/noa/.env.example'
+        flags = [line for line in template.read_text().splitlines()
+                 if line.startswith('A2A_RESPONSE_ENABLED=')]
+        self.assertEqual(flags, ['A2A_RESPONSE_ENABLED=false'])
+
+    def test_response_gate_verification_runs_when_enabled_and_propagates_failure(self):
+        checks = self.fixture / 'checks.jsonl'
+        for name in ('verify.py', 'enforcement.py', 'sdk_events.py', 'responses.py'):
+            (self.demo / 'verification' / name).write_text(
+                "import os,sys\nfrom pathlib import Path\n"
+                "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write(Path(__file__).name+'\\n')\n"
+                "sys.exit(8 if Path(__file__).name == 'responses.py' else 0)\n")
+        original = self.owner.read_text()
+        for enabled in ('true', 'True', '1'):
+            self.owner.write_text(original + '\nA2A_RESPONSE_ENABLED=' + enabled + '\n')
+            checks.unlink(missing_ok=True)
+            result = self.run_demo('verify', 'envoy', TEST_CHECK_LOG=str(checks))
+            self.assertEqual(result.returncode, 8, result.stderr)
+            self.assertEqual(checks.read_text().splitlines(), ['verify.py', 'enforcement.py', 'sdk_events.py', 'responses.py'])
+
     def test_execution_receipts_select_real_application_services(self):
         result = self.run_demo('execution-containers', 'envoy')
         self.assertEqual(result.returncode, 0, result.stderr)

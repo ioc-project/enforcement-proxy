@@ -44,7 +44,9 @@ configuration, signers and activation state remain installation-owned. See the [
 
 ## Component names
 
-The optional node guard has one cluster owner: a persistent claim in
+The node guard is required for protected Envoy workloads, not OpenShell. Prepare
+its [installation inputs](../../node-guard/README.md#installation-inputs) before
+enrollment. It has one cluster owner: a persistent claim in
 `kube-system/ioc-node-guard-owner` and per-node ownership files. Other releases
 cannot install conflicting guard configurations. Its immutable versioned ConfigMap
 requires a `cluster-v1` compatible installer image. Before migrating from or rolling

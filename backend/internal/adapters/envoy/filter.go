@@ -50,6 +50,8 @@ type ActivationGate interface {
 }
 
 type Config struct {
+	ResponseEnabled  bool
+	ResponsePolicy   *ResponsePolicy
 	ActiveSpanBridge bool
 	Routes           RouteTable
 	Mediation        mediation.Service
@@ -59,31 +61,33 @@ type Config struct {
 }
 
 type HTTPFilter struct {
-	cfg             Config
-	callbacks       Callbacks
-	mediationCtx    context.Context
-	cancelMediation context.CancelFunc
-	headers         HeaderMap
-	metadata        mediation.Metadata
-	route           Route
-	configured      bool
-	deadlineError   error
-	traceID         string
-	spanID          string
-	contentType     string
-	body            []byte
-	bodyBytes       int64
-	bodyTruncated   bool
-	decision        mediation.Decision
-	decisionMu      sync.Mutex
-	callbackMu      sync.Mutex
-	started         bool
-	decisionReady   bool
-	continued       bool
-	localReply      bool
-	streamEnded     bool
-	completed       bool
-	transportParent string
+	response                 *responseGate
+	upstreamResponseComplete bool
+	cfg                      Config
+	callbacks                Callbacks
+	mediationCtx             context.Context
+	cancelMediation          context.CancelFunc
+	headers                  HeaderMap
+	metadata                 mediation.Metadata
+	route                    Route
+	configured               bool
+	deadlineError            error
+	traceID                  string
+	spanID                   string
+	contentType              string
+	body                     []byte
+	bodyBytes                int64
+	bodyTruncated            bool
+	decision                 mediation.Decision
+	decisionMu               sync.Mutex
+	callbackMu               sync.Mutex
+	started                  bool
+	decisionReady            bool
+	continued                bool
+	localReply               bool
+	streamEnded              bool
+	completed                bool
+	transportParent          string
 }
 
 func NewHTTPFilter(cfg Config, callbacks Callbacks) *HTTPFilter {
@@ -463,17 +467,28 @@ func (f *HTTPFilter) markContinued() {
 	f.decisionMu.Unlock()
 }
 
-func (f *HTTPFilter) EncodeHeaders(endStream bool) Status {
-	return Continue
+func (f *HTTPFilter) EncodeHeaders(headers HeaderMap, endStream bool) Status {
+	return f.encodeResponseHeaders(headers, endStream)
 }
 
-func (f *HTTPFilter) EncodeData(endStream bool) Status {
-	return Continue
+// ResponseBuffer lets the encoder inspect the frame size without copying its contents.
+type ResponseBuffer interface {
+	Len() int
+	Bytes() []byte
+}
+
+func (f *HTTPFilter) EncodeData(body ResponseBuffer, endStream bool) Status {
+	return f.encodeResponseData(body, endStream)
 }
 
 // EncodeTrailers completes an upstream response that ends in trailers rather
 // than a final data frame.
 func (f *HTTPFilter) EncodeTrailers() Status {
+	f.callbackMu.Lock()
+	defer f.callbackMu.Unlock()
+	if f.response != nil {
+		return f.rejectResponseLocked(415, "response trailers unsupported")
+	}
 	return Continue
 }
 
@@ -482,6 +497,9 @@ func (f *HTTPFilter) EncodeTrailers() Status {
 // upstream peer. Generic encode callbacks are insufficient: Envoy invokes them
 // for router-generated local errors too.
 func (f *HTTPFilter) CompleteUpstreamResponse() {
+	f.decisionMu.Lock()
+	f.upstreamResponseComplete = true
+	f.decisionMu.Unlock()
 	f.completeUpstream()
 }
 
@@ -520,6 +538,13 @@ func (f *HTTPFilter) finishStream() {
 	f.callbackMu.Lock()
 	defer f.callbackMu.Unlock()
 	f.cancelMediation()
+	if g := f.response; g != nil && !g.terminal {
+		g.cancel()
+		if !g.started {
+			decision, _ := f.cfg.Mediation.Reject(f.responseInputLocked(), context.Canceled)
+			f.finishResponseLocked(decision, context.Canceled, true)
+		}
+	}
 	if !f.configured {
 		return
 	}

@@ -32,6 +32,7 @@ var ErrUnsupportedAction = errors.New("cf enforcement: unsupported disposition a
 var ErrUnregisteredExtraKey = errors.New("cf enforcement: unregistered extra key")
 
 type Request struct {
+	Direction                                                 req.Direction // Defaults to REQUEST for pre-call clients.
 	MASID, SourceAgentID, DestinationAgentID, TraceID, SpanID string
 	Protocol                                                  string
 	// Extra carries registered keys from the Enforcement contract's key
@@ -264,13 +265,16 @@ func (c *client) GetDisposition(ctx context.Context, r Request) (req.Action, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
+	if r.Direction == 0 {
+		r.Direction = req.DirectionRequest
+	}
 	payload := &cfpb.GetDispositionPayload{
 		MasId: r.MASID, SourceAgentId: r.SourceAgentID,
 		DestinationId:      new(r.DestinationAgentID),
 		DestinationAgentId: r.DestinationAgentID, // Keep field 3 for older CFNs.
 		TraceId:            r.TraceID, SpanId: r.SpanID,
 		Protocol:  interactionProtocol(r.Protocol),
-		Direction: cfpb.Direction_DIRECTION_REQUEST.Enum(),
+		Direction: cfpb.Direction(r.Direction).Enum(),
 	}
 	request := &cfpb.GetDispositionRequest{Extra: extra, Payload: payload}
 	logger := slog.Default().With("trace_id", r.TraceID, "span_id", r.SpanID, "mas_id", r.MASID, "source_agent_id", r.SourceAgentID, "destination_agent_id", r.DestinationAgentID)

@@ -23,6 +23,14 @@ class IntegrationImagesTest(unittest.TestCase):
         )
         return result.stdout
 
+    def test_envoy_ci_runs_response_barrier_with_loaded_images(self):
+        commands = self.dry_run("integration-envoy", "INTEGRATION_IMAGES_PREBUILT=1",
+                                "SIDECAR_IMAGE=registry.example/publish-sidecar",
+                                "ENVOY_RUNTIME_IMAGE=registry.example/publish-envoy")
+        barrier = next(line for line in commands.splitlines() if "noa_response_barrier.py" in line)
+        self.assertIn('--plugin-image "ioc-composed-sidecar:integration"', barrier)
+        self.assertIn('--envoy-image "envoyproxy/envoy:contrib-v1.38.0"', barrier)
+
     def test_prebuilt_suites_keep_all_qualification_drivers_without_builds(self):
         for adapter, first_driver in (
             ("envoy", "composed_envoy_e2e.py"),
