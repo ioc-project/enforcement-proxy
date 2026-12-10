@@ -311,11 +311,18 @@ class Setup:
             save(config.state / 'selected-identity.json', self.identity())
         elif operation in ('prepare-kubernetes', 'prepare-retirement'):
             identity = document(config.state / 'selected-identity.json') if operation == 'prepare-retirement' else self.identity()
+            pending = config.state / 'pending-identity.json'
+            if operation == 'prepare-kubernetes' and pending.exists() and document(pending) != identity:
+                raise SetupError('an earlier Helm enrollment is pending; retry or retire that exact identity first')
             native.proxy_values(config, identity, retire=operation == 'prepare-retirement')
+            if operation == 'prepare-kubernetes':
+                save(pending, identity)
         elif operation == 'record-applied-identity':
             values = document(config.state / 'proxy-values.yaml')
             entry = values['operator']['identities'][native.identity_source(config)]
             save(config.state / 'selected-identity.json', json.loads(entry['identity']))
+            (config.state / 'pending-identity.json').unlink(missing_ok=True)
+            (config.state / 'pending-retirement.json').unlink(missing_ok=True)
         elif operation in ('wait-active', 'wait-retired'):
             return native.wait_bindings(config, retire=operation == 'wait-retired')
         return {'operation': operation, 'completed': True}

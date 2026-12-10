@@ -435,8 +435,13 @@ def retire_source(config, source=None):
     name = identity_source(config)
     if source is None:
         source = json.loads(execute(kubectl(config, 'get', 'configmap/' + name, '-o', 'json', namespace=namespace)))
-    selected = document(config.state / 'selected-identity.json')
-    retired = dict(selected, workloads=[])
+    selected_path = config.state / 'selected-identity.json'
+    pending_path = config.state / 'pending-identity.json'
+    applied = document(selected_path) if selected_path.is_file() else None
+    pending = document(pending_path) if pending_path.is_file() else None
+    # An already-empty source cannot by itself prove which pending workloads ran.
+    intent_path = config.state / 'pending-retirement.json'
+    intent = document(intent_path) if intent_path.is_file() else None
     try:
         metadata, data = source['metadata'], source['data']
         annotations = metadata.get('annotations', {})
@@ -446,16 +451,31 @@ def retire_source(config, source=None):
                 annotations.get('meta.helm.sh/release-name') != kube.get('release', config.data['name'] + '-proxy') or
                 annotations.get('meta.helm.sh/release-namespace') != namespace or
                 metadata.get('labels', {}).get('app.kubernetes.io/managed-by') != 'Helm' or
-                data.get('namespace') != kube['namespace'] or data.get('adapter') != config.data['adapter'] or
-                yaml.safe_load(data['identity.yaml']) not in (selected, retired)):
+                data.get('namespace') != kube['namespace'] or data.get('adapter') != config.data['adapter']):
             raise ValueError()
+        live = yaml.safe_load(data['identity.yaml'])
+        pending_intent = {'uid': metadata['uid'], 'identity': pending}
+        if pending is not None and (live == pending or
+                (intent == pending_intent and live == dict(pending, workloads=[]))):
+            selected = pending
+        elif applied is not None and live in (applied, dict(applied, workloads=[])):
+            selected = applied
+        else:
+            raise ValueError()
+        retired = dict(selected, workloads=[])
     except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
         raise SetupError('retirement source differs from the exact owned canonical identity', 'ownership_conflict') from None
     edits = [{'op': 'test', 'path': '/metadata/uid', 'value': metadata['uid']},
              {'op': 'test', 'path': '/metadata/resourceVersion', 'value': metadata['resourceVersion']},
              {'op': 'test', 'path': '/data', 'value': data},
              {'op': 'replace', 'path': '/data/identity.yaml', 'value': json.dumps(retired, sort_keys=True)}]
+    if pending is not None and selected == pending:
+        save(intent_path, pending_intent)
     execute(kubectl(config, 'patch', 'configmap/' + name, '--type=json', '-p', json.dumps(edits), namespace=namespace))
+    if pending_path.exists():
+        save(selected_path, selected)
+        pending_path.unlink()
+        intent_path.unlink(missing_ok=True)
     return {'operation': 'retire-source', 'completed': True}
 
 

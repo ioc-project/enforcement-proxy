@@ -252,6 +252,12 @@ explicitly. The CLI does not change the current kubectl context. Set
 canonical identities and applies the bundled public proxy Helm chart against your
 existing workloads. Secret values belong in Kubernetes Secrets.
 
+If Helm times out during enrollment, keep the installation state directory.
+Retry the same enrollment, or run `ioc-scaling --config setup.yaml retire` to
+retire a partially applied identity. The CLI compares the pending and previously
+applied identities with the Helm-owned live ConfigMap and conditionally patches
+the observed UID, resource version and data.
+
 Envoy requires a compatible Istio/CNI setup, enforced NetworkPolicy, telemetry
 provider, qualified release-bundle ConfigMap and an installed, qualified
 [node guard](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/node-guard/README.md#installation-inputs).

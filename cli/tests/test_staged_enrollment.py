@@ -7,6 +7,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import yaml
+
 from unittest.mock import patch
 
 from ioc_scaling.errors import SetupError
@@ -55,6 +57,42 @@ class StagedEnrollmentTest(unittest.TestCase):
         with patch('ioc_scaling.operations.execute'):
             setup.run('enroll')
         self.assertEqual(json.loads(selected.read_text()), updated)
+
+    def test_first_helm_timeout_after_apply_can_retire_only_the_applied_source(self):
+        setup = Setup(self.config)
+        source = {'metadata': {'name': 'demo-identities', 'namespace': 'proxy', 'uid': 'owned',
+                  'resourceVersion': '3', 'labels': {'app.kubernetes.io/managed-by': 'Helm'},
+                  'annotations': {'meta.helm.sh/release-name': 'demo', 'meta.helm.sh/release-namespace': 'proxy'}}}
+        def apply_then_timeout(command, **kwargs):
+            values = yaml.safe_load((self.config.state / 'proxy-values.yaml').read_text())
+            entry = values['operator']['identities']['demo-identities']
+            source['data'] = dict(namespace=entry['namespace'], adapter=entry['adapter'])
+            source['data']['identity.yaml'] = entry['identity']
+            raise SetupError('Helm wait timed out')
+        with patch('ioc_scaling.operations.execute', side_effect=apply_then_timeout), self.assertRaises(SetupError):
+            setup.run('enroll')
+        self.assertFalse((self.config.state / 'selected-identity.json').exists())
+        path = self.root / 'observed.json'
+        foreign = copy.deepcopy(source)
+        foreign['data']['identity.yaml'] = json.dumps(dict(self.identity, mas_id='foreign'))
+        path.write_text(json.dumps(foreign))
+        with patch('ioc_scaling.operations.execute') as execute, self.assertRaisesRegex(SetupError, 'ownership|owned'):
+            setup.run('retire', expected_source_file=str(path))
+        execute.assert_not_called()
+        foreign['data']['identity.yaml'] = json.dumps(dict(self.identity, workloads=[]))
+        path.write_text(json.dumps(foreign))
+        with patch('ioc_scaling.operations.execute') as execute, self.assertRaisesRegex(SetupError, 'owned'):
+            setup.run('retire', expected_source_file=str(path))
+        execute.assert_not_called()
+        path.write_text(json.dumps(source))
+        with patch('ioc_scaling.operations.execute') as execute:
+            setup.run('retire', expected_source_file=str(path))
+        command = execute.call_args.args[0]
+        edits = json.loads(command[command.index('-p') + 1])
+        self.assertEqual(edits[2]['value'], source['data'])
+        self.assertEqual(json.loads(edits[-1]['value']), dict(self.identity, workloads=[]))
+        self.assertEqual(json.loads((self.config.state / 'selected-identity.json').read_text()), self.identity)
+        self.assertFalse((self.config.state / 'pending-identity.json').exists())
 
     def test_up_still_waits_for_active(self):
         self.assertEqual(Setup(self.config).plan('up')['steps'][-1]['operation'], 'wait-active')
