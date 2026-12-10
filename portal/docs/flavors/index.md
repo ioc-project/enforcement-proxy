@@ -5,10 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 
 # Compare flavors
 
-A flavor is a way of putting the shared mediation core in the traffic path. Under
-[ADR 0021](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md)
-the adapter is the only per-flavor component: the CF client, decision logic, failure
-posture machinery, capture policy and audit delivery are shared. Supported postures and
+A flavor is a way of putting the shared enforcement core in the traffic path.
+Only the adapter changes: both flavors share the CF client, decision logic,
+failure handling, capture policy and audit delivery. Supported failure behavior and
 traffic coverage still depend on the adapter.
 
 | | [Sidecar](sidecar.md) | [OpenShell](openshell.md) |

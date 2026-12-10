@@ -86,8 +86,7 @@ The NOA profile selects exact method, scheme, host, port and path targets with n
 
 - configured A2A sends;
 - MCP `tools/call`;
-- configured model requests (local experiments; the LLM release scope is a
-  [proposed amendment](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0046-proposed-december-llm-http-coverage.md)).
+- configured model requests (local experiments; LLM release coverage remains proposed).
 
 MCP discovery, bodyless GET event streams and DELETE session termination are explicit
 protocol-only routes that cannot carry a message past CF. Telemetry has its own endpoint
@@ -150,5 +149,6 @@ host. They qualify their recorded revisions and environments, not production, re
 SLOs or universal non-bypassability. A burst of two full model fan-outs exceeded the CF
 deadline and failed closed; that stress profile is not qualified.
 
-Specification: [OpenShell middleware integration](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/openshell-middleware.md).
-Decision: [ADR 0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md).
+## Technical reference
+
+[OpenShell middleware integration](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/openshell-middleware.md).

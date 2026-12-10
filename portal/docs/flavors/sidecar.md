@@ -66,8 +66,7 @@ with its real sampling flags. The original carrier is never rewritten.
 
 Not covered: opaque application TLS (the proxy does not implement TLS/CONNECT
 interception), unmatched routes, and ingress the profile leaves unmediated (in NOA, the
-caller's HTTP ingress). Untrusted agents also need physical containment
-([ADR 0048](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0048-envoy-protected-workloads-deny-network-bypass.md)):
+caller's HTTP ingress). Untrusted agents also need physical containment:
 enforced NetworkPolicy and the Istio CNI profile, not only URL rewriting.
 
 ## Install on Kubernetes
@@ -149,7 +148,9 @@ binding, Go and Wasm filters and CFN append. Dated native campaigns record actua
 redirect, allow/block/CF outage, replica qualification and lease recovery on Minikube.
 These establish scoped local evidence, not production CF/CE or release qualification.
 
-Specifications: [traffic paths](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/traffic-paths.md),
+## Technical reference
+
+[Traffic paths](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/traffic-paths.md),
 [enforcement rules](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/enforcement-rules.md),
 [automatic adapter setup](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/adapter-setup.md),
 [Helm adapter selection](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/specs/helm-adapter-selection.md).
