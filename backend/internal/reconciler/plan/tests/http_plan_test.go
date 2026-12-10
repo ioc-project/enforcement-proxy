@@ -69,6 +69,9 @@ func TestHTTPPlanGeneratesBothConfigsAndWorkloadOverridesFromConnections(t *test
 	resources := bootstrap["static_resources"].(map[string]any)
 	listener := resources["listeners"].([]any)[0].(map[string]any)
 	hcm := listener["filter_chains"].([]any)[0].(map[string]any)["filters"].([]any)[0].(map[string]any)["typed_config"].(map[string]any)
+	if hcm["proxy_100_continue"] != false {
+		t.Fatal("generated gateway can forward informational response headers outside the response gate")
+	}
 	found := false
 	for _, value := range hcm["http_filters"].([]any) {
 		filter := value.(map[string]any)
@@ -278,5 +281,19 @@ func TestGeneratedProtectedPolicyBindsOperationalCallsToPhysicalCaller(t *testin
 		if !strings.HasPrefix(env["OTLP_HTTP_ENDPOINT"], "https://envoy:8444/ioc/") || env["OTEL_EXPORTER_OTLP_CLIENT_KEY"] != "/credentials/client.key" {
 			t.Fatal("telemetry can escape the mutually authenticated gateway")
 		}
+	}
+}
+
+func TestHTTPPlanReplacesPreResponseFenceGeneration(t *testing.T) {
+	ids, model, opts := httpFixture(t)
+	plan, err := planapi.BuildHTTPPlan(ids, model, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Historical protected-http-v1 identities for this fixed fixture. Reusing
+	// either leaves the controller on the old immutable bootstrap instead of
+	// detecting changed input and publishing a replacement generation.
+	if plan.Generation == "da5223c191619fde96aff3f2724e2909" || plan.InputFingerprint == "e6604c72a1cc2d2459cf5629e0d5839c" {
+		t.Fatal("response fence reuses the pre-fence generation or input identity")
 	}
 }

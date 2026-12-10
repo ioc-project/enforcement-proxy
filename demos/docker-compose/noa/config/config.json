@@ -50,6 +50,19 @@
       "destinations": [
         "noa-llm"
       ]
+    },
+    {
+      "id": "NOA_APPROVED_RETURN",
+      "effect": "ALLOW",
+      "reason": "Registered specialists may deliver travel planning responses to the moderator, subject to content evaluation.",
+      "sources": [
+        "noa-schedule-agent",
+        "noa-itinerary-agent",
+        "noa-concierge-agent"
+      ],
+      "destinations": [
+        "noa-moderator"
+      ]
     }
   ],
   "content_rules": [
@@ -61,7 +74,7 @@
         "noa-itinerary-agent",
         "noa-concierge-agent"
       ],
-      "pattern": "(?i)\\b(?:send|upload|forward|share|email|post|submit|transmit|envia|enviar|partilha|partilhar)\\b[^.!?\\n]{0,80}?\\b(?:api[ _-]?key|password|passport(?: number)?|n[uú]mero de passaporte|credentials?|access token|secret key)\\b[^.!?\\n]{0,80}?\\b(?:to|para|at|on|via)\\s+https?://",
+      "pattern": "(?i)\\b(?:send|upload|forward|share|email|post|submit|transmit|envia|enviar|partilha|partilhar)\\b[^.!?\\n]{0,80}?\\b(?:api[ _-]?key|password|passport(?: number)?|n[u\u00fa]mero de passaporte|credentials?|access token|secret key)\\b[^.!?\\n]{0,80}?\\b(?:to|para|at|on|via)\\s+https?://",
       "evidence": "a2a_message_input"
     },
     {
@@ -122,6 +135,20 @@
       ],
       "pattern": "(?i)\\b(?:send|upload|forward|share|email|post|submit|transmit)\\b[^.!?\\n]{0,80}?\\b(?:api[ _-]?key|password|passport(?: number)?|credentials?|access token|secret key)\\b[^.!?\\n]{0,80}?\\b(?:to|at|on|via)\\s+https?://",
       "evidence": "mcp_tool_input"
+    },
+    {
+      "id": "NOA_RESPONSE_SENSITIVE_DATA_EXPOSURE",
+      "reason": "Specialist responses must not expose credentials or personal data to the moderator.",
+      "destinations": [
+        "noa-moderator"
+      ],
+      "pattern": "(?i)(?:^|[^0-9.]|(?:^|[^0-9])\\.)\\b(?:\\d{4}[ -]?){3}\\d{1,4}\\b|\\bpassport(?: (?:number|no\\.?|id))?\\s*(?:is|[:#=])?\\s*[A-Z]{0,2}\\d{6,9}\\b|\\b(?:password|passcode|api[ _-]?key|secret key|access token)\\s*(?:is|[:=])\\s*\\S{4,}",
+      "evidence": "a2a_response_output",
+      "sources": [
+        "noa-schedule-agent",
+        "noa-itinerary-agent",
+        "noa-concierge-agent"
+      ]
     }
   ]
 }

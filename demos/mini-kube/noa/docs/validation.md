@@ -206,10 +206,26 @@ trace/span in OXP. It reads the actual published session ID, rejecting ambiguous
 redacted or truncated evidence; it never derives a session ID from a trace ID.
 CFN restoration runs in `finally`.
 
+## A2A JSON response qualification
+
+The native Envoy profile defaults to `A2A_RESPONSE_ENABLED=false`. To qualify
+a compatible Demo CE and migrated policies, enable both physical gates and run
+`make demo name=noa infra=mini-kube adapter=envoy action=response-verify`.
+The verifier compares the Moderator’s HTTP result, specialist execution counters
+and CFN audits for request and response ALLOW, separate request and delivery
+BLOCKs, and recovery. Each delivery audit links to the corresponding request
+audit and retains its SDK span. The verifier restores the original CE policy.
+See the [supported response profile](configuration.md).
+
+## Native response qualification — 2026-11-27
+
+The November run used the historical ADR 0052 profile. The [response qualification record](../../../../docs/validation/noa-sdk-agent-output.md#historical-campaigns) identifies the artifact and scope.
+
 ## Evidence output
 
 ```text
 integration-results/noa-mini-kube-<run-id>/evidence.json
+integration-results/noa-mini-kube-response-gates-<run-id>/evidence.json
 integration-results/noa-mini-kube-openshell-<run-id>/evidence.json
 ```
 

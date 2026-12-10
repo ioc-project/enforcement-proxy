@@ -354,3 +354,75 @@ func TestCertificateBoundPortGetsFreshTLSWithoutALPN(t *testing.T) {
 		t.Fatal("public-only port changed opaque TLS context")
 	}
 }
+
+// Go encode1xxHeaders does not enter the response authorization callbacks.
+func TestQualificationRejectsInformationalResponseForwarding(t *testing.T) {
+	for _, direction := range []string{"inbound", "outbound"} {
+		for _, key := range []string{"proxy_100_continue", "proxy100Continue"} {
+			for _, value := range []any{true, "false", nil, false} {
+				t.Run(fmt.Sprintf("%s/%s/%v", direction, key, value), func(t *testing.T) {
+					chains := []any{}
+					for _, current := range []string{"inbound", "outbound"} {
+						chain := map[string]any{"@type": "type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager", "http_filters": []any{
+							map[string]any{"name": "binding-traceparent.team", "typed_config": map[string]any{"config": map[string]any{"configuration": map[string]any{"value": "preserve"}, "vm_config": map[string]any{"code": map[string]any{"local": map[string]any{"filename": "/etc/sidecar/wasm/ioc_traceparent.wasm"}}}}}},
+							bridgeTestFilter(), localOriginTestFilter(),
+							map[string]any{"name": "envoy.filters.http.golang", "typed_config": map[string]any{"library_path": "/etc/sidecar/plugins/ioc_sidecar_core.so", "plugin_name": "ioc_sidecar_core", "plugin_config": map[string]any{"value": fmt.Sprintf(`{"local_workload_binding":%t,"active_span_bridge":true,"spec_path":"/etc/sidecar/profile/sidecar-spec.yaml","direction":%q}`, current == "outbound", current)}}},
+							map[string]any{"name": "envoy.filters.http.router"},
+						}}
+						if current == direction {
+							chain[key] = value
+						}
+						chains = append(chains, map[string]any{"active_state": map[string]any{"listener": map[string]any{"filter_chains": []any{map[string]any{"filters": []any{map[string]any{"name": "envoy.filters.network.http_connection_manager", "typed_config": chain}}}}}}})
+					}
+					raw, err := json.Marshal(map[string]any{"configs": chains})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := qualification.ValidFilterChains(raw, "binding"); got != (value == false) {
+						t.Fatalf("informational response configuration qualified=%v, value=%v", got, value)
+					}
+					for _, setting := range []string{"", "false", "0", "true", "1", "invalid"} {
+						want := setting == "" || setting == "false" || setting == "0" || (setting == "true" || setting == "1") && value == false
+						if got := qualification.ValidFilterChainsForRuntime(raw, "binding", true, setting); got != want {
+							t.Fatalf("runtime response=%q qualification=%v want=%v, proxy flag=%v", setting, got, want, value)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestGeneratedHCMDisablesInformationalResponseForwarding(t *testing.T) {
+	objects := install.DesiredResources("team", "binding", nil, common.Config{Release: optest.Release()})
+	contexts := map[string]bool{}
+	for _, object := range objects {
+		if object.GetKind() != "EnvoyFilter" {
+			continue
+		}
+		patches, _, err := unstructured.NestedSlice(object.Object, "spec", "configPatches")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, raw := range patches {
+			patch := raw.(map[string]any)
+			if patch["applyTo"] != "NETWORK_FILTER" {
+				continue
+			}
+			value, _, _ := unstructured.NestedMap(patch, "patch", "value", "typed_config")
+			if value["proxy_100_continue"] != false {
+				continue
+			}
+			name, _, _ := unstructured.NestedString(patch, "match", "listener", "filterChain", "filter", "name")
+			operation, _, _ := unstructured.NestedString(patch, "patch", "operation")
+			context, _, _ := unstructured.NestedString(patch, "match", "context")
+			if name != "envoy.filters.network.http_connection_manager" || operation != "MERGE" {
+				t.Fatal("response fence does not merge every matched HCM")
+			}
+			contexts[context] = true
+		}
+	}
+	if !contexts["SIDECAR_INBOUND"] || !contexts["SIDECAR_OUTBOUND"] {
+		t.Fatal("inbound and outbound HCM informational response fences are required")
+	}
+}

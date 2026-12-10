@@ -12,6 +12,7 @@ usage() {
   cat <<'HELP'
 usage: make demo name=noa|example-mas adapter=envoy|openshell infra=docker|mini-kube action=<action>
 actions: up, doctor, config, images, build, verify, mcp-verify, status, logs, down
+NOA Minikube also supports response-verify for the Envoy JSON response profile.
 example-mas: full CFN/OXP developer guide; Envoy or OpenShell on Docker/Minikube, bootstrap=yes|no.
 advanced: execution-containers, cf-stop, cf-start, reset, test, register-ce, attach
 bootstrap=yes explicitly provisions canonical CFN records once and captures their IDs.
@@ -298,7 +299,10 @@ case "$action" in
     audit_since="$("$python" -c 'from datetime import datetime,timezone; print(datetime.now(timezone.utc).isoformat())')"
     qualification_status=0
     if [[ "$adapter" == openshell ]]; then checks=(verify_openshell.py)
-    else checks=(verify.py enforcement.py sdk_events.py); fi
+    else
+      checks=(verify.py enforcement.py sdk_events.py)
+      case "$(setting A2A_RESPONSE_ENABLED)" in 1|t|T|true|True|TRUE) checks+=(responses.py);; esac
+    fi
     for check in "${checks[@]}"; do NOA_ADAPTER="$adapter" "$python" "$demo_root/verification/$check" || qualification_status=$?; done
     if [[ "$qualification_status" == 0 ]]; then
       qualify_audits "$audit_since" || qualification_status=$?

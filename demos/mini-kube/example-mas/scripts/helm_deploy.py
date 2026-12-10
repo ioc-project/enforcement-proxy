@@ -400,6 +400,8 @@ def install_istio(cluster, command, env=None):
     ) == "envoy"
     values = {
         "revision": "example",
+        # The Go response gate cannot intercept informational response headers.
+        "env": {"ENABLE_100_CONTINUE_HEADERS": "false"},
         "autoscaleEnabled": False,
         "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}},
         "meshConfig": {

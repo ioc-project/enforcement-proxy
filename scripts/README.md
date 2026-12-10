@@ -157,7 +157,8 @@ Tests run with `-count=1`; missing, skipped or failed required tests fail the ga
   implementation of the published contract, not a production CF deployment.
 - Composed Envoy: isolated Go/Wasm and protocol fixtures exercise the HTTP adapter,
   direct CFN append/readback and independent upstream effects. `make integration-envoy`
-  also runs the canonical controller and MCP lifecycle drivers with `--adapter envoy`.
+  also runs the response decision barrier against those same Envoy and plugin images,
+  then the canonical controller and MCP lifecycle drivers with `--adapter envoy`.
   Real CF/CE qualification remains separate from these fixture gates.
 
 - Native OpenShell: `make integration-openshell` starts an authenticated pinned

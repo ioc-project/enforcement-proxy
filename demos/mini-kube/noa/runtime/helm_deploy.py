@@ -211,6 +211,9 @@ def install_istio(cluster, command):
     import settings
     local = protected.enabled(settings.environment())
     values = {"revision": "noa", "autoscaleEnabled": False, "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}},
+              # Disable at generation: a protobuf MERGE cannot clear the true
+              # scalar that Istio otherwise emits on governed HTTP managers.
+              "env": {"ENABLE_100_CONTINUE_HEADERS": "false"},
               "meshConfig": {"extensionProviders": [{"name": "noa-otel", "opentelemetry": {
                   "service": f"otel-collector.{NAMESPACE}.svc.cluster.local", "port": 4317}}]},
               "cni": {"enabled": local},
