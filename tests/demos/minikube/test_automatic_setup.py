@@ -208,7 +208,7 @@ class CanonicalSetupTest(unittest.TestCase):
                        if o and o['kind'] == 'ConfigMap' and o['metadata']['name'].endswith('-runtime'))
         self.assertEqual(runtime.get('A2A_RESPONSE_ENABLED'), 'false')
         _, objects = self.render('envoy')
-        self.assertTrue(any(o['kind'] == 'Service' and o['metadata']['name'] == 'otel-collector'
+        self.assertTrue(any(o['kind'] == 'Service' and o['metadata']['name'] == 'ioc-otel-collector'
                             and any(p['port'] == 4318 for p in o['spec']['ports']) for o in objects))
         self.assertNotIn('PRIVATE KEY', json.dumps(captured))
         self.assertFalse(any('multiagentsystem' in str(call) for call in cluster.kubectl.call_args_list))
