@@ -78,6 +78,29 @@ upstream HTTP 103 and concurrent decisions. A direct request to the fixture chec
 that the same detector can observe a real HTTP 103. See the
 [qualification record](../validation/noa-sdk-agent-output.md).
 
+## Envoy MCP JSON response delivery
+
+Set `MCP_RESPONSE_ENABLED=true` in the Envoy runtime to authorize delivery of a
+single, uncompressed JSON-RPC response to a mediated HTTP MCP `tools/call`.
+The setting defaults to false and works independently of A2A response authorization.
+Configure it in the Compose runtime environment or the operator runtime ConfigMap
+for Kubernetes. The gate uses the same body, hold-time and concurrency bounds
+described above, including the existing `A2A_RESPONSE_HOLD_TIMEOUT` and
+`A2A_RESPONSE_MAX_CONCURRENT` settings. Both gates require the informational-header fence.
+
+The second `GetDisposition` carries `MCP + RESPONSE`, the initiating agent ID,
+the canonical MCP server ID, and the request's original activity references.
+A JSON-RPC reply must have a matching ID and exactly one result or error object.
+The delivery audit links to the original authorization. The proxy holds the
+original response until an explicit ALLOW and denies delivery on BLOCK, timeout,
+or invalid or unsupported replies. This gate covers unary HTTP tool replies.
+SSE, streaming, compressed or batched replies are outside this profile.
+
+Response policy evaluation requires a CFN and CE that consume typed MCP response
+scope. See [Cognition Fabric #203](https://github.com/ioc-project/cognition-fabric/pull/203).
+The request and response carry references. The configured audit capture and redaction policy governs any response body
+recorded for audit.
+
 ## Repository transfer and Go module adoption
 
 The proxy adopted the module rename in [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135),
@@ -132,7 +155,7 @@ The same published service also exposes `AppendAuditRecord` for
 | `payload.destination_id` | Canonical agent, model endpoint or MCP server identity |
 | `payload.destination_agent_id` | Same identity in field 3 for older CFNs |
 | `payload.protocol` | Route protocol: LLM, A2A or MCP. Unclassified routes send UNSPECIFIED. |
-| `payload.direction` | REQUEST for pre-call authorization and RESPONSE for A2A delivery |
+| `payload.direction` | REQUEST for pre-call authorization and RESPONSE for enabled A2A or MCP delivery |
 | `payload.trace_id` | OTel trace ID, paired with `span_id` |
 | `payload.span_id` | OTel activity span ID; protobuf field 5 |
 | `extra` | Registered flat string metadata; never message content |

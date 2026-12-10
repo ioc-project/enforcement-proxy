@@ -4,6 +4,7 @@
 package envoy
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,7 +67,9 @@ func (f *HTTPFilter) encodeResponseHeaders(h HeaderMap, end bool) Status {
 	f.callbackMu.Lock()
 	defer f.callbackMu.Unlock()
 	f.decisionMu.Lock()
-	eligible := f.cfg.ResponseEnabled && f.route.Protocol == "a2a" && f.continued && !f.localReply && !f.streamEnded
+	a2a := f.cfg.ResponseEnabled && f.route.Protocol == "a2a"
+	mcp := f.cfg.MCPResponseEnabled && f.route.Protocol == "mcp" && f.route.ItemKind == cf.ItemKindToolCall
+	eligible := (a2a || mcp) && f.continued && !f.localReply && !f.streamEnded
 	request := f.decision.Record
 	f.decisionMu.Unlock()
 	if !eligible {
@@ -168,27 +171,35 @@ func (f *HTTPFilter) responseInputLocked() mediation.Input {
 			m.Extra[key] = value
 		}
 	}
-	m.Extra[cf.KeyEnforcementPhase] = cf.PhaseA2AResponse
+	if m.Protocol == "a2a" {
+		m.Extra[cf.KeyEnforcementPhase] = cf.PhaseA2AResponse
+	}
 	return mediation.Input{Metadata: m, TraceID: g.request.TraceID, SpanID: g.request.SpanID, ContentType: g.contentType, Body: append([]byte(nil), g.body...), OriginalBodyBytes: g.observedBytes, BodyTruncated: g.truncated}
 }
 
 func (f *HTTPFilter) startResponseLocked() Status {
 	g := f.response
-	if _, err := protocolcontext.Object(g.body); err != nil {
+	result, err := protocolcontext.Object(g.body)
+	if err != nil {
 		return f.rejectResponseLocked(502, "invalid JSON response")
+	}
+	if f.route.Protocol == "mcp" && (f.bodyTruncated || !matchesMCPToolResponse(f.body, result)) {
+		return f.rejectResponseLocked(502, "invalid MCP tool response")
 	}
 	if g.ctx.Err() != nil {
 		return f.rejectResponseLocked(504, "response deadline exceeded")
 	}
 	g.started = true
 	in := f.responseInputLocked()
-	for _, key := range []string{cf.KeyObserveSessionID, cf.KeyObserveEventID, cf.KeyObserveMessageID} {
-		if !cf.ValidCorrelationID(in.Metadata.Extra[key]) {
-			return f.rejectResponseLocked(403, "missing SDK response correlation")
+	if in.Metadata.Protocol == "a2a" {
+		for _, key := range []string{cf.KeyObserveSessionID, cf.KeyObserveEventID, cf.KeyObserveMessageID} {
+			if !cf.ValidCorrelationID(in.Metadata.Extra[key]) {
+				return f.rejectResponseLocked(403, "missing SDK response correlation")
+			}
 		}
-	}
-	if f.route.ActivityContext != "a2a_observe" {
-		return f.rejectResponseLocked(403, "response requires SDK request context")
+		if f.route.ActivityContext != "a2a_observe" {
+			return f.rejectResponseLocked(403, "response requires SDK request context")
+		}
 	}
 	service := f.cfg.Mediation
 	service.FailurePosture = mediation.FailClosed
@@ -215,6 +226,49 @@ func (f *HTTPFilter) startResponseLocked() Status {
 		f.finishResponseLocked(decision, err, ended)
 	}()
 	return Running
+}
+
+// Match the held reply to the exact unary JSON-RPC request whose activity
+// references will be used for the delivery decision.
+func matchesMCPToolResponse(requestBody []byte, response map[string]json.RawMessage) bool {
+	request, err := protocolcontext.Object(requestBody)
+	if err != nil {
+		return false
+	}
+	var method, requestVersion, responseVersion string
+	if json.Unmarshal(request["method"], &method) != nil || method != "tools/call" ||
+		json.Unmarshal(request["jsonrpc"], &requestVersion) != nil || requestVersion != "2.0" ||
+		json.Unmarshal(response["jsonrpc"], &responseVersion) != nil || responseVersion != "2.0" {
+		return false
+	}
+	_, hasMethod := response["method"]
+	result, hasResult := response["result"]
+	rpcError, hasError := response["error"]
+	if hasMethod || hasResult == hasError {
+		return false
+	}
+	if hasError {
+		result = rpcError
+	}
+	// MCP defines result and error as objects. Object already checked the
+	// JSON validity, including duplicate keys in nested members.
+	if len(result) == 0 || result[0] != '{' {
+		return false
+	}
+	return sameMCPResponseID(request["id"], response["id"])
+}
+
+func sameMCPResponseID(requestID, responseID json.RawMessage) bool {
+	if len(requestID) == 0 || len(responseID) == 0 {
+		return false
+	}
+	if requestID[0] == '"' && responseID[0] == '"' {
+		var request, response string
+		return json.Unmarshal(requestID, &request) == nil && json.Unmarshal(responseID, &response) == nil && request == response
+	}
+	// Compare number tokens without floating-point rounding or accepting
+	// a string identifier in place of a number.
+	return (requestID[0] == '-' || requestID[0] >= '0' && requestID[0] <= '9') && bytes.Equal(requestID, responseID)
 }
 
 func (f *HTTPFilter) rejectResponseLocked(code int, reason string) Status {
@@ -257,6 +311,9 @@ func (f *HTTPFilter) annotateResponseLocked(record *req.Record) {
 	}
 	record.BoundaryEvidence["phase"] = "response_delivery"
 	record.BoundaryEvidence["context_source"] = "observe_sdk"
+	if f.route.Protocol == "mcp" {
+		record.BoundaryEvidence["context_source"] = "request_activity"
+	}
 	record.BoundaryEvidence["upstream_semantics"] = "response_delivery"
 	record.BoundaryEvidence["request_audit_record_id"] = g.request.ID
 	record.BoundaryEvidence["request_span_id"] = g.request.SpanID

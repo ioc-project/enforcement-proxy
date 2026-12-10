@@ -140,18 +140,32 @@ func TestFullLoaderRetainsCaptureRequirementsAndErrorContext(t *testing.T) {
 }
 
 func TestResponseBudgetsAreIndependentOfBoundaryPublication(t *testing.T) {
-	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100", "AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]", "A2A_RESPONSE_ENABLED": "true", "A2A_RESPONSE_HOLD_TIMEOUT": "17s", "A2A_RESPONSE_MAX_CONCURRENT": "3"}
-	get := func(k string) string { return env[k] }
-	cfg, err := runtimeconfig.FromEnv(get)
-	if err != nil || cfg.ResponseHoldTimeout != 17*time.Second || cfg.ResponseMaxConcurrent != 3 {
-		t.Fatalf("%+v %v", cfg, err)
-	}
-	for _, key := range []string{"A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"} {
-		old := env[key]
-		env[key] = "0"
-		if _, err := runtimeconfig.FromEnv(get); err == nil {
-			t.Fatalf("invalid %s accepted", key)
-		}
-		env[key] = old
+	for _, gate := range []string{"A2A_RESPONSE_ENABLED", "MCP_RESPONSE_ENABLED"} {
+		t.Run(gate, func(t *testing.T) {
+			env := map[string]string{
+				"CF_ENFORCEMENT_ADDRESS": "cf:443", "MAX_MEDIATED_BODY_BYTES": "100",
+				"AUDIT_CAPTURE_MAX_BYTES": "20", "AUDIT_REDACT_PATTERNS": "[]",
+				gate: "true", "A2A_RESPONSE_HOLD_TIMEOUT": "17s", "A2A_RESPONSE_MAX_CONCURRENT": "3",
+			}
+			get := func(k string) string { return env[k] }
+			cfg, err := runtimeconfig.FromEnv(get)
+			if err != nil || cfg.ResponseHoldTimeout != 17*time.Second || cfg.ResponseMaxConcurrent != 3 ||
+				cfg.A2AResponseEnabled != (gate == "A2A_RESPONSE_ENABLED") ||
+				cfg.MCPResponseEnabled != (gate == "MCP_RESPONSE_ENABLED") {
+				t.Fatalf("%+v %v", cfg, err)
+			}
+			for _, key := range []string{"A2A_RESPONSE_HOLD_TIMEOUT", "A2A_RESPONSE_MAX_CONCURRENT"} {
+				old := env[key]
+				env[key] = "0"
+				if _, err := runtimeconfig.FromEnv(get); err == nil {
+					t.Fatalf("invalid %s accepted", key)
+				}
+				env[key] = old
+			}
+			env[gate] = "invalid"
+			if _, err := runtimeconfig.FromEnv(get); err == nil {
+				t.Fatalf("invalid %s accepted", gate)
+			}
+		})
 	}
 }

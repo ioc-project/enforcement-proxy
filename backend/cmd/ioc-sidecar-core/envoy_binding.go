@@ -86,7 +86,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 		}
 	}
 	var responsePolicy *envoy.ResponsePolicy
-	if runtime.A2AResponseEnabled {
+	if runtime.A2AResponseEnabled || runtime.MCPResponseEnabled {
 		responsePolicy, err = envoy.NewResponsePolicy(runtime.ResponseHoldTimeout, runtime.ResponseMaxConcurrent)
 		if err != nil {
 			return nil, err
@@ -109,7 +109,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	}()
 	return &parsedConfig{
 		localBinding: plugin.LocalWorkloadBinding,
-		filterConfig: envoy.Config{ResponseEnabled: runtime.A2AResponseEnabled, ResponsePolicy: responsePolicy, ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), ActivationGate: activation},
+		filterConfig: envoy.Config{ResponseEnabled: runtime.A2AResponseEnabled, MCPResponseEnabled: runtime.MCPResponseEnabled, ResponsePolicy: responsePolicy, ActiveSpanBridge: plugin.ActiveSpanBridge, Routes: routes, MaxBodyBytes: runtime.MaxMediatedBodyBytes, DecisionTimeout: runtime.CF.Timeout, Mediation: mediationService(client, delivery, runtime.Capture, runtime.FailurePosture), ActivationGate: activation},
 		resources:    &host.Resources{Activation: activationCloser, Client: client, AuditDelivery: delivery, BeforeClose: deliveryMetrics.Disable},
 	}, nil
 }

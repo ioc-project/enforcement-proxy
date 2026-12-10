@@ -26,7 +26,11 @@ func TestResponseSettingComesFromImmutableProxyEnvironment(t *testing.T) {
 		{"duplicate setting", []corev1.Container{{Name: "istio-proxy", Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "false"}, {Name: "A2A_RESPONSE_ENABLED", Value: "true"}}}}, "", false},
 		{"mutable reference", []corev1.Container{{Name: "istio-proxy", Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", ValueFrom: &corev1.EnvVarSource{}}}}}, "", false},
 		{"unresolved envFrom", []corev1.Container{{Name: "istio-proxy", EnvFrom: []corev1.EnvFromSource{{}}}}, "", false},
-		{"literal overrides envFrom", []corev1.Container{{Name: "istio-proxy", EnvFrom: []corev1.EnvFromSource{{}}, Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "true"}}}}, "true", true},
+		{"enabled literal requires qualification even with envFrom", []corev1.Container{{Name: "istio-proxy", EnvFrom: []corev1.EnvFromSource{{}}, Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "true"}}}}, "true", true},
+		{"unresolved MCP envFrom", []corev1.Container{{Name: "istio-proxy", EnvFrom: []corev1.EnvFromSource{{}}, Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "false"}}}}, "", false},
+		{"both literals override envFrom", []corev1.Container{{Name: "istio-proxy", EnvFrom: []corev1.EnvFromSource{{}}, Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "true"}, {Name: "MCP_RESPONSE_ENABLED", Value: "false"}}}}, "true", true},
+		{"MCP enables qualification", []corev1.Container{{Name: "istio-proxy", Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "false"}, {Name: "MCP_RESPONSE_ENABLED", Value: "true"}}}}, "true", true},
+		{"malformed MCP setting even when A2A enabled", []corev1.Container{{Name: "istio-proxy", Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "true"}, {Name: "MCP_RESPONSE_ENABLED", Value: "invalid"}}}}, "", false},
 		{"malformed setting", []corev1.Container{{Name: "istio-proxy", Env: []corev1.EnvVar{{Name: "A2A_RESPONSE_ENABLED", Value: "invalid"}}}}, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
