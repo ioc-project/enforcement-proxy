@@ -158,8 +158,14 @@ def prepare(cluster,supplied,target,journal_path,*,timeout=180):
             raise ValueError('another adapter transition is pending; explicit recovery required')
         # A process may stop after target publication but before its final
         # readiness check. Resume that target; never retire it a second time.
-        if journal.get('phase')=='retired' and previous==target and observed==identity.projection(supplied,target):
-            return False
+        if journal.get('phase') == 'retired' and previous == target:
+            projected = identity.projection(supplied, target)
+            if observed == projected:
+                return False
+            if target == 'openshell' and observed == dict(projected, workloads=[]):
+                bindings = _bindings(cluster, source['metadata']['uid'])
+                _verify_completed_native_retirement(cluster, source, bindings, projected)
+                return False
         if journal.get('phase')=='retiring' and previous==journal['previous_adapter'] and observed==identity.projection(supplied,previous):
             cli_runtime.retire(cluster, source=source)
         _assert_retirement_source(cluster,journal)

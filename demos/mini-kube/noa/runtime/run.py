@@ -743,10 +743,10 @@ def activate(cluster, images, mas_id):
         os.environ["AI_GATEWAY_BASE_URL"] = base64.b64decode(secret["data"]["llm-base"]).decode()
     import identity
     declaration = identity.entry(mas_id, ENV, adapter=ADAPTER)
-    operator_tag = images["operator"].split("@sha256:")[1][:16]
+    repository, digest = images["operator"].rsplit("@", 1)
     operator_values = {"enabled": True, "installationID": "noa-minikube",
         "crd": {"create": helm_deploy.operator_crd_create(cluster)},
-        "image": {"repository": "localhost:5000/operator", "tag": operator_tag, "pullPolicy": "IfNotPresent"},
+        "image": {"repository": repository, "tag": "demo@" + digest, "pullPolicy": "IfNotPresent"},
         "workloadNamespaces": [NAMESPACE], "release": {"bundleConfigMap": "demo-release"},
         "istio": {"telemetryProvider": "noa-otel"}, "development": {"allowInsecure": True},
         "runtime": settings.runtime(ENV, ADAPTER),
@@ -768,7 +768,6 @@ def activate(cluster, images, mas_id):
         operator_values["release"]["bundleConfigMap"] = ""
         operator_values["istio"]["telemetryProvider"] = ""
         values["openshell"] = {"enabled": True, "cniQualified": True, "agentSandboxInstalled": True}
-    native_images.tag(cluster, command, images["operator"], "localhost:5000/operator:" + operator_tag)
     cli_runtime.enroll(cluster, values, ENV['ADAPTER_IDENTITY_CONFIG'], supplied,
         server_side=False if '--server-side=false' in helm_deploy.upgrade_flags(command) else None)
     cluster.wait(names.deployment("operator", ENV), OPERATOR_NAMESPACE)

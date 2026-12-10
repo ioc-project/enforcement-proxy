@@ -106,7 +106,7 @@ class Cluster:
             state = json.loads(raw)
         except (ValueError, TypeError):
             state = {}
-        if not all(
+        if not isinstance(state, dict) or not all(
             state.get(key) == value
             for key, value in {
                 "Host": "Running",

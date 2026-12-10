@@ -29,7 +29,6 @@ import images as image_manager
 import names
 import onboarding
 import qualification
-import native_images
 import openshell_runtime
 import settings
 
@@ -216,10 +215,7 @@ def operator(cluster, images, env, ids):
     runtime = settings.runtime(env, adapter)
     if adapter == "envoy":
         runtime["MCP_GUARD_IMAGE"] = images["mcp-guard"]
-    tag = images["operator"].split("@sha256:")[1][:16]
-    native_images.tag(
-        cluster, command, images["operator"], "localhost:5000/operator:" + tag
-    )
+    repository, digest = images["operator"].rsplit("@", 1)
     values = {
         "fullnameOverride": names.PREFIX + "-enforcement",
         "operator": {
@@ -227,8 +223,8 @@ def operator(cluster, images, env, ids):
             "installationID": "example-mas-minikube",
             "crd": {"create": helm_deploy.operator_crd_create(cluster)},
             "image": {
-                "repository": "localhost:5000/operator",
-                "tag": tag,
+                "repository": repository,
+                "tag": "demo@" + digest,
                 "pullPolicy": "IfNotPresent",
             },
             "workloadNamespaces": [NAMESPACE],

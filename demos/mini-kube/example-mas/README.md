@@ -201,6 +201,12 @@ make demo name=example-mas infra=mini-kube action=port-forward
 `verify` requires current admitted grants, sends real ALLOW/BLOCK requests,
 checks independent worker/MCP execution counts and stable actual Pod/application
 instances, and independently reads committed exact MAS/trace/member CFN audits.
+With Envoy, set `A2A_RESPONSE_ENABLED=true` in the owner environment before
+running `up` and `verify`. The verifier also sends an allowed request whose
+worker output matches the CE response rule. It checks that the worker and MCP
+each executed once, the caller received HTTP 403 without the protected output,
+and each proxy recorded the blocked response against its own allowed request.
+A final allowed request checks that delivery recovers.
 OpenShell reads counters through its authenticated native CLI, retains physical
 Pod/sandbox UIDs and requires committed middleware authorization variants plus
 linked response observations on both allowed edges. A transport refusal, stale

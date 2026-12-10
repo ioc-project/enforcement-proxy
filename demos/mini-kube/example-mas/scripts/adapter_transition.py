@@ -358,12 +358,15 @@ def prepare(cluster, supplied, target, journal_path, *, timeout=180):
             )
         # A process may stop after target publication but before its final
         # readiness check. Resume that target; never retire it a second time.
-        if (
-            journal.get("phase") == "retired"
-            and previous == target
-            and observed == identity.projection(supplied, target)
-        ):
-            return False
+        if journal.get("phase") == "retired" and previous == target:
+            projected = identity.projection(supplied, target)
+            if observed == projected:
+                return False
+            # The owner may have run down after publication but before readiness.
+            if target == "openshell" and observed == dict(projected, workloads=[]):
+                bindings = _bindings(cluster, source["metadata"]["uid"])
+                _verify_completed_native_retirement(cluster, source, bindings, projected)
+                return False
         if (
             journal.get("phase") == "retiring"
             and previous == journal["previous_adapter"]

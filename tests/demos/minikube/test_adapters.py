@@ -90,6 +90,19 @@ class EnvoyParityTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             module.assert_case('allow', records, spans[:-1], roles, require_gateway=True)
 
+    def test_response_allow_links_delivery_to_the_completed_request(self):
+        roles, records, spans = self.case_data()
+        parent = records[0]
+        parent.update(direction='DIRECTION_REQUEST', auditRecordId='request')
+        delivery = dict(parent, direction='DIRECTION_RESPONSE', auditRecordId='response',
+                        upstreamInvocation='UPSTREAM_INVOCATION_STATE_ATTEMPTED',
+                        boundaryEvidence={'request_audit_record_id': 'request', 'request_upstream_invocation': 'completed'})
+        module = verification()
+        module.assert_case('allow', [*records, delivery], spans, roles)
+        delivery['boundaryEvidence']['request_audit_record_id'] = 'unrelated'
+        with self.assertRaises(AssertionError):
+            module.assert_case('allow', [*records, delivery], spans, roles)
+
     def test_published_specialist_display_names_keep_completion_requirements(self):
         roles, records, spans = self.case_data()
         for span in spans:

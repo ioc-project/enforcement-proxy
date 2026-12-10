@@ -65,7 +65,15 @@ def assert_case(action, records, spans, workloads, *, require_gateway=False, req
     outcome = {'allow': 'ALLOWED', 'block': 'BLOCKED', 'outage': 'DEGRADED'}[action]
     for record in selected:
         assert record['appliedOutcome'] == 'APPLIED_OUTCOME_' + outcome, record
-        assert record['upstreamInvocation'] == 'UPSTREAM_INVOCATION_STATE_' + ('COMPLETED' if action == 'allow' else 'NOT_CALLED'), record
+        invocation = 'COMPLETED' if action == 'allow' else 'NOT_CALLED'
+        if action == 'allow' and record.get('direction') == 'DIRECTION_RESPONSE':
+            boundary = record['boundaryEvidence']
+            parent = next((r for r in records if r.get('direction') == 'DIRECTION_REQUEST'
+                           and r['auditRecordId'] == boundary['request_audit_record_id']), None)
+            assert parent and (parent['traceId'], parent['spanId']) == (record['traceId'], record['spanId']), record
+            assert boundary.get('request_upstream_invocation') == 'completed', record
+            invocation = 'ATTEMPTED'
+        assert record['upstreamInvocation'] == 'UPSTREAM_INVOCATION_STATE_' + invocation, record
     if action == 'allow':
         if before is not None or after is not None:
             assert_delta(before or {}, after or {}, [r.removeprefix('noa-') for r in workloads], executed=True)

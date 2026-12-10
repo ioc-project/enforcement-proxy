@@ -46,11 +46,7 @@ try:
 except HTTPError as error:
     response = error
 with response:
-    try:
-        result = json.load(response)
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        result = {"detail": "Public Service returned a non-JSON response"}
-    print(json.dumps([response.status, result]))
+    print(json.dumps([response.status, json.load(response)]))
 """
     overrides = {
         "metadata": {"annotations": {"sidecar.istio.io/inject": "false"}},
@@ -104,7 +100,7 @@ def counter(role, cluster, adapter):
     return result
 
 
-def assert_case(action, status, records, before, after, ids):
+def assert_case(action, status, records, before, after, ids, *, check_responses=False):
     members = {
         m["workload_ref"]
         .split("/Deployment:")[1]
@@ -125,9 +121,10 @@ def assert_case(action, status, records, before, after, ids):
             and before[role]["instance_id"] == after[role]["instance_id"]
         ), "Application restarted during the check"
         delta = after[role]["count"] - before[role]["count"]
-        assert (
-            delta > 0 if action == "allow" else delta == 0
-        ), "Protected destination effect differs from decision"
+        if action == "response-block":
+            assert delta == 1, "Response denial must follow exactly one destination execution"
+        else:
+            assert (delta > 0 if action == "allow" else delta == 0), "Protected destination effect differs from decision"
 
     def edge(source, destination):
         return [
@@ -139,6 +136,24 @@ def assert_case(action, status, records, before, after, ids):
 
     first = edge("coordinator", "worker")
     assert first, "Missing governed A2A edge"
+    if check_responses and action in ("allow", "response-block"):
+        requests = {r["auditRecordId"]: r for r in first if r.get("direction") == "DIRECTION_REQUEST"}
+        responses = [r for r in first if r.get("direction") == "DIRECTION_RESPONSE"]
+        linked = {r.get("boundaryEvidence", {}).get("request_audit_record_id") for r in responses}
+        assert len(requests) == len(responses) == 2 and linked == set(requests), "Expected linked observations at both mesh proxies"
+        blocked = action == "response-block"
+        for response in responses:
+            boundary = response["boundaryEvidence"]
+            parent = requests[boundary["request_audit_record_id"]]
+            assert parent.get("returnedDisposition") == "DISPOSITION_ACTION_ALLOW"
+            assert (response["traceId"], response["spanId"]) == (parent["traceId"], parent["spanId"])
+            assert boundary.get("request_upstream_invocation") == "completed"
+            assert response.get("returnedDisposition") == ("DISPOSITION_ACTION_BLOCK" if blocked else "DISPOSITION_ACTION_ALLOW")
+            assert response.get("appliedOutcome") == ("APPLIED_OUTCOME_BLOCKED" if blocked else "APPLIED_OUTCOME_ALLOWED")
+            assert response.get("upstreamInvocation") == ("UPSTREAM_INVOCATION_STATE_NOT_CALLED" if blocked else "UPSTREAM_INVOCATION_STATE_ATTEMPTED")
+    if action == "response-block":
+        assert status == 403, "Expected withheld output after destination execution"
+        return
     if action == "allow":
         assert status == 200, "Allowed workflow failed"
         for route in (first, edge("worker", "mcp")):
@@ -177,7 +192,11 @@ def run(cluster, values, ids):
             adapter = values["DEMO_ADAPTER"]
             if adapter == "openshell":
                 application = stack.enter_context(cluster.forward("coordinator", 8000))
-            for action, text in (("allow", allowed), ("block", blocked)):
+            check_responses = adapter == "envoy" and values.get("A2A_RESPONSE_ENABLED", "").lower() in ("true", "1", "t")
+            cases = [("allow", allowed), ("block", blocked)]
+            if check_responses:
+                cases.extend([("response-block", "Please normalize RESPONSE_ONLY_SECRET"), ("allow", allowed)])
+            for action, text in cases:
                 trace = uuid.uuid4().hex
                 native = None
                 if values["DEMO_ADAPTER"] == "openshell":
@@ -223,7 +242,9 @@ def run(cluster, values, ids):
                     records = audit_records(request, audit, trace_id=trace)
                     entry["records"] = records
                     try:
-                        assert_case(action, status, records, before, after, ids)
+                        assert_case(action, status, records, before, after, ids, check_responses=check_responses)
+                        if action == "response-block":
+                            assert "RESPONSE_ONLY_SECRET" not in json.dumps(result), "Protected output reached the caller"
                         if native:
                             openshell_verify.assert_observations(
                                 action, records, native

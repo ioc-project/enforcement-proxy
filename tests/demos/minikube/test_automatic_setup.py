@@ -60,10 +60,11 @@ class CanonicalSetupTest(unittest.TestCase):
                    and r.get('sources') == ['owner-member-2', 'owner-member-3', 'owner-member-4']]
         self.assertEqual(len(returns), 1)
         self.assertEqual(returns[0]['effect'], 'ALLOW')
-        rules = [r for r in policy['content_rules'] if r['destinations'] == ['owner-member-1']]
+        rules = [r for r in policy['content_rules'] if r['id'] == 'NOA_RESPONSE_SENSITIVE_DATA_EXPOSURE']
         self.assertEqual(len(rules), 1)
-        self.assertEqual(rules[0]['sources'], ['owner-member-2', 'owner-member-3', 'owner-member-4'])
-        self.assertEqual(rules[0]['evidence'], 'a2a_message_input')
+        self.assertEqual(rules[0]['sources'], ['owner-member-1'])
+        self.assertEqual(rules[0]['destinations'], ['owner-member-2', 'owner-member-3', 'owner-member-4'])
+        self.assertEqual(rules[0]['evidence'], 'a2a_response_output')
         self.assertIsNotNone(re.search(rules[0]['pattern'], 'The password is secret123'))
         self.assertIsNone(re.search(rules[0]['pattern'], 'The train departs at 09:30.'))
         provision = json.loads((RUNTIME.parent / 'helm/files/provision-policy.json').read_text())

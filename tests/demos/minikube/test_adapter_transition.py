@@ -106,6 +106,25 @@ class AdapterTransitionTest(unittest.TestCase):
             self.assertEqual(json.loads(c.source['data']['identity.yaml']),c.identity)
             self.assertTrue(transition.prepare(c,c.identity,'openshell',path));self.assertEqual(json.loads(path.read_text())['phase'],'retired')
 
+    def test_retired_target_resumes_only_after_native_owner_verification(self):
+        from unittest.mock import patch
+
+        cluster = Cluster()
+        self.enterContext(patch.object(transition.identity.names, 'deployment', side_effect=lambda name, env=None: name))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'transition.json'
+            transition.prepare(cluster, cluster.identity, 'openshell', path)
+            projected = transition.identity.projection(cluster.identity, 'openshell')
+            cluster.source['data'].update(adapter='openshell', **{'identity.yaml': json.dumps(dict(projected, workloads=[]))})
+            cluster.events.clear()
+            with self.assertRaisesRegex(ValueError, 'one exact source binding'):
+                transition.prepare(cluster, cluster.identity, 'openshell', path)
+            with patch.object(transition, '_verify_completed_native_retirement') as verify:
+                self.assertFalse(transition.prepare(cluster, cluster.identity, 'openshell', path))
+                self.assertNotEqual(projected, cluster.identity)
+                verify.assert_called_once_with(cluster, cluster.source, {}, projected)
+            self.assertFalse(any('patch' in args or '--raw' in args for args, _ in cluster.events))
+
     def test_target_publication_resumes_barrier_without_deleting_target_generation(self):
         c=Cluster()
         with tempfile.TemporaryDirectory() as directory:
