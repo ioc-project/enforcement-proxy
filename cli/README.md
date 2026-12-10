@@ -53,6 +53,10 @@ establish live compatibility or enforcement.
 
 ## Configure your MAS
 
+First check [agent onboarding prerequisites and environment variables](https://ioc-project.github.io/enforcement-proxy/quickstart/agent/).
+The supported connection settings, activity metadata and adapter trust are required;
+adding arbitrary agent containers is not automatic compatibility.
+
 For a noninteractive Compose setup, supply the files you already own:
 
 ```sh
@@ -222,6 +226,8 @@ exact project and `proxy.env_file` to the protected runtime environment.
 `platform.cf_address` must be reachable from enforcement containers. Fill
 `runtime.env` with qualified images, CF connection/TLS and adapter settings; see
 the [runtime environment sample](src/ioc_scaling/assets/proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample).
+The CLI overwrites `CF_ENFORCEMENT_ADDRESS` with `platform.cf_address` in both
+Compose and Helm inputs; configure that endpoint in `setup.yaml`.
 OpenShell also needs its authenticated gateway and middleware settings.
 
 `up` delegates enrollment to the bundled public installation controller. The
@@ -246,8 +252,11 @@ explicitly. The CLI does not change the current kubectl context. Set
 canonical identities and applies the bundled public proxy Helm chart against your
 existing workloads. Secret values belong in Kubernetes Secrets.
 
-Envoy requires a compatible Istio/CNI setup, telemetry provider and qualified
-release-bundle ConfigMap. OpenShell requires a compatible containerd cluster
+Envoy requires a compatible Istio/CNI setup, enforced NetworkPolicy, telemetry
+provider, qualified release-bundle ConfigMap and an installed, qualified
+[node guard](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/node-guard/README.md#installation-inputs).
+Supply its signing Secret/public key, immutable artifacts, CNI and DNS settings
+before enrolling protected workloads. OpenShell requires a compatible containerd cluster
 with Strict supplemental-groups support, installed Agent Sandbox and demonstrated
 CNI/NetworkPolicy enforcement. Supply digest-qualified OpenShell client and
 middleware images. Set `openshell.cniQualified` and
