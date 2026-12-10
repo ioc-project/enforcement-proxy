@@ -229,6 +229,9 @@ def install_istio(cluster, command):
     with tempfile.TemporaryDirectory(prefix="ioc-noa-istio-") as temporary:
         path = Path(temporary) / "values.json"
         path.write_text(json.dumps(values))
+        # Render the downloaded archive so OCI pull metadata cannot enter the manifest stream.
+        command("helm", "pull", chart_pilot, "--destination", temporary)
+        chart_pilot = Path(temporary) / f"istiod-{ISTIO_VERSION}.tgz"
         # These official templates are YAML; let kubectl convert each object to
         # JSON locally. The conversion is read-only and does not print Secrets.
         raw = command("helm", "template", "istio-noa", chart_pilot, "--namespace", "istio-system", "-f", path)
