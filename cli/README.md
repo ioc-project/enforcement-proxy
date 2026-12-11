@@ -121,7 +121,7 @@ rerun `up` within the recorded installation scope. Changes to that scope, includ
 dependency modes and dependency deployment-file contents or paths, are rejected
 by the ownership receipt. Private generated state is not an editing interface.
 
-If a configuration still has state under `.ioc-proxy-cli/<name>`, the CLI
+If a configuration still has state under `.ioc-scaling/<name>`, the CLI
 requires an explicit `state_directory`. Verify ownership of the existing state
 before selecting a directory and retrying the installation.
 

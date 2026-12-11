@@ -22,7 +22,7 @@ class KubernetesDemoCLI:
     demo_cli = demo_cli
 
     def config_path(self, cluster):
-        previous = self.DEMO / '.local/ioc-proxy-cli' / cluster.context
+        previous = self.DEMO / '.local/ioc-scaling' / cluster.context
         if previous.exists() or previous.is_symlink():
             raise ValueError('Previous CLI state exists for this Kubernetes demo profile. Verify its ownership '
                              'before starting another installation.')

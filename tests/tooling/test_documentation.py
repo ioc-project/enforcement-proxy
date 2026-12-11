@@ -104,6 +104,19 @@ class DocumentationTests(unittest.TestCase):
         for directory in ('cli', 'demos', 'tests'):
             self.assertTrue(any(directory + '/README.md: broken link absent.md' in error for error in errors), errors)
 
+    def test_cli_site_links_are_validated_after_generation_by_the_strict_site_build(self):
+        self.run_generator()
+        (self.root / 'cli/docs').mkdir(parents=True)
+        # A clean checkout does not contain these generated site pages.
+        (self.root / 'cli/docs/index.md').write_text('[Install](guide/installation.md)\n')
+        (self.root / 'cli/README.md').write_text('[Missing](absent.md)\n')
+        errors = []
+        with patch.object(check, 'ROOT', self.root), patch.object(check, 'DOCS', self.root / 'docs'), \
+                patch.dict(sys.modules, {'generate_docs': generate_docs}):
+            check.validate_docs(errors)
+        self.assertEqual([error for error in errors if error.startswith('cli/')],
+                         ['cli/README.md: broken link absent.md'])
+
 
 class ConfluenceClientTests(unittest.TestCase):
     def test_v2_page_lookup_falls_back_to_legacy_title_search(self):

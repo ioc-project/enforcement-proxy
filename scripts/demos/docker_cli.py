@@ -17,7 +17,7 @@ from literal_dotenv import load
 
 
 def _setup_directory(parent):
-    previous = parent / 'ioc-proxy-cli'
+    previous = parent / 'ioc-scaling'
     if previous.exists() or previous.is_symlink():
         raise ValueError('Previous CLI state exists for this Docker demo. Verify its ownership before '
                          'starting another installation.')

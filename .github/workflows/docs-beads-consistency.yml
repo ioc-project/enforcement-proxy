@@ -10,6 +10,9 @@ on:
       - ".beads-hooks/**"
       - "docs/**/*.md"
       - "portal/**/*.md"
+      - "cli/**"
+      - "demos/**/*.md"
+      - "tests/**/*.md"
       - "README.md"
       - "AGENTS.md"
       - "backend/**/README.md"
@@ -29,6 +32,9 @@ on:
       - ".beads-hooks/**"
       - "docs/**/*.md"
       - "portal/**/*.md"
+      - "cli/**"
+      - "demos/**/*.md"
+      - "tests/**/*.md"
       - "README.md"
       - "AGENTS.md"
       - "backend/**/README.md"
@@ -50,6 +56,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CLI documentation dependencies
+        run: python3 -m pip install './cli[docs]'
+      - name: Generate and validate the complete CLI site
+        run: make cli-docs CLI_PYTHON=python3
       - name: Run Beads-to-GitHub sync policy tests
         run: python3 -m unittest tests.tooling.test_github_sync
       - name: Test documentation generation
