@@ -22,7 +22,14 @@ The CLI enrolls those workloads; their application deployment remains yours.
 
 ## Install and start
 
-Python 3.10+ on Linux or macOS is required. From the monorepo root:
+Python 3.10+ on Linux or macOS is required. To install from PyPI:
+
+```sh
+python3 -m pip install ioc-scaling
+ioc-scaling init
+```
+
+To install from the monorepo root:
 
 ```sh
 make cli-install
@@ -593,8 +600,7 @@ make cli-build
 ```
 
 The root CI owns package and installed-wheel checks. Version metadata reads
-`src/ioc_scaling/__init__.py`. The package remains `Private :: Do Not Upload`;
-package and documentation publication are deferred.
+`src/ioc_scaling/__init__.py`.
 
 [Resource provenance](src/ioc_scaling/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track
