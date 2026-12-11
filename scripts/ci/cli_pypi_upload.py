@@ -36,7 +36,7 @@ def version_key(version):
     return tuple(map(int, version.split('.')))
 
 
-def prepare_upload(version, dist, pending):
+def distribution_files(version, dist):
     if not re.fullmatch(VERSION, version):
         raise ValueError(f'Invalid final CLI version {version!r}')
 
@@ -44,16 +44,36 @@ def prepare_upload(version, dist, pending):
     expected = {f'ioc_proxy_cli-{version}-py3-none-any.whl', f'ioc_proxy_cli-{version}.tar.gz'}
     if artifacts.keys() != expected or not all(path.is_file() for path in artifacts.values()):
         raise ValueError(f'Expected a universal wheel and sdist for ioc-proxy-cli {version}')
+    return artifacts
 
+
+def retained_version(dist, expected):
+    sdists = list(dist.glob('ioc_proxy_cli-*.tar.gz'))
+    if len(sdists) != 1:
+        raise ValueError('Expected one ioc-proxy-cli sdist in the retained artifact')
+    version = sdists[0].name.removeprefix('ioc_proxy_cli-').removesuffix('.tar.gz')
+    distribution_files(version, dist)
+    if expected and version != expected:
+        raise ValueError(f'Expected version must match the retained CLI release version {version}')
+    return version
+
+
+def prepare_upload(version, dist, pending):
+    artifacts = distribution_files(version, dist)
     missing = set(artifacts)
+    candidate_key = version_key(version)
+    newest_key = candidate_key
+    newest = version
     for entry in index_files():
         name = entry['filename']
         match = DISTRIBUTION.fullmatch(name)
         if not match:
             continue
         published = match['version']
-        if version_key(published) > version_key(version):
-            raise ValueError(f'PyPI already has a newer CLI version {published}')
+        published_key = version_key(published)
+        if published_key > newest_key:
+            newest_key = published_key
+            newest = published
         if published != version:
             continue
         if name not in artifacts or entry.get('yanked', False) is not False:
@@ -64,6 +84,9 @@ def prepare_upload(version, dist, pending):
             raise ValueError(f'PyPI already has a different file named {name}')
         missing.discard(name)
 
+    if newest_key > candidate_key and missing == artifacts.keys():
+        raise ValueError(f'PyPI already has a newer CLI version {newest}')
+
     pending.mkdir()
     for name in sorted(missing):
         shutil.copyfile(artifacts[name], pending / name)
@@ -72,15 +95,24 @@ def prepare_upload(version, dist, pending):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('version')
-    parser.add_argument('dist', type=Path)
-    parser.add_argument('pending', type=Path)
+    commands = parser.add_subparsers(dest='command', required=True)
+    prepare = commands.add_parser('prepare')
+    prepare.add_argument('version')
+    prepare.add_argument('dist', type=Path)
+    prepare.add_argument('pending', type=Path)
+    retained = commands.add_parser('retained-version')
+    retained.add_argument('dist', type=Path)
+    retained.add_argument('--expected', default='')
     args = parser.parse_args()
+
     try:
-        count = prepare_upload(args.version, args.dist, args.pending)
+        if args.command == 'retained-version':
+            print(retained_version(args.dist, args.expected))
+        else:
+            count = prepare_upload(args.version, args.dist, args.pending)
+            print(f'upload={str(bool(count)).lower()}')
     except (OSError, KeyError, ValueError) as error:
-        parser.exit(1, f'PyPI preflight failed: {error}\n')
-    print(f'upload={str(bool(count)).lower()}')
+        parser.exit(1, f'CLI release preflight failed: {error}\n')
 
 
 if __name__ == '__main__':
