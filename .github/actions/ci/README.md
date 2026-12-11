@@ -86,3 +86,21 @@ tags and a dated, commit-specific chart prerelease version. It never updates ima
 `latest` or a stable chart version, even if manually dispatched against main.
 Publication promotes the same-run OCI archives with SBOM/provenance attached;
 it does not rebuild, consume another run's artifacts or fall back to cached images.
+
+## CLI publication to PyPI
+
+Create the `pypi` environment in GitHub and restrict deployments to `main`. Once
+the PyPI organization owns `ioc-scaling`, add a GitHub Trusted Publisher on the
+project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
+
+| PyPI field | Value |
+| --- | --- |
+| GitHub owner | `ioc-project` |
+| Repository name | `enforcement-proxy` |
+| Workflow name | `publish-cli.yml` |
+| Environment name | `pypi` |
+
+Run **Publish IoC Scaling CLI to PyPI** on `main` with the intended package
+version. With `publish` disabled, the run builds and tests the wheel and sdist
+and saves them as a GitHub Actions artifact. Enable `publish` to send both
+validated distributions from that run to PyPI through OIDC. [Workflow](../../workflows/publish-cli.yml)

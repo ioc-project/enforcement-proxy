@@ -1,0 +1,92 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+name: Publish IoC Scaling CLI to PyPI
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version expected on main (for example, 0.1.0)
+        required: true
+        type: string
+      publish:
+        description: Upload the validated distributions to PyPI
+        default: false
+        type: boolean
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      EXPECTED_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Check the requested version
+        run: |
+          package_version=$(PYTHONPATH=cli/src python -c 'from ioc_scaling import __version__; print(__version__)')
+          if [ "$package_version" != "$EXPECTED_VERSION" ]; then
+            printf 'Requested version must match ioc-scaling %s on main.\n' "$package_version" >&2
+            exit 1
+          fi
+      - name: Build and validate the distributions
+        run: |
+          python -m pip install './cli[dev]'
+          make cli-build CLI_PYTHON=python
+          python -m twine check --strict cli/dist/*.whl cli/dist/*.tar.gz
+      - name: Test both distributions outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          for distribution in "$GITHUB_WORKSPACE"/cli/dist/*.whl "$GITHUB_WORKSPACE"/cli/dist/*.tar.gz; do
+            smoke_dir=$(mktemp -d "$RUNNER_TEMP/ioc-scaling.XXXXXX")
+            (
+              cd "$smoke_dir"
+              python -m venv venv
+              venv/bin/python -m pip install "$distribution"
+              venv/bin/python -m pip check
+              venv/bin/ioc-scaling --help
+              test "$(venv/bin/ioc-scaling --version)" = "$EXPECTED_VERSION"
+              venv/bin/ioc-scaling --json init --adapter envoy --infra docker-compose --config setup.yaml
+              venv/bin/ioc-scaling --json --config setup.yaml config
+              venv/bin/python -c 'from ioc_scaling.resources import verify; verify()'
+            )
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ioc-scaling-distributions
+          path: |
+            cli/dist/*.whl
+            cli/dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish-ioc-scaling-pypi
+      cancel-in-progress: false
+    environment:
+      name: pypi
+      url: https://pypi.org/project/ioc-scaling/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ioc-scaling-distributions
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
