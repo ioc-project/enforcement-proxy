@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-11T16:11:51Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-11T16:15:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -16,7 +16,6 @@ This is local exported work state, not live remote state or runtime verification
 | `hck.2` | Qualify OpenShell CFN audit for the release profile | open | P1 | rafaelsi | — |
 | `58t.3` | Qualify a CF-selected production CE for semantic enforcement | open | P2 | rafaelsi | — |
 | `58t.9` | Define Envoy HTTP and OpenShell A2A/MCP KPI item sets and reporting | open | P2 | rafaelsi | — |
-| `ctgg` | Support MCP stdio applications in generic MAS onboarding | open | P2 | — | — |
 | `edg.1` | M7 — Cilium flavor spike | open | P2 | jdiaconu | 2027-01-15 |
 | `goak.16` | NOA: MCP pre-call event depends on a private hook of the mcp library | open | P2 | — | — |
 | `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
