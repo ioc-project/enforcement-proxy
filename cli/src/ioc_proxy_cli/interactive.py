@@ -90,7 +90,7 @@ def initialized(data):
 
 
 def banner():
-    label = 'IoC Scaling'
+    label = 'ioc-proxy-cli'
     print(('\033[1;36m' + label + '\033[0m') if use_color() else label)
     print('Configure your platform, MAS and enforcement adapter.\n')
 

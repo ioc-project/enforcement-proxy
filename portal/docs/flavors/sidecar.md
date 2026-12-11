@@ -120,9 +120,9 @@ generation, revokes stale admissions, qualifies each physical binding and only t
 a bounded activation lease. Platform requirements: Istio with the pinned CNI profile,
 enforced NetworkPolicy (Calico in the demos) and dedicated per-workload ServiceAccounts.
 
-The [`ioc-scaling` CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
+The [`ioc-proxy-cli` CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
 bundles the same chart and can generate these values:
-`ioc-scaling init --adapter envoy --infra kubernetes ...`, then `doctor`, `plan` and `up`.
+`ioc-proxy-cli init --adapter envoy --infra kubernetes ...`, then `doctor`, `plan` and `up`.
 
 ## Develop on Docker Compose
 

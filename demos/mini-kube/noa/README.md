@@ -33,7 +33,7 @@ export PYTHON="$PWD/.venv/bin/python"
 
 Run these commands from the repository root. Re-activate the environment in new
 terminals; do not install demo dependencies into an externally managed system Python.
-The launcher invokes the installed `ioc-scaling` package with this interpreter;
+The launcher invokes the installed `ioc-proxy-cli` package with this interpreter;
 there is no source-import fallback. The editable install above is the development
 workflow. A built wheel can be installed instead for package qualification.
 
@@ -44,7 +44,7 @@ input preparation, initialization waits, application activation and qualificatio
 remain demo-owned. Enrollment returns before activation: the demo verifies prepared
 templates (or admitted OpenShell
 sandboxes), activates its application, and verifies current grants before recording
-the owner selection. CLI receipts live in `.local/ioc-scaling/<profile>/`.
+the owner selection. CLI receipts live in `.local/ioc-proxy-cli/<profile>/`.
 OpenShell writes a private controller projection there while retaining the complete
 canonical owner identity, including the routing caller.
 
@@ -151,7 +151,7 @@ Default `bootstrap=yes` explicitly provisions canonical agent records, a separat
 MCP server and provider record, and binds the real CE policy to the returned IDs.
 It writes `identities.json` and `mas-id` under `.local/provisioning/<profile>`;
 the durable CLI registration receipt lives in
-`.local/ioc-scaling/<profile>/management-state/registration.json`. Native chart
+`.local/ioc-proxy-cli/<profile>/management-state/registration.json`. Native chart
 inputs derive the CE policy from the canonical identity. The receipt enables
 exact creation recovery; setup
 never selects an existing MAS by name or URL. `DEMO_IDENTITY_DIRECTORY` selects

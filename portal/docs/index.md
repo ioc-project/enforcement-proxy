@@ -109,7 +109,7 @@ availability posture. [Compare them side by side](flavors/index.md).
 
 - **Enroll your own MAS**
 
-    The `ioc-scaling` CLI configures owner-supplied Compose or Kubernetes workloads.
+    The `ioc-proxy-cli` CLI configures owner-supplied Compose or Kubernetes workloads.
 
     [Onboard your agent →](quickstart/agent.md)
 

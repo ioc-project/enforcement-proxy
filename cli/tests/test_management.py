@@ -9,9 +9,9 @@ import tempfile
 import threading
 import unittest
 
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
-from ioc_scaling.management import Management, register, associate, bind_workspace
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.management import Management, register, associate, bind_workspace
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -135,6 +135,16 @@ providers:
         self.config.data['mas']['identity_file'] = 'identities.json'
         identity = register(self.config, self.client)
         self.assertEqual(json.loads(self.config.identity_path.read_text()), identity)
+
+    def test_previous_default_state_blocks_duplicate_registration(self):
+        previous_state = '.ioc-scaling/' + self.config.data['name']
+        previous = Config(self.config.path, dict(self.config.data, state_directory=previous_state))
+        identity = register(previous, self.client)
+        with self.assertRaisesRegex(SetupError, 'state_directory'):
+            register(self.config, self.client)
+        self.assertEqual(len(self.server.posts), 1)
+        self.assertEqual(register(previous, self.client), identity)
+        self.assertEqual(len(self.server.posts), 1)
 
     def test_repeated_registration_preserves_existing_identity_bytes(self):
         identity = register(self.config, self.client)

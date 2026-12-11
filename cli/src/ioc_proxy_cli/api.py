@@ -152,7 +152,7 @@ class Setup:
             checks.append({'name': 'installation_inputs', 'ok': True})
         except SetupError as error:
             checks.append({'name': 'installation_inputs', 'ok': False, 'message': str(error)})
-        token_env = self.config.data['platform'].get('token_env', 'IOC_SCALING_TOKEN')
+        token_env = self.config.data['platform'].get('token_env', 'IOC_PROXY_CLI_TOKEN')
         return {'ready': all(c['ok'] for c in checks), 'checks': checks,
                 'mode': 'offline', 'auth': {'source': 'env' if os.environ.get(token_env) else 'not-configured'},
                 'note': 'Local checks only; live endpoint, image, ABI, trust and enforcement qualification are separate.'}

@@ -6,11 +6,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config, document, initialize
-from ioc_scaling.errors import SetupError
-from ioc_scaling.operations import dependency_steps
-from ioc_scaling.state import save, write_private
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config, document, initialize
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.operations import dependency_steps
+from ioc_proxy_cli.state import save, write_private
 
 
 class RetirementTargetsTest(unittest.TestCase):
@@ -45,9 +45,9 @@ class RetirementTargetsTest(unittest.TestCase):
                     if targets is not None:
                         options['workloads'] = targets
                     with self.subTest(component=component, source=source, targets=targets), \
-                         patch('ioc_scaling.operations.execute', side_effect=AssertionError('native command before validation')), \
+                         patch('ioc_proxy_cli.operations.execute', side_effect=AssertionError('native command before validation')), \
                          patch.object(self.setup, '_step') as step, \
-                         patch('ioc_scaling.api.shutil.which', return_value='/mock/tool'):
+                         patch('ioc_proxy_cli.api.shutil.which', return_value='/mock/tool'):
                         for action in ('up', component + '-up'):
                             for dry_run in (True, False):
                                 with self.assertRaisesRegex(SetupError, component + r'\.workloads'):
@@ -78,10 +78,10 @@ class RetirementTargetsTest(unittest.TestCase):
                 with self.subTest(component=component, source=source):
                     options = self.select(component, source)
                     options['workloads'] = ['deployment.apps/engine', 'statefulset/cache']
-                    with patch('ioc_scaling.operations.execute', return_value='{}') as execute, \
-                         patch('ioc_scaling.operations.retire_source', return_value={}), \
-                         patch('ioc_scaling.operations.wait_bindings', return_value={}), \
-                         patch('ioc_scaling.api.associate', return_value={}), \
+                    with patch('ioc_proxy_cli.operations.execute', return_value='{}') as execute, \
+                         patch('ioc_proxy_cli.operations.retire_source', return_value={}), \
+                         patch('ioc_proxy_cli.operations.wait_bindings', return_value={}), \
+                         patch('ioc_proxy_cli.api.associate', return_value={}), \
                          patch.object(self.setup, '_wait_platform'):
                         self.setup.up()
                         receipt = self.config.state / 'installation.json'

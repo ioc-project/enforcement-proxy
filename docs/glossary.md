@@ -7,7 +7,7 @@ Project terminology. Current behavior is defined in the [architecture](architect
 
 The public project name. Its adapters apply CF dispositions and send evidence to CFN;
 its installation controllers configure supported workloads. The generic setup helper is
-packaged as `ioc-scaling` (`ioc_scaling` in Python). Legacy technical identifiers are
+packaged as `ioc-proxy-cli` (`ioc_proxy_cli` in Python). Legacy technical identifiers are
 explained in the [naming convention](README.md#project-naming).
 
 ## A2A

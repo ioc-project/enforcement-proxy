@@ -13,7 +13,7 @@ PRE_RETIREMENT_VALUES = Path(__file__).parent / 'fixtures/pre-shadi-retirement.v
 
 class KubernetesChartTests(unittest.TestCase):
     def test_operator_upgrade_replaces_even_an_unchanged_latest_image(self):
-        charts = (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy')
+        charts = (CHART, ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy')
         for chart in charts:
             with self.subTest(chart=chart):
                 result = subprocess.run(['helm', 'template', 'test', str(chart),
@@ -31,7 +31,7 @@ class KubernetesChartTests(unittest.TestCase):
                 self.assertTrue(template['spec']['containers'][0]['image'].endswith(':latest'))
 
     def test_identity_is_bound_to_installation_in_both_charts(self):
-        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+        for chart in (CHART, ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
             with self.subTest(chart=chart):
                 result = subprocess.run(['helm', 'template', 'test', str(chart), '--namespace', 'catalog',
                                          '-f', str(chart / 'tests/operator-values.yaml'),
@@ -46,7 +46,7 @@ class KubernetesChartTests(unittest.TestCase):
                                  'catalog/installation-a')
 
     def test_operator_image_accepts_tag_and_digest_for_pinned_restore(self):
-        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+        for chart in (CHART, ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
             digest = 'sha256:' + 'a' * 64
             result = subprocess.run(['helm', 'template', 'test', str(chart),
                                      '-f', str(chart / 'tests/operator-values.yaml'),
@@ -156,7 +156,7 @@ class KubernetesChartTests(unittest.TestCase):
                                  for rule in role['rules']))
 
     def test_inherited_retired_defaults_do_not_change_supported_adapter_manifests(self):
-        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+        for chart in (CHART, ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
             for adapter in ('envoy', 'openshell'):
                 with self.subTest(chart=chart, adapter=adapter):
                     command = ['helm', 'template', 'test', str(chart),
@@ -181,7 +181,7 @@ class KubernetesChartTests(unittest.TestCase):
                     self.assertEqual(identity['data']['adapter'], adapter)
 
     def test_removed_adapter_and_runtime_settings_fail_explicitly(self):
-        for chart in (CHART, ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+        for chart in (CHART, ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
             for setting in ('operator.identities.travel-prod-identity.adapter=shadi',
                             'operator.runtime.SHADI_IDENTITY_BINARY=/custom/identity',
                             'operator.runtime.SHADI_HOST_IMAGE=removed:dev',

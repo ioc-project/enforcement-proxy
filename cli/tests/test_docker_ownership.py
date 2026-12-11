@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ioc_scaling.api import PLAN_ACTIONS, Setup
-from ioc_scaling.config import Config, document, initialize
-from ioc_scaling.errors import SetupError
-from ioc_scaling.state import save, write_private
+from ioc_proxy_cli.api import PLAN_ACTIONS, Setup
+from ioc_proxy_cli.config import Config, document, initialize
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.state import save, write_private
 
 
 class DockerOwnershipTest(unittest.TestCase):
@@ -29,7 +29,7 @@ class DockerOwnershipTest(unittest.TestCase):
         self.receipt = self.config.state / 'installation.json'
 
     def own(self):
-        with patch('ioc_scaling.operations.execute', return_value='engine-a\n'):
+        with patch('ioc_proxy_cli.operations.execute', return_value='engine-a\n'):
             self.setup._ownership('up')
 
     def test_receipt_records_actual_engine_and_accepts_aliases_for_that_engine(self):
@@ -38,7 +38,7 @@ class DockerOwnershipTest(unittest.TestCase):
         self.assertEqual(document(self.receipt)['docker_engine_id'], 'engine-a')
         before = self.receipt.read_bytes()
         with patch.dict(os.environ, {'DOCKER_CONTEXT': 'another-alias'}), \
-             patch('ioc_scaling.operations.execute', return_value='engine-a\n') as execute, \
+             patch('ioc_proxy_cli.operations.execute', return_value='engine-a\n') as execute, \
              patch.object(self.setup, '_step') as step:
             self.setup.run('platform-stop')
         self.assertEqual(execute.call_args.args[0], ['docker', 'info', '--format', '{{.ID}}'])
@@ -51,7 +51,7 @@ class DockerOwnershipTest(unittest.TestCase):
         before = self.receipt.read_bytes()
         for selector in ('DOCKER_CONTEXT', 'DOCKER_HOST'):
             with self.subTest(selector=selector), patch.dict(os.environ, {selector: 'other-engine'}), \
-                 patch('ioc_scaling.operations.execute', return_value='engine-b\n') as execute, \
+                 patch('ioc_proxy_cli.operations.execute', return_value='engine-b\n') as execute, \
                  patch.object(self.setup, '_step') as step:
                 with self.assertRaisesRegex(SetupError, 'scope'):
                     self.setup.run('platform-stop')
@@ -63,7 +63,7 @@ class DockerOwnershipTest(unittest.TestCase):
         self.own()
         for action in PLAN_ACTIONS:
             with self.subTest(action=action), \
-                 patch('ioc_scaling.operations.execute', return_value='engine-b\n'), \
+                 patch('ioc_proxy_cli.operations.execute', return_value='engine-b\n'), \
                  patch.object(self.setup, '_step') as step:
                 expected = 'Kubernetes' if action in ('enroll', 'retire', 'apply-platform') else 'scope'
                 with self.assertRaisesRegex(SetupError, expected):
@@ -72,13 +72,13 @@ class DockerOwnershipTest(unittest.TestCase):
 
     def test_invalid_or_unavailable_engine_never_creates_receipt_or_runs_steps(self):
         for output in ('', '\n', '<no value>\n', 'two engine ids\n', 'engine-a\nengine-b\n', '\x00', 'x' * 257):
-            with self.subTest(output=output), patch('ioc_scaling.operations.execute', return_value=output), \
+            with self.subTest(output=output), patch('ioc_proxy_cli.operations.execute', return_value=output), \
                  patch.object(self.setup, '_step') as step:
                 with self.assertRaisesRegex(SetupError, 'engine identity'):
                     self.setup.run('platform-up')
                 step.assert_not_called()
                 self.assertFalse(self.receipt.exists())
-        with patch('ioc_scaling.operations.execute', side_effect=SetupError('Docker unavailable', 'native_command')), \
+        with patch('ioc_proxy_cli.operations.execute', side_effect=SetupError('Docker unavailable', 'native_command')), \
              patch.object(self.setup, '_step') as step:
             with self.assertRaisesRegex(SetupError, 'unavailable'):
                 self.setup.run('platform-up')
@@ -92,7 +92,7 @@ class DockerOwnershipTest(unittest.TestCase):
         save(self.receipt, legacy)
         before = self.receipt.read_bytes()
         for action in ('up', 'down', 'platform-up', 'platform-stop', 'ce-up'):
-            with self.subTest(action=action), patch('ioc_scaling.operations.execute') as execute, \
+            with self.subTest(action=action), patch('ioc_proxy_cli.operations.execute') as execute, \
                  patch.object(self.setup, '_step') as step:
                 with self.assertRaisesRegex(SetupError, 'legacy.*engine identity'):
                     self.setup.run(action)
@@ -103,7 +103,7 @@ class DockerOwnershipTest(unittest.TestCase):
     def test_previews_and_doctor_never_query_docker_or_write_state(self):
         with patch('subprocess.run', side_effect=AssertionError('native command in preview')), \
              patch('urllib.request.OpenerDirector.open', side_effect=AssertionError('network in preview')), \
-             patch('ioc_scaling.api.shutil.which', return_value='/mock/tool'):
+             patch('ioc_proxy_cli.api.shutil.which', return_value='/mock/tool'):
             for action in PLAN_ACTIONS:
                 if action in ('enroll', 'retire', 'apply-platform'):
                     with self.assertRaisesRegex(SetupError, 'Kubernetes'):

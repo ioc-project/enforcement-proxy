@@ -61,11 +61,11 @@ Install the setup package in the Python environment used by the demo:
 python3 -m pip install -e ./cli
 ```
 
-The launcher invokes the installed `ioc-scaling` CLI for platform startup,
+The launcher invokes the installed `ioc-proxy-cli` CLI for platform startup,
 workspace binding, registration, CE lifecycle and native proxy enrollment. Missing
 packages fail before mutation. Application images, authenticated OpenShell gateways
 and scenario verification remain demo-owned. Generated configurations and receipts
-live under `.local/ioc-scaling`; existing owner `.env` and `.local/runtime` controller
+live under `.local/ioc-proxy-cli`; existing owner `.env` and `.local/runtime` controller
 state remain authoritative and retain their native enrollment identity.
 
 ```sh
@@ -85,7 +85,7 @@ registers two agents and one MCP server in a new MAS; and associates the real
 `.local/automatic/identities.json`. The receipt prevents duplicate creation on
 rerun; an ambiguous creation requires `recover_mas_id=<exact-owned-id>`.
 Runtime reconciliation never resolves identities by names or URLs.
-New CLI registration receipts live at `.local/ioc-scaling/management/registration.json`.
+New CLI registration receipts live at `.local/ioc-proxy-cli/management/registration.json`.
 Completed legacy `provisioning-receipt.json` files are verified before attaching
 their unchanged identities. An incomplete legacy operation must first be recovered
 with the original `bootstrap/provision.py` command and its exact recorded MAS ID;

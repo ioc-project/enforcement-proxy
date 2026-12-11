@@ -68,9 +68,18 @@ class Config:
         value = Path(text(value, 'file path')).expanduser()
         return (self.root / value).resolve() if not value.is_absolute() else value.resolve()
 
+    def _check_legacy_state(self):
+        if 'state_directory' in self.data:
+            return
+        previous = self.root / '.ioc-scaling' / self.data['name']
+        if previous.exists() or previous.is_symlink():
+            raise SetupError('Previous CLI state exists for this installation. Set state_directory explicitly '
+                             'after verifying ownership before retrying.', 'legacy_cli_state')
+
     @property
     def state(self):
-        return self.resolve(self.data.get('state_directory', '.ioc-scaling/' + self.data['name']))
+        self._check_legacy_state()
+        return self.resolve(self.data.get('state_directory', '.ioc-proxy-cli/' + self.data['name']))
 
     @property
     def identity_path(self):
@@ -86,6 +95,7 @@ class Config:
             raise SetupError('select adapter envoy|openshell and infra docker-compose|kubernetes')
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,39}', value.get('name', '')):
             raise SetupError('name must contain 1–40 lowercase letters, digits or hyphens and start with a letter')
+        self._check_legacy_state()
         for section, allowed in (
             ('platform', ('external', 'managed')), ('mas', ('existing', 'register')),
             ('ce', ('none', 'existing', 'managed', 'custom')),

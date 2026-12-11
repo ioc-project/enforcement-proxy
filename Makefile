@@ -260,7 +260,7 @@ cli-install:
 cli-test:
 	cd cli && PYTHONPATH=src "$(CLI_PYTHON)" -m unittest discover -s tests -v
 cli-check: cli-test
-	"$(CLI_PYTHON)" -m compileall -q cli/src/ioc_scaling
+	"$(CLI_PYTHON)" -m compileall -q cli/src/ioc_proxy_cli
 	git diff --check
 cli-build:
 	cd cli && "$(CLI_PYTHON)" -m build

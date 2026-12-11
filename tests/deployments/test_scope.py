@@ -27,7 +27,7 @@ CE_ENDPOINT_CASES = (
 class ScopeDeploymentTest(unittest.TestCase):
     def test_all_platform_charts_disable_scope_and_legacy_reload(self):
         for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
-                      'cli/src/ioc_scaling/assets/platform/helm'):
+                      'cli/src/ioc_proxy_cli/assets/platform/helm'):
             with self.subTest(chart=chart):
                 result = subprocess.run(
                     ['helm', 'template', 'scope-test', str(ROOT / chart),
@@ -93,7 +93,7 @@ class ScopeDeploymentTest(unittest.TestCase):
 class ScopeCF139ContractTest(unittest.TestCase):
     def test_retired_cache_settings_cannot_reenable_redis(self):
         for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
-                      'cli/src/ioc_scaling/assets/platform/helm'):
+                      'cli/src/ioc_proxy_cli/assets/platform/helm'):
             with self.subTest(chart=chart):
                 rendered = subprocess.check_output([
                     'helm', 'template', 'upgrade', str(ROOT / chart),
@@ -135,7 +135,7 @@ class ScopeCF139ContractTest(unittest.TestCase):
 
     def test_platform_charts_run_only_norm_and_export_events(self):
         for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
-                      'cli/src/ioc_scaling/assets/platform/helm'):
+                      'cli/src/ioc_proxy_cli/assets/platform/helm'):
             with self.subTest(chart=chart):
                 result = subprocess.run(['helm', 'template', 'scope-test', str(ROOT / chart)],
                                         capture_output=True, text=True, check=True)

@@ -47,7 +47,7 @@ def generate():
                           r'](https://github.com/ioc-project/enforcement-proxy/blob/main/\1)', body)
             chunks.append(('## ' if chunks else '# ') + title + '\n' + body)
         write(f'guide/{slug}.md', '\n'.join(chunks))
-    from ioc_scaling.cli import parser
+    from ioc_proxy_cli.cli import parser
     cli = parser()
     commands = next(action for action in cli._actions if hasattr(action, 'choices') and isinstance(action.choices, dict))
     page = '# CLI reference\n\nGenerated from the command parser in this revision. Supply native MAS deployment and identity inputs; see the guides for prerequisites.\n\n```text\n' + cli.format_help() + '```\n'

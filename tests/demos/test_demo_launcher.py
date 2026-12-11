@@ -132,7 +132,7 @@ class DemoCLIError(RuntimeError):
     code = 'native_command'
 def require_installed():
     if os.getenv('TEST_CLI_MISSING'):
-        raise DemoCLIError('Install the ioc-scaling package before running the demo')
+        raise DemoCLIError('Install the ioc-proxy-cli package before running the demo')
 @contextmanager
 def operation_lock(directory):
     directory = Path(directory)
@@ -147,9 +147,9 @@ def write_private(path, value):
 def invoke(config_path, action, **options):
     config = json.loads(Path(config_path).read_text())
     if action not in ('proxy-up', 'proxy-down', 'status', 'logs'):
-        from ioc_scaling.api import Setup
-        from ioc_scaling.config import Config, document
-        from ioc_scaling import operations
+        from ioc_proxy_cli.api import Setup
+        from ioc_proxy_cli.config import Config, document
+        from ioc_proxy_cli import operations
         operations.docker_engine_id = lambda config: 'fixture-engine'
         Setup._wait_platform = lambda self: None
         if action == 'associate-ce' and document(config['mas']['identity_file'])['mas_id'] != 'fresh-mas-id':
@@ -320,7 +320,7 @@ def invoke(config_path, action, **options):
         original = self.owner.read_bytes()
         result = self.run_demo('up', TEST_CLI_MISSING='1')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('Install the ioc-scaling', result.stderr)
+        self.assertIn('Install the ioc-proxy-cli', result.stderr)
         self.assertEqual(self.owner.read_bytes(), original)
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.runtime_calls(), [])

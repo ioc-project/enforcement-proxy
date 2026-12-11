@@ -59,7 +59,7 @@ observations have separate evidence semantics; they do not prove receiver execut
 Use `make dev action=up|doctor|config|build|status|logs|down` with `RUNTIME_ENV`
 selecting the protected installation env. That file owns `RUNTIME_ADAPTER=envoy|openshell`,
 `RUNTIME_IDENTITY_FILE` and `RUNTIME_IMAGES`; this native launcher has no parallel adapter/image
-selectors. The generic `ioc-scaling init` command separately records its selections
+selectors. The generic `ioc-proxy-cli init` command separately records its selections
 in installation YAML and supplies the native inputs. The owner supplies one canonical identity YAML and existing native
 Compose context (`COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_ENV_FILES`).
 The backend compiles and continuously reloads private setup; no owner setup JSON,

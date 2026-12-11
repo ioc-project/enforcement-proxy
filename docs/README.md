@@ -15,14 +15,15 @@ application telemetry and configured Istio correlation do not restore a proxy pu
 The [setup CLI documentation](../cli/README.md) is maintained with the Python package
 under `cli/`; its generic MAS guides and parser reference are built locally with
 `make cli-docs`. The CLI uses bundled resources and published images; it has no
-built-in application integrations. Package/site publication remains deferred.
+built-in application integrations. The package release process is documented
+with the CI workflows. [CLI publication](../.github/actions/ci/README.md)
 
 ## Project naming
 
 The public project name is **IoC Enforcement Proxy**. Use it in titles, introductory
 prose and published documentation. The repository is
 [`ioc-project/enforcement-proxy`](https://github.com/ioc-project/enforcement-proxy).
-The setup package/command remains `ioc-scaling`, with Python module `ioc_scaling`.
+The setup package and command are `ioc-proxy-cli`, with Python module `ioc_proxy_cli`.
 Published proxy images use `ghcr.io/ioc-project/ioc-<component>`; the
 [image catalogue and migration guide](../deployments/images.md) owns their names.
 Existing Go module paths, Helm identifiers and Beads IDs remain technical interfaces;

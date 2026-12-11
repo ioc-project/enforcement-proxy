@@ -6,8 +6,8 @@ import unittest
 from urllib.error import HTTPError
 from unittest.mock import patch
 
-from ioc_scaling.errors import SetupError
-from ioc_scaling.management import Management
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.management import Management
 
 
 class ManagementDiagnosticsTest(unittest.TestCase):

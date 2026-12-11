@@ -5,14 +5,14 @@ from pathlib import Path
 import tempfile
 import unittest
 import yaml
-from ioc_scaling.cli import main
-from ioc_scaling.config import Config
-from ioc_scaling.api import Setup
+from ioc_proxy_cli.cli import main
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.api import Setup
 
 
 class ApplicationProfileTest(unittest.TestCase):
     def test_an_unrelated_application_needs_no_setup_scripts(self):
-        from ioc_scaling.application_profile import initialize_application
+        from ioc_proxy_cli.application_profile import initialize_application
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             (root / 'compose.yaml').write_text('services:\n  planner:\n    image: example/planner:1\n')

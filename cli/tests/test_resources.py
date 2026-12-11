@@ -12,9 +12,9 @@ import unittest
 
 import yaml
 
-from ioc_scaling.config import Config
-from ioc_scaling.operations import proxy_values, prepare_ce
-from ioc_scaling.resources import ASSETS, CHART, materialize_platform, verify
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.operations import proxy_values, prepare_ce
+from ioc_proxy_cli.resources import ASSETS, CHART, materialize_platform, verify
 
 
 class ResourceTest(unittest.TestCase):

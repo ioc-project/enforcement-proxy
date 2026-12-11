@@ -44,6 +44,8 @@ deployments/local/minikube/.certs/
 /cli/dist/
 /cli/site/
 /cli/.cache/
+.ioc-proxy-cli/
+/cli/src/ioc_proxy_cli/_version.py
 .ioc-scaling/
 /cli/.superpowers/
 *.inputs/

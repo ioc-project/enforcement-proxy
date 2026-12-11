@@ -4,8 +4,8 @@
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config
 
 
 class BeforeEnrollmentStatusTest(unittest.TestCase):
@@ -14,7 +14,7 @@ class BeforeEnrollmentStatusTest(unittest.TestCase):
             'adapter': 'envoy', 'infra': 'kubernetes', 'platform': {'mode': 'external'},
             'mas': {'mode': 'existing'}, 'ce': {'mode': 'none'}, 'proxy': {},
             'kubernetes': {'context': 'selected', 'namespace': 'apps'}}))
-        with patch('ioc_scaling.operations.execute', return_value='') as execute:
+        with patch('ioc_proxy_cli.operations.execute', return_value='') as execute:
             result = setup.status()
         self.assertEqual(result, {'name': 'demo', 'phase': 'NotEnrolled', 'bindings': []})
         self.assertEqual(execute.call_count, 1)

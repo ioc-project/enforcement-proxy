@@ -94,7 +94,7 @@ def prepare(config):
     values['credentialsSecret'] = release + '-credentials'
     values['credentialsDigest'] = hashlib.sha256(json.dumps(credentials, sort_keys=True).encode()).hexdigest()
     labels = {'app.kubernetes.io/instance': release, 'app.kubernetes.io/part-of': 'ioc-platform',
-              'app.kubernetes.io/managed-by': 'ioc-scaling'}
+              'app.kubernetes.io/managed-by': 'ioc-proxy-cli'}
     secret = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': values['credentialsSecret'],
               'namespace': namespace(config), 'labels': labels}, 'type': 'Opaque', 'stringData': credentials}
     write_private(config.state / 'platform-values.yaml', yaml.safe_dump(values, sort_keys=False))

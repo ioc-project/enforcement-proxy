@@ -4,9 +4,9 @@
 from pathlib import Path
 import unittest
 
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
-from ioc_scaling.management import Management, _identity
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.management import Management, _identity
 
 
 class ManagementOriginTest(unittest.TestCase):

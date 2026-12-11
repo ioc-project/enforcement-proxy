@@ -271,7 +271,7 @@ class PlatformTest(unittest.TestCase):
         automatic.mkdir(parents=True)
         identity = automatic / 'identities.json'
         identity.write_text(json.dumps(self.ids))
-        receipt = self.demo / '.local/ioc-scaling/management/registration.json'
+        receipt = self.demo / '.local/ioc-proxy-cli/management/registration.json'
         receipt.parent.mkdir(parents=True)
         receipt.write_text(json.dumps({'state': 'complete', 'identity': self.ids}))
         self.values['RUNTIME_IDENTITY_FILE'] = str(identity)

@@ -38,7 +38,7 @@ class PublishedImageCatalogueTest(unittest.TestCase):
 
         # Execute both the source and installed CLI resolvers, rather than only
         # checking their text. Explicit overrides have separate coverage below.
-        for helper in (HELPER, ROOT / 'cli/src/ioc_scaling/assets/proxy/scripts/lib/enforcement-images.sh'):
+        for helper in (HELPER, ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/scripts/lib/enforcement-images.sh'):
             with self.subTest(helper=helper):
                 script = '''set -euo pipefail
 source "$1"
@@ -57,7 +57,7 @@ for key in "$@"; do printf '%s=%s\\n' "$key" "${!key}"; done
                                  {key: value + ':latest' for key, value in published.items()})
 
         for chart in (ROOT / 'deployments/helm/ioc-enforcement-proxy',
-                      ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
+                      ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy'):
             with self.subTest(chart=chart):
                 values = yaml.safe_load((chart / 'values.yaml').read_text())
                 self.assertEqual(values['images']['envoy']['repository'], 'envoyproxy/envoy')

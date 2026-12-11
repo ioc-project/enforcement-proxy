@@ -60,7 +60,7 @@ evidence must be queryable by CF/CE before evaluation; see the
 
 ## Proxy configuration
 
-Run `ioc-scaling --config setup.yaml init`, then fill these owner inputs:
+Run `ioc-proxy-cli --config setup.yaml init`, then fill these owner inputs:
 
 | File | Configure |
 |---|---|
@@ -106,9 +106,9 @@ the authenticated request binding. See the [Docker gateway requirements](https:/
 ## Start and check
 
 ```sh
-ioc-scaling --config setup.yaml doctor
-ioc-scaling --config setup.yaml plan
-ioc-scaling --config setup.yaml up
+ioc-proxy-cli --config setup.yaml doctor
+ioc-proxy-cli --config setup.yaml plan
+ioc-proxy-cli --config setup.yaml up
 ```
 
 Send an allowed request and a CE-denied request. Check the destination executed only

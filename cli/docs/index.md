@@ -25,16 +25,16 @@ Keep your native application files, workload mappings and credentials ready.
 === "Interactive setup"
 
     ```sh
-    ioc-scaling init
-    ioc-scaling doctor
-    ioc-scaling plan
-    ioc-scaling up
+    ioc-proxy-cli init
+    ioc-proxy-cli doctor
+    ioc-proxy-cli plan
+    ioc-proxy-cli up
     ```
 
 === "Compose inputs"
 
     ```sh
-    ioc-scaling init --non-interactive \
+    ioc-proxy-cli init --non-interactive \
       --name travel --adapter envoy --infra docker-compose \
       --platform external --platform-env platform.env \
       --mas existing --identity-file identities.yaml \
@@ -44,7 +44,7 @@ Keep your native application files, workload mappings and credentials ready.
 === "Kubernetes inputs"
 
     ```sh
-    ioc-scaling init --non-interactive \
+    ioc-proxy-cli init --non-interactive \
       --name travel --adapter envoy --infra kubernetes \
       --platform external --mas existing --identity-file identities.yaml \
       --values-file proxy-values.yaml

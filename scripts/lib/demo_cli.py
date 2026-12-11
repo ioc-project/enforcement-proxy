@@ -16,21 +16,21 @@ import tempfile
 class DemoCLIError(RuntimeError):
     def __init__(self, code, message):
         self.code = code
-        super().__init__(f'ioc-scaling [{code}]: {message}')
+        super().__init__(f'ioc-proxy-cli [{code}]: {message}')
 
 
 def require_installed():
     try:
-        version = metadata.version('ioc-scaling')
+        version = metadata.version('ioc-proxy-cli')
     except metadata.PackageNotFoundError:
         raise DemoCLIError('cli_not_installed',
-            'Install the ioc-scaling package in this Python environment before running the demo '
+            'Install the ioc-proxy-cli package in this Python environment before running the demo '
             '(development: python -m pip install -e ./cli).') from None
     # Check the same isolated interpreter used for invocation. A source tree on
     # PYTHONPATH must not qualify an older package actually installed in the venv.
     try:
         probe = subprocess.run([sys.executable, '-I', '-c',
-            'import ioc_scaling; print(getattr(ioc_scaling, "LIFECYCLE_CONTRACT_VERSION", 0))'],
+            'import ioc_proxy_cli; print(getattr(ioc_proxy_cli, "LIFECYCLE_CONTRACT_VERSION", 0))'],
             text=True, capture_output=True, timeout=15)
     except (OSError, subprocess.SubprocessError):
         raise DemoCLIError('cli_incompatible', 'Could not verify the installed CLI in this Python environment.') from None
@@ -63,7 +63,7 @@ def invoke(config_path, action, *, options=(), environment=None):
     env = dict(os.environ if environment is None else environment)
     # An installed editable package is supported; PYTHONPATH source fallbacks are not.
     env.pop('PYTHONPATH', None)
-    argv = [sys.executable, '-I', '-m', 'ioc_scaling', '--json', '--non-interactive',
+    argv = [sys.executable, '-I', '-m', 'ioc_proxy_cli', '--json', '--non-interactive',
             '--config', str(Path(config_path).resolve()), action, *map(str, options)]
     result = subprocess.run(argv, text=True, capture_output=True, env=env)
     try:

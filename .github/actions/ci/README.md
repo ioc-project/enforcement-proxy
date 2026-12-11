@@ -89,18 +89,33 @@ it does not rebuild, consume another run's artifacts or fall back to cached imag
 
 ## CLI publication to PyPI
 
-Create the `pypi` environment in GitHub and restrict deployments to `main`. Once
-the PyPI organization owns `ioc-scaling`, add a GitHub Trusted Publisher on the
-project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
+The GitHub `pypi` environment restricts deployments to `main`. Before the first
+release under `ioc-proxy-cli`, register a pending Trusted Publisher for this
+project name. An organization that owns the project can manage its publisher
+from the project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 
 | PyPI field | Value |
 | --- | --- |
+| PyPI project name | `ioc-proxy-cli` |
 | GitHub owner | `ioc-project` |
 | Repository name | `enforcement-proxy` |
 | Workflow name | `publish-cli.yml` |
 | Environment name | `pypi` |
 
-Run **Publish IoC Scaling CLI to PyPI** on `main` with the intended package
-version. With `publish` disabled, the run builds and tests the wheel and sdist
-and saves them as a GitHub Actions artifact. Enable `publish` to send both
-validated distributions from that run to PyPI through OIDC. [Workflow](../../workflows/publish-cli.yml)
+Run **Publish ioc-proxy-cli to PyPI** on `main`. The first release uses
+the bootstrap version in `cli/pyproject.toml`. For subsequent releases, Python
+Semantic Release reads Conventional Commits that change package files and derives
+the next version from `ioc-proxy-cli-v*` tags. The workflow builds the wheel and
+sdist with that version. Builds from the tagged source derive the same version
+from Git.
+
+With `publish` disabled, the workflow builds and tests the distributions and
+saves them as a GitHub Actions artifact. The optional `version` input asserts
+the version you expect. If there is no releasable change, the workflow skips the
+build and publication. With `publish` enabled, the workflow uploads via OIDC
+and tags the source commit once both files are present. Before uploading, it
+checks PyPI for newer releases and verifies the SHA-256 of any file already
+present for the selected version. After an upload or tagging failure, use
+**Re-run failed jobs** on the same run to reuse the original distributions.
+An upload retry sends only the missing files.
+[Workflow](../../workflows/publish-cli.yml)

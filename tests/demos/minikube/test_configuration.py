@@ -621,7 +621,7 @@ class PlatformTest(unittest.TestCase):
             env = dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH'],
                        PGHOST='ioc-scale-db', PGUSER='demo')
             for chart in (DEMO / 'helm', ROOT / 'demos/mini-kube/example-mas/helm',
-                          ROOT / 'cli/src/ioc_scaling/assets/platform/helm'):
+                          ROOT / 'cli/src/ioc_proxy_cli/assets/platform/helm'):
                 for existing_store in (False, True):
                     with self.subTest(chart=chart, existing_store=existing_store):
                         state = Path(tempfile.mkdtemp(dir=root))

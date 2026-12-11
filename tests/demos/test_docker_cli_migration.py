@@ -149,7 +149,7 @@ class DockerCLIMigrationTest(unittest.TestCase):
 
     def test_ce_missing_local_inputs_stop_before_cli_or_receipt_changes(self):
         self.ce_inputs()
-        receipt = self.root / 'ioc-scaling/management/registration.json'
+        receipt = self.root / 'ioc-proxy-cli/management/registration.json'
         receipt.parent.mkdir(parents=True)
         receipt.write_text('{"state":"complete"}')
         before = receipt.read_bytes()

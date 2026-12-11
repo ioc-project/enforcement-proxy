@@ -38,7 +38,7 @@ class Management:
     @classmethod
     def for_config(cls, config):
         platform = config.data['platform']
-        client = cls(platform.get('management_url'), token=os.environ.get(platform.get('token_env', 'IOC_SCALING_TOKEN')))
+        client = cls(platform.get('management_url'), token=os.environ.get(platform.get('token_env', 'IOC_PROXY_CLI_TOKEN')))
         if platform.get('management_origin'):
             origin = text(platform['management_origin'], 'platform.management_origin')
             kube = config.data.get('kubernetes', {})
@@ -158,6 +158,7 @@ def _identity(manifest, ids, mas_id):
 def register(config, client=None, recover_id=None):
     if config.data['mas']['mode'] != 'register':
         raise SetupError('register requires mas.mode=register')
+    state = config.state
     manifest = registration_manifest(config)
     # Validate the local mappings before the first remote write.
     validate_identity(config, _identity(manifest, {m['key']: str(uuid.uuid4()) for g in ('agents', 'mcp_servers', 'providers') for m in manifest.get(g, [])}, 'pending'))
@@ -166,8 +167,8 @@ def register(config, client=None, recover_id=None):
     collection = '/api/workspaces/' + quote(workspace_id, safe='') + '/multi-agentic-systems'
     fingerprint = hashlib.sha256(json.dumps({'manifest': manifest, 'origin': client.origin,
         'workspace': workspace_id, 'infra': config.data['infra']}, sort_keys=True).encode()).hexdigest()
-    with locked(config.state):
-        path = config.state / 'registration.json'
+    with locked(state):
+        path = state / 'registration.json'
         receipt = document(path) if path.exists() else None
         fresh = receipt is None
         if receipt and receipt.get('fingerprint') != fingerprint:
@@ -234,7 +235,7 @@ def register(config, client=None, recover_id=None):
             encoded = (json.dumps(identity, indent=2) + '\n' if config.identity_path.suffix.lower() == '.json'
                        else yaml.safe_dump(identity, sort_keys=False))
             write_private(config.identity_path, encoded, replace=False)
-        write_private(config.state / 'mas-id', identity['mas_id'] + '\n')
+        write_private(state / 'mas-id', identity['mas_id'] + '\n')
         receipt.update(state='complete', identity=identity)
         save(path, receipt)
         return identity

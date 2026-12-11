@@ -14,10 +14,10 @@ from unittest.mock import patch
 
 import yaml
 
-from ioc_scaling.config import Config, Loader
-from ioc_scaling.errors import SetupError
-from ioc_scaling.operations import dependency_steps
-from ioc_scaling import resources
+from ioc_proxy_cli.config import Config, Loader
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.operations import dependency_steps
+from ioc_proxy_cli import resources
 
 
 class PlatformTest(unittest.TestCase):
@@ -55,7 +55,7 @@ class PlatformTest(unittest.TestCase):
         self.assertFalse(any('platform-secret.yaml' in str(argv) for argv in commands))
 
     def test_scope_release_selectors_and_full_reference_precedence(self):
-        from ioc_scaling.platform import prepare
+        from ioc_proxy_cli.platform import prepare
         with (self.root / 'platform.env').open('a') as env:
             env.write('SCOPE_REGISTRY=registry.example/scope\nSCOPE_API_IMG_TAG=api-release\n'
                       'SCOPE_EVENT_EXPORTER_IMG_TAG=events-release\nSCOPE_IMG_TAG=norm-release\n')
@@ -73,7 +73,7 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(set(values['platform']['workerEnvironment']), {'norm'})
 
     def _live_secret(self):
-        from ioc_scaling.platform import prepare
+        from ioc_proxy_cli.platform import prepare
         prepare(self.config)
         desired = yaml.safe_load((self.config.state / 'platform-secret.yaml').read_text())
         live = copy.deepcopy(desired)
@@ -82,14 +82,14 @@ class PlatformTest(unittest.TestCase):
         return live
 
     def test_existing_platform_credentials_are_retained(self):
-        from ioc_scaling.platform import ensure_credentials
+        from ioc_proxy_cli.platform import ensure_credentials
         live = self._live_secret()
-        with patch('ioc_scaling.operations.execute', return_value=json.dumps(live)) as execute:
+        with patch('ioc_proxy_cli.operations.execute', return_value=json.dumps(live)) as execute:
             ensure_credentials(self.config)
         self.assertEqual(execute.call_count, 1)
 
     def test_foreign_or_changed_credentials_are_never_overwritten(self):
-        from ioc_scaling.platform import ensure_credentials
+        from ioc_proxy_cli.platform import ensure_credentials
         original = self._live_secret()
         for change in ('password', 'owner'):
             live = copy.deepcopy(original)
@@ -97,19 +97,19 @@ class PlatformTest(unittest.TestCase):
                 live['data']['db-password'] = base64.b64encode(b'other-installation-password').decode()
             else:
                 live['metadata']['labels']['app.kubernetes.io/instance'] = 'another-release'
-            with self.subTest(change=change), patch('ioc_scaling.operations.execute', return_value=json.dumps(live)) as execute:
+            with self.subTest(change=change), patch('ioc_proxy_cli.operations.execute', return_value=json.dumps(live)) as execute:
                 with self.assertRaisesRegex(SetupError, 'credentials.*match|scope'):
                     ensure_credentials(self.config)
                 self.assertEqual(execute.call_count, 1)
 
     def test_mutable_platform_options_use_resource_version_when_replaced(self):
-        from ioc_scaling.platform import ensure_credentials
+        from ioc_proxy_cli.platform import ensure_credentials
         live = self._live_secret()
         desired_path = self.config.state / 'platform-secret.yaml'
         desired = yaml.safe_load(desired_path.read_text())
         desired['stringData']['OPENAI_API_KEY'] = 'rotated-provider-key'
         desired_path.write_text(yaml.safe_dump(desired))
-        with patch('ioc_scaling.operations.execute', side_effect=[json.dumps(live), '']) as execute:
+        with patch('ioc_proxy_cli.operations.execute', side_effect=[json.dumps(live), '']) as execute:
             ensure_credentials(self.config)
         argv = list(map(str, execute.call_args.args[0]))
         self.assertIn('replace', argv)
@@ -123,13 +123,13 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(update_path.stat().st_mode & 0o777, 0o600)
 
     def test_missing_credentials_are_created_atomically_and_races_rechecked(self):
-        from ioc_scaling.platform import ensure_credentials
+        from ioc_proxy_cli.platform import ensure_credentials
         live = self._live_secret()
-        with patch('ioc_scaling.operations.execute', side_effect=['', 'created']) as execute:
+        with patch('ioc_proxy_cli.operations.execute', side_effect=['', 'created']) as execute:
             ensure_credentials(self.config)
         self.assertIn('create', execute.call_args.args[0])
         live['data']['db-password'] = base64.b64encode(b'racing-installation').decode()
-        with patch('ioc_scaling.operations.execute', side_effect=['', SetupError('AlreadyExists'), json.dumps(live)]) as execute:
+        with patch('ioc_proxy_cli.operations.execute', side_effect=['', SetupError('AlreadyExists'), json.dumps(live)]) as execute:
             with self.assertRaisesRegex(SetupError, 'credentials.*match'):
                 ensure_credentials(self.config)
         self.assertEqual(execute.call_count, 3)
@@ -138,7 +138,7 @@ class PlatformTest(unittest.TestCase):
     def test_scope_database_override_only_reaches_scope(self):
         with (self.root / 'platform.env').open('a') as f:
             f.write('SCOPE_POSTGRES_DB=external_store\n')
-        from ioc_scaling.platform import prepare
+        from ioc_proxy_cli.platform import prepare
         prepare(self.config)
         output = subprocess.check_output(
             ['helm', 'template', 'travel', str(resources.PLATFORM_CHART), '-f',
@@ -165,7 +165,7 @@ class PlatformTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('docker'), 'Docker CLI is not installed')
     def test_compose_internal_connections_ignore_published_host_port(self):
-        from ioc_scaling.resources import materialize_platform
+        from ioc_proxy_cli.resources import materialize_platform
         docker = shutil.which('docker')
         version = subprocess.run([docker, 'compose', 'version'], text=True, capture_output=True)
         if version.returncode:
@@ -238,7 +238,7 @@ class PlatformTest(unittest.TestCase):
             dependency_steps(self.config, 'platform')
 
     def test_preparation_preserves_credentials_outside_helm_values(self):
-        from ioc_scaling.platform import prepare
+        from ioc_proxy_cli.platform import prepare
         with (self.root / 'platform.env').open('a') as env:
             env.write('SCOPE_ANALYTICS_API_IMAGE=registry.example/scope/analytics:v1\n')
         prepare(self.config)

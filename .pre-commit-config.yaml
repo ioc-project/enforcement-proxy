@@ -19,7 +19,7 @@ repos:
         exclude: &license_exclusions |
           (?x)^(
             # Check the bundled Compose recipe and its shell scripts.
-            cli/src/ioc_scaling/assets/(?!platform/(?:docker-compose\.yml|scripts/[^/]+\.sh)$)|
+            cli/src/ioc_proxy_cli/assets/(?!platform/(?:docker-compose\.yml|scripts/[^/]+\.sh)$)|
             cli/tests/fixtures/|                  # immutable upstream snapshots
             cli/docs/|cli/overrides/|              # imported documentation/theme notices
             backend/third_party/|                 # vendored upstream sources keep their notice

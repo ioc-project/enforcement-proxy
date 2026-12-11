@@ -44,13 +44,13 @@ Install a built wheel instead for package qualification. The launcher invokes
 that installed package without a source-import fallback.
 
 Workspace binding, canonical registration, CE association, proxy enrollment,
-status and retirement use `ioc-scaling`. The CLI applies the demo-owned shared
+status and retirement use `ioc-proxy-cli`. The CLI applies the demo-owned shared
 CF/SCOPE/CE and application Helm release without changing its names or persistent
 data. Native image preparation, initialization waits, application activation and
 scenario verification remain demo-owned. Enrollment leaves activation pending until
 the demo verifies prepared
 templates (or admitted OpenShell sandboxes), activates its application, and checks
-current grants. CLI receipts are scoped to `.local/ioc-scaling/<profile>/`.
+current grants. CLI receipts are scoped to `.local/ioc-proxy-cli/<profile>/`.
 
 `register-ce` requires an existing canonical identity. It prepares that identity's
 CE policy and MAS file through scoped CLI updates, checks the existing Helm
@@ -102,7 +102,7 @@ remain neutral repository components.
 `bootstrap=yes` explicitly creates one MAS, two agents and a separate MCP server,
 verifies the stored IDs, and saves canonical inputs under
 `.local/provisioning/<profile>`. Its durable CLI ownership receipt lives in
-`.local/ioc-scaling/<profile>/management-state/registration.json`. It associates the actual demo CE,
+`.local/ioc-proxy-cli/<profile>/management-state/registration.json`. It associates the actual demo CE,
 which allows the two intended edges and blocks credential-bearing delegation from
 real Observe A2A evidence. An ambiguous creation requires
 `recover_mas_id=<exact-owned-id>`; retries never select a MAS by name.
