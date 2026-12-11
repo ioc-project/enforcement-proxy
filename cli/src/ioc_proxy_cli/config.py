@@ -71,7 +71,7 @@ class Config:
     def _check_legacy_state(self):
         if 'state_directory' in self.data:
             return
-        previous = self.root / '.ioc-proxy-cli' / self.data['name']
+        previous = self.root / '.ioc-scaling' / self.data['name']
         if previous.exists() or previous.is_symlink():
             raise SetupError('Previous CLI state exists for this installation. Set state_directory explicitly '
                              'after verifying ownership before retrying.', 'legacy_cli_state')
