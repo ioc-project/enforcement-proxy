@@ -210,8 +210,19 @@ integration. The command never certifies live enforcement.
 
 OpenShell Docker checks unsupported service/network/privilege settings, required
 healthy sandbox dependencies, consistent replica counts (1–64; MCP exactly one),
-plain-HTTP local A2A/MCP routes and a shared MCP control/call endpoint. Inherited
-image probes and CMD-SHELL resolution still require image qualification. Empty
+fixed IPv4 TCP publications, plain-HTTP local A2A/MCP routes and a shared MCP
+control/call endpoint. OpenShell environment values must fit 8192 bytes without
+NUL, CR or LF. Inherited image probes and CMD-SHELL resolution still require image
+qualification. A2A peer maps require unique keys.
+
+Kubernetes adapters select Deployments in the configured namespace. Envoy requires
+visible application HTTP URLs; HTTPS model upstreams need matching
+`ioc.cisco.com/provider-tls-origination` Pod annotations with an inspected HTTP
+application endpoint. OpenShell additionally checks stateless single-container
+Linux settings, digest images, explicit commands and exec readiness probes.
+Its explicit environment values expand `$(VAR)` in declaration order; references
+requiring cluster dependencies remain unknown. The Envoy planner requires literal
+connection settings. Empty
 documents in rendered Helm YAML are accepted; a supplied snapshot with no selected
 workloads is a blocker, rather than an uninspected installation.
 

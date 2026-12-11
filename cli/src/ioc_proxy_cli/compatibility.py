@@ -3,6 +3,7 @@
 
 """Read-only MAS integration checks. Never infer instrumentation or live trust."""
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -21,6 +22,40 @@ def _mapping(value):
     if not isinstance(value, dict):
         raise SetupError('rendered workload fields must be native mappings', 'compatibility_input')
     return value
+
+
+def _kubernetes_environment(entries):
+    """Expand explicit values once, in declaration order, without reading dependencies."""
+    values = {}
+    for entry in entries:
+        value = None if entry.get('valueFrom') else entry.get('value', '')
+        if isinstance(value, str):
+            unresolved = False
+
+            def expand(match):
+                nonlocal unresolved
+                if match.group() == '$$':
+                    return '$'
+                resolved = values.get(match.group(1))
+                if not isinstance(resolved, str):
+                    unresolved = True
+                    return ''
+                return resolved
+
+            value = re.sub(r'\$\$|\$\(([^)]*)\)', expand, value)
+            if unresolved:
+                value = None
+        values[entry['name']] = value
+    return values
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('duplicate key')
+        result[key] = value
+    return result
 
 
 def _openshell_settings(spec, member, local, check):
@@ -47,6 +82,61 @@ def _openshell_settings(spec, member, local, check):
         if (name not in local or dependency.get('condition') != 'service_healthy' or
                 dependency.get('restart') or dependency.get('required') is False):
             check('openshell_dependencies', 'blocked', 'OpenShell dependencies must select declared sandboxes with required service_healthy conditions and no restart propagation.', ref)
+    for port in spec.get('ports') or []:
+        port = _mapping(port)
+        target, published = port.get('target'), str(port.get('published', ''))
+        number = published.lstrip('0') or '0'
+        if (set(port) - {'target', 'published', 'host_ip', 'protocol', 'mode'} or
+                type(target) is not int or not 1 <= target <= 65535 or
+                not published.isascii() or not published.isdigit() or len(number) > 5 or not 1 <= int(number) <= 65535 or
+                port.get('protocol') != 'tcp' or port.get('mode') != 'ingress' or
+                port.get('host_ip') not in ('127.0.0.1', '0.0.0.0')):
+            check('openshell_ports', 'blocked', 'OpenShell ingress requires fixed IPv4 TCP Compose publications with ingress mode and host_ip 127.0.0.1 or 0.0.0.0.', ref)
+
+
+def _openshell_kubernetes(obj, ref, check):
+    """Check the static Deployment subset accepted by the native sandbox planner."""
+    deployment = _mapping(obj.get('spec', {}))
+    template = _mapping(deployment.get('template', {}))
+    metadata = _mapping(template.get('metadata', {}))
+    annotations = _mapping(metadata.get('annotations') or {})
+    selector = _mapping(deployment.get('selector') or {})
+    labels = _mapping(metadata.get('labels') or {})
+    unsupported = bool(deployment.get('paused') or not selector or selector.get('matchExpressions') or
+                   any(labels.get(k) != v for k, v in _mapping(selector.get('matchLabels') or {}).items()) or
+                   any(k != 'kubectl.kubernetes.io/restartedAt' and
+                       (k != 'sidecar.istio.io/inject' or v != 'false') for k, v in annotations.items()))
+    pod = _mapping(template.get('spec', {}))
+    defaults = {'restartPolicy': 'Always', 'dnsPolicy': 'ClusterFirst', 'schedulerName': 'default-scheduler',
+                'serviceAccountName': 'default', 'serviceAccount': 'default',
+                'automountServiceAccountToken': False, 'terminationGracePeriodSeconds': 30,
+                'enableServiceLinks': True, 'os': {'name': 'linux'}}
+    unsupported |= any(bool(v) and (k not in defaults or v != defaults[k])
+                       for k, v in pod.items() if k != 'containers')
+    containers = pod.get('containers', [])
+    if not isinstance(containers, list) or len(containers) != 1 or not isinstance(containers[0], dict):
+        unsupported = True
+    else:
+        container = containers[0]
+        command = container.get('command')
+        probe = _mapping(container.get('readinessProbe') or {})
+        execution = _mapping(probe.get('exec') or {}).get('command')
+        unsupported |= (not isinstance(container.get('image'), str) or
+                        re.fullmatch(r'[^\s@]+@sha256:[a-f0-9]{64}', container['image']) is None or
+                        not isinstance(command, list) or not command or not command[0] or
+                        not isinstance(execution, list) or not execution)
+        supported = {'name', 'image', 'command', 'args', 'env', 'envFrom', 'ports', 'readinessProbe', 'imagePullPolicy'}
+        defaults = {'terminationMessagePath': '/dev/termination-log', 'terminationMessagePolicy': 'File'}
+        unsupported |= any(bool(v) and (k not in defaults or v != defaults[k])
+                           for k, v in container.items() if k not in supported)
+        timing = {'timeoutSeconds': 1, 'periodSeconds': 10, 'successThreshold': 1, 'failureThreshold': 3}
+        unsupported |= any(bool(v) and (k not in timing or v != timing[k])
+                           for k, v in probe.items() if k != 'exec')
+        for port in container.get('ports') or []:
+            port = _mapping(port)
+            unsupported |= bool(port.get('hostPort') or port.get('hostIP') or port.get('protocol', 'TCP') != 'TCP')
+    if unsupported:
+        check('openshell_runtime_settings', 'blocked', 'OpenShell Kubernetes requires a supported stateless single-container Linux Deployment, a digest image, explicit command and exec readiness probe without custom runtime, scheduling or security settings.', ref)
 
 
 def _members(config):
@@ -162,6 +252,12 @@ def assess(config, *, input_files=None, render=True):
         checks.append(item)
 
     members, providers, servers = _members(config)
+    if config.data['infra'] == 'kubernetes':
+        namespace = config.data.get('kubernetes', {}).get('namespace')
+        prefix = 'kubernetes:' + str(namespace) + '/Deployment:'
+        for member in members:
+            if not member['workload_ref'].startswith(prefix):
+                check('workload_kind', 'blocked', 'Kubernetes adapters require Deployment references in the configured namespace.', member['workload_ref'])
     for server in servers:
         if server['transport'] != 'streamable-http':
             check('mcp_transport', 'blocked', 'Use an MCP streamable-http server; stdio and other transports are not mediated.', server['workload_ref'])
@@ -194,6 +290,8 @@ def assess(config, *, input_files=None, render=True):
                 raise SetupError('application input contains duplicate workload references', 'compatibility_input')
             template = _mapping(obj.get('spec', {}).get('template', {}))
             workloads[ref] = _mapping(template.get('spec', {}))
+            if config.data['adapter'] == 'openshell' and any(m['workload_ref'] == ref for m in members):
+                _openshell_kubernetes(obj, ref, check)
     local = {m['workload_ref'].rsplit(':', 1)[-1]: m['kind'] for m in members}
     unresolved = False
     for member in members:
@@ -233,7 +331,8 @@ def assess(config, *, input_files=None, render=True):
                 entries = container.get('env', [])
                 if not isinstance(entries, list) or any(not isinstance(e, dict) or not isinstance(e.get('name'), str) for e in entries):
                     raise SetupError('Kubernetes env requires named native entries', 'compatibility_input')
-                env = {e['name']: e.get('value') for e in entries}
+                env = (_kubernetes_environment(entries) if config.data['adapter'] == 'openshell'
+                       else {e['name']: e.get('value') for e in entries})
                 if container.get('envFrom'):
                     unresolved = True
                     check('connection_unresolved', 'unknown', 'Resolve envFrom connection settings in a protected rendered snapshot.', ref)
@@ -241,6 +340,10 @@ def assess(config, *, input_files=None, render=True):
                 env = dict(item.partition('=')[::2] if '=' in item else (item, None) for item in env)
             if not isinstance(env, dict):
                 raise SetupError('application environment must be a mapping or native list', 'compatibility_input')
+            if config.data['adapter'] == 'openshell' and any(
+                    isinstance(value, str) and (len(value.encode('utf-8')) > 8192 or
+                                               any(c in value for c in '\x00\r\n')) for value in env.values()):
+                check('openshell_environment', 'blocked', 'OpenShell environment values must fit 8192 bytes without NUL, CR or LF.', ref)
             if config.data['adapter'] == 'openshell' and config.data['infra'] == 'docker-compose':
                 control = env.get('MCP_CONTROL_URL')
                 if control and control != env.get('MCP_SERVER_URL'):
@@ -256,18 +359,20 @@ def assess(config, *, input_files=None, render=True):
                 targets = {'connection': raw}
                 if setting == 'A2A_HTTP_URLS':
                     try:
-                        targets = json.loads(raw)
+                        targets = json.loads(raw, object_pairs_hook=_unique_object)
                         if not isinstance(targets, dict):
                             raise ValueError()
                     except (ValueError, TypeError):
-                        check('connection_url', 'blocked', 'A2A_HTTP_URLS requires a JSON object of HTTP peer URLs.', ref)
+                        check('connection_url', 'blocked', 'A2A_HTTP_URLS requires a JSON object of HTTP peer URLs with unique keys.', ref)
                         continue
                 for target in targets.values():
                     try:
                         url = urlsplit(target)
-                        valid = (isinstance(target, str) and '$' not in target and not any(c.isspace() for c in target)
+                        valid = (isinstance(target, str) and
+                                 (config.data['infra'] == 'kubernetes' and config.data['adapter'] == 'openshell'
+                                  or '$' not in target) and not any(c.isspace() for c in target)
                                  and url.scheme in ('http', 'https') and url.hostname and url.port != 0
-                                 and not (url.username or url.password or url.query or url.fragment))
+                                 and url.username is None and url.password is None and not (url.query or url.fragment))
                     except (ValueError, TypeError, AttributeError):
                         valid = False
                     if not valid:
@@ -284,13 +389,14 @@ def assess(config, *, input_files=None, render=True):
                     if config.data['infra'] == 'kubernetes':
                         check('destination_binding', 'unknown', 'Verify the connection resolves to its declared canonical destination and selected workload in the cluster.', ref)
                         if config.data['adapter'] == 'envoy' and url.scheme == 'https':
-                            if protocol != 'llm':
-                                check('opaque_tls', 'blocked', 'Envoy Kubernetes requires visible HTTP for local A2A/MCP connections.', ref)
-                                continue
-                            check('tls_origination', 'unknown', 'Verify explicit Envoy TLS origination for this external HTTPS model endpoint.', ref)
+                            check('opaque_tls', 'blocked', 'Envoy Kubernetes requires application HTTP endpoints; model upstream TLS needs matching ioc.cisco.com/provider-tls-origination Pod annotations.', ref)
+                            continue
                     if protocol != 'llm' and config.data['infra'] == 'docker-compose':
                         kind = 'agent' if protocol == 'a2a' else 'mcp_server'
-                        if local.get(url.hostname) != kind:
+                        # Go's native planner preserves the URL hostname case;
+                        # urllib's hostname property lowercases Compose names.
+                        hostname = url.netloc.rsplit(':', 1)[0] if url.port is not None else url.netloc
+                        if local.get(hostname) != kind:
                             check('destination_unmapped', 'blocked', 'Local HTTP destination must select a declared workload of the matching resource kind.', ref)
                             continue
                     coverage.append({'workload_ref': ref, 'setting': setting, 'protocol': protocol, 'operation': operation})

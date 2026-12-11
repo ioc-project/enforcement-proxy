@@ -59,6 +59,15 @@ class CompatibilityTest(unittest.TestCase):
         self.model['services']['planner']['environment']['MCP_SERVER_URL'] = 'http://foreign:8000/mcp'
         self.assertIn('destination_unmapped', self.blocked(self.report()))
 
+    def test_compose_destination_preserves_native_service_name_case(self):
+        for adapter in ('envoy', 'openshell'):
+            self.config.data['adapter'] = adapter
+            self.identity['workloads'][1]['workload_ref'] = 'compose:travel/service:Tools'
+            (self.root / 'identities.yaml').write_text(yaml.safe_dump(self.identity))
+            self.model['services']['Tools'] = self.model['services'].pop('tools', self.model['services'].get('Tools'))
+            self.model['services']['planner']['environment']['MCP_SERVER_URL'] = 'http://Tools:8000/mcp'
+            self.assertFalse(self.blocked(self.report()))
+
     def test_no_declared_supported_traffic_does_not_mean_compatible(self):
         self.model['services']['planner']['environment'] = {'ANTHROPIC_API_KEY': 'secret-marker'}
         self.assertIn('no_supported_connections', self.blocked(self.report()))
@@ -235,6 +244,101 @@ class CompatibilityTest(unittest.TestCase):
             member['workload_ref'] = 'kubernetes:travel/Deployment:' + name
         (self.root / 'identities.yaml').write_text(yaml.safe_dump(ids))
         self.model = model
+
+    def kubernetes_deployments(self):
+        self.kubernetes_input({'kind': 'List', 'items': [
+            {'kind': 'Deployment', 'metadata': {'name': name, 'namespace': 'travel'},
+             'spec': {'selector': {'matchLabels': {'app': name}},
+                      'template': {'metadata': {'labels': {'app': name}}, 'spec': {'containers': [
+                          {'name': name, 'image': name + '@sha256:' + 'a' * 64,
+                           'command': ['/app/start'], 'readinessProbe': {'exec': {'command': ['/ready']}},
+                           'env': [{'name': 'MCP_SERVER_URL', 'value': 'http://tools:8000/mcp'}]
+                                  if name == 'planner' else []}]}}}}
+            for name in ('planner', 'tools')]})
+
+    def test_kubernetes_rejects_workload_kinds_the_native_controllers_cannot_select(self):
+        for kind in ('StatefulSet', 'DaemonSet'):
+            self.kubernetes_deployments()
+            ids = deepcopy(self.identity)
+            for member, obj in zip(ids['workloads'], self.model['items']):
+                member['workload_ref'] = 'kubernetes:travel/' + kind + ':' + obj['metadata']['name']
+                obj['kind'] = kind
+            (self.root / 'identities.yaml').write_text(yaml.safe_dump(ids))
+            self.assertIn('workload_kind', self.blocked(self.report()))
+
+    def test_kubernetes_envoy_rejects_opaque_https_and_accepts_inspected_provider_http(self):
+        self.kubernetes_deployments()
+        ids = yaml.safe_load((self.root / 'identities.yaml').read_text())
+        ids['external_destinations'] = [{'setting': 'OPENAI_BASE_URL', 'agent_id': 'provider'}]
+        (self.root / 'identities.yaml').write_text(yaml.safe_dump(ids))
+        template = self.model['items'][0]['spec']['template']
+        template['spec']['containers'][0]['env'] = [{'name': 'OPENAI_BASE_URL', 'value': 'https://model.test/v1'}]
+        report = self.report()
+        self.assertIn('opaque_tls', self.blocked(report))
+        self.assertEqual(report['coverage'], [])
+        template['spec']['containers'][0]['env'][0]['value'] = 'http://model.test/v1'
+        template['metadata']['annotations'] = {'ioc.cisco.com/provider-tls-origination':
+                                             '{"OPENAI_BASE_URL":"https://model.test/v1"}'}
+        self.assertFalse(self.blocked(self.report()))
+
+    def test_openshell_kubernetes_rejects_static_native_admission_blockers(self):
+        self.config.data['adapter'] = 'openshell'
+        for section, change in (
+                ('pod', {'hostNetwork': True}), ('pod', {'volumes': [{'name': 'data'}]}),
+                ('pod', {'nodeSelector': {'pool': 'special'}}),
+                ('container', {'image': 'app:latest'}), ('container', {'command': []}),
+                ('container', {'readinessProbe': {'httpGet': {'path': '/ready', 'port': 8000}}}),
+                ('container', {'securityContext': {'privileged': True}}),
+                ('container', {'resources': {'requests': {'cpu': '1'}}})):
+            with self.subTest(change=change):
+                self.kubernetes_deployments()
+                pod = self.model['items'][0]['spec']['template']['spec']
+                (pod if section == 'pod' else pod['containers'][0]).update(change)
+                self.assertIn('openshell_runtime_settings', self.blocked(self.report()))
+        self.kubernetes_deployments()
+        self.assertFalse(self.blocked(self.report()))
+
+    def test_kubernetes_expands_explicit_environment_in_order_without_resolving_secrets(self):
+        self.config.data['adapter'] = 'openshell'
+        self.kubernetes_deployments()
+        ids = yaml.safe_load((self.root / 'identities.yaml').read_text())
+        ids['external_destinations'] = [{'setting': 'OPENAI_BASE_URL', 'agent_id': 'provider'}]
+        (self.root / 'identities.yaml').write_text(yaml.safe_dump(ids))
+        container = self.model['items'][0]['spec']['template']['spec']['containers'][0]
+        container['env'] = [{'name': 'MODEL_HOST', 'value': 'model.test'},
+                            {'name': 'OPENAI_BASE_URL', 'value': 'https://$(MODEL_HOST)/v1'}]
+        self.assertFalse(self.blocked(self.report()))
+        self.config.data['adapter'] = 'envoy'
+        container['env'][1]['value'] = 'http://$(MODEL_HOST)/v1'
+        self.assertIn('connection_url', self.blocked(self.report()))
+        self.config.data['adapter'] = 'openshell'
+        container['env'][0] = {'name': 'MODEL_HOST', 'valueFrom': {'secretKeyRef': {'name': 'model', 'key': 'host'}}}
+        report = self.report()
+        self.assertFalse(self.blocked(report))
+        self.assertIn('connection_unresolved', {c['code'] for c in report['checks']})
+
+    def test_duplicate_a2a_peer_keys_are_blocked_without_echoing_values(self):
+        self.model['services']['planner']['environment']['A2A_HTTP_URLS'] = (
+            '{"peer":"http://secret-marker:8000","peer":"http://planner:8000"}')
+        report = self.report()
+        self.assertIn('connection_url', self.blocked(report))
+        self.assertNotIn('secret-marker', json.dumps(report))
+
+    def test_openshell_compose_rejects_unsupported_publications_and_environment_values(self):
+        self.config.data['adapter'] = 'openshell'
+        planner = self.model['services']['planner']
+        for port in ({'target': 8000, 'protocol': 'tcp', 'mode': 'ingress'},
+                     {'target': 8000, 'published': '18000', 'host_ip': '127.0.0.1',
+                      'protocol': 'udp', 'mode': 'ingress'}):
+            with self.subTest(port=port):
+                planner['ports'] = [port]
+                self.assertIn('openshell_ports', self.blocked(self.report()))
+        planner['ports'] = [{'target': 8000, 'published': '18000', 'host_ip': '127.0.0.1',
+                             'protocol': 'tcp', 'mode': 'ingress'}]
+        self.assertFalse(self.blocked(self.report()))
+        for value in ('x' * 8193, 'é' * 4097, 'line\nline', 'bad\x00value'):
+            planner['environment']['OWNER_SETTING'] = value
+            self.assertIn('openshell_environment', self.blocked(self.report()))
 
     def test_malformed_workload_snapshot_keeps_a_sanitized_json_error(self):
         for template in (None, [], {'spec': None}, {'spec': {'containers': 'secret-marker'}}):
