@@ -3,6 +3,8 @@
 
 name: Publish ioc-proxy-cli to PyPI
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -81,7 +83,7 @@ jobs:
           overwrite: true
 
   publish:
-    if: inputs.publish && needs.build.outputs.version != ''
+    if: needs.build.outputs.version != '' && (github.event_name == 'push' || inputs.publish)
     needs: build
     runs-on: ubuntu-latest
     environment:
