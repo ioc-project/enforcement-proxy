@@ -15,7 +15,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 CHARTS = (
     ROOT / 'deployments/helm/ioc-enforcement-proxy',
-    ROOT / 'cli/src/ioc_scaling/assets/proxy/deployments/helm/ioc-enforcement-proxy',
+    ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy',
 )
 
 

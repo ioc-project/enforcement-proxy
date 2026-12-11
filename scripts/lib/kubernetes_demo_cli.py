@@ -22,7 +22,7 @@ class KubernetesDemoCLI:
     demo_cli = demo_cli
 
     def config_path(self, cluster):
-        return self.DEMO / '.local/ioc-scaling' / cluster.context / 'setup.json'
+        return self.DEMO / '.local/ioc-proxy-cli' / cluster.context / 'setup.json'
 
     def check_ownership(self, cluster):
         """Existing releases require a CLI receipt; never infer adoption from names."""

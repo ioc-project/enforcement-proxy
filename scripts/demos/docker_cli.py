@@ -23,7 +23,7 @@ def configuration(owner):
     if not root.is_absolute():
         raise ValueError('Docker demo runtime state must be absolute')
     project = values['COMPOSE_PROJECT_NAME']
-    directory = root.parent / 'ioc-scaling'
+    directory = root.parent / 'ioc-proxy-cli'
     path = directory / 'setup.json'
     identity = Path(values['RUNTIME_IDENTITY_FILE'])
     identity = identity if identity.is_absolute() else owner.parent / identity
@@ -85,7 +85,7 @@ def management(owner, action, *, bootstrap, compose_files, environment=None,
                 raise ValueError(f'Generated CE {label} must be a regular readable file before CE startup; '
                                  'regenerate the selected canonical CE inputs and retry') from None
     timeout = int(values.get('DEMO_WAIT_TIMEOUT', environment.get('DEMO_WAIT_TIMEOUT', '180')))
-    directory = Path(values['RUNTIME_STATE_DIRECTORY']).parent / 'ioc-scaling'
+    directory = Path(values['RUNTIME_STATE_DIRECTORY']).parent / 'ioc-proxy-cli'
     state = directory / 'management'
     manifest_path = directory / 'registration.json'
     if manifest is not None:

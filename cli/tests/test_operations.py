@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 import yaml
 
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
 
 
 class OperationTest(unittest.TestCase):
@@ -134,7 +134,7 @@ class OperationTest(unittest.TestCase):
                 self.setup().run('up')
 
     def test_child_failure_never_includes_secret_output(self):
-        from ioc_scaling.operations import execute
+        from ioc_proxy_cli.operations import execute
         executable = self.root / 'failing-tool'
         executable.write_text('#!/bin/sh\necho bearer-super-secret >&2\nexit 7\n')
         executable.chmod(0o700)
@@ -144,7 +144,7 @@ class OperationTest(unittest.TestCase):
 
     def test_failed_platform_job_identifies_stage_without_exposing_native_output(self):
         import subprocess
-        from ioc_scaling.operations import platform_stages
+        from ioc_proxy_cli.operations import platform_stages
         setup = self.setup()
         setup.config.data['platform'].update(mode='managed', compose_files=['app.yaml'],
             services=['planner'], stages=[{'action': 'run', 'services': ['planner']}])
@@ -158,7 +158,7 @@ class OperationTest(unittest.TestCase):
         self.assertNotIn('bearer-super-secret', str(caught.exception))
 
     def test_native_enrollment_timeout_reports_safe_resume_guidance(self):
-        from ioc_scaling.operations import execute
+        from ioc_proxy_cli.operations import execute
         executable = self.root / 'controller-timeout'
         executable.write_text('#!/bin/sh\necho "native controller did not qualify the desired enrollment before timeout; bearer-super-secret" >&2\nexit 1\n')
         executable.chmod(0o700)
@@ -184,7 +184,7 @@ class OperationTest(unittest.TestCase):
                 self.setup().down()
 
     def test_runtime_environment_retains_explicit_inputs_and_exact_workload_paths(self):
-        from ioc_scaling.operations import runtime_environment, literal_env
+        from ioc_proxy_cli.operations import runtime_environment, literal_env
         self.setup().config.state.mkdir(parents=True)
         runtime_environment(self.setup().config)
         result = literal_env(self.setup().config.state / 'runtime.env')
@@ -201,8 +201,8 @@ class OperationTest(unittest.TestCase):
         def execute(argv, **kwargs):
             calls.append(argv)
             return '{}'
-        with (patch('ioc_scaling.api.Management.for_config', side_effect=AssertionError('host endpoint dependency')),
-              patch('ioc_scaling.operations.execute', side_effect=execute)):
+        with (patch('ioc_proxy_cli.api.Management.for_config', side_effect=AssertionError('host endpoint dependency')),
+              patch('ioc_proxy_cli.operations.execute', side_effect=execute)):
             self.setup()._wait_platform()
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(command[:3] == ['kubectl', '--context', 'test-cluster'] for command in calls))

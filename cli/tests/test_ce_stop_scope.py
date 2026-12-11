@@ -4,8 +4,8 @@
 from pathlib import Path
 import unittest
 
-from ioc_scaling.config import Config
-from ioc_scaling.operations import dependency_steps
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.operations import dependency_steps
 
 
 class CEStopScopeTest(unittest.TestCase):

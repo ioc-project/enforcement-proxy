@@ -6,11 +6,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config, document, initialize
-from ioc_scaling.errors import SetupError
-from ioc_scaling.platform import prepare
-from ioc_scaling.state import save, write_private
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config, document, initialize
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.platform import prepare
+from ioc_proxy_cli.state import save, write_private
 
 
 class PlatformEnvTest(unittest.TestCase):
@@ -29,8 +29,8 @@ class PlatformEnvTest(unittest.TestCase):
 
     def test_missing_environment_fails_doctor_and_start_before_any_mutation(self):
         self.env.unlink()
-        with patch('ioc_scaling.api.shutil.which', return_value='/mock/tool'), \
-             patch('ioc_scaling.operations.execute') as execute:
+        with patch('ioc_proxy_cli.api.shutil.which', return_value='/mock/tool'), \
+             patch('ioc_proxy_cli.operations.execute') as execute:
             diagnostics = self.setup.doctor()
             self.assertFalse(diagnostics['ready'])
             check = next(check for check in diagnostics['checks'] if check['name'] == 'installation_inputs')
@@ -56,7 +56,7 @@ class PlatformEnvTest(unittest.TestCase):
                          'provider-credential')
         self.env.unlink()
         before = {path: path.read_bytes() for path in self.config.state.rglob('*') if path.is_file()}
-        with patch('ioc_scaling.operations.execute', side_effect=AssertionError('native command before validation')) as execute:
+        with patch('ioc_proxy_cli.operations.execute', side_effect=AssertionError('native command before validation')) as execute:
             for action in ('up', 'platform-up'):
                 with self.subTest(action=action), self.assertRaisesRegex(SetupError, 'platform.env_file'):
                     self.setup.run(action)
@@ -78,14 +78,14 @@ class PlatformEnvTest(unittest.TestCase):
         prepare(self.config)
         self.env.unlink()
         self.setup._ownership('up')
-        with patch('ioc_scaling.operations.execute') as execute:
+        with patch('ioc_proxy_cli.operations.execute') as execute:
             self.setup.run('platform-stop')
         self.assertIn('scale', execute.call_args.args[0])
 
     def test_external_platform_does_not_require_environment(self):
         self.config.data['platform'].update(mode='external', bind_workspace=False)
         self.env.unlink()
-        with patch('ioc_scaling.api.shutil.which', return_value='/mock/tool'):
+        with patch('ioc_proxy_cli.api.shutil.which', return_value='/mock/tool'):
             self.assertTrue(self.setup.doctor()['ready'])
 
 

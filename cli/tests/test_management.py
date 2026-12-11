@@ -9,9 +9,9 @@ import tempfile
 import threading
 import unittest
 
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
-from ioc_scaling.management import Management, register, associate, bind_workspace
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.management import Management, register, associate, bind_workspace
 
 
 class Handler(BaseHTTPRequestHandler):

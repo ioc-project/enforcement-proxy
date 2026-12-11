@@ -19,7 +19,7 @@ class CLITest(unittest.TestCase):
         self.root = Path(self.directory.name)
 
     def cli(self, *args):
-        return subprocess.run([sys.executable, '-m', 'ioc_scaling', *args],
+        return subprocess.run([sys.executable, '-m', 'ioc_proxy_cli', *args],
                               cwd=self.root, env=os.environ | {'PYTHONPATH': str(ROOT / 'src')},
                               text=True, capture_output=True)
 

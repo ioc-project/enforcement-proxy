@@ -75,7 +75,7 @@ infer a CFN association. CFN-only changes are not watched; reflect them in the o
 
 The common launcher owns CF/OXP startup, CE registration, image policy and shared services.
 It supplies demo-owned platform stages, registration and CE inputs to the installed
-`ioc-scaling` CLI. Legacy completed provisioning receipts remain available for
+`ioc-proxy-cli` CLI. Legacy completed provisioning receipts remain available for
 verified attachment. The small
 `scripts/demos/noa_openshell.py` helper only prepares NVIDIA trust, validates canonical input and
 starts/stops its gateway. `.local/openshell` contains native gateway state and credentials, not

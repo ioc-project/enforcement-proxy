@@ -61,4 +61,4 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
     Setup(config).plan()
     write_private(path, yaml.safe_dump(value, sort_keys=False), replace=False)
     return {'config': str(path), 'profile': spec.get('name'), 'adapter': adapter, 'infra': infra,
-            'next': 'Run ioc-scaling --config ' + shlex.quote(str(path)) + ' up.'}
+            'next': 'Run ioc-proxy-cli --config ' + shlex.quote(str(path)) + ' up.'}

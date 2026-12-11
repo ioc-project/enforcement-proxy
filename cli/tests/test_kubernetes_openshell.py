@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 import yaml
 
-from ioc_scaling.config import Config, initialize
-from ioc_scaling.interactive import wizard
-from ioc_scaling.operations import proxy_values, readiness
+from ioc_proxy_cli.config import Config, initialize
+from ioc_proxy_cli.interactive import wizard
+from ioc_proxy_cli.operations import proxy_values, readiness
 
 
 class KubernetesOpenShellTest(unittest.TestCase):
@@ -67,7 +67,7 @@ class KubernetesOpenShellTest(unittest.TestCase):
         options = {'name': 'travel', 'adapter': 'openshell',
                    'platform': 'external', 'mas': 'existing', 'ce': 'none',
                    'cluster_provider': 'existing', 'context': 'test'}
-        with patch('ioc_scaling.interactive.choose', side_effect=select):
+        with patch('ioc_proxy_cli.interactive.choose', side_effect=select):
             result = wizard(options)
         self.assertIn('kubernetes', seen['Where will it run?'])
         self.assertEqual(result['infra'], 'kubernetes')

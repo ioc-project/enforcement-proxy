@@ -44,6 +44,7 @@ deployments/local/minikube/.certs/
 /cli/dist/
 /cli/site/
 /cli/.cache/
+.ioc-proxy-cli/
 .ioc-scaling/
 /cli/.superpowers/
 *.inputs/

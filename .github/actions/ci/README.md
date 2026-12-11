@@ -89,18 +89,30 @@ it does not rebuild, consume another run's artifacts or fall back to cached imag
 
 ## CLI publication to PyPI
 
-Create the `pypi` environment in GitHub and restrict deployments to `main`. Once
-the PyPI organization owns `ioc-scaling`, add a GitHub Trusted Publisher on the
-project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trusted-publishers/adding-a-publisher/)
+The GitHub `pypi` environment restricts deployments to `main`. Before the first
+release under `ioc-proxy-cli`, register a pending Trusted Publisher for this
+project name. An organization that owns the project can manage its publisher
+from the project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 
 | PyPI field | Value |
 | --- | --- |
+| PyPI project name | `ioc-proxy-cli` |
 | GitHub owner | `ioc-project` |
 | Repository name | `enforcement-proxy` |
 | Workflow name | `publish-cli.yml` |
 | Environment name | `pypi` |
 
-Run **Publish IoC Scaling CLI to PyPI** on `main` with the intended package
-version. With `publish` disabled, the run builds and tests the wheel and sdist
-and saves them as a GitHub Actions artifact. Enable `publish` to send both
-validated distributions from that run to PyPI through OIDC. [Workflow](../../workflows/publish-cli.yml)
+Run **Publish IoC Scaling CLI to PyPI** on `main`. The first release uses
+the checked-in CLI version. For subsequent releases, Python Semantic Release
+reads Conventional Commits that change package files and derives the next
+version from `ioc-proxy-cli-v*` tags. Other repository tags are outside the CLI
+version history. The build writes the computed version into its checkout so
+the wheel, sdist, and command report the same version.
+
+With `publish` disabled, the workflow builds and tests the distributions and
+saves them as a GitHub Actions artifact. The optional `version` input asserts
+the version you expect. If there is no releasable change, the workflow skips the
+build and publication. With `publish` enabled, the workflow sends the validated
+distributions from that run via OIDC and tags the source commit after the upload
+succeeds. If only the tag job fails, rerun the failed job on the same run.
+[Workflow](../../workflows/publish-cli.yml)

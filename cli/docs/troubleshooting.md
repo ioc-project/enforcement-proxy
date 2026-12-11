@@ -3,8 +3,8 @@
 ## Start with local checks
 
 ```sh
-ioc-scaling --config setup.yaml doctor
-ioc-scaling --config setup.yaml plan
+ioc-proxy-cli --config setup.yaml doctor
+ioc-proxy-cli --config setup.yaml plan
 ```
 
 `doctor` checks tools, input files and bundled resource integrity. `plan` previews
@@ -45,7 +45,7 @@ Check registry credentials and cluster image-pull access separately.
 
 Retain the creation receipt and canonical identities. If the management service
 created the MAS but its response was lost, run
-`ioc-scaling register --recover-mas-id EXACT_OWNED_MAS_ID`. Deleting private state
+`ioc-proxy-cli register --recover-mas-id EXACT_OWNED_MAS_ID`. Deleting private state
 and repeating registration can create another MAS.
 
 [Read the identity and recovery guide](guide/identities.md).

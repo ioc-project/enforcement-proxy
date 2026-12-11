@@ -4,8 +4,8 @@
 import sys
 import unittest
 
-from ioc_scaling.errors import SetupError
-from ioc_scaling.operations import execute
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.operations import execute
 
 
 class NativeDiagnosticsTest(unittest.TestCase):

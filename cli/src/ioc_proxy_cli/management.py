@@ -38,7 +38,7 @@ class Management:
     @classmethod
     def for_config(cls, config):
         platform = config.data['platform']
-        client = cls(platform.get('management_url'), token=os.environ.get(platform.get('token_env', 'IOC_SCALING_TOKEN')))
+        client = cls(platform.get('management_url'), token=os.environ.get(platform.get('token_env', 'IOC_PROXY_CLI_TOKEN')))
         if platform.get('management_origin'):
             origin = text(platform['management_origin'], 'platform.management_origin')
             kube = config.data.get('kubernetes', {})

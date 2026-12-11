@@ -12,10 +12,10 @@ from unittest.mock import patch
 
 import yaml
 
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
-from ioc_scaling.operations import readiness
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.operations import readiness
 
 
 class ReviewTest(unittest.TestCase):
@@ -70,7 +70,7 @@ class ReviewTest(unittest.TestCase):
         for configured, expected in ((None, 990), (1200, 1290)):
             if configured is not None:
                 self.data['platform']['timeout'] = configured
-            with self.subTest(timeout=configured), patch('ioc_scaling.operations.execute') as execute:
+            with self.subTest(timeout=configured), patch('ioc_proxy_cli.operations.execute') as execute:
                 self.setup._step({'argv': ['helm', 'upgrade', 'travel-platform'], 'component': 'platform'})
                 self.assertEqual(execute.call_args.kwargs['timeout'], expected)
         for invalid in (0, -1, True, '900'):
@@ -83,7 +83,7 @@ class ReviewTest(unittest.TestCase):
         self.data['ce']['namespace'] = 'cognition'
         for action in ('logs', 'port-forward'):
             for component, namespace in (('proxy', 'travel-system'), ('platform', 'fabric'), ('ce', 'cognition')):
-                with self.subTest(action=action, component=component), patch('ioc_scaling.operations.execute', return_value='') as execute:
+                with self.subTest(action=action, component=component), patch('ioc_proxy_cli.operations.execute', return_value='') as execute:
                     self.setup.run(action, component=component, service='api', local_port=19000, remote_port=9000)
                 argv = execute.call_args.args[0]
                 self.assertEqual(argv[argv.index('--namespace') + 1], namespace)

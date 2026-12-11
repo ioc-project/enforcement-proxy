@@ -31,7 +31,7 @@ jobs:
       - name: Verify installed wheel outside checkout
         working-directory: /tmp
         run: |
-          ioc-scaling --help
-          ioc-scaling --json init --adapter envoy --infra docker-compose --config /tmp/ioc-cli-ci.yaml
-          ioc-scaling --json --config /tmp/ioc-cli-ci.yaml config
-          python -c 'from ioc_scaling.resources import verify; verify()'
+          ioc-proxy-cli --help
+          ioc-proxy-cli --json init --adapter envoy --infra docker-compose --config /tmp/ioc-cli-ci.yaml
+          ioc-proxy-cli --json --config /tmp/ioc-cli-ci.yaml config
+          python -c 'from ioc_proxy_cli.resources import verify; verify()'

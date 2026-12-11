@@ -144,7 +144,7 @@ class ExamplePlatform:
             if selected
             else False
         )
-        cli_receipt = self.root / '.local/ioc-scaling/management/registration.json'
+        cli_receipt = self.root / '.local/ioc-proxy-cli/management/registration.json'
         if automatic and not (self.automatic / 'provisioning-receipt.json').exists() and cli_receipt.is_file():
             record = json.loads(cli_receipt.read_text())
             expected = self.automatic / 'identities.json'

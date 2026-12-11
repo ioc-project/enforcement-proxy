@@ -24,7 +24,7 @@ event exporter preserves demo callbacks while the standalone CLI defaults to non
 | Folder | Purpose |
 | --- | --- |
 | [backend/](backend/README.md) | Shared Go mediation core, Envoy/OpenShell adapters, installation controllers and CF clients |
-| [cli/](cli/README.md) | Generic `ioc-scaling` setup CLI, Python API and bundled deployment resources |
+| [cli/](cli/README.md) | Generic `ioc-proxy-cli` setup CLI, Python API and bundled deployment resources |
 | [deployments/](deployments/README.md) | Container images, native Compose runtime and Kubernetes Helm chart |
 | [wasm/](wasm/README.md) | Envoy Proxy-Wasm traceparent extension |
 | [demos/](demos/README.md) | NOA and Example MAS applications, launchers and dated qualification evidence |
@@ -53,7 +53,7 @@ Install the CLI from this checkout and create an installation:
 
 ```sh
 make cli-install
-cli/.venv/bin/ioc-scaling init
+cli/.venv/bin/ioc-proxy-cli init
 ```
 
 Supply your MAS's native Compose files or existing Kubernetes workloads, endpoint

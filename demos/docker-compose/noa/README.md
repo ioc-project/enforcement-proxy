@@ -46,7 +46,7 @@ application runtime change. LLM December scope remains Proposed, not Accepted.
 
 NOA uses the published moderator, three specialists and native MCP application
 with AGNTCY Observe telemetry. Docker invokes the installed
-[`ioc-scaling` CLI](../../../cli/README.md) for platform startup, registration,
+[`ioc-proxy-cli` CLI](../../../cli/README.md) for platform startup, registration,
 workspace binding, CE lifecycle and proxy enrollment. Application builds, OpenShell
 gateway prerequisites, UI lifecycle and scenario verification remain demo-owned.
 The backend generates adapter routes, clusters, sidecar specifications, credentials and workload steering from native application connections
@@ -59,10 +59,10 @@ python3 -m pip install -e ./cli
 ```
 
 The launcher fails before mutation if that package is missing. Generated inputs
-and CLI receipts live under `.local/ioc-scaling`; the original owner `.env`,
+and CLI receipts live under `.local/ioc-proxy-cli`; the original owner `.env`,
 `.local/runtime` controller locator and native enrollment identity are retained.
 New registrations keep their canonical JSON at `.local/automatic/identities.json`
-and their receipt at `.local/ioc-scaling/management/registration.json`.
+and their receipt at `.local/ioc-proxy-cli/management/registration.json`.
 For a completed v2 receipt from main, the launcher verifies the original policy
 fingerprint and the canonical identity files, then refreshes the CE policy and
 records its current input fingerprint. MAS and member IDs are preserved.

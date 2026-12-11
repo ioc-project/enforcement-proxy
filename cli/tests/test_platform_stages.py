@@ -4,9 +4,9 @@
 import unittest
 from unittest.mock import patch
 from pathlib import Path
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
-from ioc_scaling.operations import dependency_steps
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.operations import dependency_steps
 
 
 class PlatformStagesTest(unittest.TestCase):
@@ -53,7 +53,7 @@ class PlatformStagesTest(unittest.TestCase):
                     dependency_steps(self.config, 'platform')
 
     def test_restart_is_restricted_to_owned_declared_services(self):
-        from ioc_scaling.operations import restart_platform_steps
+        from ioc_proxy_cli.operations import restart_platform_steps
         self.config.data['platform']['restart_services'] = ['api']
         command = restart_platform_steps(self.config)[0]['argv']
         self.assertEqual(command[-3:], ['restart', '--no-deps', 'api'])
@@ -62,9 +62,9 @@ class PlatformStagesTest(unittest.TestCase):
             restart_platform_steps(self.config)
 
     def test_missing_upstream_init_service_fails_before_any_start(self):
-        from ioc_scaling.api import Setup
+        from ioc_proxy_cli.api import Setup
         self.config.data.update(schema_version=1, adapter='envoy', mas={'mode': 'existing'}, ce={'mode': 'none'})
-        with patch('ioc_scaling.operations.execute', return_value='database\napi\n') as execute:
+        with patch('ioc_proxy_cli.operations.execute', return_value='database\napi\n') as execute:
             with self.assertRaisesRegex(SetupError, 'init'):
                 Setup(self.config)._step({'operation': 'prepare-platform'})
         self.assertEqual(execute.call_args.args[0][-2:], ['config', '--services'])

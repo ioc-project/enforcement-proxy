@@ -6,8 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
 
 
 class CEPatchesTest(unittest.TestCase):
@@ -33,17 +33,17 @@ class CEPatchesTest(unittest.TestCase):
                     'file': 'patch.json', 'create_file': 'create.json'}]}})
 
     def test_existing_config_uses_conditional_patch_and_never_replaces_shared_data(self):
-        from ioc_scaling.ce_patches import apply
-        with patch('ioc_scaling.operations.execute', side_effect=[json.dumps({'metadata': self.metadata}), '{}']) as execute:
+        from ioc_proxy_cli.ce_patches import apply
+        with patch('ioc_proxy_cli.operations.execute', side_effect=[json.dumps({'metadata': self.metadata}), '{}']) as execute:
             apply(self.config)
         command = execute.call_args.args[0]
         self.assertIn('patch', command)
         self.assertEqual(json.loads(command[command.index('-p') + 1]), self.edits)
 
     def test_missing_config_uses_create_without_adopting_a_concurrent_resource(self):
-        from ioc_scaling.ce_patches import apply
+        from ioc_proxy_cli.ce_patches import apply
         (self.root / 'patch.json').write_text('[]')
-        with patch('ioc_scaling.operations.execute', side_effect=['', SetupError('AlreadyExists')]) as execute:
+        with patch('ioc_proxy_cli.operations.execute', side_effect=['', SetupError('AlreadyExists')]) as execute:
             with self.assertRaises(SetupError):
                 apply(self.config)
         command = execute.call_args.args[0]
@@ -52,16 +52,16 @@ class CEPatchesTest(unittest.TestCase):
         self.assertEqual(json.loads(Path(command[-1]).read_text()), self.create)
 
     def test_foreign_second_resource_prevents_all_mutation(self):
-        from ioc_scaling.ce_patches import apply
+        from ioc_proxy_cli.ce_patches import apply
         self.config.data['ce']['patches'].append({'resource': 'configmap/other', 'file': 'patch.json'})
         foreign = dict(self.metadata, name='other', annotations={})
-        with patch('ioc_scaling.operations.execute', side_effect=[json.dumps({'metadata': self.metadata}), json.dumps({'metadata': foreign})]) as execute:
+        with patch('ioc_proxy_cli.operations.execute', side_effect=[json.dumps({'metadata': self.metadata}), json.dumps({'metadata': foreign})]) as execute:
             with self.assertRaises(SetupError):
                 apply(self.config)
         self.assertTrue(all('get' in call.args[0] for call in execute.call_args_list))
 
     def test_patch_cannot_change_owner_or_workload_replicas_or_skip_cas(self):
-        from ioc_scaling.ce_patches import inputs
+        from ioc_proxy_cli.ce_patches import inputs
         for edits in (self.edits[2:], self.edits[:2] + [{'op': 'add', 'path': '/metadata/labels', 'value': {}}],
                       self.edits[:2] + [{'op': 'replace', 'path': '/spec/replicas', 'value': 0}]):
             (self.root / 'patch.json').write_text(json.dumps(edits))
@@ -69,12 +69,12 @@ class CEPatchesTest(unittest.TestCase):
                 inputs(self.config)
 
     def test_patched_callback_workload_rolls_out_without_changing_replica_count(self):
-        from ioc_scaling.ce_patches import apply
+        from ioc_proxy_cli.ce_patches import apply
         edits = self.edits[:2] + [{'op': 'add', 'path': '/spec/template/metadata/annotations/checksum~1demo-config', 'value': 'new'}]
         (self.root / 'patch.json').write_text(json.dumps(edits))
         self.config.data['ce']['patches'] = [{'resource': 'deployment/exporter', 'file': 'patch.json'}]
         metadata = dict(self.metadata, name='exporter')
-        with patch('ioc_scaling.operations.execute', side_effect=[json.dumps({'metadata': metadata}), '{}', 'ready']) as execute:
+        with patch('ioc_proxy_cli.operations.execute', side_effect=[json.dumps({'metadata': metadata}), '{}', 'ready']) as execute:
             apply(self.config)
         commands = [call.args[0] for call in execute.call_args_list]
         self.assertEqual(len(commands), 3)

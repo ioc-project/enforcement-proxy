@@ -10,8 +10,8 @@ Choose Envoy or OpenShell on Docker Compose or Kubernetes, connect an
 existing CF/SCOPE platform or deploy a managed stack, and optionally manage a
 Cognition Engine (CE).
 
-The command and Python distribution are named `ioc-scaling`; the Python import
-is `ioc_scaling`.
+The command and Python distribution are named `ioc-proxy-cli`. The Python import
+is `ioc_proxy_cli`.
 
 The package includes a CLI, a Python API and versioned installation resources.
 Setup uses published container images and bundled deployment assets; it does not
@@ -25,8 +25,8 @@ The CLI enrolls those workloads; their application deployment remains yours.
 Python 3.10+ on Linux or macOS is required. To install from PyPI:
 
 ```sh
-python3 -m pip install ioc-scaling
-ioc-scaling init
+python3 -m pip install ioc-proxy-cli
+ioc-proxy-cli init
 ```
 
 To install from the monorepo root:
@@ -34,7 +34,7 @@ To install from the monorepo root:
 ```sh
 make cli-install
 source cli/.venv/bin/activate
-ioc-scaling init
+ioc-proxy-cli init
 # Or install into an existing environment:
 python3 -m pip install ./cli
 ```
@@ -47,9 +47,9 @@ and starter input files without acquiring images or starting services.
 Supply your runtime inputs, then inspect and apply:
 
 ```sh
-ioc-scaling --config setup.yaml doctor
-ioc-scaling --config setup.yaml plan
-ioc-scaling --config setup.yaml up
+ioc-proxy-cli --config setup.yaml doctor
+ioc-proxy-cli --config setup.yaml plan
+ioc-proxy-cli --config setup.yaml up
 ```
 
 Install Docker with Compose for Compose deployments; Kubernetes deployments need
@@ -67,7 +67,7 @@ adding arbitrary agent containers is not automatic compatibility.
 For a noninteractive Compose setup, supply the files you already own:
 
 ```sh
-ioc-scaling --config setup.yaml init --non-interactive \
+ioc-proxy-cli --config setup.yaml init --non-interactive \
   --name travel --adapter envoy --infra docker-compose \
   --platform external --platform-env platform.env \
   --mas existing --identity-file identities.yaml \
@@ -158,7 +158,7 @@ adapters:
 ```
 
 ```sh
-ioc-scaling init --non-interactive --profile ./application.yaml \
+ioc-proxy-cli init --non-interactive --profile ./application.yaml \
   --adapter envoy --infra docker-compose
 ```
 
@@ -201,11 +201,11 @@ Set `mas.mode: register` and fill `mas.registration_file` using
 workspace must be bound to that CFN.
 
 ```sh
-ioc-scaling request /api/cognition-fabric-nodes --json
-ioc-scaling bind-workspace --dry-run
-ioc-scaling bind-workspace
-ioc-scaling register --dry-run
-ioc-scaling register
+ioc-proxy-cli request /api/cognition-fabric-nodes --json
+ioc-proxy-cli bind-workspace --dry-run
+ioc-proxy-cli bind-workspace
+ioc-proxy-cli register --dry-run
+ioc-proxy-cli register
 ```
 
 `bind-workspace` binds an unbound workspace or keeps its matching binding. It
@@ -220,7 +220,7 @@ resumes the same operation. Changed inputs require a new installation/operation.
 If the creation response was lost, recover using the exact owned ID:
 
 ```sh
-ioc-scaling register --recover-mas-id EXACT_OWNED_MAS_ID
+ioc-proxy-cli register --recover-mas-id EXACT_OWNED_MAS_ID
 ```
 
 Keep the receipt and identity artifacts; deleting state and registering again can
@@ -232,7 +232,7 @@ Set `proxy.compose_files` to your native MAS Compose files, `proxy.project` to i
 exact project and `proxy.env_file` to the protected runtime environment.
 `platform.cf_address` must be reachable from enforcement containers. Fill
 `runtime.env` with qualified images, CF connection/TLS and adapter settings; see
-the [runtime environment sample](src/ioc_scaling/assets/proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample).
+the [runtime environment sample](src/ioc_proxy_cli/assets/proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample).
 The CLI overwrites `CF_ENFORCEMENT_ADDRESS` with `platform.cf_address` in both
 Compose and Helm inputs; configure that endpoint in `setup.yaml`.
 OpenShell also needs its authenticated gateway and middleware settings.
@@ -260,7 +260,7 @@ canonical identities and applies the bundled public proxy Helm chart against you
 existing workloads. Secret values belong in Kubernetes Secrets.
 
 If Helm times out during enrollment, keep the installation state directory.
-Retry the same enrollment, or run `ioc-scaling --config setup.yaml retire` to
+Retry the same enrollment, or run `ioc-proxy-cli --config setup.yaml retire` to
 retire a partially applied identity. The CLI compares the pending and previously
 applied identities with the Helm-owned live ConfigMap and conditionally patches
 the observed UID, resource version and data.
@@ -290,7 +290,7 @@ controller's restrictions; OpenShell retirement waits for native-resource cleanu
 
 With `platform.mode: external`, supply existing management, CF and SCOPE endpoints.
 Management authentication uses the variable named by `platform.token_env`
-(default `IOC_SCALING_TOKEN`); `init` does not save tokens.
+(default `IOC_PROXY_CLI_TOKEN`); `init` does not save tokens.
 
 With `platform.mode: managed`, the package supplies CF/SCOPE Compose resources and
 a Kubernetes platform chart, including their databases and initialization assets.
@@ -336,9 +336,9 @@ platform; custom deployments must also declare the `workloads` to stop, such as
 `[deployment/ioc-scale-cfn-svc, deployment/ioc-analytics-api]`, before installation.
 
 ```sh
-ioc-scaling platform-up --dry-run
-ioc-scaling platform-up
-ioc-scaling platform-stop
+ioc-proxy-cli platform-up --dry-run
+ioc-proxy-cli platform-up
+ioc-proxy-cli platform-stop
 ```
 
 `platform-up` starts the complete managed CF/SCOPE platform independently. It does
@@ -380,8 +380,8 @@ later to repair an incomplete retirement plan. Bundled recipes derive their own
 targets and do not require this setting.
 
 ```sh
-ioc-scaling ce-up
-ioc-scaling associate-ce
+ioc-proxy-cli ce-up
+ioc-proxy-cli associate-ce
 ```
 
 `ce-up` starts `managed` or `custom` deployments; it does not register a MAS or
@@ -406,12 +406,12 @@ management is `none`.
 ## Inspection and retirement
 
 ```sh
-ioc-scaling config
-ioc-scaling status --json
-ioc-scaling logs --component proxy --tail 100
-ioc-scaling port-forward --service api --local-port 19000 --remote-port 9000
-ioc-scaling down --dry-run
-ioc-scaling down
+ioc-proxy-cli config
+ioc-proxy-cli status --json
+ioc-proxy-cli logs --component proxy --tail 100
+ioc-proxy-cli port-forward --service api --local-port 19000 --remote-port 9000
+ioc-proxy-cli down --dry-run
+ioc-proxy-cli down
 ```
 
 The logs example above selects the Compose proxy controller. Kubernetes logs
@@ -427,7 +427,7 @@ traversal. It redacts credential-shaped JSON fields.
 image acquisition or native commands. Supported plan actions are `up`, `down`,
 `proxy-up`, `proxy-down`, `enroll`, `retire`, `register`, `bind-workspace`,
 `associate-ce`, `ce-up`, `platform-up` and `platform-stop`; select one with `plan --action ACTION` (default `up`).
-These choices come from the [command parser](src/ioc_scaling/cli.py);
+These choices come from the [command parser](src/ioc_proxy_cli/cli.py);
 `plan --help` lists them.
 
 Inspection commands do not accept `--dry-run`. `plan --dry-run` is equivalent
@@ -573,7 +573,7 @@ Do not prune or recreate a shared network to bypass the ownership check.
 ## Python API and JSON
 
 ```python
-from ioc_scaling import Setup
+from ioc_proxy_cli import Setup
 
 setup = Setup('/absolute/path/setup.yaml')
 preview = setup.plan('up')
@@ -600,9 +600,9 @@ make cli-build
 ```
 
 The root CI owns package and installed-wheel checks. Version metadata reads
-`src/ioc_scaling/__init__.py`.
+`src/ioc_proxy_cli/__init__.py`.
 
-[Resource provenance](src/ioc_scaling/assets/provenance.json) records exact
+[Resource provenance](src/ioc_proxy_cli/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track
 native main `ebc0fdd2d6e6809441d42dd265874c1fac314d0e`, including CFN-only audit and
 both adapters. CF/SCOPE assets retain their recorded source lineage. Refresh

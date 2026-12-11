@@ -11,10 +11,10 @@ import yaml
 
 from unittest.mock import patch
 
-from ioc_scaling.errors import SetupError
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config
-from ioc_scaling.operations import proxy_values
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.operations import proxy_values
 
 
 class StagedEnrollmentTest(unittest.TestCase):
@@ -45,16 +45,16 @@ class StagedEnrollmentTest(unittest.TestCase):
     def test_failed_reenrollment_preserves_last_applied_identity_until_retry(self):
         setup = Setup(self.config)
         selected = self.config.state / 'selected-identity.json'
-        with patch('ioc_scaling.operations.execute'):
+        with patch('ioc_proxy_cli.operations.execute'):
             setup.run('enroll')
         updated = copy.deepcopy(self.identity)
         updated['workloads'][0]['agent_id'] = 'replacement'
         (self.root / 'identities.json').write_text(json.dumps(updated))
-        with patch('ioc_scaling.operations.execute', side_effect=SetupError('Helm failed')):
+        with patch('ioc_proxy_cli.operations.execute', side_effect=SetupError('Helm failed')):
             with self.assertRaisesRegex(SetupError, 'Helm failed'):
                 setup.run('enroll')
         self.assertEqual(json.loads(selected.read_text()), self.identity)
-        with patch('ioc_scaling.operations.execute'):
+        with patch('ioc_proxy_cli.operations.execute'):
             setup.run('enroll')
         self.assertEqual(json.loads(selected.read_text()), updated)
 
@@ -69,23 +69,23 @@ class StagedEnrollmentTest(unittest.TestCase):
             source['data'] = dict(namespace=entry['namespace'], adapter=entry['adapter'])
             source['data']['identity.yaml'] = entry['identity']
             raise SetupError('Helm wait timed out')
-        with patch('ioc_scaling.operations.execute', side_effect=apply_then_timeout), self.assertRaises(SetupError):
+        with patch('ioc_proxy_cli.operations.execute', side_effect=apply_then_timeout), self.assertRaises(SetupError):
             setup.run('enroll')
         self.assertFalse((self.config.state / 'selected-identity.json').exists())
         path = self.root / 'observed.json'
         foreign = copy.deepcopy(source)
         foreign['data']['identity.yaml'] = json.dumps(dict(self.identity, mas_id='foreign'))
         path.write_text(json.dumps(foreign))
-        with patch('ioc_scaling.operations.execute') as execute, self.assertRaisesRegex(SetupError, 'ownership|owned'):
+        with patch('ioc_proxy_cli.operations.execute') as execute, self.assertRaisesRegex(SetupError, 'ownership|owned'):
             setup.run('retire', expected_source_file=str(path))
         execute.assert_not_called()
         foreign['data']['identity.yaml'] = json.dumps(dict(self.identity, workloads=[]))
         path.write_text(json.dumps(foreign))
-        with patch('ioc_scaling.operations.execute') as execute, self.assertRaisesRegex(SetupError, 'owned'):
+        with patch('ioc_proxy_cli.operations.execute') as execute, self.assertRaisesRegex(SetupError, 'owned'):
             setup.run('retire', expected_source_file=str(path))
         execute.assert_not_called()
         path.write_text(json.dumps(source))
-        with patch('ioc_scaling.operations.execute') as execute:
+        with patch('ioc_proxy_cli.operations.execute') as execute:
             setup.run('retire', expected_source_file=str(path))
         command = execute.call_args.args[0]
         edits = json.loads(command[command.index('-p') + 1])
@@ -120,7 +120,7 @@ class StagedEnrollmentTest(unittest.TestCase):
     def test_unrelated_source_is_rejected_before_writing_runtime_values(self):
         self.values['operator']['identities']['foreign'] = {'namespace': 'other'}
         (self.root / 'values.json').write_text(json.dumps(self.values))
-        from ioc_scaling.errors import SetupError
+        from ioc_proxy_cli.errors import SetupError
         with self.assertRaises(SetupError):
             proxy_values(self.config, self.identity)
         self.assertFalse((self.config.state / 'proxy-values.yaml').exists())

@@ -13,10 +13,10 @@ from unittest.mock import patch
 
 import yaml
 
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
-from ioc_scaling.resources import PROXY
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.resources import PROXY
 
 
 FAKE_TOOL = r'''

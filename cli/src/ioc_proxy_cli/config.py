@@ -70,7 +70,7 @@ class Config:
 
     @property
     def state(self):
-        return self.resolve(self.data.get('state_directory', '.ioc-scaling/' + self.data['name']))
+        return self.resolve(self.data.get('state_directory', '.ioc-proxy-cli/' + self.data['name']))
 
     @property
     def identity_path(self):

@@ -23,7 +23,7 @@ def parser():
     common.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Emit a JSON success/error envelope')
     common.add_argument('--non-interactive', action='store_true', default=argparse.SUPPRESS, help='Never prompt; require explicit choices')
     common.add_argument('--no-color', action='store_true', default=argparse.SUPPRESS, help='Disable terminal colors')
-    result = Parser(prog='ioc-scaling', parents=[common], description='Set up a MAS with IoC Enforcement Proxy.')
+    result = Parser(prog='ioc-proxy-cli', parents=[common], description='Set up a MAS with IoC Enforcement Proxy.')
     result.add_argument('--version', action='version', version=__version__)
     commands = result.add_subparsers(dest='command', required=True, parser_class=Parser)
     init = commands.add_parser('init', parents=[common], help='Write starter installation configuration')
@@ -151,7 +151,7 @@ def main(argv=None):
         if json_mode:
             print(json.dumps({'ok': False, 'error': {'code': error.code, 'message': str(error)}}))
         else:
-            print('ioc-scaling: ' + str(error), file=sys.stderr)
+            print('ioc-proxy-cli: ' + str(error), file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130
@@ -160,5 +160,5 @@ def main(argv=None):
         if json_mode:
             print(json.dumps({'ok': False, 'error': {'code': 'operation_failed', 'message': type(error).__name__ + ': operation failed; inspect configuration and component health'}}))
         else:
-            print('ioc-scaling: operation failed; inspect configuration and component health', file=sys.stderr)
+            print('ioc-proxy-cli: operation failed; inspect configuration and component health', file=sys.stderr)
         return 1

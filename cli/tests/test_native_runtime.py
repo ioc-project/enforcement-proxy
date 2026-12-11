@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from ioc_scaling.config import Config
-from ioc_scaling.errors import SetupError
-from ioc_scaling import native_runtime
+from ioc_proxy_cli.config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli import native_runtime
 
 
 class NativeRuntimeTest(unittest.TestCase):
@@ -36,9 +36,9 @@ class NativeRuntimeTest(unittest.TestCase):
             'platform': {'mode': 'external'}, 'mas': {'mode': 'existing', 'identity_file': str(self.identity)},
             'ce': {'mode': 'none'}, 'proxy': {'project': 'demo', 'compose_files': [str(self.compose)],
                 'native_environment_file': str(self.owner), 'native_state_directory': str(self.state)}})
-        self.execute = self.patches.enter_context(patch('ioc_scaling.native_runtime.operations.execute', return_value=''))
-        self.engine = self.patches.enter_context(patch('ioc_scaling.native_runtime.operations.docker_engine_id', return_value='engine-a'))
-        self.patches.enter_context(patch('ioc_scaling.native_runtime.verify'))
+        self.execute = self.patches.enter_context(patch('ioc_proxy_cli.native_runtime.operations.execute', return_value=''))
+        self.engine = self.patches.enter_context(patch('ioc_proxy_cli.native_runtime.operations.docker_engine_id', return_value='engine-a'))
+        self.patches.enter_context(patch('ioc_proxy_cli.native_runtime.verify'))
 
     def legacy(self):
         self.state.mkdir()
@@ -50,7 +50,7 @@ class NativeRuntimeTest(unittest.TestCase):
         reader.manifest.return_value = {'version': 1, 'deployments': [{key: expected[key]
             for key in ('project', 'project_directory', 'environment_file', 'installation')}]}
         reader.manifest.return_value['deployments'][0]['invocation_directory'] = str(self.root)
-        self.patches.enter_context(patch('ioc_scaling.native_runtime._reader', return_value=reader))
+        self.patches.enter_context(patch('ioc_proxy_cli.native_runtime._reader', return_value=reader))
         return reader
 
     def test_new_enrollment_preserves_owner_paths_and_derived_installation(self):
@@ -100,7 +100,7 @@ class NativeRuntimeTest(unittest.TestCase):
         native_runtime.run(self.config, 'proxy-up')
         self.execute.reset_mock()
         self.engine.return_value = 'engine-b'
-        with patch('ioc_scaling.native_runtime._reader') as reader:
+        with patch('ioc_proxy_cli.native_runtime._reader') as reader:
             with self.assertRaisesRegex(SetupError, 'different Docker engine'):
                 native_runtime.run(self.config, 'proxy-down')
             reader.assert_not_called()

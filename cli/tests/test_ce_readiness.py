@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ioc_scaling.api import Setup
-from ioc_scaling.config import Config
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.config import Config
 
 
 class CEReadinessTest(unittest.TestCase):
@@ -26,7 +26,7 @@ class CEReadinessTest(unittest.TestCase):
                 self.assertIsNotNone(health_check)
                 health_check({'id': 'ce-one'})
                 return {'ce_id': 'ce-one'}
-            with patch('ioc_scaling.api.associate', side_effect=associate), patch('ioc_scaling.operations.execute', side_effect=execute):
+            with patch('ioc_proxy_cli.api.associate', side_effect=associate), patch('ioc_proxy_cli.operations.execute', side_effect=execute):
                 result = Setup(config)._step({'operation': 'associate-ce'})
             self.assertEqual(result, {'ce_id': 'ce-one'})
             self.assertEqual(commands[0][-7:], ['exec', '-T', 'demo-ce', 'wget', '-q', '--spider', 'http://127.0.0.1:18000/readyz'])
