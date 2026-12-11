@@ -102,7 +102,7 @@ from the project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trust
 | Workflow name | `publish-cli.yml` |
 | Environment name | `pypi` |
 
-Run **Publish IoC Scaling CLI to PyPI** on `main`. The first release uses
+Run **Publish ioc-proxy-cli to PyPI** on `main`. The first release uses
 the checked-in CLI version. For subsequent releases, Python Semantic Release
 reads Conventional Commits that change package files and derives the next
 version from `ioc-proxy-cli-v*` tags. Other repository tags are outside the CLI

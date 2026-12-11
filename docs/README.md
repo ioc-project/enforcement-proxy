@@ -15,7 +15,8 @@ application telemetry and configured Istio correlation do not restore a proxy pu
 The [setup CLI documentation](../cli/README.md) is maintained with the Python package
 under `cli/`; its generic MAS guides and parser reference are built locally with
 `make cli-docs`. The CLI uses bundled resources and published images; it has no
-built-in application integrations. Package/site publication remains deferred.
+built-in application integrations. The package release process is documented
+with the CI workflows. [CLI publication](../.github/actions/ci/README.md)
 
 ## Project naming
 

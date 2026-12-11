@@ -143,7 +143,7 @@ preserve mode for operator-managed Istio chains.
 | `deployments/docker/Dockerfile.ioc-envoy-runtime` | Native Envoy runtime image based on Istio, with supervised startup and node-guard integration; published as `ioc-envoy-runtime` |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
-| `cli/` | Generic `ioc-scaling` CLI/Python API, canonical MAS registration or existing identities, optional CF/SCOPE/CE deployment, bundled Compose/Helm resources; [setup guide](../cli/README.md) |
+| `cli/` | Generic `ioc-proxy-cli` CLI/Python API, canonical MAS registration or existing identities, optional CF/SCOPE/CE deployment, bundled Compose/Helm resources; [setup guide](../cli/README.md) |
 | SDK/Cilium | Targets, not implemented adapters |
 
 The managed deployment recipes follow CF #139: SCOPE's CF integration API at
