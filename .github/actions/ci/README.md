@@ -102,20 +102,22 @@ from the project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trust
 | Workflow name | `publish-cli.yml` |
 | Environment name | `pypi` |
 
-Run **Publish ioc-proxy-cli to PyPI** on `main`. The first release uses
-the bootstrap version in `cli/pyproject.toml`. For subsequent releases, Python
-Semantic Release reads Conventional Commits that change package files and derives
-the next version from `ioc-proxy-cli-v*` tags. The workflow builds the wheel and
-sdist with that version. Builds from the tagged source derive the same version
-from Git.
+**Publish ioc-proxy-cli to PyPI** runs on every push to `main`. The first
+release uses the bootstrap version in `cli/pyproject.toml`. For subsequent
+releases, Python Semantic Release reads Conventional Commits that change
+package files and derives the next version from `ioc-proxy-cli-v*` tags. If
+there is no releasable change, the workflow skips the build and publication.
+The workflow builds the wheel and sdist with the selected version. Builds
+from the tagged source derive the same version from Git.
 
-With `publish` disabled, the workflow builds and tests the distributions and
-saves them as a GitHub Actions artifact. The optional `version` input asserts
-the version you expect. If there is no releasable change, the workflow skips the
-build and publication. With `publish` enabled, the workflow uploads via OIDC
-and tags the source commit once both files are present. Before uploading, it
-checks PyPI for newer releases and verifies the SHA-256 of any file already
-present for the selected version. After an upload or tagging failure, use
-**Re-run failed jobs** on the same run to reuse the original distributions.
-An upload retry sends only the missing files.
+The workflow uploads via OIDC and tags the source commit once both files are
+present. Before uploading, it checks PyPI for newer releases and verifies the
+SHA-256 of any file already present for the selected version. After an upload
+or tagging failure, use **Re-run failed jobs** on the same run to reuse the
+original distributions. An upload retry sends only the missing files.
+
+For a manual run on `main`, the optional `version` input asserts the version
+you expect. With `publish` disabled (the default), the workflow builds and tests
+the distributions and saves them as a GitHub Actions artifact. Enable
+`publish` to upload the validated distributions and tag the source commit.
 [Workflow](../../workflows/publish-cli.yml)
