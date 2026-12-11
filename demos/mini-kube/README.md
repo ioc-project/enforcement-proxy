@@ -21,7 +21,10 @@ read Compose services, static gateway routes, host registries or credentials.
 The independent [Example MAS developer guide](example-mas/README.md) runs a small
 coordinator/worker/MCP application with genuine Observe SDK, complete CFN/OXP and
 the published demo-ce. It owns its Minikube setup and uses the same canonical
-identity artifact for native Envoy or OpenShell.
+identity artifact for native Envoy or OpenShell. Both application launchers create
+containerd profiles for either adapter, with Docker as the Minikube driver.
+Existing Docker-runtime profiles are preserved and refused; select a separate
+profile rather than converting one in place.
 
 Use `make demo name=noa adapter=openshell infra=mini-kube` for the public native
 OpenShell lifecycle. It requires a compatible containerd profile, Strict supplementary

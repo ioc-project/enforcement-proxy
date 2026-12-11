@@ -73,9 +73,9 @@ class ExampleOpenShell(unittest.TestCase):
 
         cluster = native_cluster.Cluster("ioc-example-mas-live-test")
         pods = {"items": [{"metadata": {"name": "calico-node-test"}, "status": {"phase": "Running"}}]}
-        with mock.patch.object(native_cluster, "command", side_effect=["null", ""]) as command, mock.patch.object(
+        with mock.patch.object(native_cluster, "command", side_effect=['{"valid":[],"invalid":[]}', "null", ""]) as command, mock.patch.object(
             cluster, "kubectl", return_value=json.dumps(pods)
-        ):
+        ), mock.patch.object(native_cluster.native_images, "node_runtime", return_value="containerd"):
             cluster.start("openshell")
         start = command.call_args.args
         self.assertEqual(start[:4], ("minikube", "start", "-p", cluster.context))
@@ -100,10 +100,10 @@ class ExampleOpenShell(unittest.TestCase):
             ]
         }
         with mock.patch.object(
-            native_cluster, "command", return_value=json.dumps(status)
+            native_cluster, "command", side_effect=['{"valid":[],"invalid":[]}', json.dumps(status)]
         ), mock.patch.object(
             cluster, "kubectl", return_value=json.dumps(pods)
-        ) as kubectl:
+        ) as kubectl, mock.patch.object(native_cluster.native_images, "node_runtime", return_value="containerd"):
             cluster.start("openshell")
         self.assertEqual(
             kubectl.call_args_list[0],
@@ -116,6 +116,77 @@ class ExampleOpenShell(unittest.TestCase):
                 "--timeout=180s",
             ),
         )
+
+    def test_new_envoy_profile_preserves_pod_identity_with_containerd(self):
+        import cluster as native_cluster
+
+        cluster = native_cluster.Cluster("ioc-example-mas-runtime-test")
+        calls = []
+
+        def command(*args, **kwargs):
+            calls.append(args)
+            if args[:3] == ("minikube", "profile", "list"):
+                return '{"valid":[],"invalid":[]}'
+            if args[:2] == ("minikube", "status"):
+                return '{}'
+            return ''
+
+        def kubectl(*args, **kwargs):
+            if args[:2] == ("get", "nodes"):
+                return json.dumps({"items": [{"status": {"nodeInfo": {
+                    "containerRuntimeVersion": "containerd://2.2.1"}}}]})
+            return json.dumps({"items": [{"metadata": {"name": "calico-node-test"},
+                "status": {"phase": "Running"}}]})
+
+        with mock.patch.object(native_cluster, "command", command), mock.patch.object(
+            cluster, "kubectl", kubectl
+        ):
+            cluster.start("envoy")
+        start = next(c for c in calls if c[:2] == ("minikube", "start"))
+        self.assertIn("--container-runtime=containerd", start)
+        self.assertIn("--kubernetes-version=v1.35.1", start)
+
+    def test_existing_docker_profile_is_rejected_without_mutation(self):
+        import cluster as native_cluster
+
+        for adapter in ("envoy", "openshell"):
+            for bucket in ("valid", "invalid"):
+                with self.subTest(adapter=adapter, bucket=bucket):
+                    cluster = native_cluster.Cluster("ioc-example-mas-runtime-test")
+                    calls = []
+
+                    def command(*args, **kwargs):
+                        calls.append(args)
+                        if args[:3] == ("minikube", "profile", "list"):
+                            return json.dumps({bucket: [{"Name": cluster.context,
+                                "Config": {"KubernetesConfig": {"ContainerRuntime": "docker"}}}]})
+                        return '{}'
+
+                    with mock.patch.object(native_cluster, "command", command), mock.patch.object(
+                        cluster, "kubectl", side_effect=AssertionError("must reject before cluster access")
+                    ):
+                        with self.assertRaisesRegex(ValueError, "containerd.*separate"):
+                            cluster.start(adapter)
+                    self.assertFalse(any(c[:2] == ("minikube", "start") for c in calls))
+
+    def test_unavailable_profile_inventory_does_not_attempt_runtime_migration(self):
+        import cluster as native_cluster
+
+        for inventory in ("", "null", "{}"):
+            with self.subTest(inventory=inventory):
+                cluster = native_cluster.Cluster("ioc-example-mas-runtime-test")
+                calls = []
+
+                def command(*args, **kwargs):
+                    calls.append(args)
+                    return inventory if args[:3] == ("minikube", "profile", "list") else '{}'
+
+                with mock.patch.object(native_cluster, "command", command), mock.patch.object(
+                    cluster, "kubectl", side_effect=AssertionError("must inspect saved profiles first")
+                ):
+                    with self.assertRaisesRegex(ValueError, "inspect saved Minikube profiles"):
+                        cluster.start("envoy")
+                self.assertFalse(any(c[:2] == ("minikube", "start") for c in calls))
 
     def test_registry_reuses_only_the_exact_host_image_configuration(self):
         import native_images
