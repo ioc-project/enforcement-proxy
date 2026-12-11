@@ -32,6 +32,13 @@ python3 -m pip install ioc-proxy-cli
 ioc-proxy-cli init
 ```
 
+To update an existing installation, activate its virtual environment and run
+
+```sh
+python3 -m pip install --upgrade ioc-proxy-cli
+ioc-proxy-cli --version
+```
+
 To install from the monorepo root:
 
 ```sh
