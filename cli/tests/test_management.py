@@ -136,6 +136,16 @@ providers:
         identity = register(self.config, self.client)
         self.assertEqual(json.loads(self.config.identity_path.read_text()), identity)
 
+    def test_previous_default_state_blocks_duplicate_registration(self):
+        previous_state = '.ioc-scaling/' + self.config.data['name']
+        previous = Config(self.config.path, dict(self.config.data, state_directory=previous_state))
+        identity = register(previous, self.client)
+        with self.assertRaisesRegex(SetupError, 'state_directory'):
+            register(self.config, self.client)
+        self.assertEqual(len(self.server.posts), 1)
+        self.assertEqual(register(previous, self.client), identity)
+        self.assertEqual(len(self.server.posts), 1)
+
     def test_repeated_registration_preserves_existing_identity_bytes(self):
         identity = register(self.config, self.client)
         original = json.dumps(identity, separators=(',', ':')) + '\n'

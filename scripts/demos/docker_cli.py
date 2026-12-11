@@ -16,6 +16,14 @@ from demo_cli import DemoCLIError, invoke, operation_lock, require_installed, wr
 from literal_dotenv import load
 
 
+def _setup_directory(parent):
+    previous = parent / 'ioc-scaling'
+    if previous.exists() or previous.is_symlink():
+        raise ValueError('Previous CLI state exists for this Docker demo. Verify its ownership before '
+                         'starting another installation.')
+    return parent / 'ioc-proxy-cli'
+
+
 def configuration(owner):
     owner = Path(owner).resolve()
     values = load([owner])
@@ -23,7 +31,7 @@ def configuration(owner):
     if not root.is_absolute():
         raise ValueError('Docker demo runtime state must be absolute')
     project = values['COMPOSE_PROJECT_NAME']
-    directory = root.parent / 'ioc-proxy-cli'
+    directory = _setup_directory(root.parent)
     path = directory / 'setup.json'
     identity = Path(values['RUNTIME_IDENTITY_FILE'])
     identity = identity if identity.is_absolute() else owner.parent / identity
@@ -85,7 +93,7 @@ def management(owner, action, *, bootstrap, compose_files, environment=None,
                 raise ValueError(f'Generated CE {label} must be a regular readable file before CE startup; '
                                  'regenerate the selected canonical CE inputs and retry') from None
     timeout = int(values.get('DEMO_WAIT_TIMEOUT', environment.get('DEMO_WAIT_TIMEOUT', '180')))
-    directory = Path(values['RUNTIME_STATE_DIRECTORY']).parent / 'ioc-proxy-cli'
+    directory = _setup_directory(Path(values['RUNTIME_STATE_DIRECTORY']).parent)
     state = directory / 'management'
     manifest_path = directory / 'registration.json'
     if manifest is not None:

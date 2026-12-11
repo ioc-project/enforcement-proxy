@@ -3,7 +3,10 @@
 
 """Installation helpers for the IoC Enforcement Proxy."""
 
-__version__ = '0.1.0'
+try:
+    from ._version import __version__
+except ModuleNotFoundError:
+    __version__ = '0.1.0'
 # Contract 2 includes scoped dependency stages and conditional owner lifecycle.
 LIFECYCLE_CONTRACT_VERSION = 2
 

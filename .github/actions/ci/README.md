@@ -103,16 +103,19 @@ from the project's **Publishing** page. [PyPI setup](https://docs.pypi.org/trust
 | Environment name | `pypi` |
 
 Run **Publish ioc-proxy-cli to PyPI** on `main`. The first release uses
-the checked-in CLI version. For subsequent releases, Python Semantic Release
-reads Conventional Commits that change package files and derives the next
-version from `ioc-proxy-cli-v*` tags. Other repository tags are outside the CLI
-version history. The build writes the computed version into its checkout so
-the wheel, sdist, and command report the same version.
+the bootstrap version in `cli/pyproject.toml`. For subsequent releases, Python
+Semantic Release reads Conventional Commits that change package files and derives
+the next version from `ioc-proxy-cli-v*` tags. The workflow builds the wheel and
+sdist with that version. Builds from the tagged source derive the same version
+from Git.
 
 With `publish` disabled, the workflow builds and tests the distributions and
 saves them as a GitHub Actions artifact. The optional `version` input asserts
 the version you expect. If there is no releasable change, the workflow skips the
-build and publication. With `publish` enabled, the workflow sends the validated
-distributions from that run via OIDC and tags the source commit after the upload
-succeeds. If only the tag job fails, rerun the failed job on the same run.
+build and publication. With `publish` enabled, the workflow uploads via OIDC
+and tags the source commit once both files are present. Before uploading, it
+checks PyPI for newer releases and verifies the SHA-256 of any file already
+present for the selected version. After an upload or tagging failure, use
+**Re-run failed jobs** on the same run to reuse the original distributions.
+An upload retry sends only the missing files.
 [Workflow](../../workflows/publish-cli.yml)

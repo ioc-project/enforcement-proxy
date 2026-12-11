@@ -6,15 +6,13 @@ set -euo pipefail
 
 expected_version=${1:-}
 config=cli/pyproject.toml
-read_version() {
-    PYTHONPATH=cli/src python -B -c 'from ioc_proxy_cli import __version__; print(__version__)'
-}
-
-source_version=$(read_version)
-last_release=$(semantic-release -c "$config" version --print-last-released)
-if [[ -z "$last_release" ]]; then
-    # The renamed distribution starts with its checked-in version.
-    next_version=$source_version
+last_tag=$(semantic-release -c "$config" version --print-last-released-tag)
+last_release=${last_tag#ioc-proxy-cli-v}
+if [[ -z "$last_tag" ]]; then
+    next_version=$(python -c 'import tomllib; from pathlib import Path; print(tomllib.loads(Path("cli/pyproject.toml").read_text())["tool"]["setuptools_scm"]["fallback_version"])')
+elif ! git merge-base --is-ancestor "$last_tag^{commit}" HEAD; then
+    printf 'The latest CLI version %s was released from a newer or different revision.\n' "$last_release" >&2
+    exit 1
 else
     next_version=$(semantic-release -c "$config" version --print)
 fi
@@ -30,10 +28,5 @@ fi
 if [[ "$next_version" == "$last_release" ]]; then
     printf 'No changes warrant a CLI release after %s.\n' "$last_release" >&2
     exit 0
-fi
-if [[ "$next_version" != "$source_version" ]]; then
-    semantic-release -c "$config" version --no-changelog --skip-build \
-        --no-commit --no-tag --no-push --no-vcs-release >&2
-    test "$(read_version)" = "$next_version"
 fi
 printf '%s\n' "$next_version"

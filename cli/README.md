@@ -118,6 +118,10 @@ rerun `up` within the recorded installation scope. Changes to that scope, includ
 dependency modes and dependency deployment-file contents or paths, are rejected
 by the ownership receipt. Private generated state is not an editing interface.
 
+If a configuration still has state under `.ioc-scaling/<name>`, the CLI
+requires an explicit `state_directory`. Verify ownership of the existing state
+before selecting a directory and retrying the installation.
+
 ## Declarative selection files
 
 An optional user-supplied YAML file can collect reusable selections:
@@ -599,8 +603,9 @@ make cli-check
 make cli-build
 ```
 
-The root CI owns package and installed-wheel checks. Version metadata reads
-`src/ioc_proxy_cli/__init__.py`.
+The root CI owns package and installed-wheel checks. The build derives the
+package version from the scoped `ioc-proxy-cli-v*` Git tags. The release workflow
+passes the version selected by Python Semantic Release directly to the build.
 
 [Resource provenance](src/ioc_proxy_cli/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track
