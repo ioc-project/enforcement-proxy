@@ -122,7 +122,9 @@ enforced NetworkPolicy (Calico in the demos) and dedicated per-workload ServiceA
 
 The [`ioc-proxy-cli` CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
 bundles the same chart and can generate these values:
-`ioc-proxy-cli init --adapter envoy --infra kubernetes ...`, then `doctor`, `plan` and `up`.
+`ioc-proxy-cli init --adapter envoy --infra kubernetes ...`, then `doctor`,
+`compatibility --input-file rendered-workloads.yaml`, `plan` and `up`.
+Store the rendered inputs in `proxy.application_files` to repeat their checks at enrollment.
 
 ## Develop on Docker Compose
 

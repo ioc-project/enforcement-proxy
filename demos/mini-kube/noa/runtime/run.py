@@ -291,7 +291,7 @@ def build_openshell_app():
     platform = ("--platform", selected_platform) if selected_platform else ()
     command("docker", "build", *platform, "--target", "openshell",
             "--build-arg", "MAS_IMAGE=" + IMAGE_SOURCES["noa"], "-f",
-            DEMO_ROOT / "application/Dockerfile", "-t", IMAGE_SOURCES["openshell-mas"], DEMO_ROOT / "application")
+            ROOT / "demos/applications/noa/Dockerfile", "-t", IMAGE_SOURCES["openshell-mas"], ROOT / "demos/applications/noa")
 
 
 def enforcement_keys():
@@ -769,7 +769,8 @@ def activate(cluster, images, mas_id):
         operator_values["istio"]["telemetryProvider"] = ""
         values["openshell"] = {"enabled": True, "cniQualified": True, "agentSandboxInstalled": True}
     cli_runtime.enroll(cluster, values, ENV['ADAPTER_IDENTITY_CONFIG'], supplied,
-        server_side=False if '--server-side=false' in helm_deploy.upgrade_flags(command) else None)
+        server_side=False if '--server-side=false' in helm_deploy.upgrade_flags(command) else None,
+        application_objects=helm_deploy.render(command, images, mas_id, activate=False)[1])
     cluster.wait(names.deployment("operator", ENV), OPERATOR_NAMESPACE)
     if ADAPTER != "openshell":
         wait_prepared_config(cluster,supplied)
@@ -978,7 +979,7 @@ def lifecycle(cluster, action):
         if ADAPTER == 'envoy':
             qualify_release(cluster)
         demo = DEMO_ROOT
-        print(command("docker", "build", "--pull", "--platform", "linux/amd64", "--target", "test-" + ADAPTER, "--build-arg", "MAS_IMAGE=" + IMAGE_SOURCES["noa"], "-f", demo / "application/Dockerfile", demo / "application"))
+        print(command("docker", "build", "--pull", "--platform", "linux/amd64", "--target", "test-" + ADAPTER, "--build-arg", "MAS_IMAGE=" + IMAGE_SOURCES["noa"], "-f", ROOT / "demos/applications/noa/Dockerfile", ROOT / "demos/applications/noa"))
         print(command("docker", "build", "--target", "test", "-t", "ioc-noa-demo-ui:test", demo / "ui"))
 
 

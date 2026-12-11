@@ -94,10 +94,17 @@ Commands always select the explicit context and preserve your current kubectl
 context. Existing namespaces/resources without this exact demo ownership are
 rejected. The launcher never operates on the Docker stack.
 
-This infrastructure owns its application sources, chart, environment, bootstrap,
-verification and scripts. It does not import, mount or build from the Docker demo
-or NOA demo. The public operator chart, image resolver and isolated ABI test driver
+This infrastructure owns its chart, environment, bootstrap, verification and
+scripts. Docker and Minikube build the same canonical application from
+[`../../applications/example-mas`](../../applications/example-mas). Neither imports
+another demo's application. The public operator chart, image resolver and isolated ABI test driver
 remain neutral repository components.
+
+Proxy enrollment uses the CLI compatibility check with a rendered application
+snapshot. Inspect saved inputs with
+`ioc-proxy-cli --config demos/mini-kube/example-mas/.local/ioc-proxy-cli/<context>/setup.json compatibility`
+after preparation. Blockers must be fixed before enrollment; unknowns still
+require live qualification.
 
 `bootstrap=yes` explicitly creates one MAS, two agents and a separate MCP server,
 verifies the stored IDs, and saves canonical inputs under

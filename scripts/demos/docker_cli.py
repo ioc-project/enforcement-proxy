@@ -17,7 +17,7 @@ from literal_dotenv import load
 
 
 def _setup_directory(parent):
-    previous = parent / 'ioc-scaling'
+    previous = parent / 'ioc-proxy-cli'
     if previous.exists() or previous.is_symlink():
         raise ValueError('Previous CLI state exists for this Docker demo. Verify its ownership before '
                          'starting another installation.')
@@ -41,7 +41,8 @@ def configuration(owner):
             'platform': {'mode': 'external', 'cf_address': values.get('CF_ENFORCEMENT_ADDRESS', '')},
             'mas': {'mode': 'existing', 'identity_file': str(identity.resolve())},
             'ce': {'mode': 'none'},
-            'proxy': {'native_environment_file': str(owner), 'native_state_directory': str(root.resolve()),
+            'proxy': {'check_compatibility': True,
+                      'native_environment_file': str(owner), 'native_state_directory': str(root.resolve()),
                       'env_file': str(owner), 'project': project,
                       'compose_files': values['COMPOSE_FILE'].split(values.get('COMPOSE_PATH_SEPARATOR', os.pathsep)),
                       'images': values.get('RUNTIME_IMAGES', 'local'),

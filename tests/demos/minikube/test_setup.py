@@ -88,6 +88,8 @@ class SetupOwnershipTest(unittest.TestCase):
             native = root / 'demos/mini-kube/noa'
             shutil.copytree(DEMO, native, ignore=shutil.ignore_patterns(
                 '.local', '__pycache__', 'node_modules', '.env', 'dist'))
+            shutil.copytree(ROOT / 'demos/applications/noa', root / 'demos/applications/noa',
+                            ignore=shutil.ignore_patterns('__pycache__'))
             shutil.copytree(ROOT / 'scripts/lib', root / 'scripts/lib')
             self.assertFalse((root / 'demos/docker-compose').exists())
             self.assertFalse(any(path.is_symlink() for path in native.rglob('*')))

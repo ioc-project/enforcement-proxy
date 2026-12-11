@@ -19,7 +19,7 @@ class DocumentationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         (self.root / ".beads").mkdir()
         (self.root / "docs/decisions").mkdir(parents=True)
         (self.root / "scripts/docs").mkdir(parents=True)
@@ -84,6 +84,25 @@ class DocumentationTests(unittest.TestCase):
                 patch.dict(sys.modules, {"generate_docs": generate_docs}):
             check.validate_docs(errors)
         self.assertTrue(any("broken anchor #missing" in error for error in errors), errors)
+
+    def test_checker_covers_cli_demo_and_test_guides_and_their_inbound_anchors(self):
+        self.run_generator()
+        for directory in ('cli', 'demos', 'tests'):
+            (self.root / directory).mkdir()
+            (self.root / directory / 'README.md').write_text('# Setup guide\n')
+        (self.root / 'README.md').write_text('\n'.join(
+            f'[{directory}]({directory}/README.md#setup-guide)' for directory in ('cli', 'demos', 'tests')))
+        errors = []
+        with patch.object(check, 'ROOT', self.root), patch.object(check, 'DOCS', self.root / 'docs'), \
+                patch.dict(sys.modules, {'generate_docs': generate_docs}):
+            check.validate_docs(errors)
+            self.assertEqual([error for error in errors if error.startswith(('README.md:', 'cli/', 'demos/', 'tests/'))], [])
+            errors.clear()
+            for directory in ('cli', 'demos', 'tests'):
+                (self.root / directory / 'README.md').write_text('# Setup guide\n[missing](absent.md)\n')
+            check.validate_docs(errors)
+        for directory in ('cli', 'demos', 'tests'):
+            self.assertTrue(any(directory + '/README.md: broken link absent.md' in error for error in errors), errors)
 
 
 class ConfluenceClientTests(unittest.TestCase):

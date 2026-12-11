@@ -256,7 +256,8 @@ def operator(cluster, images, env, ids):
             "agentSandboxInstalled": True,
         }
     cli_runtime.enroll(cluster, values, env['ADAPTER_IDENTITY_CONFIG'], ids,
-        server_side=False if '--server-side=false' in helm_deploy.upgrade_flags(command) else None)
+        server_side=False if '--server-side=false' in helm_deploy.upgrade_flags(command) else None,
+        application_objects=helm_deploy.render(command, resolved=chart_values.values(images, ids['mas_id'], env=env, activate=False))[1])
     cluster.wait("operator", OPERATOR_NAMESPACE)
 
 
@@ -610,7 +611,7 @@ def main():
     if args.infra != "mini-kube":
         raise ValueError("Use infra=mini-kube for the native Kubernetes demo")
     if args.action == "runtime-test":
-        print(command("docker", "build", "--target", "test", DEMO / "application"))
+        print(command("docker", "build", "--target", "test", ROOT / "demos/applications/example-mas"))
         return
     env = settings.environment()
     cluster = Cluster(env["EXAMPLE_K8S_PROFILE"])

@@ -4,6 +4,7 @@
 
 ```sh
 ioc-proxy-cli --config setup.yaml doctor
+ioc-proxy-cli --config setup.yaml compatibility
 ioc-proxy-cli --config setup.yaml plan
 ```
 
@@ -11,6 +12,18 @@ ioc-proxy-cli --config setup.yaml plan
 operations without deploying services. These checks do not establish live service
 connectivity, image compatibility or enforcement. Inspect `doctor`’s `ready` field
 and failed checks; an unready diagnostic still exits 0 with `ok: true` in JSON mode.
+
+`compatibility` resolves Compose inputs locally or reads rendered Kubernetes
+manifests passed with `--input-file` or `proxy.application_files`. It does not
+start services or read cluster Secrets. Status `blocked` exits 2 with the report
+in JSON `data`; fix its named checks before retrying. `needs-verification` keeps
+TLS, activity metadata, pre-decision evidence and live qualification explicit.
+New installations and demo enrollment repeat the check before proxy changes.
+
+If enrollment reports `incompatible_application`, run `compatibility` against
+the same setup file. Check exact workload references, provider mappings, supported
+HTTP connections, effective probes and adapter-specific runtime settings. Do not
+remove state or register another MAS to bypass a compatibility error.
 
 ## Inspection commands reject `--dry-run`
 

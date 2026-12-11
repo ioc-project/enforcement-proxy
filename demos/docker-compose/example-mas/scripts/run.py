@@ -428,7 +428,7 @@ def build(values):
         "runtime",
         "-t",
         values["EXAMPLE_IMAGE"],
-        DEMO / "application",
+        ROOT / "demos/applications/example-mas",
         capture=False,
         timeout=build_timeout(values),
     )
@@ -599,7 +599,7 @@ def _main():
         raise ValueError("example-mas currently supports Docker only")
     OWNER = Path(os.environ.get("EXAMPLE_ENV_FILE", str(OWNER))).resolve()
     if args.action == "runtime-test":
-        run("docker", "build", "--target", "test", DEMO / "application", capture=False,
+        run("docker", "build", "--target", "test", ROOT / "demos/applications/example-mas", capture=False,
             timeout=build_timeout(os.environ))
         return
     if not OWNER.is_file():

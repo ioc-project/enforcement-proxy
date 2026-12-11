@@ -68,8 +68,8 @@ def values(images=None, mas_id='', registry=True, stack=True, env=None, activate
     if 'SCOPE_API_URL' in env:
         result['ceEnvironment']['SCOPE_API_URL'] = env['SCOPE_API_URL']
     # Package this native demo's application execution instrumentation.
-    result['configs']['execution.py'] = (DEMO / 'helm/files/execution.py').read_text()
-    result['configs']['ingress.py'] = (DEMO / 'application/noa_demo/ingress.py').read_text()
+    result['configs']['execution.py'] = (DEMO.parents[1] / 'applications/noa/noa_demo/execution.py').read_text()
+    result['configs']['ingress.py'] = (DEMO.parents[1] / 'applications/noa/noa_demo/ingress.py').read_text()
     runtime = settings.runtime(env, adapter)
     result['environment'].update({key: value for key, value in runtime.items() if key.startswith('CF_ENFORCEMENT_')})
     for name, workload in result['workloads'].items():

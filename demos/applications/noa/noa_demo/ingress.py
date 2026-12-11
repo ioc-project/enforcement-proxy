@@ -4,6 +4,7 @@
 """Native HTTP caller for the Envoy demo's separate moderator workload."""
 from contextlib import asynccontextmanager
 import os
+import ssl
 
 from fastapi import FastAPI, HTTPException, Request, Response
 import httpx
@@ -13,7 +14,12 @@ import uvicorn
 def create_app():
     @asynccontextmanager
     async def lifespan(app):
-        async with httpx.AsyncClient(base_url=os.getenv('NOA_MODERATOR_URL', 'http://ioc-noa-moderator:8000'),
+        url = os.getenv('NOA_MODERATOR_URL', 'http://noa-moderator:8000')
+        verify = True
+        if url.startswith('https://'):
+            verify = ssl.create_default_context(cafile=os.environ['HTTP_CA_FILE'])
+            verify.load_cert_chain(os.environ['HTTP_CERT_FILE'], os.environ['HTTP_KEY_FILE'])
+        async with httpx.AsyncClient(base_url=url, verify=verify,
                                      timeout=240, trust_env=False) as client:
             app.state.moderator = client
             yield
@@ -33,7 +39,7 @@ def create_app():
 
     @app.get('/live')
     async def live():
-        # Kubernetes readiness precedes the caller's mediated network grant.
+        # Local readiness precedes the mediated network grant on Kubernetes.
         return {'status': 'ok'}
 
     @app.get('/ready')

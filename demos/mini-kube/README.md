@@ -5,10 +5,13 @@ SPDX-License-Identifier: Apache-2.0
 
 # Minikube demos
 
-These application-specific `make demo` launchers own their native workloads and
-qualification. They have not migrated to the generic
-[setup CLI](../../cli/README.md), which accepts user-supplied Kubernetes workloads
-and values rather than built-in demo profiles.
+These `make demo` launchers prepare native workloads and qualification inputs,
+then use the installed [setup CLI](../../cli/README.md) for platform operations,
+registration, workspace/CE association and proxy enrollment/retirement. The CLI
+accepts native inputs rather than built-in demo profiles. Docker and Minikube
+share each application's sources in [`../applications/`](../applications/README.md).
+Before enrollment, the CLI checks a rendered application snapshot and stops on
+known compatibility blockers; runtime trust and live qualification remain separate.
 
 The [NOA demo](noa/README.md) deploys its own native Helm application and platform
 resources. The shared operator consumes protected canonical identity ConfigMaps

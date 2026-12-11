@@ -12,7 +12,7 @@ from noa_demo.ingress import create_app
 class IngressTest(unittest.IsolatedAsyncioTestCase):
     async def invoke(self, handler, path, body=None, headers=None):
         original = httpx.AsyncClient
-        upstream = original(transport=httpx.MockTransport(handler), base_url='http://ioc-noa-moderator:8000')
+        upstream = original(transport=httpx.MockTransport(handler), base_url='http://noa-moderator:8000')
         with patch('noa_demo.ingress.httpx.AsyncClient', return_value=upstream):
             app = create_app()
             async with app.router.lifespan_context(app):
@@ -31,23 +31,22 @@ class IngressTest(unittest.IsolatedAsyncioTestCase):
         response = await self.invoke(moderator, '/ask', body, {'content-type':'application/json','traceparent':parent})
         self.assertEqual(response.json(), {'final_answer':'native moderator answer'})
         self.assertEqual(len(seen),1)
-        self.assertEqual(str(seen[0].url),'http://ioc-noa-moderator:8000/ask')
+        self.assertEqual(str(seen[0].url),'http://noa-moderator:8000/ask')
         self.assertEqual(seen[0].content,body)
         self.assertEqual(seen[0].headers['traceparent'],parent)
 
+    async def test_local_probe_does_not_contact_the_moderator(self):
+        def moderator(request):
+            self.fail('Local probe attempted network traffic before admission')
+        response = await self.invoke(moderator, '/live')
+        self.assertEqual(response.status_code, 200)
+
     async def test_readiness_requires_moderator_readiness(self):
         def moderator(request):
-            self.assertEqual(str(request.url),'http://ioc-noa-moderator:8000/ready')
+            self.assertEqual(str(request.url),'http://noa-moderator:8000/ready')
             return httpx.Response(503, json={'status':'starting'})
         response = await self.invoke(moderator, '/ready')
         self.assertEqual(response.status_code,503)
-
-    async def test_local_probe_is_ready_before_mediator_admits_moderator_traffic(self):
-        def moderator(request):
-            self.fail('Local readiness attempted network traffic before admission')
-
-        response = await self.invoke(moderator, '/live')
-        self.assertEqual(response.status_code, 200)
 
     async def test_transport_failure_is_not_replayed(self):
         calls = []

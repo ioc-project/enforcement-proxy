@@ -10,6 +10,13 @@ Observe SDK integration, demo CE, CFN, management UI and SCOPE platform. One sha
 operator generates the selected adapter from protected canonical identities and
 native Deployments, Services and connection settings.
 
+Docker and Minikube consume the same [NOA application wrappers](../../applications/noa).
+The CLI checks the demo's rendered workload snapshot before proxy enrollment;
+known blockers stop enrollment, while evidence, TLS and runtime qualification
+remain explicit. Inspect the saved report with
+`ioc-proxy-cli --config demos/mini-kube/noa/.local/ioc-proxy-cli/<context>/setup.json compatibility`
+after the native inputs have been prepared.
+
 ```sh
 make demo name=noa adapter=envoy infra=mini-kube action=doctor
 make demo name=noa adapter=envoy infra=mini-kube action=up
@@ -226,7 +233,7 @@ hooks. The operator validates each actual admitted Pod, owner, ServiceAccount,
 endpoints, configuration, credentials and grant; replacement Pods inherit no
 approval.
 
-This demo owns its application wrappers, UI, onboarding client, verification,
+This demo owns its shared application wrappers, UI, onboarding client, verification,
 environment and Helm assets. It builds reusable backend/operator components from
 the repository and consumes published NOA, Observe SDK and CE dependencies.
 It does not load files from the Docker demo.

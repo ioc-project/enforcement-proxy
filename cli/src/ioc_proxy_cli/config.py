@@ -71,7 +71,7 @@ class Config:
     def _check_legacy_state(self):
         if 'state_directory' in self.data:
             return
-        previous = self.root / '.ioc-scaling' / self.data['name']
+        previous = self.root / '.ioc-proxy-cli' / self.data['name']
         if previous.exists() or previous.is_symlink():
             raise SetupError('Previous CLI state exists for this installation. Set state_directory explicitly '
                              'after verifying ownership before retrying.', 'legacy_cli_state')
@@ -105,6 +105,12 @@ class Config:
                 raise SetupError(section + '.mode must be one of ' + '|'.join(allowed))
         if not isinstance(value.get('proxy'), dict):
             raise SetupError('proxy configuration is required')
+        if 'application_files' in value['proxy']:
+            files = value['proxy']['application_files']
+            if not isinstance(files, list) or not files or any(not isinstance(p, str) or not p.strip() for p in files):
+                raise SetupError('proxy.application_files must be a nonempty array of rendered native input paths')
+        if 'check_compatibility' in value['proxy'] and type(value['proxy']['check_compatibility']) is not bool:
+            raise SetupError('proxy.check_compatibility must be a boolean')
         for field in ('mutable_values', 'server_side'):
             if field in value['platform'] and (type(value['platform'][field]) is not bool or value['infra'] != 'kubernetes'):
                 raise SetupError('platform.' + field + ' requires a boolean in Kubernetes installations')
@@ -176,7 +182,8 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         'ce': {'mode': ce, 'policy_file': inputs + '/ce-policy.json', 'ce_id': '',
                'image': '', 'address': '', 'health_url': '', 'type': 'CASA',
                'http_port': 18000, 'readiness_url': 'http://127.0.0.1:18000/readyz' if ce == 'managed' and infra == 'docker-compose' else ''},
-        'proxy': {'env_file': env_file or inputs + '/runtime.env', 'images': images, 'timeout': 180,
+        'proxy': {'check_compatibility': True,
+                  'env_file': env_file or inputs + '/runtime.env', 'images': images, 'timeout': 180,
                   'compose_files': compose_files or ['compose.yaml'], 'project': project or name,
                   'values_file': values_file or inputs + '/proxy-values.yaml'},
         'kubernetes': {'provider': cluster_provider, 'context': context, 'namespace': name,
@@ -217,4 +224,4 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         write_private(folder / 'proxy-values.yaml', instructions + yaml.safe_dump(values, sort_keys=False), replace=False)
     write_private(path, yaml.safe_dump(value, sort_keys=False), replace=False)
     return {'config': str(path), 'adapter': adapter, 'infra': infra,
-            'next': 'Review inputs, run doctor and plan, then up.'}
+            'next': 'Review inputs, run doctor, compatibility and plan, then up.'}

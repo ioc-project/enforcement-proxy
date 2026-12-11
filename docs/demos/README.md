@@ -29,6 +29,11 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
+The harnesses use the installed CLI for shared setup operations and pre-enrollment
+compatibility checks. Docker and Minikube consume one source tree per application
+under [`demos/applications/`](../../demos/applications/README.md). Rendered manifests,
+runtime prerequisites and dated live evidence retain their documented owners.
+
 - [Example MAS Docker](../../demos/docker-compose/example-mas/README.md) and
   [Minikube](../../demos/mini-kube/example-mas/README.md): small A2A/MCP application
   with Envoy and OpenShell profiles, independent destination counters and

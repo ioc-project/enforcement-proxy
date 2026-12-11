@@ -135,6 +135,10 @@ class Setup:
             return plan(self.config, 'proxy-down' if retire else 'proxy-up')['steps']
         return native.proxy_steps(self.config, retire=retire)
 
+    def compatibility(self, *, input_files=None):
+        from .compatibility import assess
+        return assess(self.config, input_files=input_files)
+
     def doctor(self):
         checks = []
         try:
@@ -154,6 +158,7 @@ class Setup:
             checks.append({'name': 'installation_inputs', 'ok': False, 'message': str(error)})
         token_env = self.config.data['platform'].get('token_env', 'IOC_PROXY_CLI_TOKEN')
         return {'ready': all(c['ok'] for c in checks), 'checks': checks,
+                'next': 'Run compatibility to inspect native application connections, then plan and up.',
                 'mode': 'offline', 'auth': {'source': 'env' if os.environ.get(token_env) else 'not-configured'},
                 'note': 'Local checks only; live endpoint, image, ABI, trust and enforcement qualification are separate.'}
 
@@ -330,11 +335,29 @@ class Setup:
     def run(self, action, *, dry_run=False, **options):
         if action == 'plan' or dry_run:
             return self.plan(options.get('plan_action', 'up') if action == 'plan' else action)
+        if action == 'compatibility':
+            return self.compatibility(input_files=options.get('input_files'))
+        proxy = self.config.data['proxy']
+        compatibility = None
+        if action in ('up', 'proxy-up', 'enroll') and (proxy.get('check_compatibility') or proxy.get('application_files')):
+            # Validate the operation and existing owner before inspecting a model.
+            # A fresh installation is recorded only after compatibility succeeds.
+            self.plan(action)
+            if (self.config.state / 'installation.json').is_file():
+                self._ownership(action, record=False)
+            compatibility = self.compatibility()
+            blockers = sorted({c['code'] for c in compatibility['checks'] if c['status'] == 'blocked'})
+            if blockers:
+                raise SetupError('MAS compatibility checks blocked enrollment: ' + ', '.join(blockers)
+                                 + '. Run compatibility for required changes.', 'incompatible_application')
         if (self.config.data['proxy'].get('native_environment_file') and
                 (action in ('proxy-up', 'proxy-down', 'status') or
                  action == 'logs' and options.get('component', 'proxy') == 'proxy')):
             from .native_runtime import run
-            return run(self.config, action, tail=options.get('tail', 100))
+            result = run(self.config, action, tail=options.get('tail', 100))
+            if compatibility is not None:
+                result['compatibility'] = compatibility
+            return result
         if action == 'doctor':
             return self.doctor()
         if action == 'request':
@@ -373,6 +396,8 @@ class Setup:
                     self.progress(step)
                 results.append(self._step(step, recover_id=options.get('recover_mas_id'), expected_source=expected_source))
         result = {'name': self.config.data['name'], 'action': action, 'results': results}
+        if compatibility is not None:
+            result['compatibility'] = compatibility
         if action == 'enroll':
             result.update(phase='Enrolled', activation_pending=True)
         elif action == 'retire':
@@ -381,7 +406,7 @@ class Setup:
             result.update(phase='Applied', readiness_pending=True)
         return result
 
-    def _ownership(self, action):
+    def _ownership(self, action, *, record=True):
         config, data = self.config, self.config.data
         kube = data.get('kubernetes', {})
         expected = {'name': data['name'], 'infra': data['infra'], 'root': str(config.root.resolve()),
@@ -430,7 +455,7 @@ class Setup:
         if owned is not None:
             if owned != expected:
                 raise SetupError('installation scope differs from its owned receipt; recover the original scope')
-        else:
+        elif record:
             save(path, expected)
 
     def up(self, **options):

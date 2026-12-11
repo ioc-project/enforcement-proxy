@@ -18,6 +18,11 @@ under `cli/`; its generic MAS guides and parser reference are built locally with
 built-in application integrations. The package release process is documented
 with the CI workflows. [CLI publication](../.github/actions/ci/README.md)
 
+The maintained [compatibility guide](../cli/README.md#check-application-compatibility)
+owns the read-only onboarding workflow, snapshot inputs and diagnostic statuses.
+The [demo application guide](../demos/applications/README.md) owns shared
+Docker/Minikube sources, tests and generated Helm wrapper assets.
+
 ## Project naming
 
 The public project name is **IoC Enforcement Proxy**. Use it in titles, introductory
@@ -76,6 +81,8 @@ Review the resulting diff before an authorized commit/push.
 
 `generate_docs.py --check` compares deterministic output without writing. The consistency checker
 validates export IDs, generated views and local Markdown links/anchors. It does not
+exclude maintained CLI, demo or test guides; generated build output and bundled
+upstream deployment assets are outside that source-document scan. It does not
 require a mirrored agent-instruction file or prescribed section headings, and cannot
 prove architectural truth or live runtime behavior.
 The generated timestamp is derived from the exported records, not the machine clock.

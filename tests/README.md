@@ -43,6 +43,19 @@ The setup CLI has its own package suite under `cli/tests/`. Run `make cli-check`
 with the CLI development environment installed; it is separate from `make python-test`.
 See the [CLI development guide](../cli/README.md).
 
+The CLI suite includes compatibility checks against rendered Compose and
+Kubernetes inputs, secret-free diagnostics and pre-enrollment blockers. Shared
+application tests now live under `demos/applications/<demo>/tests`, separately
+from this repository's launcher tests. With their declared dependencies installed:
+
+```sh
+PYTHONPATH=demos/applications/example-mas python3 -m pytest demos/applications/example-mas/tests
+PYTHONPATH=demos/applications/noa python3 -m unittest discover -s demos/applications/noa/tests
+python3 scripts/demos/sync_application_assets.py --check
+```
+
+See [application sources and dependencies](../demos/applications/README.md).
+
 Keep `__init__.py` in each test directory so recursive discovery includes it.
 Use module invocations rather than executing test files directly. Put shared
 fixtures in `support/`; keep module-specific fixtures beside their tests.

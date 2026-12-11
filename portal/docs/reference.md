@@ -52,7 +52,7 @@ and OpenShell are valid adapter selections; removed selections fail explicitly.
 |---|---|
 | [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/) | First platform startup, NOA onboarding and audit walkthrough |
 | [Continue with the proxy](quickstart/noa.md) | Proxy configuration and qualification |
-| [Setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md) | `ioc-proxy-cli init`, `doctor`, `plan`, `up` for your own MAS |
+| [Setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md) | `ioc-proxy-cli init`, `doctor`, `compatibility`, `plan`, `up` for your own MAS |
 | [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) | Kubernetes installation controller and identity values |
 | [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md) | Docker Compose enrollment of a native application |
 | [Image catalogue](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/images.md) | Published `ghcr.io/ioc-project/ioc-<component>` images |

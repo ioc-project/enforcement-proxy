@@ -32,7 +32,7 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
         raise SetupError('native application profiles define their own input paths')
     value = {'schema_version': 1, 'name': name or spec.get('name'), 'adapter': adapter, 'infra': infra,
              'platform': {'mode': 'external'}, 'mas': {'mode': 'existing'}, 'ce': {'mode': 'none'},
-             'proxy': {'timeout': 180, 'images': 'pull'}, 'kubernetes': {}}
+             'proxy': {'timeout': 180, 'images': 'pull', 'check_compatibility': True}, 'kubernetes': {}}
     for patch in (spec.get('defaults', {}), spec['deployments'][infra], spec.get('adapters', {}).get(adapter, {})):
         if not isinstance(patch, dict) or set(patch) - {'platform', 'mas', 'ce', 'proxy', 'kubernetes'}:
             raise SetupError('application selections may only configure platform, mas, ce, proxy and kubernetes')
@@ -50,7 +50,7 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
         for key in ('env_file', 'values_file', 'identity_file', 'registration_file', 'policy_file', 'chart'):
             if value[section].get(key):
                 value[section][key] = str((source.parent / value[section][key]).resolve())
-        for key in ('compose_files', 'values_files', 'manifests'):
+        for key in ('compose_files', 'values_files', 'manifests', 'application_files'):
             if key in value[section]:
                 value[section][key] = [str((source.parent / item).resolve()) for item in value[section][key]]
     path = Path(path).absolute()

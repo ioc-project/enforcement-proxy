@@ -185,6 +185,7 @@ integration-cf:
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
 .PHONY: demo-test
 demo-unit-test:
+	python3 scripts/demos/sync_application_assets.py --check
 	python3 -m unittest tests.demos.test_integration
 	python3 -m unittest tests.demos.test_onboarding
 demo-test: demo-unit-test

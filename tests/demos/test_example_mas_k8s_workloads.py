@@ -76,21 +76,22 @@ class NativeWorkloads(unittest.TestCase):
         app = types.ModuleType('example_mas.app')
         app.create_app = mock.Mock(return_value='real-app-factory')
         modules = {'uvicorn': uvicorn, 'example_mas': types.ModuleType('example_mas'), 'example_mas.app': app}
-        source = DEMO / 'application/example_mas/__main__.py'
-        for role, host, port in (('mcp', '127.0.0.1', 8001), ('worker', '0.0.0.0', 8000)):
-            with mock.patch.dict(sys.modules, modules), mock.patch.dict(os.environ, {'EXAMPLE_ROLE': role}, clear=True):
+        source = ROOT / 'demos/applications/example-mas/example_mas/__main__.py'
+        for role, host, port, listener in (
+                ('mcp', '127.0.0.1', 8001, {'MCP_SERVER_HOST': '127.0.0.1', 'MCP_SERVER_PORT': '8001'}),
+                ('mcp', '0.0.0.0', 8000, {}),
+                ('worker', '0.0.0.0', 8000, {})):
+            with mock.patch.dict(sys.modules, modules), mock.patch.dict(os.environ, {
+                    'EXAMPLE_ROLE': role, **listener}, clear=True):
                 runpy.run_path(str(source), run_name='example_mas.__main__')
             uvicorn.run.assert_called_with('real-app-factory', host=host, port=port)
 
-    def test_minikube_application_has_own_sources_and_real_pinned_sdk(self):
-        app = DEMO / 'application'
+    def test_application_uses_canonical_sources_and_real_pinned_sdk(self):
+        app = ROOT / 'demos/applications/example-mas'
         self.assertIn('ioa-observe-sdk==1.1.1', (app / 'requirements.txt').read_text())
         self.assertFalse(any(p.is_symlink() for p in app.rglob('*')))
         self.assertNotIn('docker-compose', (app / 'Dockerfile').read_text())
         self.assertIn('MCP_SERVER_HOST', (app / 'example_mas/__main__.py').read_text())
-        for name in ('app.py', 'observation.py', 'transport.py', 'config.py'):
-            self.assertEqual((app / 'example_mas' / name).read_bytes(),
-                             (ROOT / 'demos/docker-compose/example-mas/application/example_mas' / name).read_bytes())
 
 
 @unittest.skipUnless(shutil.which('helm'), 'Helm is required for native admission contract checks')

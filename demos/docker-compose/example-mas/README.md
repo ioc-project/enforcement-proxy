@@ -232,8 +232,8 @@ unrelated Docker objects or deletes CFN records.
 
 For your real MAS, replace the toy business functions and application connection
 facts while retaining the identity and public runtime contracts. See
-[observation.py](application/example_mas/observation.py) for SDK initialization/context,
-[app.py](application/example_mas/app.py) for the flow, and
+[observation.py](../../applications/example-mas/example_mas/observation.py) for SDK initialization/context,
+[app.py](../../applications/example-mas/example_mas/app.py) for the flow, and
 [compose](compose/) for the three native deployments. Keep secrets in protected
 owner inputs, never committed samples or generated adapter configuration.
 

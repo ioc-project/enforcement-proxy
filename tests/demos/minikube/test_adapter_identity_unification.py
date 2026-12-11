@@ -88,7 +88,7 @@ class StableAdapterIdentityTest(unittest.TestCase):
         self.assertIn('cluster.local/ns/ioc-noa-demo/sa/noa-moderator',authorizations['noa-schedule-agent'])
         self.assertNotIn('cluster.local/ns/ioc-noa-demo/sa/noa',authorizations['noa-schedule-agent'])
         runtime=next(o for o in objects if o['kind']=='ConfigMap' and o['metadata']['name']=='demo-runtime')
-        self.assertEqual(runtime['data']['ingress.py'],(DEMO/'application/noa_demo/ingress.py').read_text())
+        self.assertEqual(runtime['data']['ingress.py'],(ROOT/'demos/applications/noa/noa_demo/ingress.py').read_text())
 
     def test_legacy_receipt_is_rejected_before_registry_calls(self):
         provisioner=onboarding.provisioner

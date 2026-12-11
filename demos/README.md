@@ -12,12 +12,17 @@ duplicate introductory setup. Read the
 [workflow handoff](docker-compose/noa/README.md#switch-demo-workflows)
 before moving between CF's `task` workflow and this repository's `make demo` workflow.
 
-These are application-specific developer runtimes with their own onboarding,
-application builds and verification. They continue to use `make demo` and the
-native controller recipes; they have not migrated to the generic
-[setup CLI](../cli/README.md). The CLI accepts owner-supplied MAS inputs and has
-no built-in NOA or Example MAS profile. Its optional managed CF/SCOPE and CE setup
-is separate from the demo-owned platform lifecycle below.
+These developer runtimes use the installed [setup CLI](../cli/README.md) for
+registration, workspace binding, platform/CE operations and proxy enrollment.
+`make demo` prepares native inputs and delegates those operations to the CLI;
+application builds, gateway prerequisites and scenario verification remain
+demo-owned. The CLI has no built-in NOA or Example MAS profile.
+
+Each application has one source and test directory under
+[`applications/`](applications/README.md), consumed by Docker and Minikube.
+Infrastructure directories retain their manifests, onboarding inputs and
+qualification. Demo enrollment uses the CLI's compatibility check before native
+proxy changes; unresolved application/runtime obligations still require `verify`.
 
 - [Example MAS developer guide](docker-compose/example-mas/README.md): independent agents, MCP and real Observe SDK.
 - [Docker Compose](docker-compose/README.md): NOA Envoy and OpenShell deployments.

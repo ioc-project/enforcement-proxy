@@ -22,7 +22,7 @@ class KubernetesDemoCLI:
     demo_cli = demo_cli
 
     def config_path(self, cluster):
-        previous = self.DEMO / '.local/ioc-scaling' / cluster.context
+        previous = self.DEMO / '.local/ioc-proxy-cli' / cluster.context
         if previous.exists() or previous.is_symlink():
             raise ValueError('Previous CLI state exists for this Kubernetes demo profile. Verify its ownership '
                              'before starting another installation.')
@@ -78,11 +78,18 @@ class KubernetesDemoCLI:
         demo_cli.write_private(path, config)
         return path
 
-    def enroll(self, cluster, values, identity_path, supplied, *, server_side=None):
+    def enroll(self, cluster, values, identity_path, supplied, *, server_side=None, application_objects=None):
         demo_cli.require_installed()
         if not supplied['workloads']:
             return self.down(cluster)
-        return demo_cli.invoke(self.configure(cluster, values, identity_path, supplied, server_side=server_side), 'enroll')
+        path = self.configure(cluster, values, identity_path, supplied, server_side=server_side)
+        if application_objects is not None:
+            application = path.parent / 'application.json'
+            demo_cli.write_private(application, {'apiVersion': 'v1', 'kind': 'List', 'items': application_objects})
+            config = json.loads(path.read_text())
+            config['proxy']['application_files'] = [str(application)]
+            demo_cli.write_private(path, config)
+        return demo_cli.invoke(path, 'enroll')
 
     def _retirement(self, cluster, action, *, source=None):
         path = self.config_path(cluster)

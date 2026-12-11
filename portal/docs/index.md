@@ -110,6 +110,8 @@ availability posture. [Compare them side by side](flavors/index.md).
 - **Enroll your own MAS**
 
     The `ioc-proxy-cli` CLI configures owner-supplied Compose or Kubernetes workloads.
+    Its `compatibility` command checks declared connections and reports blockers
+    and unverified application requirements before enrollment.
 
     [Onboard your agent →](quickstart/agent.md)
 
