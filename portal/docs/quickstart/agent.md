@@ -25,6 +25,17 @@ the [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-start
 | OpenShell / Docker | Compatible sandbox kernel and an **existing authenticated gateway on the same Docker daemon**, trust files and middleware registration. Same Linux tools/readiness requirements; no custom application mounts or shared network/PID namespaces; one replica per MCP server. |
 | OpenShell / Kubernetes | Containerd with Strict supplemental-group support, installed Agent Sandbox controller/CRDs and qualified NetworkPolicy enforcement. Supply digest-pinned client/middleware images; the controller provisions gateway trust. See [native prerequisites](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md#experimental-native-openshell). |
 
+## Install the CLI
+
+Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/)
+with Python 3.10 or newer on Linux or macOS.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install ioc-proxy-cli
+```
+
 ## Application environment
 
 Set only the connections your agent uses, in its Compose environment or Kubernetes

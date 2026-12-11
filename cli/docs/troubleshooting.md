@@ -78,6 +78,10 @@ and [inspection commands](guide/lifecycle.md).
 
 ## Installing the CLI and building docs
 
-Install from the monorepo root using `make cli-install` or
+Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/)
+in a virtual environment with `python3 -m pip install ioc-proxy-cli`.
+See the [installation guide](guide/installation.md) for the complete commands.
+
+For development, install from the monorepo root using `make cli-install` or
 `python3 -m pip install ./cli`. Build local docs with `make cli-docs` after installing
-the docs extras. Package and site publication remain deferred.
+the docs extras described in the [development guide](guide/development.md).

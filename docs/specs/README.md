@@ -21,8 +21,10 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 The [generic setup CLI](../../cli/README.md) enrolls owner-supplied native Compose or Kubernetes
 workloads using bundled resources and published images. It can also provision CF/SCOPE and manage
 an optional CE. Image-based setup needs no source checkout; application runtimes and demo
-verification remain with their owners, and the CLI has no built-in demo profiles. CLI/package
-publication and live release qualification remain separate from implementation.
+verification remain with their owners, and the CLI has no built-in demo profiles.
+Install the published [ioc-proxy-cli package](https://pypi.org/project/ioc-proxy-cli/)
+following the setup guide. Live release qualification requires the deployment-specific
+evidence described below.
 
 The [Docker deployment launcher](../../deployments/compose/enforcement-proxy-runtime/README.md)
 captures the native Compose context and starts the shared controller. It consumes supplied

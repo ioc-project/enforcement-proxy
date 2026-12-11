@@ -22,9 +22,12 @@ The CLI enrolls those workloads; their application deployment remains yours.
 
 ## Install and start
 
-Python 3.10+ on Linux or macOS is required. To install from PyPI:
+Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/)
+with Python 3.10 or newer on Linux or macOS.
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
 python3 -m pip install ioc-proxy-cli
 ioc-proxy-cli init
 ```
@@ -179,7 +182,7 @@ starter inputs. Input-file flags such as `--env-file` cannot be combined with
 ## Existing MAS
 
 Set `mas.mode: existing` and supply the complete `mas.identity_file`.
-[examples/identities.yaml](examples/identities.yaml) shows agent, MCP and external
+[examples/identities.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/identities.yaml) shows agent, MCP and external
 provider mappings. IDs are opaque registered identifiers; MCPs retain their MCP
 resource IDs. A MAS ID alone is insufficient.
 
@@ -200,7 +203,7 @@ names, endpoints or URLs.
 ## Register a MAS
 
 Set `mas.mode: register` and fill `mas.registration_file` using
-[examples/registration.yaml](examples/registration.yaml). Select an explicit
+[examples/registration.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/registration.yaml). Select an explicit
 `platform.cfn_id` or exact unique online `platform.cfn_name`. The default
 workspace must be bound to that CFN.
 
@@ -236,7 +239,7 @@ Set `proxy.compose_files` to your native MAS Compose files, `proxy.project` to i
 exact project and `proxy.env_file` to the protected runtime environment.
 `platform.cf_address` must be reachable from enforcement containers. Fill
 `runtime.env` with qualified images, CF connection/TLS and adapter settings; see
-the [runtime environment sample](src/ioc_proxy_cli/assets/proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample).
+the [runtime environment sample](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/src/ioc_proxy_cli/assets/proxy/deployments/compose/enforcement-proxy-runtime/integration.env.sample).
 The CLI overwrites `CF_ENFORCEMENT_ADDRESS` with `platform.cf_address` in both
 Compose and Helm inputs; configure that endpoint in `setup.yaml`.
 OpenShell also needs its authenticated gateway and middleware settings.
@@ -259,7 +262,7 @@ mounts and network/PID sharing; arbitrary Compose compatibility is not implied.
 Set `kubernetes.context`, `namespace`, `operator_namespace` and `release`
 explicitly. The CLI does not change the current kubectl context. Set
 `proxy.values_file` to your installation values; see
-[examples/proxy-values.yaml](examples/proxy-values.yaml). The helper merges
+[examples/proxy-values.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/proxy-values.yaml). The helper merges
 canonical identities and applies the bundled public proxy Helm chart against your
 existing workloads. Secret values belong in Kubernetes Secrets.
 
@@ -310,7 +313,7 @@ directory. For Compose, use the MAS's project/network or configure cross-project
 networking explicitly.
 
 Use `SCOPE_API_IMAGE` or `SCOPE_REGISTRY` / `SCOPE_API_IMG_TAG` in
-`platform.env_file` to select the [SCOPE CF integration API](../docs/dependencies.md#scope-cognition-fabric-integration).
+`platform.env_file` to select the [SCOPE CF integration API](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/dependencies.md#scope-cognition-fabric-integration).
 `SCOPE_ANALYTICS_API_IMAGE` and `OXP_API_IMAGE` remain full-image compatibility aliases.
 `SCOPE_IMG_TAG` selects normalization; `SCOPE_EVENT_EXPORTER_IMG_TAG` or
 `SCOPE_EVENT_EXPORTER_IMAGE` selects the bundled event exporter. The API service is
@@ -319,7 +322,7 @@ Use `SCOPE_API_IMAGE` or `SCOPE_REGISTRY` / `SCOPE_API_IMG_TAG` in
 Only normalization runs in the background. The exporter receives OTLP logs and
 defaults to no callbacks. Compose owners can supply `EVENT_EXPORTER_CONFIG_FILE`;
 standalone Helm owners can override `platform.configs.event-rules.yaml`.
-See the [migration notes](../docs/dependencies.md#existing-deployment-migration)
+See the [migration notes](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/dependencies.md#existing-deployment-migration)
 before reusing an existing platform; preserve its state and credentials.
 
 Kubernetes creates platform credentials once. It rejects an existing Secret with
@@ -431,7 +434,7 @@ traversal. It redacts credential-shaped JSON fields.
 image acquisition or native commands. Supported plan actions are `up`, `down`,
 `proxy-up`, `proxy-down`, `enroll`, `retire`, `register`, `bind-workspace`,
 `associate-ce`, `ce-up`, `platform-up` and `platform-stop`; select one with `plan --action ACTION` (default `up`).
-These choices come from the [command parser](src/ioc_proxy_cli/cli.py);
+These choices come from the [command parser](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/src/ioc_proxy_cli/cli.py);
 `plan --help` lists them.
 
 Inspection commands do not accept `--dry-run`. `plan --dry-run` is equivalent
@@ -607,7 +610,7 @@ The root CI owns package and installed-wheel checks. The build derives the
 package version from the scoped `ioc-proxy-cli-v*` Git tags. The release workflow
 passes the version selected by Python Semantic Release directly to the build.
 
-[Resource provenance](src/ioc_proxy_cli/assets/provenance.json) records exact
+[Resource provenance](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/src/ioc_proxy_cli/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track
 native main `ebc0fdd2d6e6809441d42dd265874c1fac314d0e`, including CFN-only audit and
 both adapters. CF/SCOPE assets retain their recorded source lineage. Refresh
