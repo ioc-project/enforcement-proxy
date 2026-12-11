@@ -5,8 +5,6 @@ SPDX-License-Identifier: Apache-2.0
 
 # Sidecar — Envoy on Kubernetes
 
-<span class="ioc-status ioc-status--release">December release scope</span>
-
 The Sidecar flavor runs the shared Go mediation core as an Envoy HTTP filter next to each
 governed workload. The installation controller generates the Envoy configuration, routes,
 clusters and per-Pod bindings from canonical identities and the application's own

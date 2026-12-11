@@ -6,18 +6,11 @@
 .md-nav--primary .md-nav--secondary { border-left: 2px solid var(--ioc-brd-30); margin-left: .6rem; padding-left: .3rem; }
 .md-nav--primary .md-nav--secondary .md-nav__link { font-size: .65rem; line-height: 1.5; }
 .md-typeset .mermaid { margin: 1.4em 0; text-align: center; }
-.md-typeset .ioc-status { display: inline-block; font-size: .6rem; font-weight: 700; letter-spacing: 0;
-  text-transform: uppercase; border-radius: 2rem; padding: .1rem .6rem; margin-right: .35rem;
-  border: 1px solid var(--ioc-hair); color: var(--ioc-fg-dim); }
-.md-typeset .ioc-status--release { border-color: var(--ioc-cyan); color: var(--ioc-cyan-lt); }
-.md-typeset .ioc-status--experimental { border-color: var(--ioc-yellow); color: var(--ioc-yellow); }
-.md-typeset .ioc-status--later { border-color: var(--ioc-hair); color: var(--ioc-fg-dim); }
 .md-typeset .grid.cards>ul>li>p:first-child strong { color: var(--ioc-fg); }
 .md-typeset .grid.cards.ioc-flavors>ul>li { display: flex; flex-direction: column; gap: .7rem; min-width: 0; border-radius: .4rem; }
 .md-typeset .grid.cards.ioc-flavors>ul>li>p { margin: 0; }
 .md-typeset .ioc-flavors>ul>li>p:first-child { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .md-typeset .ioc-flavors>ul>li>p:first-child strong { font-size: .9rem; }
-.md-typeset .ioc-flavors .ioc-status { flex: none; width: 11em; margin: 0; text-align: center; letter-spacing: 0; white-space: nowrap; }
 .md-typeset .ioc-flavor-subtitle { color: var(--md-default-fg-color--light); }
 .md-typeset .grid.cards.ioc-flavors>ul>li>p:last-child { margin-top: auto; padding-top: .35rem; }
 .md-typeset .ioc-flavors code { overflow-wrap: anywhere; }
