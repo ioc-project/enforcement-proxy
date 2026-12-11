@@ -49,7 +49,17 @@ workflow, not the next command to run against CF's sample; follow the
 
 ## Setup CLI
 
-Install the CLI from this checkout and create an installation:
+Install the CLI with Python 3.10 or newer on Linux or macOS.
+[**ioc-proxy-cli on PyPI**](https://pypi.org/project/ioc-proxy-cli/)
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install ioc-proxy-cli
+ioc-proxy-cli init
+```
+
+To install from this checkout, run:
 
 ```sh
 make cli-install
@@ -68,7 +78,7 @@ starting workloads. Kubernetes accepts rendered workload manifests with
 The installed package contains its deployment recipes and uses published or prebuilt
 images; it requires no external source checkout. The [CLI guide](cli/README.md) explains
 adapter prerequisites and lifecycle boundaries. Application deployment and demo verification
-remain with their owners. CLI package and CLI documentation-site publication remain deferred.
+remain with their owners. Build the CLI documentation site locally with `make cli-docs`.
 
 The Docker and Minikube demos build each application's shared sources under
 [`demos/applications/`](demos/applications/README.md) and use the installed CLI

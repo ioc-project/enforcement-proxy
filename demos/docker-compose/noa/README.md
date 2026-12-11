@@ -52,11 +52,9 @@ gateway prerequisites, UI lifecycle and scenario verification remain demo-owned.
 The backend generates adapter routes, clusters, sidecar specifications, credentials and workload steering from native application connections
 and a complete canonical identity artifact. See [ADR0044](../../../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
 
-Install the development package in the Python environment used by `make demo`:
-
-```sh
-python3 -m pip install -e ./cli
-```
+Install the development package in the Python environment used by `make demo`.
+The [run instructions](#run) install both the demo dependencies and the CLI
+in that environment.
 
 The launcher fails before mutation if that package is missing. Generated inputs
 and CLI receipts live under `.local/ioc-proxy-cli`; the original owner `.env`,
@@ -120,7 +118,7 @@ Retired adapters are rejected explicitly; there is no transport fallback.
 python3 -m venv .venv
 . .venv/bin/activate
 export PYTHON="$PWD/.venv/bin/python"
-"$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt
+"$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt -e ./cli
 cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
 chmod 600 demos/docker-compose/noa/.env
 # Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
