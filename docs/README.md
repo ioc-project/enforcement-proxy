@@ -20,6 +20,11 @@ built-in application integrations. Install
 The [CLI publication guide](../.github/actions/ci/README.md)
 describes automatic versioning and Trusted Publishing.
 
+The maintained [compatibility guide](../cli/README.md#check-application-compatibility)
+owns the read-only onboarding workflow, snapshot inputs and diagnostic statuses.
+The [demo application guide](../demos/applications/README.md) owns shared
+Docker/Minikube sources, tests and generated Helm wrapper assets.
+
 ## Project naming
 
 The public project name is **IoC Enforcement Proxy**. Use it in titles, introductory
@@ -77,7 +82,11 @@ baseline. It refuses a changed main, manual edits to the snapshot, or missing ma
 Review the resulting diff before an authorized commit/push.
 
 `generate_docs.py --check` compares deterministic output without writing. The consistency checker
-validates export IDs, generated views and local Markdown links/anchors. It does not
+validates export IDs, generated views and local Markdown links/anchors, including
+the CLI README and demo/test guides. The CLI site's source pages link to generated
+pages absent from clean checkouts; `make cli-docs` validates that complete site in
+strict mode after generation. Generated build output and bundled upstream
+deployment assets are outside the source-document scan. The checker does not
 require a mirrored agent-instruction file or prescribed section headings, and cannot
 prove architectural truth or live runtime behavior.
 The generated timestamp is derived from the exported records, not the machine clock.

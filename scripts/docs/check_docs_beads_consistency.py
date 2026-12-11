@@ -61,12 +61,16 @@ def validate_export(errors: list[str]) -> None:
 
 def validate_docs(errors: list[str]) -> None:
     markdown = list(DOCS.rglob("*.md")) + list(ROOT.glob("*.md"))
-    for directory in ("backend", "deployments", "sdk", "wasm", "scripts", "portal"):
+    for directory in ("backend", "deployments", "sdk", "wasm", "scripts", "portal", "cli", "demos", "tests"):
         markdown.extend((ROOT / directory).rglob("*.md"))
-    # Dependency and build output can contain third-party Markdown with links
-    # that are intentionally outside this repository's documentation contract.
+    # Dependency and build output can contain third-party Markdown. The CLI site
+    # links to generated pages absent from clean checkouts; make cli-docs checks
+    # that complete site in strict mode after generation.
     markdown = sorted(path for path in set(markdown)
-                      if not {"node_modules", "dist", ".yarn", ".venv", "site"}.intersection(path.relative_to(ROOT).parts))
+                      if not {"node_modules", "dist", ".yarn", ".venv", "site", "build", ".cache",
+                              ".local", ".ioc-proxy-cli", "integration-results"}.intersection(path.relative_to(ROOT).parts)
+                      and not path.is_relative_to(ROOT / 'cli/src/ioc_proxy_cli/assets')
+                      and not path.is_relative_to(ROOT / 'cli/docs'))
     anchors: dict[Path, set[str]] = {}
     for path in markdown:
         text = path.read_text()

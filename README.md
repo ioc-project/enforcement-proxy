@@ -69,12 +69,21 @@ cli/.venv/bin/ioc-proxy-cli init
 Supply your MAS's native Compose files or existing Kubernetes workloads, endpoint
 configuration and existing identities or registration inputs. Choose Envoy or
 OpenShell, connect to an existing CF analytics platform or provision one, and optionally manage
-a CE. Run `doctor` and `plan` before `up`.
+a CE. Run `doctor`, `compatibility` and `plan` before `up`. The
+[compatibility check](cli/README.md#check-application-compatibility) inspects native
+connections and reports blockers and unverified application obligations without
+starting workloads. Kubernetes accepts rendered workload manifests with
+`--input-file`. New installations repeat the check before enrollment.
 
 The installed package contains its deployment recipes and uses published or prebuilt
 images; it requires no external source checkout. The [CLI guide](cli/README.md) explains
 adapter prerequisites and lifecycle boundaries. Application deployment and demo verification
 remain with their owners. Build the CLI documentation site locally with `make cli-docs`.
+
+The Docker and Minikube demos build each application's shared sources under
+[`demos/applications/`](demos/applications/README.md) and use the installed CLI
+for setup operations and compatibility checks. Their platform prerequisites and
+live qualification remain in the [demo guides](demos/README.md).
 
 ## Current implementation
 

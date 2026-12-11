@@ -58,6 +58,7 @@ Supply your runtime inputs, then inspect and apply:
 
 ```sh
 ioc-proxy-cli --config setup.yaml doctor
+ioc-proxy-cli --config setup.yaml compatibility
 ioc-proxy-cli --config setup.yaml plan
 ioc-proxy-cli --config setup.yaml up
 ```
@@ -113,6 +114,8 @@ Secrets. Dotenv files are parsed literally and are never evaluated as shell code
 | `mas.mode` | `existing`, `register` |
 | `ce.mode` | `none`, `existing`, `managed`, `custom` |
 | `proxy.images` | Compose proxy runtime: `pull` published images, `local` images already built/acquired |
+| `proxy.check_compatibility` | Boolean; enabled by new installations to check inputs before enrollment |
+| `proxy.application_files` | Rendered Compose model or Kubernetes manifests; also enables the pre-enrollment check |
 
 `--images local` selects existing images for the Compose proxy runtime. It does
 not control managed CF/SCOPE or CE image acquisition, or Kubernetes pull policies.
@@ -166,6 +169,7 @@ deployments:
       release: travel-proxy
     proxy:
       values_file: proxy-values.yaml
+      application_files: [rendered-workloads.yaml]
 adapters:
   envoy: {}
   openshell: {}
@@ -185,6 +189,59 @@ plan before writing the configuration, so selected input files and complete
 identities or registration mappings must already exist. It does not generate
 starter inputs. Input-file flags such as `--env-file` cannot be combined with
 `--profile`; put those paths in the selection file.
+
+## Check application compatibility
+
+Run `ioc-proxy-cli --config setup.yaml compatibility` before enrollment. It accepts
+existing identities or a registration manifest, so a MAS need not be created to
+check integration. The report lists candidate A2A, MCP `tools/call` and model
+Chat Completions connections, blockers and unverified application obligations.
+
+For Compose, it resolves native files and ordered environment files with
+`docker compose config`; no daemon, images or services are accessed. For
+Kubernetes, supply rendered manifests, including namespaces:
+
+```sh
+ioc-proxy-cli --config setup.yaml compatibility --input-file rendered-application.yaml
+```
+
+Repeat `--input-file` for Kubernetes or set `proxy.application_files` in setup.yaml.
+Paths resolve relative to setup.yaml. Compose snapshots must contain one complete
+rendered model, including overrides. Kubernetes supports multiple YAML documents
+or a native List. Without a snapshot Kubernetes inputs are unknown; cluster
+Secrets are never read. Source Helm templates are not rendered by this command.
+
+Known blockers produce `blocked` and exit 2 (JSON mode retains the report in
+`data`). Otherwise status is `needs-verification`: URLs cannot prove client TLS,
+activity metadata, timely pre-decision evidence, image ABI or containment.
+Inherited image healthchecks and unresolved valueFrom/envFrom remain unknown.
+In-process calls, MCP stdio and arbitrary web traffic are outside automatic
+integration. The command never certifies live enforcement.
+
+OpenShell Docker checks unsupported service/network/privilege settings, required
+healthy sandbox dependencies, consistent replica counts (1–64; MCP exactly one),
+fixed IPv4 TCP publications, plain-HTTP local A2A/MCP routes and a shared MCP
+control/call endpoint. OpenShell environment values must fit 8192 bytes without
+NUL, CR or LF. Inherited image probes and CMD-SHELL resolution still require image
+qualification. A2A peer maps require unique keys.
+
+Kubernetes adapters select Deployments in the configured namespace. Envoy requires
+visible application HTTP URLs; HTTPS model upstreams need matching
+`ioc.cisco.com/provider-tls-origination` Pod annotations with an inspected HTTP
+application endpoint. OpenShell additionally checks stateless single-container
+Linux settings, digest images, explicit commands and exec readiness probes.
+Its explicit environment values expand `$(VAR)` in declaration order; references
+requiring cluster dependencies remain unknown. The Envoy planner requires literal
+connection settings. Empty
+documents in rendered Helm YAML are accepted; a supplied snapshot with no selected
+workloads is a blocker, rather than an uninspected installation.
+
+New `init` installations enable `proxy.check_compatibility: true`. The same check
+runs before `up`, `proxy-up` or `enroll` makes native or management changes.
+`proxy.application_files` also enables it. Known blockers stop enrollment;
+unknowns are returned with the lifecycle result and require qualification.
+Existing configurations without either option retain their prior behavior.
+`doctor` and `plan` remain offline previews and do not run Compose.
 
 ## Existing MAS
 
@@ -440,7 +497,8 @@ traversal. It redacts credential-shaped JSON fields.
 `plan` and lifecycle `--dry-run` preview changes without management requests,
 image acquisition or native commands. Supported plan actions are `up`, `down`,
 `proxy-up`, `proxy-down`, `enroll`, `retire`, `register`, `bind-workspace`,
-`associate-ce`, `ce-up`, `platform-up` and `platform-stop`; select one with `plan --action ACTION` (default `up`).
+`associate-ce`, `ce-up`, `apply-platform`, `platform-up`, `platform-stop` and
+`platform-restart`; select one with `plan --action ACTION` (default `up`).
 These choices come from the [command parser](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/src/ioc_proxy_cli/cli.py);
 `plan --help` lists them.
 
@@ -592,6 +650,7 @@ from ioc_proxy_cli import Setup
 setup = Setup('/absolute/path/setup.yaml')
 preview = setup.plan('up')
 diagnostics = setup.doctor()
+compatibility = setup.compatibility()  # Kubernetes: input_files=['rendered-workloads.yaml']
 result = setup.up()
 ```
 

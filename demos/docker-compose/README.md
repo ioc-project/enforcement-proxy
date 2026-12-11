@@ -35,6 +35,11 @@ These profiles do not imply universal containment, receiver enforcement or MLS.
 
 These demo launchers retain their native application runtimes; they are not
 built-in integrations of the generic [setup CLI](../../cli/README.md).
+Both infrastructures build each demo from its shared
+[application directory](../applications/README.md). The installed CLI checks
+declared connections before proxy enrollment. After inputs have been prepared,
+inspect that report with `ioc-proxy-cli --config demos/docker-compose/<demo>/.local/ioc-proxy-cli/setup.json compatibility`.
+This does not replace the demo's live `action=verify` campaign.
 
 See the [unified launcher](../README.md#single-entry-point),
 [NOA verification guide](noa/README.md#what-verify-proves).

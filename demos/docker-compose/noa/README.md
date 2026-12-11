@@ -403,7 +403,7 @@ assertions; a successful run requires checking each driver's result and any repo
 
 - `compose/`: native application topology, common CF/SCOPE integration and one adapter overlay.
 - `config/`: onboarding metadata, CE rules and native telemetry settings.
-- `runtime/`: derived Envoy application images, Observe integration and execution receipts.
+- `../../applications/noa/`: shared Docker/Minikube application images and execution receipts.
 - `bootstrap/`: explicit CFN provisioning and exact-ID recovery receipts.
 - `verification/`: enforcement, telemetry and canonical identity assertions.
 - `ui/`: the existing NOA trip planner interface.

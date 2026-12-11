@@ -94,10 +94,17 @@ Commands always select the explicit context and preserve your current kubectl
 context. Existing namespaces/resources without this exact demo ownership are
 rejected. The launcher never operates on the Docker stack.
 
-This infrastructure owns its application sources, chart, environment, bootstrap,
-verification and scripts. It does not import, mount or build from the Docker demo
-or NOA demo. The public operator chart, image resolver and isolated ABI test driver
+This infrastructure owns its chart, environment, bootstrap, verification and
+scripts. Docker and Minikube build the same canonical application from
+[`../../applications/example-mas`](../../applications/example-mas). Neither imports
+another demo's application. The public operator chart, image resolver and isolated ABI test driver
 remain neutral repository components.
+
+Proxy enrollment uses the CLI compatibility check with a rendered application
+snapshot. Inspect saved inputs with
+`ioc-proxy-cli --config demos/mini-kube/example-mas/.local/ioc-proxy-cli/<context>/setup.json compatibility`
+after preparation. Blockers must be fixed before enrollment; unknowns still
+require live qualification.
 
 `bootstrap=yes` explicitly creates one MAS, two agents and a separate MCP server,
 verifies the stored IDs, and saves canonical inputs under
@@ -142,15 +149,16 @@ make demo name=example-mas adapter=envoy infra=mini-kube action=up
 make demo name=example-mas adapter=openshell infra=mini-kube action=up
 ```
 
-OpenShell requires a containerd profile with Kubernetes v1.35.1, node
-`supplementalGroupsPolicy: Strict` support, and enforced Calico ingress/egress
-policies. Create the compatible profile with
-`make demo name=example-mas adapter=openshell infra=mini-kube action=cluster-up`.
-Use that profile from the start when exercising both adapters; an existing
-Docker-runtime profile is rejected rather than converted in place. Set
-`EXAMPLE_K8S_PROFILE=ioc-example-mas-openshell` in the protected owner environment
-for an isolated compatible profile. Image staging handles containerd and Docker
-using immutable digests, including cached CF/SCOPE images of another architecture.
+Both adapters require containerd inside Minikube so the CNI receives the protected
+Pod UID; the Minikube driver remains Docker. New profiles use Kubernetes v1.35.1. An existing Docker-runtime
+profile is rejected before startup rather than converted or deleted; select a
+separate `EXAMPLE_K8S_PROFILE=ioc-example-mas-containerd` in the protected owner
+environment and run `make demo name=example-mas infra=mini-kube action=cluster-up`.
+Use this profile from the start when exercising both adapters.
+
+OpenShell additionally requires node `supplementalGroupsPolicy: Strict` support
+and enforced Calico ingress/egress policies. Image staging uses immutable digests,
+including cached CF/SCOPE images of another architecture.
 The launcher installs the pinned Agent Sandbox v0.1.1 controller and measures CNI
 deny/allow behavior before enabling native admission. These checks run during
 explicit `up`/`attach`; `doctor` and `config` remain read-only.

@@ -170,7 +170,7 @@ prepare_helpers() {
     fi
   fi
   if [[ "$demo_build" == true || "$action" == build ]]; then
-    docker build --pull --platform "$demo_platform" --target "$adapter" --build-arg "MAS_IMAGE=$mas" -t "ioc-noa-mas-$adapter:dev" "$demo_root/runtime"
+    docker build --pull --platform "$demo_platform" --target "$adapter" --build-arg "MAS_IMAGE=$mas" -t "ioc-noa-mas-$adapter:dev" "$repo_root/demos/applications/noa"
     docker build --platform "$demo_platform" -t ioc-noa-demo-ui:dev "$demo_root/ui"
   else
     docker image inspect "ioc-noa-mas-$adapter:dev" >/dev/null
@@ -342,6 +342,6 @@ case "$action" in
     echo 'Docker MCP qualification is included in action=verify' >&2; exit 2;;
   test)
     mas="$(setting DEMO_MAS_IMAGE)"; mas="${mas:-ghcr.io/ioc-project/noa-trip-planner-a2a:latest}"
-    docker build --pull --platform "$demo_platform" --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$demo_root/runtime"
+    docker build --pull --platform "$demo_platform" --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$repo_root/demos/applications/noa"
     docker build --target test -t ioc-noa-demo-ui:test "$demo_root/ui";;
 esac

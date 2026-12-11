@@ -161,7 +161,7 @@ mandatory. External CE output must not overwrite an owned bootstrap directory.
 
 ### Contract for the demos-reorganization migration
 
-The separate `ioc-scaling-demos` migration must carry these source contracts together; no files
+The separate `ioc-proxy-cli-demos` migration must carry these source contracts together; no files
 in that repository were modified by this implementation.
 
 | Input/output | Required behavior |
@@ -327,6 +327,29 @@ Its coverage reports `mediated: 0, operationalOnly: true`; it does not acquire b
 Telemetry/probes alone do not qualify an arbitrary route-free member.
 An entirely route-free nonempty MAS is rejected. An empty member list remains desired removal.
 
+
+## Read-only onboarding compatibility
+
+The installed CLI's `compatibility` command checks identity or registration inputs
+against rendered Compose or Kubernetes workloads. Compose resolution uses its
+local configuration renderer, without contacting the daemon. Kubernetes snapshots
+are supplied by the owner; the checker never reads cluster Secrets. Diagnostics
+do not print connection URLs or environment values.
+
+Candidate coverage is distinct from live qualification. Absent selected workloads,
+unsupported MCP transports, unmapped Compose destinations/providers, invalid URLs,
+disabled healthchecks and incompatible OpenShell settings are blockers. Missing
+Kubernetes snapshots, unresolved settings, activity metadata, evidence timing,
+client TLS and runtime qualification remain unknown. New configurations enable
+`proxy.check_compatibility`; `proxy.application_files` also enables the check.
+Blockers stop `up`, `proxy-up` and `enroll` before native or management mutation.
+Controller admission and containment checks remain mandatory.
+
+OpenShell Docker static checks include its supported Compose field set, scoped
+healthy sandbox dependencies, consistent 1–64 replicas (one for MCP), local HTTP
+visibility and matching MCP control/call endpoints. Image-inherited probes and
+CMD-SHELL resolution remain runtime checks. Empty Helm YAML documents are ignored;
+an explicitly supplied empty workload snapshot still blocks missing workloads.
 
 ## Agent bypass boundary
 

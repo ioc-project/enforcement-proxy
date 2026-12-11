@@ -47,6 +47,7 @@ def parser():
     for command, help_text in {
         'config': 'Validate and describe the selected installation',
         'doctor': 'Check local prerequisites and required inputs',
+        'compatibility': 'Inspect MAS integration without starting services or contacting CF or a cluster',
         'plan': 'Preview native operations without changes or API calls',
         'up': 'Deploy selected managed dependencies and install the proxy',
         'enroll': 'Install Kubernetes proxy bindings before owner-managed application activation',
@@ -68,6 +69,8 @@ def parser():
         'request': 'Read a management API path using configured authentication',
     }.items():
         sub = commands.add_parser(command, parents=[common], help=help_text)
+        if command == 'compatibility':
+            sub.add_argument('--input-file', dest='input_files', action='append', help='Rendered Compose JSON or Kubernetes YAML (repeatable for Kubernetes)')
         if command == 'plan' or command in PLAN_ACTIONS:
             sub.add_argument('--dry-run', action='store_true', help='Preview without writes, API calls or image acquisition')
         if command == 'plan':
@@ -146,7 +149,7 @@ def main(argv=None):
             print(data)
         else:
             print(json.dumps(data, indent=2, sort_keys=True))
-        return 0
+        return 2 if command == 'compatibility' and data['status'] == 'blocked' else 0
     except SetupError as error:
         if json_mode:
             print(json.dumps({'ok': False, 'error': {'code': error.code, 'message': str(error)}}))

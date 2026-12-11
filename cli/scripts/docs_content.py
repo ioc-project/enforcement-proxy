@@ -10,12 +10,12 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 GROUPS = {
     'installation': ('Install and start',),
-    'mas-setup': ('Configure your MAS', 'Declarative selection files'),
+    'mas-setup': ('Configure your MAS', 'Declarative selection files', 'Check application compatibility'),
     'configuration': ('Installation choices',),
     'identities': ('Existing MAS', 'Register a MAS'),
     'infrastructure': ('Docker Compose proxy', 'Kubernetes and Minikube'),
     'platform-and-ce': ('Optional CF and SCOPE', 'Optional Cognition Engine'),
-    'lifecycle': ('Inspection and retirement',),
+    'lifecycle': ('Inspection and retirement', 'Application-owned setup sequencing'),
     'python-api': ('Python API and JSON',),
     'development': ('Development and provenance', 'Documentation development'),
 }

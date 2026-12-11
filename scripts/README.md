@@ -43,6 +43,13 @@ bounded `logs`, readiness waits and `build=false` image reuse. NOA Kubernetes
 uses [demos/run-noa-mini-kube.sh](demos/run-noa-mini-kube.sh) through `infra=mini-kube adapter=envoy|openshell`; see
 the [runbook](../demos/mini-kube/noa/README.md). Unsupported combinations fail without a Docker fallback.
 
+Application build contexts and tests are shared per demo under
+[`demos/applications/`](../demos/applications/README.md). The installed CLI checks
+native application compatibility before proxy enrollment. After changing NOA
+wrapper sources, run `python3 scripts/demos/sync_application_assets.py` to update
+the standalone Helm package; `--check` validates those assets without writing.
+`make demo-unit-test` checks the packaged assets before running demo tests.
+
 ## Following proxy decisions
 
 Set `LOG_FORMAT=json` or `LOG_FORMAT=console`, `LOG_LEVEL` (default `info`), and

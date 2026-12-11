@@ -27,6 +27,7 @@ Keep your native application files, workload mappings and credentials ready.
     ```sh
     ioc-proxy-cli init
     ioc-proxy-cli doctor
+    ioc-proxy-cli compatibility
     ioc-proxy-cli plan
     ioc-proxy-cli up
     ```
@@ -65,7 +66,7 @@ Keep your native application files, workload mappings and credentials ready.
 
 - **02 · Preview**
 
-    Check local prerequisites with `doctor` and inspect the selected operations with `plan`.
+    Run `doctor`, inspect application connections with `compatibility`, then preview operations with `plan`. Kubernetes compatibility accepts rendered manifests with `--input-file`.
 
     [Understand the lifecycle →](guide/lifecycle.md)
 

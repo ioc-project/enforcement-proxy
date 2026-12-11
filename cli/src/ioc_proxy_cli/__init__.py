@@ -7,8 +7,8 @@ try:
     from ._version import __version__
 except ModuleNotFoundError:
     __version__ = '0.1.0'
-# Contract 2 includes scoped dependency stages and conditional owner lifecycle.
-LIFECYCLE_CONTRACT_VERSION = 2
+# Contract 3 adds read-only MAS compatibility checks before demo enrollment.
+LIFECYCLE_CONTRACT_VERSION = 3
 
 
 def __getattr__(name):

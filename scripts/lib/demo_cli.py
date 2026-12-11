@@ -34,7 +34,7 @@ def require_installed():
             text=True, capture_output=True, timeout=15)
     except (OSError, subprocess.SubprocessError):
         raise DemoCLIError('cli_incompatible', 'Could not verify the installed CLI in this Python environment.') from None
-    if probe.returncode or not probe.stdout.strip().isdigit() or int(probe.stdout.strip()) < 2:
+    if probe.returncode or not probe.stdout.strip().isdigit() or int(probe.stdout.strip()) < 3:
         raise DemoCLIError('cli_incompatible',
             'The installed CLI is older than this demo lifecycle. Reinstall the current package '
             'in this Python environment before running the demo (python -m pip install -e ./cli).')

@@ -10,9 +10,14 @@ import socket
 import subprocess
 import time
 import names
+import native_images
 
 NAMESPACE = "ioc-example-mas-demo"
 OPERATOR_NAMESPACE = "ioc-example-mas-operator"
+CONTAINERD_REQUIRED = (
+    "native Example MAS requires containerd for protected Pod identity; select a separate "
+    "ioc-example-mas-* profile with EXAMPLE_K8S_PROFILE; existing profiles are not migrated or deleted"
+)
 
 
 def command(*args, data=None, check=True):
@@ -99,6 +104,23 @@ class Cluster:
                 process.wait(timeout=5)
 
     def start(self, adapter="envoy"):
+        raw_profiles = command(
+            "minikube", "profile", "list", "--light", "-o", "json", check=False
+        )
+        try:
+            profiles = json.loads(raw_profiles)
+            if not isinstance(profiles, dict) or not {"valid", "invalid"}.intersection(profiles):
+                raise ValueError()
+            if any(profiles.get(key) is not None and not isinstance(profiles[key], list)
+                   for key in ("valid", "invalid")):
+                raise ValueError()
+        except (ValueError, TypeError):
+            raise ValueError("Cannot inspect saved Minikube profiles; restore profile access before startup") from None
+        for profile in (profiles.get("valid") or []) + (profiles.get("invalid") or []):
+            if profile.get("Name") == self.context:
+                runtime = (profile.get("Config") or {}).get("KubernetesConfig", {}).get("ContainerRuntime")
+                if runtime != "containerd":
+                    raise ValueError(CONTAINERD_REQUIRED)
         raw = command(
             "minikube", "status", "-p", self.context, "-o", "json", check=False
         )
@@ -125,12 +147,11 @@ class Cluster:
                 "--cpus=8",
                 "--memory=10240",
                 "--cni=calico",
-                *(
-                    ("--container-runtime=containerd", "--kubernetes-version=v1.35.1")
-                    if adapter == "openshell"
-                    else ()
-                ),
+                "--container-runtime=containerd",
+                "--kubernetes-version=v1.35.1",
             )
+        if native_images.node_runtime(self) != "containerd":
+            raise ValueError(CONTAINERD_REQUIRED)
         # A fresh API server can become ready before Calico's first Pod is running.
         self.kubectl(
             "-n",

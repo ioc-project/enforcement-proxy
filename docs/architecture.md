@@ -208,6 +208,16 @@ can verify prepared templates and grants before activating or draining applicati
 Docker retains verified native controller receipts. These migration changes require
 their own live qualification; historical campaigns do not qualify this revision.
 
+The CLI's read-only `compatibility` check compares identity/registration inputs
+with native Compose configuration or rendered Kubernetes workload snapshots.
+New installations and the demo enrollment paths stop on known blockers before
+proxy changes; unknown metadata, evidence, client TLS and runtime prerequisites
+remain qualification obligations. The checker does not replace controller
+admission. See [onboarding compatibility](specs/adapter-setup.md#read-only-onboarding-compatibility).
+Docker and Minikube consume each demo's canonical sources under
+[`demos/applications/`](../demos/applications/README.md); infrastructure manifests
+and live scenario verification remain demo-owned.
+
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that

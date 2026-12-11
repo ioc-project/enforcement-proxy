@@ -444,7 +444,7 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
 
 class IndependentApplicationExecutionTest(unittest.TestCase):
     def test_wrapper_counts_actual_execution_entry_including_failed_attempts(self):
-        source = ROOT / "demos/docker-compose/noa/runtime/noa_demo/execution.py"
+        source = ROOT / "demos/applications/noa/noa_demo/execution.py"
         spec = importlib.util.spec_from_file_location("noa_execution_wrapper", source)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

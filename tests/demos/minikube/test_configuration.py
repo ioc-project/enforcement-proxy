@@ -137,7 +137,7 @@ class NoaKubernetesTest(unittest.TestCase):
             archive = next(Path(directory).glob('*.tgz'))
             with tarfile.open(archive) as chart:
                 packaged = chart.extractfile('ioc-noa-demo/files/execution.py').read()
-            self.assertEqual(packaged, (DEMO / 'application/noa_demo/execution.py').read_bytes())
+            self.assertEqual(packaged, (ROOT / 'demos/applications/noa/noa_demo/execution.py').read_bytes())
 
     def test_fixed_workloads_are_chart_templates_with_explicit_dependency_gates(self):
         values = yaml.safe_load((DEMO / 'helm/values.yaml').read_text())
@@ -155,7 +155,7 @@ class NoaKubernetesTest(unittest.TestCase):
     def test_native_chart_packages_its_execution_wrapper_and_secret_selectors(self):
         objects = self.render('--set', 'credentialsSecret=custom')
         script = next(o for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-runtime')
-        canonical = DEMO / 'application/noa_demo/execution.py'
+        canonical = ROOT / 'demos/applications/noa/noa_demo/execution.py'
         self.assertEqual(script['data']['execution.py'], canonical.read_text())
         for workload in (o for o in objects if o['kind'] in ('Deployment', 'Job')):
             pod = workload['spec']['template']['spec']

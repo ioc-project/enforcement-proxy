@@ -69,7 +69,7 @@ def prepare(images, env):
             "runtime",
             "-t",
             images["example-mas"],
-            DEMO / "application",
+            ROOT / "demos/applications/example-mas",
         )
     else:
         command("docker", "image", "inspect", images["example-mas"])

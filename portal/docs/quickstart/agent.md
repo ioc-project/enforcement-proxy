@@ -118,9 +118,16 @@ the authenticated request binding. See the [Docker gateway requirements](https:/
 
 ```sh
 ioc-proxy-cli --config setup.yaml doctor
+ioc-proxy-cli --config setup.yaml compatibility
 ioc-proxy-cli --config setup.yaml plan
 ioc-proxy-cli --config setup.yaml up
 ```
+
+For Kubernetes, add `--input-file rendered-application.yaml` to compatibility, or
+declare `proxy.application_files`. Inputs are read locally. `blocked` lists changes
+required before enrollment; `needs-verification` lists candidate routes and
+obligations configuration alone cannot establish. New CLI installations repeat
+this check before enrollment and stop on known blockers.
 
 Send an allowed request and a CE-denied request. Check the destination executed only
 the allowed request, then inspect CF's audit records. `Active` or a successful

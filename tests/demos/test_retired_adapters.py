@@ -44,18 +44,17 @@ class RetiredAdapterTest(unittest.TestCase):
                 request.assert_not_called()
 
     def test_example_application_rejects_retired_transports_and_integration_facts(self):
-        for infra in ('docker-compose', 'mini-kube'):
-            path = ROOT / 'demos' / infra / 'example-mas/application/example_mas/config.py'
-            spec = importlib.util.spec_from_file_location('retired_example_config', path)
-            module = importlib.util.module_from_spec(spec)
-            with patch.dict(sys.modules, {spec.name: module}):
-                spec.loader.exec_module(module)
-            for overrides in ({'EXAMPLE_TRANSPORT': 'slim'}, {'EXAMPLE_TRANSPORT': 'shadi'},
-                              {'SHADI_HOST_SERVICE': 'retired-host'}, {'IOC_SHADI_TELEMETRY_SOCKET': '/retired.sock'}):
-                with self.subTest(infra=infra, overrides=overrides), \
-                        patch.dict(os.environ, {'EXAMPLE_ROLE': 'coordinator', **overrides}, clear=True):
-                    with self.assertRaisesRegex(ValueError, '[Rr]etired'):
-                        module.Config.from_env()
+        path = ROOT / 'demos/applications/example-mas/example_mas/config.py'
+        spec = importlib.util.spec_from_file_location('retired_example_config', path)
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {spec.name: module}):
+            spec.loader.exec_module(module)
+        for overrides in ({'EXAMPLE_TRANSPORT': 'slim'}, {'EXAMPLE_TRANSPORT': 'shadi'},
+                          {'SHADI_HOST_SERVICE': 'retired-host'}, {'IOC_SHADI_TELEMETRY_SOCKET': '/retired.sock'}):
+            with self.subTest(overrides=overrides), \
+                    patch.dict(os.environ, {'EXAMPLE_ROLE': 'coordinator', **overrides}, clear=True):
+                with self.assertRaisesRegex(ValueError, '[Rr]etired'):
+                    module.Config.from_env()
 
 
 if __name__ == '__main__':
