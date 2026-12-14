@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T14:15:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:21:40Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -50,7 +50,6 @@ retired flavor. Use `assignee`, not the record's `owner`.
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
 | `fm0` | L9 semantic allow/block qualification through CF | open | P1 | jdiaconu | 2026-12-15 |
-| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | rafaelsi | 2026-12-15 |
 
 ### AgentBridge history and OpenShell milestones
@@ -60,7 +59,7 @@ retired flavor. Use `assignee`, not the record's `owner`.
 | `02j.9` | Oct 20 integration-profile demo — qualify the existing A2A/SLIM harness | closed | P1 | copasseron | 2026-10-20 |
 | `02j.1` | AgentBridge relay: A2A/SLIMRPC and native MCP/SLIM | closed | P1 | copasseron | 2026-11-27 |
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | closed | P1 | copasseron | — |
-| `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
+| `qri3` | OpenShell base middleware adapter and AgentBridge integration | closed | P1 | copasseron | 2026-12-15 |
 | `qri3.5` | Qualify AgentBridge A2A/MCP over HTTP/1.x on OpenShell with real CF | closed | P1 | copasseron | — |
 
 Historical relay acceptance and SHADi integration qualification retain their original scope;
@@ -115,6 +114,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 | `hck` | Cognition Fabric base enforcement integration | closed | P1 | rafaelsi | 2026-12-15 |
 | `lqyw` | Implement ADR 0044 automatic adapter reconciliation | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmp` | Enforcement proxy core | closed | P1 | rafaelsi | 2026-11-13 |
+| `qri3` | OpenShell base middleware adapter and AgentBridge integration | closed | P1 | copasseron | 2026-12-15 |
 | `sm8v` | OSS readiness fixes and native qualification | closed | P1 | copasseron | — |
 | `15c` | Trace correlation — traceparent propagation | closed | P2 | rafaelsi | — |
 | `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | closed | P2 | rafaelsi | — |
