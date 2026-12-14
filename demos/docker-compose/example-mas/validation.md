@@ -217,3 +217,78 @@ Validation after these changes: `make build` passed; `make test` passed all Go
 packages and 984 Python tests in 658.380 seconds (5 explicit skips).
 `make docs-beads-check` and `git diff --check` passed. These regression results
 are separate from the live evidence above. No commit or push was performed.
+
+## Released CLI 0.3.0 live qualification — 2026-12-14
+
+A fresh real CF/SCOPE/Demo CE campaign passed using the released PyPI CLI 0.3.0
+and the generic example MAS, with Envoy, coordinator → worker A2A and worker →
+MCP HTTP. No external MAS integration was used. This campaign exercised the new
+pre-campaign `qualification snapshot`, evidence `record` and local `status` workflow.
+
+The dedicated runner `ioc-cli030-live-20261214` used a fresh Docker engine
+`918c7bcf-b87a-4ed2-a06e-fa9e66724f78` and volume, limited to 4 CPUs/5 GiB,
+with no published host ports or host Docker socket mount. All 33 pre-existing
+outer containers (24 running) retained their IDs, states, start/finish timestamps,
+restart counts and image IDs after the campaign and cleanup. The earlier #453
+runner was untouched. Only this campaign's runner was stopped after capture;
+its volume `ioc-cli030-live-20261214-data` and local inputs/evidence were retained.
+
+Source was `b54e29fa6da68b86a077ae154088a0a8a3191355`; CF manifests remained at
+`806c80e667884e4c61ca1b6dff5114e6b9757b69`. A campaign-only Compose override
+set the normalization worker's `API_BASE_URL` to `http://ioc-analytics-api:8000`,
+keeping it within the isolated network. Its patch SHA256 is
+`a6233979de7a73d43125edc832b13d3c7d8176b814dac68a304f20f9932ead8c`.
+The shared CF checkout was unchanged. The application was freshly built as
+`sha256:13fcca15bc281d72110d01b16dab9367e1b1f7134656139aa2ae58f670adb325`.
+Published proxy/CF images were reused; `runtime-images.json` records all actual
+image IDs, platforms, digests and available revisions, independently of source HEAD.
+
+### Campaign evidence and results
+
+The retained local bundle is `integration-results/cli030-live-20261214/`.
+Campaign ID: `cli030-live-20261214-envoy`.
+Pre-traffic snapshot ID: `6aa631d22c17424db13f8f7741b5d0cf`.
+The report completed at `2026-12-14T13:21:59.923636+00:00`.
+
+| Case | HTTP | Worker/MCP count deltas | Committed proxy audit rows |
+|---|---|---|---|
+| Allow | 200 | +1 / +1 | 2 |
+| Deny sensitive input | 403 | 0 / 0 | 1 |
+| Owned CFN stopped, fail closed | 403 | 0 / 0 | 1, upstream not called |
+| Same CFN restored, fresh request | 200 | +1 / +1 | 2 |
+
+Instance identities remained stable within each case. Independent ClickHouse
+readback captured 60 SDK events; correlated CE logs establish A2A evidence
+selection before decision for allow, deny and recovery. The outage trace had no
+CE invocation, and the same owned CFN was restored healthy. MCP decisions were
+identity-only; this does not qualify MCP content inspection. Response gates,
+OpenShell, model/web/search calls, in-process calls and universal containment
+remain outside this campaign's scope.
+
+`campaign-report.json` records all six checks as passed: allow, deny, CF failure,
+recovery, audit and pre-decision evidence. `evidence.json`, `execution-checks.json`,
+`predecision-checks.json`, trace logs, SDK events and runtime inventories support
+those results. `snapshot.json`, `qualification-receipt.json` and
+`sha256-manifest.json` retain the association and artifact hashes. Protected owner
+inputs and full machine evidence stay in ignored local storage.
+
+Both the runner's released CLI and the host-installed CLI 0.3.0 returned
+`status: matching`, `result: passed`, with no changed inputs. The host repeated
+this check after the runner stopped, with Docker access deliberately unavailable:
+
+```sh
+DOCKER_HOST=unix:///private/tmp/cli030-status-no-daemon.sock ioc-proxy-cli \
+  --config integration-results/cli030-live-20261214/source/demos/docker-compose/example-mas/.local/ioc-proxy-cli/setup.json \
+  --json qualification status
+```
+
+`status-local-final.json` retains that final result. `runtime_checked: false`
+correctly describes this local evidence lookup: it does not assert that a runtime
+is currently running. `compatibility` separately retains static
+`needs-verification` and exposes `live_qualification: matching` with result
+`passed`. Keep the retained inputs and artifacts intact to reproduce the match;
+a later execution requires a new campaign and snapshot.
+
+This validation ran the live verifier and the released snapshot/record/status
+commands; it did not rerun the source build/unit suite. No implementation files
+were changed. Documentation/Beads consistency and whitespace checks passed.

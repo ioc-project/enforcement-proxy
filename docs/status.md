@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T11:42:12Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:14:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-48 active, 13 blocked, 16 deferred and 443 closed records.
+45 active, 12 blocked, 9 deferred and 454 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests) and OpenShell middleware, including AgentBridge A2A/MCP over HTTP/1.x on OpenShell. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi and its native MCP/SLIM integration from OSS instead of postponing it; only Envoy and OpenShell are supported, and `shadi` is rejected without fallback. [ADR 0050](decisions/0050-retire-envoy-boundary-activity-publication.md) separately retires Envoy boundary activity publication; Envoy uses existing references and rejects `activity_profile: boundary`. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -37,13 +37,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `3sqs` | Separate static compatibility from installation-bound live qualification evidence | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `vg4d` | Qualify generic onboarding with the example MAS | closed | P3 | Rafael Silva (rafaelsi) | — |
-| `vg4d.6` | Qualify example MAS live with isolated real CF and failure recovery | closed | P3 | Rafael Silva (rafaelsi) | — |
-| `vg4d.5` | Exercise generic onboarding with example MAS and fix reproducible gaps | closed | P3 | Rafael Silva (rafaelsi) | — |
-| `owou` | Simplify reader-facing documentation references | closed | P3 | copasseron | — |
-| `dcbn` | Apply response gate review to Kubernetes, CI and rollout defaults | closed | P2 | rafaelsi | — |
-| `6nod` | Integrate merged CF metadata and review A2A response delivery | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `34ed` | Pin API and CFN to the merge of CF #197 | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `hck` | Cognition Fabric base enforcement integration | closed | P1 | rafaelsi | 2026-12-15 |
+| `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | closed | P2 | — | — |
+| `3dz.1` | M5 — White-box OpenTelemetry SDK trace path | closed | P2 | rafaelsi | — |
+| `9xf.1` | M3 — Black-box trace propagation into CF ingestion (Envoy filter + Wasm injector) | closed | P2 | jdiaconu | — |
+| `3dz.2` | Specify the CF Tracing contract (ioc.cf.tracing.v1) | closed | P2 | rafaelsi | — |
+| `4hf` | [Discussion] How white-box OTel spans map onto ioc.cf.tracing.v1 | closed | P2 | rafaelsi | — |
+| `15c` | Trace correlation — traceparent propagation | closed | P2 | rafaelsi | — |
+| `15c.1` | Passive consumption of eBPF-derived trace signal (undated) | closed | P3 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

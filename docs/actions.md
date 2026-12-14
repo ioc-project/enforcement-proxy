@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T11:42:12Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:14:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -21,7 +21,6 @@ This is local exported work state, not live remote state or runtime verification
 | `goak.17` | NOA: model and tool responses are not judged before they reach the caller | open | P2 | — | — |
 | `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
 | `lhg5` | Add a cooperative HTTP authorization adapter for MasLab | open | P2 | — | — |
-| `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | open | P2 | — | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `sm8v.14` | Track post-review release hardening separately | open | P2 | copasseron | — |
 | `y4md` | Investigate Docker inspection deadlines during concurrent MAS enrollment | open | P2 | — | — |

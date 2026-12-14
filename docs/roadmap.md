@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T11:42:12Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:14:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -48,10 +48,8 @@ retired flavor. Use `assignee`, not the record's `owner`.
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
 | `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
-| `9xf` | Kubernetes deployment foundation and later operator | open | P1 | rafaelsi | 2026-10-16 |
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
 | `fm0` | L9 semantic allow/block qualification through CF | open | P1 | jdiaconu | 2026-12-15 |
-| `hck` | Cognition Fabric enforcement integration and release compatibility | open | P1 | rafaelsi | 2026-12-15 |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | rafaelsi | 2026-12-15 |
 | `vpf` | Deployments | open | P2 | rafaelsi | 2026-12-15 |
@@ -80,8 +78,6 @@ outside the December gate. OpenShell replaces the proxy-owned supervisor under A
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `15c` | Trace correlation — traceparent propagation | deferred | P2 | rafaelsi | — |
-| `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | deferred | P2 | rafaelsi | — |
 | `ifh` | Interceptor SDK data path | open | P3 | rafaelsi | — |
 | `n0km` | Qualify onboarding of a selected external MAS (future) | deferred | P3 | — | — |
 
@@ -115,10 +111,14 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | closed | P1 | copasseron | — |
 | `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
 | `4cp` | Docs & charter realignment to the GATS architecture | closed | P1 | — | 2026-07-31 |
+| `9xf` | Kubernetes deployment foundation and later operator | closed | P1 | rafaelsi | 2026-10-16 |
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |
+| `hck` | Cognition Fabric base enforcement integration | closed | P1 | rafaelsi | 2026-12-15 |
 | `lqyw` | Implement ADR 0044 automatic adapter reconciliation | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmp` | Enforcement proxy core | closed | P1 | rafaelsi | 2026-11-13 |
 | `sm8v` | OSS readiness fixes and native qualification | closed | P1 | copasseron | — |
+| `15c` | Trace correlation — traceparent propagation | closed | P2 | rafaelsi | — |
+| `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | closed | P2 | rafaelsi | — |
 | `3sm` | Explorer UI for local proxy debugging | closed | P2 | rafaelsi | 2026-12-15 |
 | `j3c` | Interceptor SDK implementation work (recovered parent) | closed | P2 | — | — |
 | `vg4d` | Qualify generic onboarding with the example MAS | closed | P3 | Rafael Silva (rafaelsi) | — |
