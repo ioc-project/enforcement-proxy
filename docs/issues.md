@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T14:41:19Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:47:16Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -14,7 +14,7 @@ This is local exported work state, not live remote state or runtime verification
 | `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
 | `ses` | RISK: L9 message schema is still evolving | open | P2 | jdiaconu | — |
 | `y4md` | Investigate Docker inspection deadlines during concurrent MAS enrollment | open | P2 | — | — |
-| `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
+| `4fo` | [Discussion] Cross-organization trust for supported enforcement profiles | open | P3 | jdiaconu | — |
 
 ## Deferred
 

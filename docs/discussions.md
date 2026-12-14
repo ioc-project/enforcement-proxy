@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T14:41:19Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:47:16Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open Topics
@@ -11,7 +11,7 @@ This is local exported work state, not live remote state or runtime verification
 |---|---|---|---|---|---|
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
-| `4fo` | [Discussion] Cross-vendor / cross-org enforcement & trust boundaries | open | P3 | jdiaconu | — |
+| `4fo` | [Discussion] Cross-organization trust for supported enforcement profiles | open | P3 | jdiaconu | — |
 | `pon` | [Discussion] Cognition Engine guardrail prioritization | open | P3 | jdiaconu | — |
 
 ## Proposed ADRs
