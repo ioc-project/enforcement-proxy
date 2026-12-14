@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T14:21:40Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:29:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -47,7 +47,6 @@ retired flavor. Use `assignee`, not the record's `owner`.
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `edg` | Cilium flavor | open | P1 | jdiaconu | 2027-01-29 |
 | `fm0` | L9 semantic allow/block qualification through CF | open | P1 | jdiaconu | 2026-12-15 |
 | `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | rafaelsi | 2026-12-15 |
@@ -108,6 +107,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 |---|---|---|---|---|---|
 | `02j` | AgentBridge flavor: SHADi sender authorization over direct SLIM | closed | P1 | copasseron | — |
 | `06w` | Request logging and best-effort audit | closed | P1 | rafaelsi | 2026-10-30 |
+| `2my` | Base integration with CF-mediated Cognition Engine decisions | closed | P1 | rafaelsi | 2026-09-11 |
 | `4cp` | Docs & charter realignment to the GATS architecture | closed | P1 | — | 2026-07-31 |
 | `9xf` | Kubernetes deployment foundation and later operator | closed | P1 | rafaelsi | 2026-10-16 |
 | `df5` | [epic] Container supervisor flavor | closed | P1 | copasseron | — |

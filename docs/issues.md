@@ -2,14 +2,13 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T14:21:40Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:29:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
-| `2my` | Cognition Engine integration | blocked | P1 | rafaelsi | 2026-09-11 |
 | `e4hu` | RISK: OpenShell middleware is a research-preview, HTTP/1.x-only contract | open | P1 | copasseron | — |
 | `gxf` | DISAGREEMENT: does Cilium mediate, or only observe? | open | P2 | jdiaconu | — |
 | `j5d` | Confirm charter KPI targets with IoC leads | open | P2 | jdiaconu | — |
@@ -32,6 +31,7 @@ This is local exported work state, not live remote state or runtime verification
 | `02j.6` | DECISION: mixed-transport mediation for SLIM MAS agent-to-LLM calls | closed | P1 | copasseron | 2026-10-09 |
 | `18ba` | Publish main Beads export automatically without stale Dolt or unintended reopening | closed | P1 | rafaelsi | — |
 | `1oa` | Fix PR323 GitHub Actions failures after main alignment | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `2my` | Base integration with CF-mediated Cognition Engine decisions | closed | P1 | rafaelsi | 2026-09-11 |
 | `2my.2` | [Discussion] Event-based real-time observability in OXP: CF subscribes, calls CEs, proxy applies — what does the disposition call carry? | closed | P1 | jdiaconu | — |
 | `2my.3` | Exact activity correlation in the published Enforcement request | closed | P1 | rafaelsi | — |
 | `2my.4` | Agree pre-decision evidence availability and missing-context behavior | closed | P1 | rafaelsi | — |
