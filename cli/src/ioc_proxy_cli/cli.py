@@ -48,6 +48,7 @@ def parser():
         'config': 'Validate and describe the selected installation',
         'doctor': 'Check local prerequisites and required inputs',
         'compatibility': 'Inspect MAS integration without starting services or contacting CF or a cluster',
+        'qualification': 'Snapshot, record or inspect local live-campaign evidence; never runs a campaign',
         'plan': 'Preview native operations without changes or API calls',
         'up': 'Deploy selected managed dependencies and install the proxy',
         'enroll': 'Install Kubernetes proxy bindings before owner-managed application activation',
@@ -69,6 +70,10 @@ def parser():
         'request': 'Read a management API path using configured authentication',
     }.items():
         sub = commands.add_parser(command, parents=[common], help=help_text)
+        if command == 'qualification':
+            sub.add_argument('qualification_action', nargs='?', default='status', choices=('status', 'snapshot', 'record'))
+            sub.add_argument('--scope-file', help='Explicit campaign scope, versions and additional input files')
+            sub.add_argument('--evidence-file', help='Completed campaign report referencing a prior local snapshot')
         if command == 'compatibility':
             sub.add_argument('--input-file', dest='input_files', action='append', help='Rendered Compose JSON or Kubernetes YAML (repeatable for Kubernetes)')
         if command == 'plan' or command in PLAN_ACTIONS:

@@ -245,6 +245,120 @@ unknowns are returned with the lifecycle result and require qualification.
 Existing configurations without either option retain their prior behavior.
 `doctor` and `plan` remain offline previews and do not run Compose.
 
+## Track live qualification separately
+
+`compatibility` is **static analysis** (`analysis: static`). Its existing `status`
+and `qualification: not-run` describe this invocation, not the history of an
+installation. `needs-verification` can coexist with a successful prior campaign.
+The separate `live_qualification` object reports locally associated evidence;
+it never clears static blockers or authorizes enrollment. An explicit
+`compatibility --input-file` override reports `not-compared` for live evidence,
+because that alternate snapshot is not the installation's recorded input set.
+
+The `qualification` command does not deploy, contact CF, query a cluster/daemon,
+or run a live test. Compose input resolution can invoke `docker compose config`.
+It associates **owner-reported** campaign results with local input fingerprints.
+Only the owner/scenario verifier can establish that the observations came from
+real execution; a JSON report, checksum or matching configuration is not an
+attestation of enforcement or of currently running image versions.
+
+Before running a campaign, create a scope file, for example `scope.json`:
+
+```json
+{
+  "schema_version": 1,
+  "flows": [
+    {"source": "coordinator-id", "destination": "worker-id", "protocol": "a2a", "operation": "message:send"},
+    {"source": "worker-id", "destination": "tool-id", "protocol": "mcp", "operation": "tools/call"}
+  ],
+  "exclusions": ["MCP content inspection, response gating, model/web and internal calls"],
+  "versions": {
+    "application": "REPLACE_WITH_EXACT_REVISION_OR_DIGEST",
+    "proxy": "REPLACE_WITH_IMAGE_DIGEST",
+    "cf": "REPLACE_WITH_IMAGE_DIGEST",
+    "ce": "REPLACE_WITH_IMAGE_DIGEST"
+  },
+  "inputs": ["runtime-images.json", "ce-policy.json"]
+}
+```
+
+Use actual canonical IDs and immutable version references, not these example
+placeholders. `inputs` must list additional files affecting the campaign, such as
+runtime inventory, policies, external dependency configuration or certificates.
+Paths in this list are relative to the scope file. Declare meaningful exclusions;
+this is a qualification of selected flows, not of all application traffic.
+
+```sh
+ioc-proxy-cli --config setup.yaml qualification snapshot --scope-file scope.json
+```
+
+Keep the returned `snapshot_id`. The private snapshot binds the exact installation
+path, adapter/infrastructure, CLI version and resource manifest, configuration,
+explicitly configured input files/local charts, available canonical identity file,
+rendered application model and the scope/version inputs. File contents and rendered
+environment values are hashed, not copied into the receipt. Scope/versions are
+retained as metadata: do not put credentials in them. Snapshot creation writes
+only local qualification state, and never reports a successful campaign.
+
+Run your existing live verifier separately, under its own deployment authorization.
+Then create a campaign report next to its evidence artifacts:
+
+```json
+{
+  "schema_version": 1,
+  "snapshot_id": "REPLACE_WITH_RETURNED_SNAPSHOT_ID",
+  "campaign_id": "example-envoy-campaign",
+  "completed_at": "2026-12-14T12:00:00Z",
+  "result": "passed",
+  "checks": {
+    "allow": "passed", "deny": "passed", "cf-failure": "passed",
+    "recovery": "passed", "audit": "passed", "pre-decision-evidence": "passed"
+  },
+  "artifacts": ["evidence.json", "scope-sdk-events.json", "predecision-checks.json"]
+}
+```
+
+Use the actual completion timestamp and observations. Failed campaigns use
+`result: failed`; check outcomes can be `passed`, `failed` or `not-run`.
+A passed campaign requires all six named checks to pass within its declared scope.
+Artifacts are local files relative to the report. They must remain available for
+subsequent integrity checks. Existing demo `evidence.json` is an artifact, not
+this report schema; do not replace the raw verifier output with a declaration.
+
+```sh
+ioc-proxy-cli --config setup.yaml qualification record --evidence-file campaign.json
+ioc-proxy-cli --config setup.yaml qualification status
+ioc-proxy-cli --config setup.yaml compatibility
+```
+
+Recording requires an existing snapshot from this installation, unchanged current
+inputs and a completion time after capture and not in the future. It hashes the
+report and artifacts, retains historical receipts and atomically selects the latest
+campaign. An older campaign cannot replace a newer one. Old campaigns without a
+pre-campaign snapshot remain external documentation; this command does not retrofit
+them to a newly captured configuration.
+
+| Live evidence status | Meaning |
+|---|---|
+| `not-recorded` | No campaign is associated locally; nothing is inferred about external records |
+| `matching` | Recorded local inputs still match; inspect `result`, `checks`, `scope` and campaign time |
+| `stale` | Installation path, configuration, CLI/resources, application, versions or scope inputs changed |
+| `invalid` | A retained snapshot, report or evidence artifact changed |
+| `unverifiable` | Required local data is missing, malformed or cannot be rendered/verified |
+| `not-compared` | Compatibility used alternate `--input-file` inputs |
+
+`matching` plus `result: failed` is a failed campaign, not qualification success.
+`runtime_checked` is always `false`: unchanged local files cannot detect an
+out-of-band runtime update, mutable image tag, remote policy change or changed
+Kubernetes Secret. Refresh the declared version/input observations and rerun the
+campaign when those change. No automatic expiry or broader coverage is inferred.
+Status reads do not create state; explicit snapshot/record operations store private
+files under the installation's `qualification/` state directory. Successful command
+exit means the local operation succeeded; consumers must inspect the returned
+status and campaign result. Invalid recording inputs fail without selecting a new
+campaign. The library equivalent is `Setup(config).run('qualification',
+qualification_action='status'|'snapshot'|'record', scope_file=..., evidence_file=...)`.
+
 ## Existing MAS
 
 Set `mas.mode: existing` and supply the complete `mas.identity_file`.

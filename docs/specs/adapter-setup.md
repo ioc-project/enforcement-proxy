@@ -55,6 +55,12 @@ before application activation and use conditional identity-source retirement bef
 draining workloads. CE-only updates must preserve application replicas and bind
 canonical policy, MAS state and callback configuration to the selected identities.
 CLI tests and rendered plans do not replace live qualification of each matrix cell.
+The CLI's [local qualification records](../../cli/README.md#track-live-qualification-separately)
+keep static compatibility separate from owner-reported campaign evidence. A pre-campaign
+snapshot binds local installation inputs, declared scope/versions and CLI resources;
+record/status operations detect changed or unavailable local evidence without querying
+live services. Matching evidence is neither a controller grant nor runtime attestation,
+and does not clear compatibility blockers or qualify other adapters/flows.
 
 ### Cognition Fabric and SCOPE image adoption
 

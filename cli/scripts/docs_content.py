@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 GROUPS = {
     'installation': ('Install and start',),
-    'mas-setup': ('Configure your MAS', 'Declarative selection files', 'Check application compatibility'),
+    'mas-setup': ('Configure your MAS', 'Declarative selection files', 'Check application compatibility', 'Track live qualification separately'),
     'configuration': ('Installation choices',),
     'identities': ('Existing MAS', 'Register a MAS'),
     'infrastructure': ('Docker Compose proxy', 'Kubernetes and Minikube'),

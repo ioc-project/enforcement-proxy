@@ -413,5 +413,7 @@ def assess(config, *, input_files=None, render=True):
     blocked = any(c['status'] == 'blocked' for c in checks)
     return {'status': 'blocked' if blocked else 'needs-verification', 'mode': 'read-only',
             'adapter': config.data['adapter'], 'infra': config.data['infra'],
-            'qualification': 'not-run', 'checks': checks, 'coverage': coverage,
-            'note': 'Candidate routes describe configuration only; they do not establish application compatibility or live enforcement.'}
+            'qualification': 'not-run', 'analysis': 'static', 'checks': checks, 'coverage': coverage,
+            'note': 'Static analysis only; needs-verification does not mean no previous live campaign exists. '
+                    'This command does not run live qualification. See live_qualification for separately recorded '
+                    'local evidence; candidate routes alone do not establish live enforcement.'}

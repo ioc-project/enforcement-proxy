@@ -137,7 +137,12 @@ class Setup:
 
     def compatibility(self, *, input_files=None):
         from .compatibility import assess
-        return assess(self.config, input_files=input_files)
+        report = assess(self.config, input_files=input_files)
+        from .qualification import status
+        report['live_qualification'] = (status(self.config) if input_files is None else
+            {'status': 'not-compared', 'runtime_checked': False,
+             'note': 'Override application inputs were inspected; installation evidence was not compared.'})
+        return report
 
     def doctor(self):
         checks = []
@@ -335,6 +340,10 @@ class Setup:
     def run(self, action, *, dry_run=False, **options):
         if action == 'plan' or dry_run:
             return self.plan(options.get('plan_action', 'up') if action == 'plan' else action)
+        if action == 'qualification':
+            from .qualification import run
+            return run(self.config, options.get('qualification_action', 'status'),
+                       scope_file=options.get('scope_file'), evidence_file=options.get('evidence_file'))
         if action == 'compatibility':
             return self.compatibility(input_files=options.get('input_files'))
         proxy = self.config.data['proxy']
