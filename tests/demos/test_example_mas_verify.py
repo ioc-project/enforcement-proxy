@@ -4,6 +4,8 @@
 """Live verifier consumer contracts; fixture evidence stays confined to these tests."""
 
 from copy import deepcopy
+import json
+from io import BytesIO
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -66,6 +68,68 @@ def counts(worker=7, mcp=11):
 
 
 class ExampleMasVerifyTest(unittest.TestCase):
+    def test_plain_http_error_can_be_correlated_with_failure_audit(self):
+        error = verify.HTTPError('http://127.0.0.1/ask', 500, 'error', {}, BytesIO(b'Internal Server Error'))
+        with patch.object(verify, 'urlopen', side_effect=error):
+            self.assertEqual(verify.request('http://127.0.0.1/ask'), (500, {'body': 'Internal Server Error'}))
+
+    def test_cf_failure_requires_classified_failure_and_no_destination_effects(self):
+        failed = dict(records()[0], returnedDisposition="DISPOSITION_ACTION_UNSPECIFIED",
+                      appliedOutcome="APPLIED_OUTCOME_DEGRADED",
+                      upstreamInvocation="UPSTREAM_INVOCATION_STATE_NOT_CALLED",
+                      degradationReason="posture=fail_closed trigger=cf_unreachable")
+        verify.assert_case("cf-failure", 500, [failed], counts(), counts(), identities())
+        for fields in ({"degradationReason": "inactive_runtime_grant"},
+                       {"returnedDisposition": "DISPOSITION_ACTION_BLOCK"},
+                       {"upstreamInvocation": "UPSTREAM_INVOCATION_STATE_COMPLETED"},
+                       {"appliedOutcome": "APPLIED_OUTCOME_ALLOWED"}):
+            with self.subTest(fields=fields), self.assertRaises(AssertionError):
+                verify.assert_case("cf-failure", 500, [dict(failed, **fields)], counts(), counts(), identities())
+        for status, after in ((200, counts()), (500, counts(worker=8))):
+            with self.subTest(status=status, after=after), self.assertRaises(AssertionError):
+                verify.assert_case("cf-failure", status, [failed], counts(), after, identities())
+
+    def test_allow_and_recovery_reject_duplicate_destination_execution(self):
+        for action in ("allow", "recovery"):
+            with self.subTest(action=action), self.assertRaises(AssertionError):
+                verify.assert_case(action, 200, records(), counts(), counts(worker=9, mcp=12), identities())
+
+    def failure_command(self, *, project=verify.PROJECT):
+        row = {"Id": "owned-cfn", "Image": "sha256:fixture", "State": {"Running": True},
+               "Config": {"Labels": {"com.docker.compose.project": project,
+                                     "com.docker.compose.service": "ioc-scale-cfn-svc"}}}
+        return Mock(side_effect=["isolated-engine", "owned-cfn", json.dumps([row]), "",
+                                 '{"Running":false}', "", '{"Running":true,"Health":{"Status":"healthy"}}'])
+
+    def failure_values(self):
+        return {"EXAMPLE_PLATFORM": "managed", "RUNTIME_ADAPTER": "envoy",
+                "EXAMPLE_VERIFY_ENGINE_ID": "isolated-engine"}
+
+    def test_cf_failure_restores_owned_cfn_even_when_request_fails(self):
+        command = self.failure_command()
+        with self.assertRaisesRegex(RuntimeError, "request failed"):
+            with verify.cf_failure(self.failure_values(), {}, command) as evidence:
+                raise RuntimeError("request failed")
+        self.assertTrue(evidence["restored"])
+        self.assertIn(("docker", "stop", "--time", "10", "owned-cfn"), [c.args for c in command.call_args_list])
+        self.assertIn(("docker", "start", "owned-cfn"), [c.args for c in command.call_args_list])
+
+    def test_cf_failure_rejects_foreign_engine_or_container_before_stop(self):
+        for command in (Mock(return_value="foreign-engine"), self.failure_command(project="foreign-project")):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                with verify.cf_failure(self.failure_values(), {}, command):
+                    self.fail("foreign failure target accepted")
+            self.assertFalse(any("stop" in call.args or "start" in call.args for call in command.call_args_list))
+
+    def test_cf_failure_requires_explicit_engine_and_managed_platform(self):
+        for change in ({"EXAMPLE_VERIFY_ENGINE_ID": ""}, {"EXAMPLE_PLATFORM": "external"},
+                       {"ENFORCEMENT_FAILURE_POSTURE": "fail_open"}):
+            command = Mock()
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                with verify.cf_failure(self.failure_values() | change, {}, command):
+                    self.fail("invalid failure scope accepted")
+            command.assert_not_called()
+
     def test_allow_requires_both_cfn_edges_and_independent_execution_deltas(self):
         verify.assert_case(
             "allow", 200, records(), counts(), counts(worker=8, mcp=12), identities()

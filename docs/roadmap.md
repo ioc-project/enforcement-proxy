@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-11T16:15:32Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T11:04:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -83,7 +83,7 @@ outside the December gate. OpenShell replaces the proxy-owned supervisor under A
 | `15c` | Trace correlation — traceparent propagation | deferred | P2 | rafaelsi | — |
 | `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | deferred | P2 | rafaelsi | — |
 | `ifh` | Interceptor SDK data path | open | P3 | rafaelsi | — |
-| `vg4d` | Qualify onboarding of an external MAS | deferred | P3 | — | — |
+| `n0km` | Qualify onboarding of a selected external MAS (future) | deferred | P3 | — | — |
 
 ## Critical Path
 
@@ -121,6 +121,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 | `sm8v` | OSS readiness fixes and native qualification | closed | P1 | copasseron | — |
 | `3sm` | Explorer UI for local proxy debugging | closed | P2 | rafaelsi | 2026-12-15 |
 | `j3c` | Interceptor SDK implementation work (recovered parent) | closed | P2 | — | — |
+| `vg4d` | Qualify generic onboarding with the example MAS | closed | P3 | Rafael Silva (rafaelsi) | — |
 
 ## How To Regenerate
 

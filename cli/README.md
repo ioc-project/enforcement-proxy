@@ -182,7 +182,9 @@ ioc-proxy-cli init --non-interactive --profile ./application.yaml \
 
 `--profile` accepts a file path. The CLI ships no built-in application profiles.
 Profile paths resolve relative to the profile file, even when the resulting
-installation is written elsewhere. Deployment and adapter sections can override
+installation is written elsewhere. This includes ordered `platform.env_files` and
+`ce.env_files` lists and their `project_directory`; list order is preserved so later
+environment files keep their override precedence. Deployment and adapter sections can override
 defaults. Selection files contain declarative inputs and cannot run hooks or shell
 commands. Unlike starter initialization, profile initialization validates an `up`
 plan before writing the configuration, so selected input files and complete
