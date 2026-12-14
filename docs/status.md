@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T14:14:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:15:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-45 active, 12 blocked, 9 deferred and 454 closed records.
+44 active, 12 blocked, 9 deferred and 455 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests) and OpenShell middleware, including AgentBridge A2A/MCP over HTTP/1.x on OpenShell. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi and its native MCP/SLIM integration from OSS instead of postponing it; only Envoy and OpenShell are supported, and `shadi` is rejected without fallback. [ADR 0050](decisions/0050-retire-envoy-boundary-activity-publication.md) separately retires Envoy boundary activity publication; Envoy uses existing references and rejects `activity_profile: boundary`. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -37,6 +37,7 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `vpf` | Deployment foundation for Envoy and OpenShell | closed | P2 | rafaelsi | 2026-12-15 |
 | `hck` | Cognition Fabric base enforcement integration | closed | P1 | rafaelsi | 2026-12-15 |
 | `rn7` | Agree CF tracing handoff or continued hold after PR #294 closed without merge | closed | P2 | — | — |
 | `3dz.1` | M5 — White-box OpenTelemetry SDK trace path | closed | P2 | rafaelsi | — |
@@ -44,6 +45,5 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `3dz.2` | Specify the CF Tracing contract (ioc.cf.tracing.v1) | closed | P2 | rafaelsi | — |
 | `4hf` | [Discussion] How white-box OTel spans map onto ioc.cf.tracing.v1 | closed | P2 | rafaelsi | — |
 | `15c` | Trace correlation — traceparent propagation | closed | P2 | rafaelsi | — |
-| `15c.1` | Passive consumption of eBPF-derived trace signal (undated) | closed | P3 | jdiaconu | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

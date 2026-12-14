@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-14T14:14:01Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-14T14:15:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Intent
@@ -52,7 +52,6 @@ retired flavor. Use `assignee`, not the record's `owner`.
 | `fm0` | L9 semantic allow/block qualification through CF | open | P1 | jdiaconu | 2026-12-15 |
 | `qri3` | OpenShell flavor: supervisor middleware adapter and AgentBridge on OpenShell | in_progress | P1 | copasseron | 2026-12-15 |
 | `58t` | Reference demo — cognition-level guardrails on a MAS | open | P2 | rafaelsi | 2026-12-15 |
-| `vpf` | Deployments | open | P2 | rafaelsi | 2026-12-15 |
 
 ### AgentBridge history and OpenShell milestones
 
@@ -121,6 +120,7 @@ Inspect [actions](actions.md) for actual issue prerequisites.
 | `3dz` | CF trace ingestion — the Tracing contract (ioc.cf.tracing.v1) | closed | P2 | rafaelsi | — |
 | `3sm` | Explorer UI for local proxy debugging | closed | P2 | rafaelsi | 2026-12-15 |
 | `j3c` | Interceptor SDK implementation work (recovered parent) | closed | P2 | — | — |
+| `vpf` | Deployment foundation for Envoy and OpenShell | closed | P2 | rafaelsi | 2026-12-15 |
 | `vg4d` | Qualify generic onboarding with the example MAS | closed | P3 | Rafael Silva (rafaelsi) | — |
 
 ## How To Regenerate
