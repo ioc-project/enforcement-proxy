@@ -98,3 +98,13 @@ See the [installation guide](guide/installation.md) for the complete commands.
 For development, install from the monorepo root using `make cli-install` or
 `python3 -m pip install ./cli`. Build local docs with `make cli-docs` after installing
 the docs extras described in the [development guide](guide/development.md).
+
+## Compatibility still says needs-verification after a live campaign
+
+This is the static analysis result, not a campaign-history lookup. Check the separate
+`live_qualification` object or run `ioc-proxy-cli qualification status`. Locally
+recorded evidence can match while static checks remain `needs-verification`.
+A matching record with `result: failed` remains a failed campaign. Changed inputs
+produce `stale`; missing or altered evidence cannot retain a matching status.
+See the [qualification workflow](guide/mas-setup.md#track-live-qualification-separately)
+for pre-campaign snapshots, explicit report association and scope/version limits.
