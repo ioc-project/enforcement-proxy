@@ -47,10 +47,11 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
     if cluster_provider:
         value['kubernetes']['provider'] = cluster_provider
     for section in ('platform', 'mas', 'ce', 'proxy'):
-        for key in ('env_file', 'values_file', 'identity_file', 'registration_file', 'policy_file', 'chart'):
+        for key in ('env_file', 'values_file', 'identity_file', 'registration_file', 'policy_file', 'chart',
+                    'project_directory'):
             if value[section].get(key):
                 value[section][key] = str((source.parent / value[section][key]).resolve())
-        for key in ('compose_files', 'values_files', 'manifests', 'application_files'):
+        for key in ('compose_files', 'values_files', 'manifests', 'application_files', 'env_files'):
             if key in value[section]:
                 value[section][key] = [str((source.parent / item).resolve()) for item in value[section][key]]
     path = Path(path).absolute()

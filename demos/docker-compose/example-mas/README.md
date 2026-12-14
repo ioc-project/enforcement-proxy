@@ -55,6 +55,31 @@ files and the proxy's public runtime remain their respective sources of truth.
 
 ## Complete stack with automatic onboarding
 
+### Check the generic onboarding path without a stack
+
+The example also exercises the generic CLI directly, without its lifecycle launcher.
+From the repository root, with the CLI dependencies installed and Docker Compose available:
+
+```sh
+PYTHONPATH=cli/src python -m unittest tests.demos.test_application_compatibility -v
+```
+
+The example case builds temporary registration-mode inputs for coordinator, worker and
+MCP, using the real application Compose overlays and bundled proxy runtime. For each
+adapter it runs profile initialization into a separate directory, `doctor`,
+`compatibility` and `plan`. Compose only renders configuration: no daemon access,
+image acquisition, CF registration or application startup is performed. A negative
+case changes the declared MCP transport to stdio and checks rejection before lifecycle
+state, registration or runtime preparation can be created.
+
+Expected candidate edges are coordinator → worker (A2A) and worker → MCP
+(`tools/call`). The result remains `needs-verification`, with `qualification: not-run`;
+the example has no model calls. These checks do not establish pre-decision evidence,
+allow/deny, CF failure/recovery, containment or persisted audits. Use the live verification
+below only against an explicitly selected, provisioned installation.
+
+### Start the selected installation
+
 Install the setup package in the Python environment used by the demo:
 
 ```sh
@@ -183,6 +208,21 @@ worker/MCP execution counters, and independently reads exact MAS/trace/edge deci
 from CFN's committed audit API. A transport failure, an old record, bare HTTP403 or
 a restarted counter cannot pass. Ignored evidence is written under
 `integration-results/example-mas-*`.
+
+For a managed Envoy installation on an isolated Docker engine, the optional
+`EXAMPLE_VERIFY_CF_FAILURE=true` campaign adds CF unavailability and a fresh recovery
+request. Set `EXAMPLE_VERIFY_ENGINE_ID` to that engine's exact `docker info --format
+'{{.ID}}'` result in the protected owner environment. `verify` checks engine identity,
+project/service labels and the running CFN instance before stopping it. It restores
+the same container in a `finally` block and waits for healthy status before audit readback.
+External platforms and OpenShell are rejected by this optional campaign.
+
+The outage must leave worker/MCP counters unchanged and produce a classified fail-closed
+CF-failure audit, not a policy denial or an inactive-runtime refusal. Recovery uses a new
+trace and must execute each destination exactly once. Audit readback occurs after CFN
+returns; the campaign does not promise durable delivery during arbitrary outages. It
+records the engine/container/image IDs, restoration status and failed attempts alongside
+the normal per-case evidence. Never enable this campaign on a shared CF installation.
 
 OpenShell verification additionally checks actual native sandbox bindings,
 isolation and current leases, and requires persisted middleware authorizations

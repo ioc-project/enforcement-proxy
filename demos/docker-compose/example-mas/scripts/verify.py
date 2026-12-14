@@ -4,6 +4,7 @@
 """Live evidence: real calls, independent execution counts and committed CFN records."""
 
 import json
+from contextlib import contextmanager, nullcontext
 import importlib.util
 from pathlib import Path
 import sys
@@ -26,7 +27,56 @@ def request(url, body=None, headers=None):
         ) as response:
             return response.status, json.load(response)
     except HTTPError as error:
-        return error.code, json.load(error)
+        raw = error.read()
+        try:
+            result = json.loads(raw)
+        except ValueError:
+            result = {"body": raw.decode("utf-8", errors="replace")}
+        return error.code, result
+
+
+@contextmanager
+def cf_failure(values, env, command):
+    """Stop only the owned CFN on an explicitly selected engine; always restore it."""
+    expected = values.get("EXAMPLE_VERIFY_ENGINE_ID")
+    if (values.get("EXAMPLE_PLATFORM") != "managed" or values["RUNTIME_ADAPTER"] != "envoy"
+            or values.get("ENFORCEMENT_FAILURE_POSTURE", "fail_closed") != "fail_closed" or not expected):
+        raise ValueError("CF failure verification requires managed Envoy, fail_closed and EXAMPLE_VERIFY_ENGINE_ID")
+    actual = command("docker", "info", "--format", "{{.ID}}", env=env).strip()
+    if actual != expected:
+        raise ValueError("CF failure verification engine differs from EXAMPLE_VERIFY_ENGINE_ID")
+    candidates = command("docker", "ps", "--no-trunc", "--filter",
+        "label=com.docker.compose.project=" + PROJECT, "--filter",
+        "label=com.docker.compose.service=ioc-scale-cfn-svc", "--format", "{{.ID}}", env=env).split()
+    if len(candidates) != 1:
+        raise ValueError("Expected exactly one owned running CFN for failure verification")
+    container, = candidates
+    row, = json.loads(command("docker", "inspect", container, env=env))
+    labels = row.get("Config", {}).get("Labels") or {}
+    if (row.get("Id") != container or not row.get("State", {}).get("Running")
+            or labels.get("com.docker.compose.project") != PROJECT
+            or labels.get("com.docker.compose.service") != "ioc-scale-cfn-svc"):
+        raise ValueError("CFN ownership or running state changed before failure verification")
+    evidence = {"engine_id": actual, "container_id": container, "image_id": row["Image"],
+                "restored": False}
+    try:
+        command("docker", "stop", "--time", "10", container, env=env)
+        state = json.loads(command("docker", "inspect", "--format", "{{json .State}}", container, env=env))
+        if state.get("Running"):
+            raise AssertionError("CFN is still running; no failure was injected")
+        evidence["stopped_at_unix_ns"] = time.time_ns()
+        yield evidence
+    finally:
+        command("docker", "start", container, env=env)
+        deadline = time.monotonic() + 120
+        while True:
+            state = json.loads(command("docker", "inspect", "--format", "{{json .State}}", container, env=env))
+            if state.get("Running") and state.get("Health", {}).get("Status") == "healthy":
+                evidence.update(restored=True, restored_at_unix_ns=time.time_ns())
+                break
+            if time.monotonic() >= deadline:
+                raise AssertionError("Owned CFN did not become healthy after restoration")
+            time.sleep(1)
 
 
 def counter(role, values, ids, env, command):
@@ -62,6 +112,7 @@ def counter(role, values, ids, env, command):
 
 
 def assert_case(action, status, records, before, after, ids, *, check_responses=False):
+    assert action in ("allow", "recovery", "block", "response-block", "cf-failure")
     members = {
         m["workload_ref"].split("/service:")[1]: m.get(
             "agent_id", m.get("mcp_server_id")
@@ -82,7 +133,7 @@ def assert_case(action, status, records, before, after, ids, *, check_responses=
         if action == "response-block":
             assert delta == 1, "Output refusal must follow one destination execution"
         else:
-            assert (delta > 0 if action == "allow" else delta == 0), "Protected destination effect differs from decision"
+            assert (delta == 1 if action in ("allow", "recovery") else delta == 0), "Protected destination effect differs from decision"
 
     def edge(source, destination):
         return [
@@ -94,11 +145,22 @@ def assert_case(action, status, records, before, after, ids, *, check_responses=
 
     first = edge("coordinator", "worker")
     assert first, "Missing governed A2A edge"
+    if action == "cf-failure":
+        assert status in (403, 500, 502, 503, 504), "CF failure must not deliver a successful workflow"
+        assert len(records) == len(first) == 1, "Unexpected downstream execution or duplicate failure audit"
+        row = first[0]
+        assert row.get("returnedDisposition", "DISPOSITION_ACTION_UNSPECIFIED") == "DISPOSITION_ACTION_UNSPECIFIED"
+        assert row.get("appliedOutcome") == "APPLIED_OUTCOME_DEGRADED"
+        assert row.get("upstreamInvocation") == "UPSTREAM_INVOCATION_STATE_NOT_CALLED"
+        assert row.get("degradationReason") in (
+            "posture=fail_closed trigger=cf_timeout", "posture=fail_closed trigger=cf_unreachable",
+            "posture=fail_closed trigger=cf_error"), "Not a classified fail-closed CF failure"
+        return
     if action == "response-block":
         assert status == 403, "Expected the completed worker response to be withheld"
         assert_linked_response(first, "BLOCK")
         return
-    if action == "allow":
+    if action in ("allow", "recovery"):
         assert status == 200, "Allowed workflow failed"
         if check_responses:
             assert_linked_response(first, "ALLOW")
@@ -220,9 +282,13 @@ def verify(values, ids, env, command):
     if not base:
         raise ValueError("Set the real CFN_AUDIT_HTTP_URL for committed readback")
     native = native_backend() if values["RUNTIME_ADAPTER"] == "openshell" else None
+    failure_enabled = values.get("EXAMPLE_VERIFY_CF_FAILURE", "false").lower() == "true"
+    if failure_enabled and native:
+        raise ValueError("CF failure campaign currently qualifies Envoy only")
     out = ROOT / "integration-results" / ("example-mas-" + uuid.uuid4().hex)
     out.mkdir(parents=True)
     evidence = {"passed": False, "adapter": values["RUNTIME_ADAPTER"], "cases": []}
+    outage = None
     try:
         bound = native.inventory(values, ids, env, command) if native else None
         if native:
@@ -235,6 +301,8 @@ def verify(values, ids, env, command):
         check_responses = not native and values.get("A2A_RESPONSE_ENABLED", "").lower() in ("true", "1", "t")
         if check_responses:
             cases.extend([("response-block", "Please normalize RESPONSE_ONLY_SECRET"), ("allow", allowed)])
+        if failure_enabled:
+            cases.extend([("cf-failure", allowed), ("recovery", allowed)])
         for action, text in cases:
             if native:
                 assert (
@@ -246,14 +314,15 @@ def verify(values, ids, env, command):
                 if native
                 else {r: counter(r, values, ids, env, command) for r in ("worker", "mcp")}
             )
-            status, result = request(
-                "http://127.0.0.1:" + values["EXAMPLE_HTTP_PORT"] + "/ask",
-                json.dumps({"question": text}).encode(),
-                {
-                    "Content-Type": "application/json",
-                    "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01",
-                },
-            )
+            with (cf_failure(values, env, command) if action == "cf-failure" else nullcontext()) as outage:
+                status, result = request(
+                    "http://127.0.0.1:" + values["EXAMPLE_HTTP_PORT"] + "/ask",
+                    json.dumps({"question": text}).encode(),
+                    {
+                        "Content-Type": "application/json",
+                        "traceparent": "00-" + trace + "-" + uuid.uuid4().hex[:16] + "-01",
+                    },
+                )
             after = (
                 native.counters(bound, values, env, command)
                 if native
@@ -272,6 +341,8 @@ def verify(values, ids, env, command):
                 "after": after,
             }
             evidence["cases"].append(entry)
+            if outage is not None:
+                entry["cf_failure"] = outage
             deadline = time.monotonic() + 45
             while True:
                 records = audit_records(request, base, trace_id=trace)
@@ -299,8 +370,14 @@ def verify(values, ids, env, command):
             evidence["audit_qualified"] = True
         evidence["passed"] = True
         print(
-            "PASS: real allow/block, independent destination effects and committed CFN audit records"
+            "PASS: " + "/".join(action for action, _ in cases)
+            + ", independent destination effects and committed CFN audit records"
         )
+    except Exception as error:
+        evidence["error"] = f"{type(error).__name__}: {error}"
+        if outage is not None:
+            evidence["cf_failure"] = outage
+        raise
     finally:
         (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
         print("Evidence:", out / "evidence.json")
