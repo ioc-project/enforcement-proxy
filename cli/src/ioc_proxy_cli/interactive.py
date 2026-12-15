@@ -3,6 +3,7 @@
 
 """TTY-only setup assistant; automation uses the same configuration through flags."""
 import os
+from pathlib import Path
 import sys
 
 from .errors import SetupError
@@ -46,6 +47,7 @@ def ask_context():
 
 
 def wizard(options):
+    from .discovery import can_discover, candidates
     value = dict(options)
     if not value.get('name'):
         value['name'] = ask_name()
@@ -58,6 +60,13 @@ def wizard(options):
                                    ('managed', 'Deploy a CE image'), ('custom', 'Deploy a custom CE recipe')]),
     )
     for key, message, choices in questions:
+        if (key == 'mas' and not value.get('discover') and can_discover(value)
+                and (value.get('compose_files') or any(candidates(Path.cwd(), value['adapter'])[:2]))):
+            mode = choose('How should we configure the MAS?', [
+                ('discover', 'Inspect trusted Compose files and propose a new registration'),
+                ('manual', 'Configure manually or use existing identities')])
+            if mode == 'discover':
+                value.update(discover=True, mas='register')
         if not value.get(key):
             value[key] = choose(message, choices)
         if key == 'infra' and value[key] == 'kubernetes':
@@ -65,7 +74,57 @@ def wizard(options):
                 value['cluster_provider'] = choose('Kubernetes environment', [('existing', 'Existing cluster'), ('minikube', 'Local Minikube profile')])
             if not value.get('context'):
                 value['context'] = ask_context()
+    if value.get('discover') and value['platform'] == 'external' and not value.get('cf_address'):
+        value['cf_address'] = ask_value('External CF enforcement address (host:port)')
     return value
+
+
+def select_compose_files(root, files, reason):
+    print('Compose directory ' + str(root))
+    if reason:
+        print(reason)
+    else:
+        print('  ' + ' → '.join(path.name for path in files))
+        action = choose('Inspect these files in this order?', [
+            ('use', 'Use detected files'), ('edit', 'Select files manually'), ('cancel', 'Cancel')])
+        if action == 'use':
+            return files
+        if action == 'cancel':
+            raise SetupError('setup cancelled; configuration was not written', 'cancelled')
+    available = sorted(p for p in root.iterdir() if p.suffix in ('.yaml', '.yml') and p.is_file())
+    if not available:
+        raise SetupError('No YAML files found. Select inputs with --compose-file.', 'compose_discovery')
+    selected = []
+    while available:
+        choices = [('done', 'Inspect selected files')] if selected else []
+        choices.extend((path.name, path.name) for path in available)
+        choices.append(('cancel', 'Cancel'))
+        name = choose('Choose the next Compose file in merge order', choices)
+        if name == 'cancel':
+            raise SetupError('setup cancelled; configuration was not written', 'cancelled')
+        if name == 'done':
+            break
+        selected.append(root / name)
+        available.remove(root / name)
+    return selected
+
+
+def show_discovery(preview):
+    print('Compose project ' + preview['project'])
+    for path in preview['compose_files']:
+        print('  ' + path)
+    for field, label in [('agents', 'Agents'), ('mcp_servers', 'MCP servers (streamable-http)'),
+                         ('providers', 'Providers'), ('excluded', 'Excluded services')]:
+        if preview[field]:
+            print('  ' + label + ': ' + ', '.join(preview[field]))
+    for link in preview['connections']:
+        print('  ' + link['source'] + ' → ' + link['destination'] + ' (' + link['protocol'].upper() + ')')
+
+
+def confirm_discovery(preview):
+    show_discovery(preview)
+    if choose('Save this proposal locally?', [('save', 'Save setup and registration'), ('cancel', 'Cancel')]) != 'save':
+        raise SetupError('setup cancelled; configuration was not written', 'cancelled')
 
 
 def ask_value(message, *, default='', secret=False):

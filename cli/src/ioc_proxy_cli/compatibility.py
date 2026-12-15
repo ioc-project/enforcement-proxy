@@ -58,6 +58,30 @@ def _unique_object(pairs):
     return result
 
 
+def connection_targets(setting, raw):
+    if setting != 'A2A_HTTP_URLS':
+        return [raw]
+    peers = json.loads(raw, object_pairs_hook=_unique_object)
+    if not isinstance(peers, dict):
+        raise ValueError()
+    return peers.values()
+
+
+def connection_url(target, *, allow_variables=False):
+    if not isinstance(target, str) or (not allow_variables and '$' in target) or any(c.isspace() for c in target):
+        raise ValueError()
+    url = urlsplit(target)
+    if (url.scheme not in ('http', 'https') or not url.hostname or url.port == 0 or
+            url.username is not None or url.password is not None or url.query or url.fragment):
+        raise ValueError()
+    return url
+
+
+def compose_hostname(url):
+    # Go's native planner preserves service name case, unlike url.hostname.
+    return url.netloc.rsplit(':', 1)[0] if url.port is not None else url.netloc
+
+
 def _openshell_settings(spec, member, local, check):
     """Mirror statically decidable native Docker sandbox constraints."""
     ref = member['workload_ref']
@@ -187,7 +211,7 @@ def _documents(config, files):
     return result
 
 
-def _compose(config):
+def render_compose(config, *, infer_project=False):
     """Compose resolves overlays/interpolation; config does not contact the daemon."""
     proxy = config.data['proxy']
     files = proxy.get('compose_files', [])
@@ -222,14 +246,16 @@ def _compose(config):
         env_files = [p for p in env_files if p.resolve() != selected_owner] + [selected_owner]
     env.update({k: v for k, v in values.items() if not k.startswith('DOCKER_') and k not in ('PATH', 'HOME', 'GITHUB_TOKEN')})
     env.pop('GITHUB_TOKEN', None)
-    argv = ['docker', 'compose', '--project-name', proxy.get('project', config.data['name']),
-            '--project-directory', str(project_directory), '--profile', config.data['adapter']]
+    argv = ['docker', 'compose']
+    if not infer_project:
+        argv += ['--project-name', proxy.get('project', config.data['name'])]
+    argv += ['--project-directory', str(project_directory), '--profile', config.data['adapter']]
     for filename in env_files:
         argv += ['--env-file', str(filename)]
     for filename in files:
         argv += ['-f', str(config.resolve(filename))]
     raw = operations.execute([*argv, 'config', '--no-consistency', '--format', 'json'],
-                             environment=env, timeout=30, cwd=invocation)
+                             environment=env, timeout=30, cwd=invocation if invocation.is_dir() else project_directory)
     try:
         model = json.loads(raw)
     except ValueError:
@@ -263,7 +289,7 @@ def assess(config, *, input_files=None, render=True):
             check('mcp_transport', 'blocked', 'Use an MCP streamable-http server; stdio and other transports are not mediated.', server['workload_ref'])
     files = input_files if input_files is not None else config.data['proxy'].get('application_files', [])
     docs = _documents(config, files) if files else (
-        _compose(config) if render and config.data['infra'] == 'docker-compose' else [])
+        render_compose(config) if render and config.data['infra'] == 'docker-compose' else [])
     inspected = bool(files) or bool(docs)
     if not inspected:
         check('application_inputs', 'unknown', 'Supply rendered application_files or --input-file to inspect workloads; Compose can also be rendered by compatibility.')
@@ -356,26 +382,16 @@ def assess(config, *, input_files=None, render=True):
                     unresolved = True
                     check('connection_unresolved', 'unknown', 'Resolve the connection setting before enrollment; secret values are never read from the cluster.', ref)
                     continue
-                targets = {'connection': raw}
-                if setting == 'A2A_HTTP_URLS':
+                try:
+                    targets = connection_targets(setting, raw)
+                except (ValueError, TypeError):
+                    check('connection_url', 'blocked', 'A2A_HTTP_URLS requires a JSON object of HTTP peer URLs with unique keys.', ref)
+                    continue
+                for target in targets:
                     try:
-                        targets = json.loads(raw, object_pairs_hook=_unique_object)
-                        if not isinstance(targets, dict):
-                            raise ValueError()
-                    except (ValueError, TypeError):
-                        check('connection_url', 'blocked', 'A2A_HTTP_URLS requires a JSON object of HTTP peer URLs with unique keys.', ref)
-                        continue
-                for target in targets.values():
-                    try:
-                        url = urlsplit(target)
-                        valid = (isinstance(target, str) and
-                                 (config.data['infra'] == 'kubernetes' and config.data['adapter'] == 'openshell'
-                                  or '$' not in target) and not any(c.isspace() for c in target)
-                                 and url.scheme in ('http', 'https') and url.hostname and url.port != 0
-                                 and url.username is None and url.password is None and not (url.query or url.fragment))
-                    except (ValueError, TypeError, AttributeError):
-                        valid = False
-                    if not valid:
+                        url = connection_url(target, allow_variables=(
+                            config.data['infra'] == 'kubernetes' and config.data['adapter'] == 'openshell'))
+                    except ValueError:
                         check('connection_url', 'blocked', 'Connection URLs require HTTP(S), a host and no credentials, query, fragment or unresolved variables.', ref)
                         continue
                     protocol, operation = ('a2a', 'message:send|message:stream') if setting == 'A2A_HTTP_URLS' else (
@@ -393,9 +409,7 @@ def assess(config, *, input_files=None, render=True):
                             continue
                     if protocol != 'llm' and config.data['infra'] == 'docker-compose':
                         kind = 'agent' if protocol == 'a2a' else 'mcp_server'
-                        # Go's native planner preserves the URL hostname case;
-                        # urllib's hostname property lowercases Compose names.
-                        hostname = url.netloc.rsplit(':', 1)[0] if url.port is not None else url.netloc
+                        hostname = compose_hostname(url)
                         if local.get(hostname) != kind:
                             check('destination_unmapped', 'blocked', 'Local HTTP destination must select a declared workload of the matching resource kind.', ref)
                             continue

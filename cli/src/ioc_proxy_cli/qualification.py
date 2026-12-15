@@ -74,7 +74,7 @@ def _file_hash(path):
 
 
 def _binding(config, scope_path):
-    from .compatibility import _compose, _documents
+    from .compatibility import render_compose, _documents
     scope = _scope(scope_path)
     paths = {config.path.resolve(), scope_path}
     for section in ('platform', 'mas', 'ce', 'proxy'):
@@ -95,7 +95,7 @@ def _binding(config, scope_path):
     files = {str(p): _file_hash(p) for p in sorted(paths)}
     application_files = config.data['proxy'].get('application_files', [])
     rendered = (_documents(config, application_files) if application_files else
-                _compose(config) if config.data['infra'] == 'docker-compose' else [])
+                render_compose(config) if config.data['infra'] == 'docker-compose' else [])
     if not rendered:
         raise SetupError('qualification requires rendered application inputs or Compose files', 'qualification_input')
     resources.verify()

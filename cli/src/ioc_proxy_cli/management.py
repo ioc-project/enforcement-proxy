@@ -121,7 +121,10 @@ def bind_workspace(config, client=None):
 
 
 def registration_manifest(config):
-    value = document(config.resolve(config.data['mas']['registration_file']))
+    return validate_registration(config, document(config.resolve(config.data['mas']['registration_file'])))
+
+
+def validate_registration(config, value):
     text(value.get('name'), 'registration name')
     keys = set()
     for group in ('agents', 'mcp_servers', 'providers'):

@@ -150,7 +150,8 @@ class Config:
 def initialize(path, adapter, infra, name='scaling', *, platform='external', mas='existing', ce='none',
                cluster_provider='existing', context='', env_file=None, platform_env=None,
                identity_file=None, registration_file=None, compose_files=None, project=None,
-               values_file=None, images='pull'):
+               values_file=None, images='pull', discover=False, confirm=None, cf_address=None,
+               compose_dir=None, select_files=None):
     """Configure one installation from owner inputs and bundled runtime resources."""
     import secrets
     path = Path(path).absolute()
@@ -165,6 +166,9 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         return str(selected)
     env_file, platform_env, identity_file, registration_file, values_file = (
         supplied_file(value) for value in (env_file, platform_env, identity_file, registration_file, values_file))
+    if discover and not compose_files:
+        from .discovery import default_files
+        compose_files = default_files(adapter, compose_dir, select_files)
     compose_files = [supplied_file(value) for value in compose_files] if compose_files else None
     if identity_file and mas == 'register':
         raise SetupError('existing identities cannot be combined with new registration')
@@ -189,12 +193,44 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         'kubernetes': {'provider': cluster_provider, 'context': context, 'namespace': name,
                        'operator_namespace': name + '-system', 'release': name + '-proxy'},
     }
-    Config(path, value).validate()
+    if cf_address is not None:
+        address = re.fullmatch(r'(?:[a-zA-Z0-9_.-]+|\[[0-9a-fA-F:]+\]):([0-9]{1,5})', cf_address)
+        if platform != 'external' or not address or not 0 < int(address[1]) <= 65535:
+            raise SetupError('--cf-address requires an external platform and a host:port', 'arguments')
+        value['platform']['cf_address'] = cf_address
+    config = Config(path, value)
+    config.validate()
     folder = path.parent / inputs
-    if folder.exists():
+    if folder.exists() or folder.is_symlink():
         raise SetupError('starter inputs directory already exists; it was not changed')
+    result = {'config': str(path), 'adapter': adapter, 'infra': infra,
+              'next': 'Review inputs, run doctor, compatibility and plan, then up.'}
+    registration = None
+    if discover:
+        from .discovery import discover as discover_compose
+        if infra != 'docker-compose' or mas != 'register' or registration_file or values_file:
+            raise SetupError('discovery requires a new Compose registration')
+        proxy = value['proxy']
+        proxy.pop('values_file')
+        value.pop('kubernetes')
+        if platform == 'external' and not platform_env:
+            value['platform'].pop('env_file')
+        if ce == 'none':
+            value['ce'].pop('policy_file')
+        if not cf_address and platform == 'external':
+            result['missing_inputs'] = ['platform.cf_address']
+        # Compose selects the project unless the owner explicitly pins it.
+        proxy['project'] = project
+        proxy['env_file'] = env_file
+        registration, preview = discover_compose(config)
+        proxy['env_file'] = env_file or inputs + '/runtime.env'
+        if confirm:
+            confirm(preview)
+        result['discovery'] = preview
     from .resources import ASSETS, PROXY
-    runtime = (PROXY / 'deployments/compose/enforcement-proxy-runtime/integration.env.sample').read_text()
+    # Do not override discovered application interpolation with example values.
+    runtime = ('# Optional proxy runtime overrides. Keep credentials private.\n' if discover else
+               (PROXY / 'deployments/compose/enforcement-proxy-runtime/integration.env.sample').read_text())
     platform_content = (ASSETS / 'platform/.env.example').read_text()
     if platform == 'managed' and not platform_env:
         defaults = {key: secrets.token_urlsafe(32) for key in ('IOC_SCALE_DB_PASSWORD', 'ADMIN_USER_PASSWORD',
@@ -204,17 +240,18 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
     folder.mkdir(parents=True, mode=0o700)
     if not env_file:
         write_private(folder / 'runtime.env', runtime, replace=False)
-    if not platform_env:
+    if not platform_env and 'env_file' in value['platform']:
         write_private(folder / 'platform.env', platform_content, replace=False)
     ref = 'compose:' + (project or name) + '/service:planner' if infra == 'docker-compose' else 'kubernetes:' + name + '/Deployment:planner'
     if mas == 'existing' and not identity_file:
         identity = {'workspace': 'default', 'mas_id': '', 'workloads': [{'workload_ref': ref, 'kind': 'agent', 'agent_id': ''}]}
         write_private(folder / 'identities.yaml', yaml.safe_dump(identity, sort_keys=False), replace=False)
     if not registration_file:
-        registration = {'name': name, 'description': '', 'agents': [{'key': 'planner', 'name': 'Planner', 'workload_ref': ref}], 'mcp_servers': [], 'providers': []}
+        registration = registration or {'name': name, 'description': '', 'agents': [{'key': 'planner', 'name': 'Planner', 'workload_ref': ref}], 'mcp_servers': [], 'providers': []}
         write_private(folder / 'registration.yaml', yaml.safe_dump(registration, sort_keys=False), replace=False)
-    write_private(folder / 'ce-policy.json', '{"rules": [], "content_rules": []}\n', replace=False)
-    if not values_file:
+    if 'policy_file' in value['ce']:
+        write_private(folder / 'ce-policy.json', '{"rules": [], "content_rules": []}\n', replace=False)
+    if not values_file and 'values_file' in value['proxy']:
         values = {'operator': {'runtime': {}}}
         instructions = '# Fill qualified image, CF and release inputs. See the README.\n'
         if adapter == 'openshell' and infra == 'kubernetes':
@@ -223,5 +260,4 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
             values['operator']['runtime'].update(OPENSHELL_CLIENT_IMAGE='', OPENSHELL_MIDDLEWARE_IMAGE='')
         write_private(folder / 'proxy-values.yaml', instructions + yaml.safe_dump(values, sort_keys=False), replace=False)
     write_private(path, yaml.safe_dump(value, sort_keys=False), replace=False)
-    return {'config': str(path), 'adapter': adapter, 'infra': infra,
-            'next': 'Review inputs, run doctor, compatibility and plan, then up.'}
+    return result
