@@ -12,14 +12,12 @@ allow/block and sends audit evidence to CFN. CF owns policy, context and Cogniti
 
 The [Cognition Fabric monorepo](https://github.com/ioc-project/cognition-fabric) owns the
 management plane, CFN runtime, CE/enforcement contracts and shared deployment assets
-under `deploy/`. [SCOPE](https://github.com/ioc-project/scope), formerly OXP, is maintained
-separately. The [dependency guide](docs/dependencies.md#scope-cognition-fabric-integration)
-records the SCOPE integration images used by the managed deployment defaults,
-image selectors and migration steps. Docker demos require a CF checkout containing
-[CF #139](https://github.com/ioc-project/cognition-fabric/pull/139), merged into
-upstream `main` on 2026-11-26; the CLI bundles
-its aligned platform recipe. Normalization is the only background worker, and the
-event exporter preserves demo callbacks while the standalone CLI defaults to none.
+under `deploy/`. [SCOPE](https://github.com/ioc-project/scope) supplies observability
+and session context. Docker demos require a CF checkout with the
+[SCOPE integration](https://github.com/ioc-project/cognition-fabric/pull/139).
+The CLI bundles the corresponding deployment configuration. See the
+[dependency guide](docs/dependencies.md#scope-cognition-fabric-integration) for image
+defaults, configuration and migration steps.
 
 | Folder | Purpose |
 | --- | --- |
@@ -32,7 +30,6 @@ event exporter preserves demo callbacks while the standalone CLI defaults to non
 | [scripts/](scripts/README.md) | Development, CI, integration and documentation tooling |
 | [docs/](docs/README.md) | Architecture, specifications, decisions and project guidance |
 | [portal/](portal/README.md) | Public documentation portal published to GitHub Pages |
-| [sdk/](sdk/README.md) | Reserved SDK work; no implemented interceptor SDK |
 
 ## Get started
 
@@ -85,34 +82,26 @@ The Docker and Minikube demos build each application's shared sources under
 for setup operations and compatibility checks. Their platform prerequisites and
 live qualification remain in the [demo guides](demos/README.md).
 
+<a id="technical-direction"></a>
+
 ## Current implementation
 
-Envoy and OpenShell share the Go mediation core and reference-only CF contract.
-Installation controllers configure supported workloads on Docker Compose and Kubernetes.
-CF failure is fail-closed by default; unsupported dispositions fail explicitly.
+The proxy governs configured agent-to-agent (A2A) requests and Model Context Protocol
+(MCP) tool calls. The [two adapters](portal/docs/flavors/index.md) share the Go
+mediation core and send activity references, not request bodies, to CF for a decision.
 
-CFN owns audit persistence. The proxy has no frontend, database, BFF or local audit query
-service. Delivery uses a bounded volatile queue: overflow, permanent rejection and restarts
-can lose evidence. See [architecture](docs/architecture.md),
-[traffic coverage](docs/specs/traffic-paths.md) and
-[CFN audit persistence](docs/specs/audit-persistence-settings.md).
+- **Envoy** runs a Go HTTP filter before the router and propagates W3C `traceparent`.
+- **OpenShell** uses supervisor middleware to authorize selected HTTP/1.x requests
+  from sandboxed applications.
 
-Native demo campaigns record scoped local CF/OXP evidence. They do not establish arbitrary
-MAS compatibility, production release qualification or universal bypass resistance.
-The [demo guides](demos/README.md) identify supported topologies and dated results.
+By default, both adapters block the request if CF is unavailable or times out.
+CFN stores the audit records. [Audit delivery](docs/specs/audit-persistence-settings.md)
+is best effort: queue overflow, permanent rejection and restarts can lose records.
 
-## Technical direction
-
-[ADR 0045](docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md)
-sets the December 15, 2026 delivery scope to Sidecar (Envoy/Kubernetes) and OpenShell,
-including AgentBridge A2A/MCP over HTTP/1.x on OpenShell.
-[ADR 0051](docs/decisions/0051-retire-shadi-flavor-for-oss.md) retires the SHADi flavor
-from OSS. Selecting `shadi` is an error, never a fallback to another adapter. Full tracing and modify/inject are deferred;
-Envoy traceparent propagation remains supported. LLM release scope remains
-[proposed](docs/decisions/0046-proposed-december-llm-http-coverage.md).
-
-The [charter](docs/charter.md) owns commitments and KPI definitions;
-[architecture](docs/architecture.md) distinguishes implementation from runtime qualification.
+The [demos](demos/README.md) also exercise model requests on configured HTTP routes.
+These results apply only to the tested deployments. They do not establish production
+readiness or guarantee that all traffic passes through the proxy.
+See [traffic coverage](docs/specs/traffic-paths.md) for each adapter's limits.
 
 ## Development
 

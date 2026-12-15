@@ -48,8 +48,6 @@ only the adapter that puts it in the traffic path changes.
 
 ## Enforcement flavors
 
-Sidecar (Envoy) and OpenShell are the two released adapters.
-
 <div class="grid cards ioc-flavors" markdown>
 
 - **Sidecar**
@@ -65,15 +63,15 @@ Sidecar (Envoy) and OpenShell are the two released adapters.
 
     <span class="ioc-flavor-subtitle">Sandbox supervisor middleware</span>
 
-    A Go `openshell.middleware.v1` service that NVIDIA OpenShell calls before forwarding
-    selected HTTP/1.x egress from a sandbox. Also hosts AgentBridge A2A/MCP agents.
+    NVIDIA OpenShell calls the Go middleware before forwarding selected HTTP/1.x
+    requests from sandboxed applications.
 
     [OpenShell technical spec →](flavors/openshell.md)
 
 </div>
 
 Both flavors use the same CF client, decision logic, capture policy and direct CFN audit
-delivery. All default to fail-closed; only Envoy supports an explicit fail-open
+delivery. Both default to fail-closed; only Envoy supports an explicit fail-open
 availability posture. [Compare them side by side](flavors/index.md).
 
 ## What the proxy guarantees, and what it does not
@@ -83,7 +81,7 @@ availability posture. [Compare them side by side](flavors/index.md).
 | It does | It does not |
 |---|---|
 | Hold a configured item and call CF before upstream execution | Decide locally, select a CE or read SCOPE, trajectories or the Cognition Store |
-| Forward only on explicit CF `allow` in the default fail-closed configuration; Envoy can explicitly opt into degraded fail-open forwarding | Modify or inject content (deferred) |
+| Forward only on explicit CF `allow` in the default fail-closed configuration; Envoy can explicitly opt into degraded fail-open forwarding | Modify or inject content |
 | Deny on CF block, timeout, error or an unsupported action (fail-closed default) | Transparently intercept opaque TLS, HTTP/2, arbitrary gRPC/SLIM or unmatched traffic |
 | Bind MAS, source and destination from deployment identities, not caller headers | Resolve identities from the CFN registry at runtime |
 | Deliver audit records directly to CFN through a bounded queue | Keep a database, UI or local audit history; evidence can be lost on overflow or restart |

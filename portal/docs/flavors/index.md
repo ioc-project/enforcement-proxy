@@ -25,8 +25,8 @@ traffic coverage still depend on the adapter.
 
 - Use the **Sidecar** when your agents already run as Kubernetes workloads behind Istio
   and talk plain HTTP to each other, to MCP servers and to model gateways.
-- Use **OpenShell** when agents run, or should run, in sandboxes whose egress the
-  runtime already owns, including AgentBridge agents speaking A2A or MCP over HTTP/1.x.
+- Use **OpenShell** to govern outbound HTTP/1.x requests from applications running in
+  OpenShell sandboxes.
 
 Both need the same CF/CFN endpoint and canonical identities, so a MAS can switch flavors
 without changing its MAS, member or MCP IDs. The
