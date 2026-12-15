@@ -32,7 +32,11 @@ def parser():
     init.add_argument('--platform-env', help='Import existing CF/SCOPE environment')
     init.add_argument('--identity-file', help='Use existing complete canonical identities')
     init.add_argument('--registration-file', help='Canonical MAS/member registration input')
-    init.add_argument('--compose-file', dest='compose_files', action='append', help='Native MAS Compose file (repeatable)')
+    compose = init.add_mutually_exclusive_group()
+    compose.add_argument('--compose-file', dest='compose_files', action='append', help='Native MAS Compose file (repeatable)')
+    compose.add_argument('--compose-dir', help='Discover a new MAS from Compose files in this directory (implies --discover)')
+    init.add_argument('--discover', action='store_true', help='Infer a new MAS registration from trusted Docker Compose inputs')
+    init.add_argument('--cf-address', help='External CF enforcement host:port for the proxy')
     init.add_argument('--project', help='Exact native Compose project')
     init.add_argument('--values-file', help='Native proxy installation values for Kubernetes')
     init.add_argument('--images', choices=('local', 'pull'))
@@ -109,7 +113,17 @@ def main(argv=None):
         no_color = options.pop('no_color', False)
         command = options.pop('command')
         if command == 'init':
-            if sys.stdin.isatty() and sys.stdout.isatty() and not json_mode and not non_interactive:
+            interactive = sys.stdin.isatty() and sys.stdout.isatty() and not json_mode and not non_interactive
+            if options['compose_dir'] is not None:
+                options['discover'] = True
+            if options['discover']:
+                from .discovery import can_discover
+                if not can_discover(options):
+                    raise SetupError('--discover requires a new Docker Compose registration without a profile or explicit mappings', 'arguments')
+                options.update(infra='docker-compose', mas='register')
+            if options['cf_address'] and options['profile']:
+                raise SetupError('set the CF address in the application profile', 'arguments')
+            if interactive:
                 from .interactive import banner, wizard
                 import os
                 if no_color:
@@ -117,6 +131,8 @@ def main(argv=None):
                 banner()
                 options = wizard(options)
             else:
+                if options['discover'] and not options.get('adapter'):
+                    raise SetupError('--adapter is required for non-interactive Compose discovery', 'arguments')
                 if not options.get('adapter') or not options.get('infra'):
                     raise SetupError('--adapter and --infra are required without an interactive terminal', 'arguments')
             profile = options.pop('profile', None)
@@ -130,6 +146,10 @@ def main(argv=None):
                 for key, default in defaults.items():
                     if not options.get(key):
                         options[key] = default
+                if interactive and options.get('discover'):
+                    from .interactive import confirm_discovery, select_compose_files
+                    options['confirm'] = confirm_discovery
+                    options['select_files'] = select_compose_files
                 data = initialize(config_path, **options)
         else:
             config = Config.load(config_path)
@@ -148,7 +168,9 @@ def main(argv=None):
         if json_mode:
             print(json.dumps({'ok': True, 'data': data}, sort_keys=True))
         elif command == 'init':
-            from .interactive import initialized
+            from .interactive import initialized, show_discovery
+            if not interactive and 'discovery' in data:
+                show_discovery(data['discovery'])
             initialized(data)
         elif isinstance(data, str):
             print(data)

@@ -75,6 +75,91 @@ First check [agent onboarding prerequisites and environment variables](https://i
 The supported connection settings, activity metadata and adapter trust are required;
 adding arbitrary agent containers is not automatic compatibility.
 
+### Discover a new MAS from Compose
+
+Run `ioc-proxy-cli init` in a trusted application directory and choose Docker
+Compose. The wizard offers to inspect the Compose files. Review the project,
+agents, MCP servers, providers, proposed connections and excluded services.
+Cancelling the proposal leaves the installation and inputs unwritten.
+
+For automation, `--discover` opts into saving a **new registration proposal**
+without a prompt when using JSON, redirected output or `--non-interactive`.
+
+```sh
+ioc-proxy-cli init --discover --adapter envoy --name travel \
+  --cf-address cfn:9003 --json
+ioc-proxy-cli compatibility
+ioc-proxy-cli plan
+```
+
+Discovery searches the current directory by default. To select another trusted
+directory, pass a relative or absolute path with `--compose-dir`. This flag
+implies `--discover`. The search stays in that directory.
+
+```sh
+ioc-proxy-cli init --adapter envoy --compose-dir ./my-app/compose
+```
+
+The CLI merges the files it finds in the following order. It accepts both
+`compose` and `docker-compose` prefixes and either `.yaml` or `.yml`.
+
+1. Base file, e.g. `compose.yaml`
+2. Selected adapter, e.g. `compose.envoy.yaml` or `compose.openshell.yaml`
+3. Shared override, e.g. `compose.override.yaml`
+4. Selected adapter override, e.g. `compose.envoy.override.yaml`
+
+Either a base file or the selected adapter file is sufficient. Other overlays
+such as `compose.platform.yaml` and `compose.init.yaml` require explicit selection.
+The wizard lets you change the file selection and merge order before rendering.
+Automation stops if a layer has multiple matches or the required files are
+missing. The discovery report and setup YAML retain the ordered paths.
+
+For custom names, files spread across directories, or an additional platform
+base, repeat `--compose-file` in merge order instead of using `--compose-dir`.
+Explicit files replace the search.
+
+```sh
+ioc-proxy-cli init --discover --adapter envoy \
+  --compose-file ./platform/docker-compose.yml \
+  --compose-file ./my-app/compose.yaml \
+  --compose-file ./my-app/compose.envoy.yaml
+```
+
+The CLI uses `docker compose config` with the selected adapter profile and
+retains the rendered project name unless you specify `--project`. Supply any
+required interpolation variables first. No services start or register with CF.
+
+Discovery reads `A2A_HTTP_URLS` and `MCP_SERVER_URL` using exact Compose service
+names. Review the proposed MCP transport (`streamable-http`) and endpoint.
+`AI_GATEWAY_BASE_URL` and `OPENAI_BASE_URL` each select one model provider.
+These are configured destinations. Shared environment blocks can declare
+connections that are never used. Run compatibility and verify live traffic
+separately.
+
+To include an ingress agent with no recognized connections or exclude a helper,
+add optional top-level hints to the same Compose file.
+
+```yaml
+x-ioc:
+  roles:
+    ingress: agent
+    tools: mcp_server
+    metrics: ignore
+```
+
+Hints refer to active services. An MCP server still needs a matching
+`MCP_SERVER_URL`. Conflicts, unknown local targets or no supported connections
+stop discovery before writing. Use explicit inputs for existing identities,
+custom transports or canonical identities projected onto different services.
+
+With external CF and no managed CE, review `setup.yaml` and the generated
+`setup.inputs/registration.yaml`. Set `platform.cf_address` before planning if
+omitted. The CLI creates an optional runtime overrides file unless you pass
+`--env-file`. Keep credentials outside Compose hints and registration. The
+registration contains MCP URLs, so use credential-free endpoint paths.
+
+### Configure explicit inputs
+
 For a noninteractive Compose setup, supply the files you already own:
 
 ```sh
