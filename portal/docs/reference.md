@@ -23,28 +23,20 @@ need more than the portal's summaries. The specifications define the current req
 
 ## Decisions
 
-The [ADR index](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/README.md)
-contains Architecture Decision Records: why the design was chosen and how it evolved.
-You do not need to read them to install or use the proxy. Some describe historical or
-proposed behavior; use the specifications above for current requirements.
+These architecture decision records explain the current design. The
+[ADR index](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/README.md)
+contains the full decision history.
 
 | ADR | Decision |
 |---|---|
 | [0012](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0012-the-proxy-only-applies-it-never-decides-locally.md) | The proxy only applies; it never decides locally |
-| [0013](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md) | Allow/block first; modify and inject deferred |
+| [0013](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0013-allow-block-first-modify-and-inject-deferred.md) | Allow or block requests without modifying their content |
 | [0020](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0020-fail-closed-is-the-default-posture.md) | Fail-closed is the default posture |
 | [0021](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0021-the-mediation-adapter-is-the-only-per-flavor-component.md) | The mediation adapter is the only per-flavor component |
 | [0036](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0036-cfn-enforcement-contract-v1.md) | CFN enforcement contract v1 |
 | [0044](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md) | Automatic adapter discovery and continuous reconciliation |
-| [0045](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0045-december-releases-sidecar-and-openshell-shadi-follows.md) | December releases Sidecar and OpenShell (amended by 0051) |
-| [0046](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0046-proposed-december-llm-http-coverage.md) | Proposed LLM HTTP release coverage |
-| [0048](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0048-envoy-protected-workloads-deny-network-bypass.md) | Envoy workload network containment |
-| [0050](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0050-retire-envoy-boundary-activity-publication.md) | Envoy boundary activity publication retired; existing activity references remain |
 | [0047](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0047-cfn-only-audit-without-proxy-persistence.md) | CFN-only audit without proxy persistence |
-
-[ADR 0051](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0051-retire-shadi-flavor-for-oss.md)
-retires SHADi, its sender hosts and SLIM/MCP transport integration from OSS. Only Envoy
-and OpenShell are valid adapter selections; removed selections fail explicitly.
+| [0048](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/decisions/0048-envoy-protected-workloads-deny-network-bypass.md) | Envoy workload network containment |
 
 ## Install and operate
 

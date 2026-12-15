@@ -15,7 +15,7 @@ requests decisions and reports what happened. It applies to both Envoy and OpenS
 | **Cognition Fabric (CF)** | Policy, context, Cognition Engine selection and orchestration | Publishes the `ioc.cf.enforcement.v1` contract the proxy consumes |
 | **CFN** | The CF node service: `GetDisposition`, `AppendAuditRecord`, audit storage and readback | The synchronous decision RPC peer and asynchronous audit destination |
 | **Cognition Engines (CE)** | Decisions over the submitted activity and the context they retrieve | Never called by the proxy; CFN selects an eligible associated CE |
-| **SCOPE** (formerly OXP) | Observability, trajectories and session context | Supplies decision context through CF; applications publish evidence through telemetry ingestion. The proxy has no SCOPE read client |
+| **SCOPE** | Observability, trajectories and session context | Supplies decision context through CF; applications publish evidence through telemetry ingestion. The proxy has no SCOPE read client |
 | **Enforcement Proxy** | Holding the item, calling CF, applying the disposition, sending evidence | This project |
 
 CF's [authoritative enforcement behavior](https://ioc-project.github.io/cognition-fabric/enforcement/#ask-for-a-disposition)
@@ -168,8 +168,7 @@ response observations do not prove receiver execution or client delivery.
 
 The proxy sends the application's trace ID and span ID to Cognition Fabric, so the
 decision can be associated with the correct activity.
-The Envoy composition propagates W3C `traceparent`. The CF tracing contract
-(`ioc.cf.tracing.v1`) is deferred, so no flavor exports traces to CF's tracing API.
+Envoy propagates W3C `traceparent`. Neither adapter exports traces to CF's tracing API.
 
 ## Connecting to CFN
 

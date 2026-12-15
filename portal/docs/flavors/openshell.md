@@ -5,15 +5,14 @@ SPDX-License-Identifier: Apache-2.0
 
 # OpenShell — sandbox supervisor middleware
 
-[NVIDIA OpenShell](https://docs.nvidia.com/openshell/v0.1.6/extensibility/overview) is a
-sandboxed runtime for autonomous agents. Its supervisor owns each sandbox's network
-namespace and forces egress through its proxy. Before forwarding an admitted HTTP/1.x
-request, the supervisor calls registered **middleware**. The proxy's OpenShell adapter is
-that middleware: a Go service implementing `openshell.middleware.v1` (`Describe`,
-`ValidateConfig`, `EvaluateHttpRequest`) on top of the shared mediation core.
+The [NVIDIA OpenShell](https://docs.nvidia.com/openshell/v0.1.6/extensibility/overview)
+supervisor routes outbound traffic from sandboxed applications through its proxy.
+For selected HTTP/1.x requests, it calls the OpenShell adapter and waits for
+authorization before forwarding the request.
 
-This flavor replaces the proxy-owned container supervisor that will not be built, and it
-is the enforcement point for **AgentBridge agents running in OpenShell sandboxes**.
+The adapter is a Go service that implements `openshell.middleware.v1` (`Describe`,
+`ValidateConfig`, `EvaluateHttpRequest`). It uses the shared mediation core to
+request a decision from Cognition Fabric.
 
 ## Pinned upstream
 
@@ -83,7 +82,7 @@ The NOA profile selects exact method, scheme, host, port and path targets with n
 
 - configured A2A sends;
 - MCP `tools/call`;
-- configured model requests (local experiments; LLM release coverage remains proposed).
+- configured model requests in local experiments only.
 
 MCP discovery, bodyless GET event streams and DELETE session termination are explicit
 protocol-only routes that cannot carry a message past CF. Telemetry has its own endpoint
