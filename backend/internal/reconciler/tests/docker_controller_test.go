@@ -451,3 +451,17 @@ func TestEnvoyControllerStopsPriorAppsWhenInputRebuildFails(t *testing.T) {
 		t.Fatal("failed replacement kept activation valid")
 	}
 }
+
+func TestSharedMembershipFencesPreviousSingleSource(t *testing.T) {
+	c, platform, ids := controllerFixture(t)
+	if err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ids.Workloads[0].AgentID = ""
+	ids.Workloads[0].AgentIDs = map[string]string{"supervisor": "a", "worker": "b"}
+	saveIdentity(t, c.config.IdentityFile, ids)
+	err := c.Reconcile(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "per-interaction") || platform.applies != 1 || !readControl(t, c).Revoked {
+		t.Fatalf("shared source activated or prior lease retained: %v", err)
+	}
+}

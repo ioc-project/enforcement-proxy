@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# Replace the sample IDs with registered CF identifiers.
+version: 2
+name: radar-kube
+runtime: {type: kubernetes, context: example-context, namespace: sample}
+workloads:
+  - {name: radar, deployment: radar, container: app, uid: 1001}
+mas: {mode: existing, id: radar-id}
+agents:
+  - {key: supervisor, id: id-1}
+  - {key: researcher, id: id-2}
+  - {key: analyst, id: id-3}
+providers:
+  - {key: model, setting: OPENAI_BASE_URL, id: model-id, url: "${MODEL_URL}"}
+mcp_servers:
+  - {key: tools, id: tools-id, url: "${TOOLS_URL}"}

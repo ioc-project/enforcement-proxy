@@ -259,7 +259,8 @@ external_destinations:
 | `mas_id` | Required, nonempty canonical MAS ID supplied by the owner. Preserve exactly; do not derive it from the deployment name. |
 | `workloads[].workload_ref` | Exact local object reference within adopted scope. Compose uses project/service; Kubernetes uses namespace/owner kind/owner name in the selected cluster. No fuzzy or first-match selection. |
 | `workloads[].kind` | `agent` or `mcp_server`, independent of ID shape. |
-| `workloads[].agent_id` | Required for `agent`; mutually exclusive with `mcp_server_id`. |
+| `workloads[].agent_id` | Required for a single agent. A workload has exactly one identity field. |
+| `workloads[].agent_ids` | Native Compose planning and cooperative Python placement. Map at least two logical agent keys to unique canonical agent IDs. Excludes `agent_id` and `mcp_server_id`. |
 | `workloads[].mcp_server_id` | Required for `mcp_server`; mutually exclusive with `agent_id`. |
 | `external_destinations[]` | Optional explicit provider identity for an application connection setting (`AI_GATEWAY_BASE_URL` or `OPENAI_BASE_URL`). Its `agent_id` must not reuse a caller ID. This selects a deployment setting, never a CFN name/URL match. |
 
@@ -286,6 +287,96 @@ For example, service `planner-api` can use the supplied ID for CFN agent `Trip P
 of either name. A local object rename requires an updated reference; it must not silently select
 another workload. A replacement instance under the same declared owner retains its logical ID
 only after its new physical binding is qualified.
+
+### Shared Compose service identities (offline planning and CF registration)
+
+The [version 2 CLI example](../../cli/examples/radar.yaml) groups all agents
+with the same service into one canonical workload. An example binding is
+
+```yaml
+workspace: default
+mas_id: radar-id
+workloads:
+  - workload_ref: compose:radar/service:app
+    kind: agent
+    agent_ids: {supervisor: id-1, researcher: id-2, analyst: id-3}
+```
+
+The revision includes the sorted key-to-ID map. Binding snapshots retain one
+observed owner and the complete membership without a default `AGENT_ID`.
+The Go HTTP planner can render a separate source route per agent under the
+same workload SAN. The preview override contains `IOC_AGENT_ROUTES`, a JSON
+map from logical key to canonical `AGENT_ID` and rewritten A2A, MCP and
+provider endpoints. Shared agent destinations are ambiguous and rejected.
+OpenShell and native Istio admission have no such projection.
+
+The generated paths are selectors. A shared workload certificate proves only
+the physical caller. Until a per-interaction binding is implemented, the
+Docker controller refuses to activate a shared plan and revokes the prior
+lease if a watched identity changes to shared membership. The CLI blocks
+activation before external changes. An explicit registration can still
+provision the individual logical agents. The active propagation contract
+below applies to single-member workloads.
+
+### Containerized Python gateway (cooperative)
+
+The [workload mapping](../../cli/README.md#containerized-python-workloads) binds
+a logical key to exactly one Compose service or Kubernetes Deployment.
+The CLI generates one gateway input per owner. The credentials for a
+service or Pod contain only that owner's keys. Each slot has its own leaf
+and matching route. The application selects the active key per request.
+
+Compose uses a generated override and private exchange directory per service.
+Kubernetes uses the operator's explicit offline patch mode and a native
+restartable sidecar per Pod. Apply and removal use the Deployment UID and
+resource version. Removal checks the projected fields for drift. The native
+controllers retain the single-caller restriction. Offline patch tests cover drift
+and ownership conflicts. The [live Minikube qualification](../../scripts/integration/python_cf_live/README.md#live-kubernetes-qualification)
+checks two Python Deployments with an external CF, including per-Pod identity
+membership, allowed and blocked calls, audit readback and removal.
+
+### Local Python gateway (cooperative)
+
+The [local Python CLI path](../../cli/README.md#local-python-with-a-docker-gateway)
+uses a separate installation and a dedicated gateway container. The host
+process declares a single `python:<installation>/process:app` owner and stable
+logical keys. Each key is projected into its own HTTP planner source slot,
+client certificate, URI SAN and outbound routes. These slots do not assert
+that Docker observed separate application containers. The supervisor keeps
+its CA private in ephemeral container storage, maintains the activation lease
+for this immutable generation and stops before leaf expiration. The CLI
+exports only the client leaves, public CA, routes and their identity mapping
+to the application.
+
+The filter validates the caller certificate against the route. The application
+is trusted to select its active agent. Code in that process can select another
+agent's complete credentials or contact an upstream directly. This mode
+therefore provides cooperative mediation of supported external calls without
+the containment guarantees of protected deployments. It leaves shared
+Compose activation and Kubernetes enrollment unchanged.
+
+The [Python bindings](../../cli/README.md#one-process-with-plain-python-langchain-and-langgraph)
+scope the declared key at an application function, LangChain runnable or
+LangGraph node. LangChain 1.x middleware also scopes model and tool handlers.
+Nested calls restore the previous task-local key. The optional HTTPX clients
+use the active activity and agent for each buffered chat completion, including
+when different agents share a client. The runtime does not patch global SDKs
+or discover agents automatically.
+
+For [selected internal calls](../../cli/README.md#authorize-selected-internal-python-calls),
+`runtime.internal_port` enables a separate mTLS listener on the Python gateway.
+The listener derives the caller from the verified certificate URI and resolves
+the target from the same workload's declared agents. The wrapper requires an
+active parent span and a distinct child activity. It calls the target only
+after CF allows the pair. No function arguments or results leave the process.
+Envoy continues to mediate external requests independently.
+
+An allow returns a single-use receipt bound to the caller. Completion reports
+are best effort. Failure during execution records an attempt. An outstanding
+receipt expires after five minutes as unconfirmed while the gateway runs.
+A missing completion never causes a retry of the function. The [live CF
+test](../../scripts/integration/python_cf_live/README.md) documents identity
+policy coverage, audit correlation and the RADAR bindings.
 
 ## Propagation and generated configuration
 

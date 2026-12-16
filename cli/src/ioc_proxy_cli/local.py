@@ -1,0 +1,222 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+"""Owner-scoped local gateway lifecycle. The application stays on the host."""
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import time
+from urllib.parse import urlsplit
+
+from . import operations
+from .config import document
+from .errors import SetupError
+from .management import register
+from .runtime import connection
+from .state import locked, save
+
+LABEL = 'io.ioc.python.owner'
+
+
+def preview(config, action):
+    if action not in ('up', 'down', 'register', 'proxy-up', 'proxy-down'):
+        raise SetupError('unsupported Python lifecycle action')
+    new = config.data['mas']['mode'] == 'register'
+    if action == 'register' and not new or action == 'proxy-up' and new:
+        raise SetupError('action incompatible with MAS mode')
+    proxy = config.data['proxy']
+    steps = ['register'] if new and action in ('up', 'register') else []
+    if action != 'register':
+        steps.append('stop-owned-gateway' if action.endswith('down') else 'start-local-gateway')
+    if 'target' in proxy:
+        target = proxy['target']
+        if action.startswith('proxy-'):
+            raise SetupError('container workloads use up or down')
+        return {'action': action, 'infra': target['type'], 'adapter': 'envoy', 'name': config.data['name'],
+                'workloads': {key: row['keys'] for key, row in target['workloads'].items()},
+                'destinations': sorted(proxy['settings']), 'mode': 'cooperative',
+                'steps': (['register'] if new and action in ('register', 'up') else []) +
+                         ([] if action == 'register' else
+                          ['remove-owned-integration' if action == 'down' else 'integrate-workloads'])}
+    return {'action': action, 'infra': 'python', 'adapter': 'envoy', 'name': config.data['name'],
+            'agents': proxy['agents'], 'destinations': sorted(proxy['settings']),
+            'listener': f"127.0.0.1:{proxy['port']}", 'steps': steps, 'mode': 'cooperative'}
+
+
+def gateway_input(config, identity, workload=None):
+    proxy = config.data['proxy']
+    keys = workload['keys'] if workload else proxy['agents']
+    matches = [w for w in identity['workloads'] if w['kind'] == 'agent'
+               and (not workload or w['workload_ref'] == workload['ref'])]
+    if len(matches) != 1:
+        raise SetupError('registered workload differs from the application')
+    member = matches[0]
+    agents = member.get('agent_ids') or {keys[0]: member['agent_id']}
+    if sorted(agents) != keys:
+        raise SetupError('registered membership differs from the application')
+    result = {'Name': config.data['name'], 'Port': proxy['port'], 'MAS': identity['mas_id'],
+              'Agents': agents, 'Providers': identity.get('external_destinations', []),
+              'Settings': proxy['settings']}
+    if 'internal_port' in proxy:
+        result['InternalPort'] = proxy['internal_port']
+    if 'MCP_SERVER_URL' in proxy['settings']:
+        result['MCPHost'] = urlsplit(proxy['settings']['MCP_SERVER_URL']).hostname
+        result['MCPID'] = next(w['mcp_server_id'] for w in identity['workloads'] if w['kind'] == 'mcp_server')
+    return result
+
+
+def docker(config, *args):
+    return operations.execute(['docker', *args], cwd=config.root, timeout=180).strip()
+
+
+def owned(config, receipt):
+    if not re.fullmatch('[a-f0-9]{32}', receipt.get('owner', '')):
+        raise SetupError('invalid gateway receipt')
+    if receipt['engine'] != operations.docker_engine_id(config):
+        raise SetupError('Python gateway belongs to a different Docker engine')
+    found = docker(config, 'ps', '-aq', '--no-trunc', '--filter', f"label={LABEL}={receipt['owner']}")
+    if not found:
+        return None
+    if not re.fullmatch('[a-f0-9]{64}', found) or found != receipt.get('id'):
+        raise SetupError('Docker ownership mismatch; refusing to manage the container')
+    return found
+
+
+def ready(path, port):
+    try:
+        data = document(path)
+        key = next(iter(data['routes']))
+        setting = next(iter(data['routes'][key]))
+        client, _ = connection(path, key, setting, 1)
+        try:
+            client.connect()
+            return data['port'] == port
+        finally:
+            client.close()
+    except (OSError, SetupError, ValueError, KeyError, StopIteration):
+        return False
+
+
+def stop(config, receipt):
+    container = owned(config, receipt)
+    if container:
+        docker(config, 'rm', '-f', container)
+    directory = config.state / ('gateway-' + receipt['owner'])
+    if directory.exists():
+        shutil.rmtree(directory)
+    (config.state / 'gateway.json').unlink()
+
+
+def gateway_environment(config):
+    return {'CF_ENFORCEMENT_ADDRESS': config.data['platform']['cf_address'],
+            'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'false', 'ENFORCEMENT_FAILURE_POSTURE': 'fail_closed',
+            'MAX_MEDIATED_BODY_BYTES': '1048576', 'AUDIT_CAPTURE_MAX_BYTES': '65536',
+            'AUDIT_REDACT_PATTERNS': '["(?i)token=[^& ]+", "(?i)bearer [^ ]+"]',
+            **config.inline_environment}
+
+
+def start(config, inputs, engine, fingerprint):
+    proxy = config.data['proxy']
+    port = str(proxy['port'])
+    owner = secrets.token_hex(16)
+    directory = config.state / ('gateway-' + owner)
+    directory.mkdir(mode=0o700)
+    save(directory / 'input.json', inputs)
+    env = gateway_environment(config)
+    args = ['create', '--label', LABEL + '=' + owner, '--user', f'{os.getuid()}:{os.getgid()}',
+            '--pull', 'never' if proxy['images'] == 'local' else 'always',
+            '--cap-drop=ALL', '--security-opt=no-new-privileges', '--read-only',
+            '--tmpfs', '/tmp:rw,mode=1777', '--add-host', 'host.docker.internal:host-gateway',
+            '--mount', f'type=bind,src={directory},dst=/exchange', '-p', f'127.0.0.1:{port}:{port}']
+    if 'internal_port' in proxy:
+        internal = proxy['internal_port']
+        args.extend(['-p', f'127.0.0.1:{internal}:{internal}'])
+    for key, value in env.items():
+        args.extend(['-e', key + '=' + value])
+    receipt = {'owner': owner, 'engine': engine, 'fingerprint': fingerprint, 'port': proxy['port']}
+    save(config.state / 'gateway.json', receipt)
+    try:
+        receipt['id'] = docker(config, *args, proxy['image'])
+        save(config.state / 'gateway.json', receipt)
+        docker(config, 'start', receipt['id'])
+        for _ in range(80):
+            if ready(directory / 'clients.json', proxy['port']):
+                return receipt
+            if docker(config, 'inspect', '--format', '{{.State.Running}}', receipt['id']) != 'true':
+                break
+            time.sleep(.25)
+        raise SetupError('Python gateway did not become ready; check image, endpoints and Envoy configuration')
+    except (Exception, KeyboardInterrupt):
+        stop(config, receipt)
+        raise
+
+
+def lifecycle(setup, action, *, dry_run=False, **options):
+    config = setup.config
+    proxy = config.data['proxy']
+    if action == 'plan' or dry_run:
+        return preview(config, options.get('plan_action', 'up') if action == 'plan' else action)
+    if action == 'doctor':
+        return setup.doctor()
+    if action == 'images':
+        return {'gateway': proxy['image'], 'mode': proxy['images']}
+    if action == 'compatibility':
+        if options.get('input_files'):
+            raise SetupError('Python integration uses declared destinations only')
+        return {**preview(config, 'up'), 'status': 'needs-verification', 'runtime_checked': False}
+    if 'target' in proxy:
+        from .workloads import lifecycle as deploy
+        return deploy(setup, action, **options)
+    if action not in ('run', 'status', 'logs'):
+        preview(config, action)
+    if action == 'run' and not proxy['command']:
+        raise SetupError('run requires runtime.command')
+    path = config.state / 'gateway.json'
+    if action == 'status' and not path.exists():
+        return {'phase': 'Stopped'}
+    with locked(config.state / 'lifecycle'):
+        setup._ownership(action, record=action in ('up', 'proxy-up', 'register'))
+        receipt = document(path) if path.exists() else None
+        if action in ('down', 'proxy-down'):
+            if receipt:
+                stop(config, receipt)
+            return {'phase': 'Stopped'}
+        if action == 'logs':
+            tail = options.get('tail', 100)
+            if (options.get('component', 'proxy') != 'proxy' or options.get('service')
+                    or type(tail) is not int or not 1 <= tail <= 10000):
+                raise SetupError('select Python proxy logs with a tail between 1 and 10000')
+            if not receipt or not owned(config, receipt):
+                raise SetupError('no owned Python gateway')
+            return docker(config, 'logs', '--tail', str(tail), receipt['id'])
+        if action == 'register':
+            return register(config, recover_id=options.get('recover_mas_id'))
+        fingerprint = hashlib.sha256(json.dumps([config.data, config.inline_members, config.inline_environment],
+                                                sort_keys=True).encode()).hexdigest()
+        if receipt:
+            if receipt['fingerprint'] != fingerprint:
+                raise SetupError('gateway inputs changed; run down before replacing the gateway')
+            manifest = config.state / ('gateway-' + receipt['owner']) / 'clients.json'
+            if not owned(config, receipt) or not ready(manifest, receipt['port']):
+                if action == 'status':
+                    return {'phase': 'Unavailable'}
+                raise SetupError('gateway unavailable; run down and up')
+        elif action in ('up', 'proxy-up'):
+            engine = operations.docker_engine_id(config)
+            identity = (register(config, recover_id=options.get('recover_mas_id'))
+                        if config.data['mas']['mode'] == 'register' else setup.identity())
+            receipt = start(config, gateway_input(config, identity), engine, fingerprint)
+            manifest = config.state / ('gateway-' + receipt['owner']) / 'clients.json'
+        else:
+            raise SetupError('start the Python gateway first')
+        if action != 'run':
+            return {'phase': 'Listening', 'mode': 'cooperative', 'IOC_PYTHON_CLIENTS': str(manifest),
+                    'agents': proxy['agents'], 'enforcement_verified': False}
+    env = dict(os.environ, IOC_PYTHON_CLIENTS=str(manifest))
+    env.pop('IOC_PROXY_CLI_TOKEN', None)
+    env.pop(config.data['platform'].get('token_env', 'IOC_PROXY_CLI_TOKEN'), None)
+    return subprocess.run(proxy['command'], cwd=config.root, env=env, check=False).returncode

@@ -53,10 +53,34 @@ def text(value, field):
 class Config:
     path: Path
     data: dict
+    inline_members: dict | None = None
+    inline_environment: dict | None = None
+
+    @property
+    def shared_agents(self):
+        """Declared logical keys per shared service, including before registration."""
+        if self.inline_members is None:
+            return {}
+        if self.data['mas']['mode'] == 'existing':
+            return {w['workload_ref']: sorted(w['agent_ids']) for w in self.inline_members['workloads']
+                    if 'agent_ids' in w}
+        groups = {}
+        for agent in self.inline_members['agents']:
+            groups.setdefault(agent['workload_ref'], []).append(agent['key'])
+        return {ref: sorted(keys) for ref, keys in groups.items() if len(keys) > 1}
+
+    def identity_document(self):
+        if self.inline_members is not None and self.data['mas']['mode'] == 'existing':
+            return self.inline_members
+        return document(self.identity_path)
 
     @classmethod
     def load(cls, path):
-        config = cls(Path(path).absolute(), document(path))
+        value = document(path)
+        if type(value.get('version')) is int and value['version'] == 2:
+            from .onboarding import onboarding
+            return onboarding(Path(path).absolute(), value)
+        config = cls(Path(path).absolute(), value)
         config.validate()
         return config
 
@@ -83,6 +107,8 @@ class Config:
 
     @property
     def identity_path(self):
+        if self.inline_members is not None and self.data['mas']['mode'] == 'existing':
+            return self.state / 'inline-identities.yaml'
         return self.resolve(self.data['mas'].get('identity_file', str(self.state / 'identities.yaml')))
 
     def validate(self):
@@ -91,7 +117,8 @@ class Config:
             raise SetupError('unknown installation configuration field')
         if type(value.get('schema_version')) is not int or value['schema_version'] != 1:
             raise SetupError('schema_version must be 1')
-        if value.get('adapter') not in ADAPTERS or value.get('infra') not in INFRASTRUCTURES:
+        local_python = self.inline_members is not None and value.get('infra') == 'python' and value.get('adapter') == 'envoy'
+        if not local_python and (value.get('adapter') not in ADAPTERS or value.get('infra') not in INFRASTRUCTURES):
             raise SetupError('select adapter envoy|openshell and infra docker-compose|kubernetes')
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,39}', value.get('name', '')):
             raise SetupError('name must contain 1–40 lowercase letters, digits or hyphens and start with a letter')

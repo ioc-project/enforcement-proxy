@@ -80,9 +80,17 @@ def docker_engine_id(config):
     return value
 
 
+def proxy_environment(config):
+    if config.inline_environment is not None:
+        return dict(config.inline_environment)
+    return literal_env(config.resolve(config.data['proxy']['env_file']))
+
+
 def runtime_environment(config):
-    source = config.resolve(config.data['proxy']['env_file'])
-    values = literal_env(source)
+    values = proxy_environment(config)
+    if config.inline_members is not None and config.data['mas']['mode'] == 'existing':
+        identity = validate_identity(config, config.identity_document())
+        write_private(config.identity_path, yaml.safe_dump(identity))
     values.update(RUNTIME_ADAPTER=config.data['adapter'], RUNTIME_IDENTITY_FILE=str(config.identity_path),
                   RUNTIME_STATE_DIRECTORY=str(config.state / 'runtime'), RUNTIME_IMAGES=config.data['proxy'].get('images', 'pull'))
     values['CF_ENFORCEMENT_ADDRESS'] = text(config.data['platform'].get('cf_address'), 'platform.cf_address')

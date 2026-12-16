@@ -121,6 +121,8 @@ def bind_workspace(config, client=None):
 
 
 def registration_manifest(config):
+    if config.inline_members is not None:
+        return validate_registration(config, config.inline_members)
     return validate_registration(config, document(config.resolve(config.data['mas']['registration_file'])))
 
 
@@ -149,10 +151,19 @@ def validate_registration(config, value):
 
 
 def _identity(manifest, ids, mas_id):
-    identity = {'workspace': 'default', 'mas_id': mas_id,
-            'workloads': [dict(workload_ref=m.get('workload_ref'), kind='agent', agent_id=ids[m['key']]) for m in manifest.get('agents', [])] +
-                         [dict(workload_ref=m.get('workload_ref'), kind='mcp_server', mcp_server_id=ids[m['key']]) for m in manifest.get('mcp_servers', [])],
-            'external_destinations': [dict(setting=m.get('setting'), agent_id=ids[m['key']]) for m in manifest.get('providers', [])]}
+    groups = {}
+    for agent in manifest.get('agents', []):
+        ref = text(agent.get('workload_ref'), 'workload_ref')
+        groups.setdefault(ref, {})[agent['key']] = ids[agent['key']]
+    workloads = []
+    for ref, members in groups.items():
+        binding = {'agent_ids': members} if len(members) > 1 else {'agent_id': next(iter(members.values()))}
+        workloads.append(dict(workload_ref=ref, kind='agent', **binding))
+    workloads.extend(dict(workload_ref=m.get('workload_ref'), kind='mcp_server', mcp_server_id=ids[m['key']])
+                     for m in manifest.get('mcp_servers', []))
+    identity = {'workspace': 'default', 'mas_id': mas_id, 'workloads': workloads,
+                'external_destinations': [dict(setting=m.get('setting'), agent_id=ids[m['key']])
+                                          for m in manifest.get('providers', [])]}
     if not identity['external_destinations']:
         identity.pop('external_destinations')
     return identity
@@ -255,7 +266,9 @@ def associate(config, client=None, identity=None, *, health_check=None):
     detail = client.call(base)
     if detail.get('id') != identity['mas_id']:
         raise SetupError('MAS is not present in the selected default workspace')
-    agent_ids = {member['agent_id'] for member in identity['workloads'] if member['kind'] == 'agent'}
+    agent_ids = {member['agent_id'] for member in identity['workloads'] if 'agent_id' in member}
+    for member in identity['workloads']:
+        agent_ids.update(member.get('agent_ids', {}).values())
     agent_ids.update(member['agent_id'] for member in identity.get('external_destinations', []))
     mcp_ids = {member['mcp_server_id'] for member in identity['workloads'] if member['kind'] == 'mcp_server'}
     if (agent_ids != {member.get('agent_id') for member in detail.get('agents', [])} or

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"path/filepath"
@@ -23,6 +24,8 @@ import (
 )
 
 type EnvoyOptions struct {
+	// HostGateway is an optional Docker host alias resolved inside the local gateway.
+	HostGateway     string
 	ReplicaSources  map[string]string
 	Installation    string
 	Epoch           string
@@ -159,10 +162,6 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 		san := "spiffe://ioc.local/" + contract.ShortHash(opts.Installation) + "/" + sourceKey
 		plan.SourceSANs[service] = san
 		prefix := "/ioc/" + sourceKey
-		appendRoute := func(path string, upstream HTTPUpstream, destination, protocol, item, activity string, methods []string) {
-			cluster := "upstream-" + contract.ShortHash(fmt.Sprintf("%s|%d|%t|%s", upstream.Host, upstream.Port, upstream.TLS, upstream.Authority))
-			plan.Routes = append(plan.Routes, HTTPRoute{Route: envoy.Route{Path: path, MASID: ids.MASID, SourceAgentID: identity.AgentID, DestinationAgentID: destination, SourceURISAN: san, UpstreamCluster: cluster, Protocol: protocol, ItemKind: item, ActivityContext: activity, OperatingModel: "white-box", JSONRPCMethods: methods}, Upstream: upstream})
-		}
 		resolveLocal := func(raw string, kind declaration.ResourceKind) (HTTPUpstream, string, error) {
 			upstream, err := parseHTTPAddress(raw)
 			if err != nil {
@@ -182,6 +181,9 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 					upstream.Authority = net.JoinHostPort(upstream.Host, strconv.Itoa(upstream.Port))
 				}
 				return upstream, target.MCPServerID, nil
+			}
+			if target.AgentIDs != nil {
+				return HTTPUpstream{}, "", errors.New("shared destination requires an explicit logical target")
 			}
 			return upstream, target.AgentID, nil
 		}
@@ -223,66 +225,95 @@ func BuildHTTPPlan(ids declaration.IdentityConfig, model ComposeModel, opts Envo
 			}
 			environment["NOA_MODERATOR_URL"] = proxyBase + prefix + "/ingress"
 		}
-		if raw := settings["A2A_HTTP_URLS"]; raw != "" {
-			var connections map[string]string
-			if err := json.Unmarshal([]byte(raw), &connections); err != nil || connections == nil {
-				return HTTPPlan{}, errors.New("A2A_HTTP_URLS must be a map of connection names to URLs")
+		addAgentRoutes := func(prefix, agentID string, environment map[string]string) error {
+			appendRoute := func(path string, upstream HTTPUpstream, destination, protocol, item, activity string, methods []string) {
+				cluster := "upstream-" + contract.ShortHash(fmt.Sprintf("%s|%d|%t|%s", upstream.Host, upstream.Port, upstream.TLS, upstream.Authority))
+				plan.Routes = append(plan.Routes, HTTPRoute{Route: envoy.Route{Path: path, MASID: ids.MASID, SourceAgentID: agentID, DestinationAgentID: destination, SourceURISAN: san, UpstreamCluster: cluster, Protocol: protocol, ItemKind: item, ActivityContext: activity, OperatingModel: "white-box", JSONRPCMethods: methods}, Upstream: upstream})
 			}
-			aliases := make([]string, 0, len(connections))
-			for alias := range connections {
-				aliases = append(aliases, alias)
+			if raw := settings["A2A_HTTP_URLS"]; raw != "" {
+				var connections map[string]string
+				if err := json.Unmarshal([]byte(raw), &connections); err != nil || connections == nil {
+					return errors.New("A2A_HTTP_URLS must be a map of connection names to URLs")
+				}
+				aliases := make([]string, 0, len(connections))
+				for alias := range connections {
+					aliases = append(aliases, alias)
+				}
+				slices.Sort(aliases)
+				overrides := map[string]string{}
+				for _, alias := range aliases {
+					upstream, destination, err := resolveLocal(connections[alias], declaration.AgentResource)
+					if err != nil {
+						return err
+					}
+					base := prefix + "/a2a/" + contract.ShortHash(alias)
+					for _, method := range []string{"message:send", "message:stream"} {
+						routeUpstream := upstream
+						routeUpstream.Path += "/" + method
+						appendRoute(base+"/"+method, routeUpstream, destination, "a2a", "l9_message", "a2a_observe", nil)
+					}
+					overrides[alias] = proxyBase + base
+				}
+				raw, _ := json.Marshal(overrides)
+				environment["A2A_HTTP_URLS"] = string(raw)
 			}
-			slices.Sort(aliases)
-			overrides := map[string]string{}
-			for _, alias := range aliases {
-				upstream, destination, err := resolveLocal(connections[alias], declaration.AgentResource)
+			if raw := settings["MCP_SERVER_URL"]; raw != "" {
+				upstream, destination, err := resolveLocal(raw, declaration.MCPResource)
 				if err != nil {
+					return err
+				}
+				for _, entry := range []struct{ setting, path string }{{"MCP_SERVER_URL", "call"}, {"MCP_CONTROL_URL", "control"}} {
+					path := prefix + "/mcp/" + entry.path
+					appendRoute(path, upstream, destination, "mcp", "tool_call", "mcp_observe", []string{"tools/call"})
+					last := len(plan.Routes) - 1
+					plan.Routes[last].JSONRPCControlMethods = []string{"initialize", "notifications/initialized", "tools/list", "ping", "server/discover"}
+					plan.Routes[last].ControlHTTPMethods = []string{"GET", "DELETE"}
+					environment[entry.setting] = proxyBase + path
+				}
+			}
+			for _, setting := range []string{"AI_GATEWAY_BASE_URL", "OPENAI_BASE_URL"} {
+				if raw := settings[setting]; raw != "" {
+					id := external[setting]
+					if id == "" {
+						return errors.New("external provider has no explicit canonical destination ID")
+					}
+					upstream, err := parseHTTPAddress(raw)
+					if err != nil {
+						return err
+					}
+					upstream.Path += "/chat/completions"
+					base := prefix + "/llm/" + strings.ToLower(setting)
+					appendRoute(base+"/chat/completions", upstream, id, "llm", "l9_message", "http", nil)
+					environment[setting] = proxyBase + base
+				}
+			}
+			return nil
+		}
+		if identity.AgentIDs == nil {
+			if err := addAgentRoutes(prefix, identity.AgentID, environment); err != nil {
+				return HTTPPlan{}, err
+			}
+		} else {
+			// A shared owner has one certificate and no default caller. Preview
+			// each logical caller separately without changing control endpoints.
+			bundles := map[string]map[string]string{}
+			for _, key := range slices.Sorted(maps.Keys(identity.AgentIDs)) {
+				endpoints := map[string]string{}
+				if err := addAgentRoutes(prefix+"/agents/"+key, identity.AgentIDs[key], endpoints); err != nil {
 					return HTTPPlan{}, err
 				}
-				base := prefix + "/a2a/" + contract.ShortHash(alias)
-				for _, method := range []string{"message:send", "message:stream"} {
-					routeUpstream := upstream
-					routeUpstream.Path += "/" + method
-					appendRoute(base+"/"+method, routeUpstream, destination, "a2a", "l9_message", "a2a_observe", nil)
+				for setting := range endpoints {
+					environment[setting] = ""
 				}
-				overrides[alias] = proxyBase + base
+				endpoints["AGENT_ID"] = identity.AgentIDs[key]
+				bundles[key] = endpoints
 			}
-			raw, _ := json.Marshal(overrides)
-			environment["A2A_HTTP_URLS"] = string(raw)
-		}
-		if raw := settings["MCP_SERVER_URL"]; raw != "" {
-			upstream, destination, err := resolveLocal(raw, declaration.MCPResource)
+			encoded, err := json.Marshal(bundles)
 			if err != nil {
 				return HTTPPlan{}, err
 			}
-			for _, entry := range []struct{ setting, path string }{{"MCP_SERVER_URL", "call"}, {"MCP_CONTROL_URL", "control"}} {
-				path := prefix + "/mcp/" + entry.path
-				appendRoute(path, upstream, destination, "mcp", "tool_call", "mcp_observe", []string{"tools/call"})
-				last := len(plan.Routes) - 1
-				plan.Routes[last].JSONRPCControlMethods = []string{"initialize", "notifications/initialized", "tools/list", "ping", "server/discover"}
-				plan.Routes[last].ControlHTTPMethods = []string{"GET", "DELETE"}
-				environment[entry.setting] = proxyBase + path
-			}
+			environment["IOC_AGENT_ROUTES"] = string(encoded)
 		}
-		for _, setting := range []string{"AI_GATEWAY_BASE_URL", "OPENAI_BASE_URL"} {
-			if raw := settings[setting]; raw != "" {
-				id := external[setting]
-				if id == "" {
-					return HTTPPlan{}, errors.New("external provider has no explicit canonical destination ID")
-				}
-				upstream, err := parseHTTPAddress(raw)
-				if err != nil {
-					return HTTPPlan{}, err
-				}
-				upstream.Path += "/chat/completions"
-				base := prefix + "/llm/" + strings.ToLower(setting)
-				appendRoute(base+"/chat/completions", upstream, id, "llm", "l9_message", "http", nil)
-				environment[setting] = proxyBase + base
-			}
-		}
-		environment["HTTP_CA_FILE"] = "/credentials/ca.crt"
-		environment["HTTP_CERT_FILE"] = "/credentials/client.crt"
-		environment["HTTP_KEY_FILE"] = "/credentials/client.key"
 		plan.Workloads[service] = WorkloadOverride{Environment: environment}
 	}
 	if len(plan.Routes) == 0 {
@@ -370,7 +401,11 @@ func renderEnvoy(plan HTTPPlan, opts EnvoyOptions) []byte {
 	}
 	for _, item := range forwarding {
 		routes = append(routes, map[string]any{"match": map[string]any{"path": item.Path}, "route": map[string]any{"cluster": item.UpstreamCluster, "prefix_rewrite": item.Upstream.Path, "host_rewrite_literal": item.Upstream.Authority, "timeout": "240s"}})
-		cluster := map[string]any{"name": item.UpstreamCluster, "type": "STRICT_DNS", "connect_timeout": "2s", "load_assignment": map[string]any{"cluster_name": item.UpstreamCluster, "endpoints": []any{map[string]any{"lb_endpoints": []any{map[string]any{"endpoint": map[string]any{"address": map[string]any{"socket_address": map[string]any{"address": item.Upstream.Host, "port_value": item.Upstream.Port}}}}}}}}}
+		address, discovery := item.Upstream.Host, "STRICT_DNS"
+		if address == "host.docker.internal" && opts.HostGateway != "" {
+			address, discovery = opts.HostGateway, "STATIC"
+		}
+		cluster := map[string]any{"name": item.UpstreamCluster, "type": discovery, "connect_timeout": "2s", "load_assignment": map[string]any{"cluster_name": item.UpstreamCluster, "endpoints": []any{map[string]any{"lb_endpoints": []any{map[string]any{"endpoint": map[string]any{"address": map[string]any{"socket_address": map[string]any{"address": address, "port_value": item.Upstream.Port}}}}}}}}}
 		if item.Upstream.TLS {
 			cluster["transport_socket"] = map[string]any{"name": "envoy.transport_sockets.tls", "typed_config": map[string]any{"@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext", "sni": item.Upstream.Host, "common_tls_context": map[string]any{"validation_context": map[string]any{"trusted_ca": map[string]any{"filename": "/etc/ssl/certs/ca-certificates.crt"}, "match_typed_subject_alt_names": []any{map[string]any{"san_type": "DNS", "matcher": map[string]any{"exact": item.Upstream.Host}}}}}}}
 			if net.ParseIP(item.Upstream.Host) != nil {

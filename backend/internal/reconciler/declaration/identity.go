@@ -43,10 +43,11 @@ type ExternalIdentity struct {
 }
 
 type WorkloadIdentity struct {
-	Reference   string       `json:"workload_ref"`
-	Kind        ResourceKind `json:"kind"`
-	AgentID     string       `json:"agent_id,omitempty"`
-	MCPServerID string       `json:"mcp_server_id,omitempty"`
+	Reference   string            `json:"workload_ref"`
+	Kind        ResourceKind      `json:"kind"`
+	AgentID     string            `json:"agent_id,omitempty"`
+	MCPServerID string            `json:"mcp_server_id,omitempty"`
+	AgentIDs    map[string]string `json:"agent_ids,omitempty"`
 }
 
 // DecodeIdentity accepts exactly one strict YAML/JSON document. Parser diagnostics
@@ -92,7 +93,7 @@ func DecodeIdentity(reader io.Reader) (IdentityConfig, error) {
 	}
 	config.Workloads = make([]WorkloadIdentity, 0, len(workloads.Content))
 	for _, node := range workloads.Content {
-		fields, err := identityFields(node, "workload_ref", "kind", "agent_id", "mcp_server_id")
+		fields, err := identityFields(node, "workload_ref", "kind", "agent_id", "mcp_server_id", "agent_ids")
 		if err != nil {
 			return IdentityConfig{}, err
 		}
@@ -116,6 +117,25 @@ func DecodeIdentity(reader io.Reader) (IdentityConfig, error) {
 		if field, ok := fields["mcp_server_id"]; ok {
 			if item.MCPServerID, err = identityString(field); err != nil {
 				return IdentityConfig{}, err
+			}
+		}
+		if field, ok := fields["agent_ids"]; ok {
+			if field.Kind != yaml.MappingNode || fields["agent_id"] != nil || fields["mcp_server_id"] != nil {
+				return IdentityConfig{}, errors.New("agent_ids requires an exclusive logical agent mapping")
+			}
+			item.AgentIDs = make(map[string]string)
+			for j := 0; j < len(field.Content); j += 2 {
+				key, err := identityString(field.Content[j])
+				if err != nil {
+					return IdentityConfig{}, err
+				}
+				if _, exists := item.AgentIDs[key]; exists {
+					return IdentityConfig{}, errors.New("duplicate logical agent key")
+				}
+				item.AgentIDs[key], err = identityString(field.Content[j+1])
+				if err != nil {
+					return IdentityConfig{}, err
+				}
 			}
 		}
 		config.Workloads = append(config.Workloads, item)
@@ -177,6 +197,16 @@ func ValidIdentity(value string) bool {
 
 // Validate checks declarations, not registry existence, membership or runtime trust.
 func (config IdentityConfig) Validate() error {
+	return config.validate(false)
+}
+
+// ValidatePythonDeployment permits per-interaction slots only on the cooperative
+// gateway path. Standard Istio and OpenShell admission still require one caller.
+func (config IdentityConfig) ValidatePythonDeployment() error {
+	return config.validate(true)
+}
+
+func (config IdentityConfig) validate(pythonDeployment bool) error {
 	if config.Workspace != "" && config.Workspace != "default" {
 		return errors.New("workspace must be default")
 	}
@@ -189,13 +219,29 @@ func (config IdentityConfig) Validate() error {
 	references := map[string]bool{}
 	identities := map[string]bool{}
 	for i, item := range config.Workloads {
-		if _, _, err := ParseWorkloadRef(item.Reference); err != nil {
+		platform, _, err := ParseWorkloadRef(item.Reference)
+		if err != nil {
 			return fmt.Errorf("workloads[%d]: %w", i, err)
 		}
 		if references[item.Reference] {
 			return fmt.Errorf("workloads[%d]: duplicate workload reference", i)
 		}
 		references[item.Reference] = true
+		if item.AgentIDs != nil {
+			kube := pythonDeployment && platform == "kubernetes" && strings.Contains(item.Reference, "/Deployment:")
+			compose := !pythonDeployment && platform == "docker" && len(item.AgentIDs) >= 2
+			if (!kube && !compose) || item.Kind != AgentResource || len(item.AgentIDs) == 0 || item.AgentID != "" || item.MCPServerID != "" {
+				return fmt.Errorf("workloads[%d]: agent_ids requires supported logical agent slots", i)
+			}
+			for name, id := range item.AgentIDs {
+				key := string(AgentResource) + "\x00" + id
+				if !agentKeyPattern.MatchString(name) || !ValidIdentity(id) || identities[key] {
+					return fmt.Errorf("workloads[%d]: invalid logical agent key or conflicting identity", i)
+				}
+				identities[key] = true
+			}
+			continue
+		}
 		id := item.AgentID
 		switch item.Kind {
 		case AgentResource:
@@ -232,6 +278,18 @@ func (config IdentityConfig) Validate() error {
 	}
 	return nil
 }
+
+// HasSharedAgents identifies declarations that require a per-interaction source.
+func (config IdentityConfig) HasSharedAgents() bool {
+	for _, item := range config.Workloads {
+		if item.AgentIDs != nil {
+			return true
+		}
+	}
+	return false
+}
+
+var agentKeyPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 
 var workloadRefPattern = regexp.MustCompile(`^(compose|kubernetes):([a-zA-Z0-9_.-]+)/([a-zA-Z0-9_.-]+):([a-zA-Z0-9_.-]+)$`)
 

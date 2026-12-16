@@ -154,6 +154,11 @@ func (c *DockerController) options() EnvoyOptions {
 }
 
 func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, model ComposeModel) (HTTPPlan, error) {
+	// Shared route tables are available for offline inspection. The workload
+	// certificate alone cannot authorize a logical agent within the process.
+	if ids.HasSharedAgents() {
+		return HTTPPlan{}, errors.New("shared workloads require per-interaction identity before activation")
+	}
 	if c.config.Adapter == "openshell" {
 		canonicalRevision, err := ids.Revision()
 		if err != nil {

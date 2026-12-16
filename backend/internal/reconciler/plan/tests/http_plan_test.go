@@ -297,3 +297,61 @@ func TestHTTPPlanReplacesPreResponseFenceGeneration(t *testing.T) {
 		t.Fatal("response fence reuses the pre-fence generation or input identity")
 	}
 }
+
+func TestSharedSourceHasOnlyAgentSpecificRoutes(t *testing.T) {
+	ids, model, opts := httpFixture(t)
+	caller := &ids.Workloads[0]
+	caller.AgentID = ""
+	caller.AgentIDs = map[string]string{"supervisor": "id-1", "researcher": "id-2", "analyst": "id-3"}
+	plan, err := planapi.BuildHTTPPlan(ids, model, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := plan.Workloads["coordinator"].Environment
+	if env["AGENT_ID"] != "" || env["AI_GATEWAY_BASE_URL"] != "" || env["A2A_HTTP_URLS"] != "" {
+		t.Fatal("default source or endpoint remains")
+	}
+	var bundles map[string]map[string]string
+	if err := json.Unmarshal([]byte(env["IOC_AGENT_ROUTES"]), &bundles); err != nil {
+		t.Fatal(err)
+	}
+	if len(bundles) != 3 {
+		t.Fatal("missing agent routes")
+	}
+	for key, id := range caller.AgentIDs {
+		prefix := "/agents/" + key + "/"
+		if bundles[key]["AGENT_ID"] != id || !strings.Contains(bundles[key]["AI_GATEWAY_BASE_URL"], prefix) || !strings.Contains(bundles[key]["A2A_HTTP_URLS"], prefix) {
+			t.Fatal("incorrect logical agent endpoints")
+		}
+		count := 0
+		for _, r := range plan.Routes {
+			if !strings.Contains(r.Path, prefix) {
+				continue
+			}
+			if r.SourceAgentID != id || r.SourceURISAN != plan.SourceSANs["coordinator"] {
+				t.Fatal("source differs from declared membership")
+			}
+			count++
+		}
+		if count != 3 {
+			t.Fatalf("got %d routes for %s", count, key)
+		}
+	}
+	spec := filepath.Join(t.TempDir(), "sidecar.yaml")
+	if err := os.WriteFile(spec, plan.SidecarConfig, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := envoy.ReadRouteTable(spec, "outbound"); err != nil {
+		t.Fatal(err)
+	}
+	caller.AgentIDs["analyst"] = "replacement-id"
+	next, err := planapi.BuildHTTPPlan(ids, model, opts)
+	if err != nil || next.Generation == plan.Generation || next.InputFingerprint == plan.InputFingerprint {
+		t.Fatal("membership change must invalidate generation")
+	}
+	ids.Workloads[1].AgentID = ""
+	ids.Workloads[1].AgentIDs = map[string]string{"a": "a", "b": "b"}
+	if _, err := planapi.BuildHTTPPlan(ids, model, opts); err == nil || !strings.Contains(err.Error(), "shared destination") {
+		t.Fatalf("ambiguous destination: %v", err)
+	}
+}

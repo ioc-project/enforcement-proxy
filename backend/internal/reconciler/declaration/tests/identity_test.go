@@ -133,3 +133,54 @@ func TestExternalDestinationIsExplicitAndCannotReuseACallerIdentity(t *testing.T
 type failedReader struct{ err error }
 
 func (r failedReader) Read([]byte) (int, error) { return 0, r.err }
+
+const sharedAgents = `mas_id: radar-id
+workloads:
+  - workload_ref: compose:radar/service:app
+    kind: agent
+    agent_ids: {supervisor: id-1, researcher: id-2, analyst: id-3}
+`
+
+func TestSharedAgentRevisionAndBinding(t *testing.T) {
+	cfg, err := declaration.DecodeIdentity(strings.NewReader(sharedAgents))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev, err := cfg.Revision()
+	if err != nil || rev != "85cf63f1ad13dabad463735cdcb70235dfd77d4af7893ca39a33ac52b7a0100b" {
+		t.Fatalf("CLI revision differs: %s %v", rev, err)
+	}
+	bound, err := declaration.Bind(cfg, declaration.Scope{Installation: "demo", Platform: "docker", Owner: "radar"}, []declaration.ObservedWorkload{{Reference: cfg.Workloads[0].Reference, OwnerUID: "physical"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workload := bound.Workloads[0]
+	if workload.ID != "" || workload.Environment["AGENT_ID"] != "" || len(workload.AgentIDs) != 3 || workload.OwnerUID != "physical" {
+		t.Fatalf("invalid binding %#v", workload)
+	}
+	cfg.Workloads[0].AgentIDs["analyst"] = "other"
+	next, err := cfg.Revision()
+	if err != nil || next == rev || workload.AgentIDs["analyst"] != "id-3" {
+		t.Fatal("binding snapshot must be independent")
+	}
+}
+
+func TestRejectAmbiguousSharedAgents(t *testing.T) {
+	for _, raw := range []string{
+		strings.Replace(sharedAgents, "analyst:", "researcher:", 1),
+		strings.Replace(sharedAgents, "id-3", "id-1", 1),
+		strings.Replace(sharedAgents, "analyst:", "../analyst:", 1),
+		strings.Replace(sharedAgents, "agent_ids:", "agent_id: fallback\n    agent_ids:", 1),
+		strings.Replace(sharedAgents, "agent_ids:", "mcp_server_id: mcp\n    agent_ids:", 1),
+		strings.Replace(sharedAgents, "kind: agent", "kind: mcp_server", 1),
+		strings.Replace(sharedAgents, "compose:radar/service:app", "kubernetes:radar/Deployment:app", 1),
+		strings.Replace(sharedAgents, "id-3", "123", 1),
+		strings.Replace(sharedAgents, "supervisor: id-1, researcher: id-2, ", "", 1),
+		sharedAgents + "  - {workload_ref: 'compose:radar/service:worker', kind: agent, agent_id: id-2}\n",
+		sharedAgents + "external_destinations: [{setting: OPENAI_BASE_URL, agent_id: id-1}]\n",
+	} {
+		if _, err := declaration.DecodeIdentity(strings.NewReader(raw)); err == nil {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+}

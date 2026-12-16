@@ -1,0 +1,199 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+"""Owner-scoped container deployments of the cooperative Python gateway."""
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+
+from . import operations
+from .config import document
+from .errors import SetupError
+from .local import LABEL, docker, gateway_environment, gateway_input, preview
+from .management import register
+from .state import locked, save
+
+MOUNT = '/run/ioc-python'
+CLIENTS = 'IOC_PYTHON_CLIENTS'
+
+
+def compose_override(config, identity, owner, directory, services):
+    proxy = config.data['proxy']
+    result = {}
+    for key, row in proxy['target']['workloads'].items():
+        name = row['service']
+        base = services.get(name)
+        gateway = 'ioc-gw-' + hashlib.sha256((owner + key).encode()).hexdigest()[:16]
+        if base is None or gateway in services or base.get('network_mode') or base.get('profiles'):
+            raise SetupError('select an enabled Compose service on a standard network')
+        if (CLIENTS in base.get('environment', {}) or LABEL in base.get('labels', {})
+                or any(m.get('target') == MOUNT for m in base.get('volumes', []))
+                or base.get('deploy', {}).get('replicas', 1) != 1 or base.get('scale', 1) != 1):
+            raise SetupError('conflicting Python integration or unsupported service replicas')
+        networks = list(base.get('networks') or {'default': {}})
+        inputs = gateway_input(config, identity, row)
+        inputs['GatewayHost'] = gateway
+        folder = directory / gateway
+        folder.mkdir(mode=0o700, exist_ok=True)
+        save(folder / 'input.json', inputs)
+        bind = {'type': 'bind', 'source': str(folder).replace('$', '$$'), 'bind': {'create_host_path': False}}
+        result[gateway] = {
+            'image': proxy['image'], 'pull_policy': 'never' if proxy['images'] == 'local' else 'always',
+            'user': f'{os.getuid()}:{os.getgid()}', 'networks': networks, 'labels': {LABEL: owner},
+            'read_only': True, 'tmpfs': ['/tmp:rw,mode=1777'], 'cap_drop': ['ALL'],
+            'security_opt': ['no-new-privileges:true'], 'extra_hosts': ['host.docker.internal:host-gateway'],
+            'environment': gateway_environment(config), 'volumes': [dict(bind, target='/exchange')],
+            'healthcheck': {'test': ['CMD', '/usr/local/bin/ioc-python-gateway', '--ready'],
+                            'interval': '2s', 'timeout': '2s', 'retries': 15}}
+        result[name] = {'environment': {CLIENTS: MOUNT + '/clients.json'}, 'labels': {LABEL: owner},
+                        'volumes': [dict(bind, target=MOUNT, read_only=True)],
+                        'depends_on': {gateway: {'condition': 'service_healthy'}}}
+    return {'services': result}
+
+
+def containers(config, target, receipt):
+    result = {}
+    for service in receipt['services']:
+        ids = docker(config, 'ps', '-aq', '--no-trunc', '--filter',
+                     'label=com.docker.compose.project=' + target['project'], '--filter',
+                     'label=com.docker.compose.service=' + service)
+        if not ids:
+            continue
+        if not re.fullmatch('[0-9a-f]{64}', ids):
+            raise SetupError('expected a single owned container per service')
+        info = json.loads(docker(config, 'inspect', '--format', '{{json .}}', ids))
+        labels = info['Config']['Labels']
+        if (labels.get(LABEL) != receipt['owner'] or labels.get('com.docker.compose.service') != service
+                or labels.get('com.docker.compose.project') != target['project']
+                or receipt.get('ids', {}).get(service, ids) != ids):
+            raise SetupError('existing or replaced Compose container, refusing adoption')
+        state = info['State']
+        ready = state['Running'] and (not service.startswith('ioc-gw-')
+                                      or state.get('Health', {}).get('Status') == 'healthy')
+        result[service] = (ids, ready)
+    return result
+
+
+def compose(config, action, receipt, path, identity):
+    target = config.data['proxy']['target']
+    owner = receipt['owner']
+    directory = config.state / ('compose-' + owner)
+    override = directory / 'override.json'
+    engine = operations.docker_engine_id(config)
+    if receipt.setdefault('engine', engine) != engine:
+        raise SetupError('Docker engine differs from the installation receipt')
+    base = ['compose', '-p', target['project'], '-f', str(config.resolve(target['file']))]
+    args = base + ['-f', str(override)]
+    if action == 'up' and 'services' not in receipt:
+        services = json.loads(docker(config, *base, 'config', '--format', 'json'))['services']
+        directory.mkdir(mode=0o700)
+        try:
+            spec = compose_override(config, identity, owner, directory, services)
+            receipt['services'] = sorted(spec['services'])
+            containers(config, target, receipt)
+            save(override, spec)
+            receipt['override_hash'] = hashlib.sha256(override.read_bytes()).hexdigest()
+            docker(config, *args, 'config', '--quiet')
+            save(path, receipt)
+        except Exception:
+            shutil.rmtree(directory)
+            raise
+    current = containers(config, target, receipt)
+    apps = [row['service'] for row in target['workloads'].values()]
+    gateways = sorted(set(receipt['services']) - set(apps))
+    if action == 'down':
+        for name in apps + gateways:
+            if name in current:
+                docker(config, 'rm', '-f', current[name][0])
+        if directory.exists():
+            shutil.rmtree(directory)
+        path.unlink()
+        return {'phase': 'Stopped'}
+    if action == 'up':
+        if hashlib.sha256(override.read_bytes()).hexdigest() != receipt['override_hash']:
+            raise SetupError('generated Compose override changed')
+        for group in (gateways, apps):
+            if all(current.get(name, (None, False))[1] for name in group):
+                continue
+            docker(config, *args, 'up', '-d', '--no-build', '--no-deps', '--no-recreate', '--wait',
+                   '--wait-timeout', '45', *group)
+            current = containers(config, target, receipt)
+            receipt['ids'] = {name: info[0] for name, info in current.items()}
+            save(path, receipt)
+            if not all(name in current and current[name][1] for name in group):
+                raise SetupError('Compose services failed to start')
+    ready = {name: current.get(name, (None, False))[1] for name in receipt['services']}
+    return {'phase': 'Running' if all(ready.values()) else 'Unavailable',
+            'services': ready, 'override': str(override), 'enforcement_verified': False}
+
+
+def kubernetes(config, action, receipt, path, identity):
+    proxy = config.data['proxy']
+    target = proxy['target']
+    namespace = target['namespace']
+    cmd = ['kubectl', '--context', target['context'], '--namespace', namespace]
+    patches = {}
+    ready = {}
+    for key, row in target['workloads'].items():
+        resource = 'deployment/' + row['deployment']
+        dep = json.loads(operations.execute(cmd + ['get', resource, '-o', 'json']))
+        uid = receipt.setdefault('uids', {}).setdefault(key, dep['metadata']['uid'])
+        request = {'Deployment': dep, 'Reference': row['ref'], 'Container': row['container'],
+                   'UID': uid, 'RunAs': row['uid'], 'Owner': receipt['owner'], 'Image': proxy['image'],
+                   'Pull': 'Never' if proxy['images'] == 'local' else 'Always',
+                   'Environment': gateway_environment(config), 'Input': gateway_input(config, identity, row),
+                   'Remove': action == 'down'}
+        patch = json.loads(operations.execute(['ioc-operator', '--platform=kubernetes-python'],
+                                              input=json.dumps(request, sort_keys=True, separators=(',', ':'))))
+        if patch:
+            patches[resource] = patch
+        status = dep.get('status', {})
+        replicas = dep['spec'].get('replicas', 1)
+        ready[key] = (not patch and replicas > 0
+                      and status.get('observedGeneration') == dep['metadata']['generation']
+                      and status.get('updatedReplicas') == replicas == status.get('availableReplicas')
+                      and status.get('replicas') == replicas)
+    if action != 'status':
+        if action == 'up':
+            save(path, receipt)
+        for resource, patch in patches.items():
+            operations.execute(cmd + ['patch', resource, '--type=strategic', '--patch-file=/dev/stdin'],
+                               input=json.dumps(patch))
+        if action == 'down':
+            path.unlink()
+            return {'phase': 'RemovalSubmitted', 'changed': sorted(patches)}
+    return {'phase': 'Running' if all(ready.values()) else 'Pending', 'ready': ready,
+            'changed': sorted(patches) if action == 'up' else [], 'enforcement_verified': False}
+
+
+def lifecycle(setup, action, **options):
+    config = setup.config
+    target = config.data['proxy']['target']
+    if action not in ('up', 'status', 'down', 'register'):
+        raise SetupError('container workloads support up, status, down and register')
+    if action != 'status':
+        preview(config, action)
+    path = config.state / 'workloads.json'
+    if action == 'status' and not path.exists():
+        return {'phase': 'Stopped'}
+    with locked(config.state / 'lifecycle'):
+        setup._ownership(action, record=action in ('up', 'register'))
+        if action == 'register':
+            return register(config, recover_id=options.get('recover_mas_id'))
+        if not path.exists() and action != 'up':
+            return {'phase': 'Stopped'}
+        receipt = document(path) if path.exists() else {'owner': secrets.token_hex(16)}
+        if not re.fullmatch('[a-f0-9]{32}', receipt.get('owner', '')):
+            raise SetupError('invalid workload receipt')
+        if action == 'up' and config.data['mas']['mode'] == 'register' and not path.exists():
+            register(config)
+        identity = setup.identity()
+        fingerprint = hashlib.sha256(json.dumps([config.data, identity, config.inline_environment],
+                                                sort_keys=True).encode()).hexdigest()
+        if receipt.setdefault('fingerprint', fingerprint) != fingerprint:
+            raise SetupError('restore the installed workload inputs before running down')
+        deploy = compose if target['type'] == 'docker-compose' else kubernetes
+        return deploy(config, action, receipt, path, identity)
