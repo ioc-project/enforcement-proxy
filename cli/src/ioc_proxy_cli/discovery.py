@@ -1,19 +1,30 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Propose a new MAS registration from an owner-selected Compose model."""
+"""Propose a new MAS registration from owner-selected application inputs."""
 from pathlib import Path
 import re
+from typing import NamedTuple
 
 from .compatibility import CONNECTIONS, compose_hostname, connection_targets, connection_url, render_compose
 from .errors import SetupError
 from .management import validate_registration
 
 
+class ProviderReference(NamedTuple):
+    kind: str
+    name: str
+    key: str
+
+
 def can_discover(options):
-    return (options.get('infra') in (None, 'docker-compose') and options.get('mas') in (None, 'register')
-            and not any(options.get(k) for k in ('profile', 'identity_file', 'registration_file', 'values_file',
-                                                 'cluster_provider', 'context')))
+    if options.get('mas') not in (None, 'register') or any(
+            options.get(k) for k in ('profile', 'identity_file', 'registration_file')):
+        return False
+    if options.get('infra') == 'kubernetes':
+        return not any(options.get(k) for k in ('compose_files', 'compose_dir', 'project', 'env_file'))
+    return not any(options.get(k) for k in ('values_file', 'cluster_provider', 'context',
+                                             'manifest_dir', 'manifest_files', 'namespace', 'agent_deployments'))
 
 
 def candidates(directory, adapter):
@@ -76,50 +87,74 @@ def discover(config):
     if any(not re.fullmatch(r'[a-zA-Z0-9_.-]+', name) for name in services):
         raise _error('Unsupported Compose service name.')
     roles = _roles(model, services)
-    servers, providers, links = {}, {}, set()
-
-    def assign(name, role):
-        if name not in services:
-            raise _error('A2A and MCP destinations must use exact active Compose service names.')
-        if roles.setdefault(name, role) != role:
-            raise _error('Conflicting roles for service ' + name + '.')
-
+    environments = []
     for name, service in sorted(services.items()):
         if roles.get(name) == 'ignore':
             continue
         env = service.get('environment', {}) if isinstance(service, dict) else None
         if not isinstance(env, dict):
             raise _error('Invalid Compose service environment.')
+        environments.append((name, env))
+    proxy['project'] = project
+    manifest, preview = propose(config, services, environments, roles, 'compose:' + project + '/service:',
+                                compose_hostname, _error)
+    preview.update(project=project, compose_files=proxy['compose_files'])
+    return manifest, preview
+
+
+def propose(config, workloads, environments, roles, prefix, resolve, error, *, ingress=None):
+    """Share role inference and registration validation across native input formats."""
+    servers, providers, links = {}, {}, set()
+
+    def assign(name, role):
+        if name not in workloads:
+            raise error('A2A and MCP destinations must identify an active workload.')
+        if roles.setdefault(name, role) != role:
+            raise error('Conflicting roles for workload ' + name + '.')
+
+    for name, env in environments:
         for setting in CONNECTIONS:
             if env.get(setting, '') == '':
                 continue
             try:
                 for target in connection_targets(setting, env[setting]):
-                    url = connection_url(target)
                     assign(name, 'agent')
-                    destination = compose_hostname(url)
+                    if setting in ('A2A_HTTP_URLS', 'MCP_SERVER_URL'):
+                        destination = resolve(connection_url(target))
                     if setting == 'A2A_HTTP_URLS':
                         assign(destination, 'agent')
                         protocol = 'a2a'
                     elif setting == 'MCP_SERVER_URL':
                         assign(destination, 'mcp_server')
                         if servers.setdefault(destination, target) != target:
-                            raise _error('Multiple URLs for the same MCP service.')
+                            raise error('Multiple URLs for the same MCP service.')
                         protocol = 'mcp'
                     else:
+                        # Kubernetes can identify a provider by its key reference alone.
+                        if not isinstance(target, ProviderReference):
+                            connection_url(target)
                         if providers.setdefault(setting, target) != target:
-                            raise _error('Multiple providers for ' + setting + '.')
+                            raise error('Multiple providers for ' + setting + '.')
                         protocol, destination = 'llm', setting
                     links.add((name, protocol, destination))
             except (ValueError, TypeError):
-                raise _error('Invalid or unresolved ' + setting + ' on ' + name + '.') from None
+                raise error('Invalid or unresolved ' + setting + ' on ' + name + '.') from None
     if not links:
-        raise _error('No supported A2A, MCP or model connections found.')
+        raise error('No supported A2A, MCP or model connections found.')
     if any(role == 'mcp_server' and name not in servers for name, role in roles.items()):
-        raise _error('Every MCP service needs a matching MCP_SERVER_URL.')
+        raise error('Every MCP service needs a matching MCP_SERVER_URL.')
+
+    # Validate against the original agent set so routing-only callers cannot
+    # establish each other's identities. These URLs are not mediated A2A links.
+    if ingress:
+        for caller, target in ingress.items():
+            if caller == target or roles.get(target) != 'agent':
+                raise error('Moderator must select a distinct known agent for ' + caller + '.')
+        for caller in ingress:
+            assign(caller, 'agent')
 
     def member(name):
-        return {'key': name, 'name': name, 'workload_ref': 'compose:' + project + '/service:' + name}
+        return {'key': name, 'name': name, 'workload_ref': prefix + name}
 
     agents = sorted(name for name, role in roles.items() if role == 'agent')
     manifest = {
@@ -130,12 +165,10 @@ def discover(config):
         'providers': [{'key': 'provider-' + setting.lower(), 'name': setting, 'setting': setting}
                       for setting in sorted(providers)],
     }
-    proxy['project'] = project
     validate_registration(config, manifest)
     # Never return the rendered environment or endpoint values in CLI output.
-    preview = {'project': project, 'compose_files': proxy['compose_files'],
-               'agents': agents, 'mcp_servers': sorted(servers),
-               'providers': sorted(providers), 'excluded': sorted(set(services) - set(agents) - servers.keys()),
+    preview = {'agents': agents, 'mcp_servers': sorted(servers),
+               'providers': sorted(providers), 'excluded': sorted(set(workloads) - set(agents) - servers.keys()),
                'connections': [{'source': src, 'protocol': proto, 'destination': dst}
                                for src, proto, dst in sorted(links)]}
     return manifest, preview

@@ -48,6 +48,7 @@ def ask_context():
 
 def wizard(options):
     from .discovery import can_discover, candidates
+    from .manifest_discovery import candidates as manifest_candidates
     value = dict(options)
     if not value.get('name'):
         value['name'] = ask_name()
@@ -60,15 +61,20 @@ def wizard(options):
                                    ('managed', 'Deploy a CE image'), ('custom', 'Deploy a custom CE recipe')]),
     )
     for key, message, choices in questions:
-        if (key == 'mas' and not value.get('discover') and can_discover(value)
-                and (value.get('compose_files') or any(candidates(Path.cwd(), value['adapter'])[:2]))):
-            mode = choose('How should we configure the MAS?', [
-                ('discover', 'Inspect trusted Compose files and propose a new registration'),
-                ('manual', 'Configure manually or use existing identities')])
-            if mode == 'discover':
-                value.update(discover=True, mas='register')
+        if key == 'mas' and not value.get('discover') and can_discover(value):
+            if value['infra'] == 'kubernetes':
+                if not value.get('mas') and manifest_candidates(Path.cwd()):
+                    choices = [('discover', 'Inspect rendered Kubernetes manifests in this directory'), *choices]
+            elif value.get('compose_files') or any(candidates(Path.cwd(), value['adapter'])[:2]):
+                mode = choose('How should we configure the MAS?', [
+                    ('discover', 'Inspect trusted Compose files and propose a new registration'),
+                    ('manual', 'Configure manually or use existing identities')])
+                if mode == 'discover':
+                    value['mas'] = mode
         if not value.get(key):
             value[key] = choose(message, choices)
+        if key == 'mas' and value[key] == 'discover':
+            value.update(discover=True, mas='register')
         if key == 'infra' and value[key] == 'kubernetes':
             if not value.get('cluster_provider'):
                 value['cluster_provider'] = choose('Kubernetes environment', [('existing', 'Existing cluster'), ('minikube', 'Local Minikube profile')])
@@ -109,12 +115,28 @@ def select_compose_files(root, files, reason):
     return selected
 
 
+def select_namespace(namespaces):
+    # A namespace can itself be named "cancel".
+    options = [(ns, ns) for ns in namespaces] + [(':cancel', 'Cancel')]
+    selected = choose('Which Kubernetes namespace contains the MAS?', options)
+    if selected == ':cancel':
+        raise SetupError('setup cancelled; configuration was not written', 'cancelled')
+    return selected
+
+
 def show_discovery(preview):
-    print('Compose project ' + preview['project'])
-    for path in preview['compose_files']:
+    kube = 'namespace' in preview
+    print('Kubernetes namespace ' + preview['namespace'] if kube else 'Compose project ' + preview['project'])
+    for path in preview['manifest_files' if kube else 'compose_files']:
         print('  ' + path)
+    for service, deployment in preview.get('services', {}).items():
+        print('  Service ' + service + ' → Deployment ' + deployment)
+    for agent, moderator in preview.get('ingress_agents', {}).items():
+        print('  Ingress agent ' + agent + ' → moderator ' + moderator)
+    if preview.get('unresolved_providers'):
+        print('  Verify provider references: ' + ', '.join(preview['unresolved_providers']))
     for field, label in [('agents', 'Agents'), ('mcp_servers', 'MCP servers (streamable-http)'),
-                         ('providers', 'Providers'), ('excluded', 'Excluded services')]:
+                         ('providers', 'Providers'), ('excluded', 'Excluded Deployments' if kube else 'Excluded services')]:
         if preview[field]:
             print('  ' + label + ': ' + ', '.join(preview[field]))
     for link in preview['connections']:

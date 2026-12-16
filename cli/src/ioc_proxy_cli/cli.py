@@ -32,10 +32,16 @@ def parser():
     init.add_argument('--platform-env', help='Import existing CF/SCOPE environment')
     init.add_argument('--identity-file', help='Use existing complete canonical identities')
     init.add_argument('--registration-file', help='Canonical MAS/member registration input')
-    compose = init.add_mutually_exclusive_group()
-    compose.add_argument('--compose-file', dest='compose_files', action='append', help='Native MAS Compose file (repeatable)')
-    compose.add_argument('--compose-dir', help='Discover a new MAS from Compose files in this directory (implies --discover)')
-    init.add_argument('--discover', action='store_true', help='Infer a new MAS registration from trusted Docker Compose inputs')
+    inputs = init.add_mutually_exclusive_group()
+    inputs.add_argument('--compose-file', dest='compose_files', action='append', help='Native MAS Compose file (repeatable)')
+    inputs.add_argument('--compose-dir', help='Discover a new MAS from Compose files in this directory (implies --discover)')
+    inputs.add_argument('--manifest-file', dest='manifest_files', action='append',
+                         help='Rendered Kubernetes YAML or JSON file (repeatable, implies --discover)')
+    inputs.add_argument('--manifest-dir', help='Discover Kubernetes manifests in this directory (implies --discover)')
+    init.add_argument('--namespace', help='Select the workload namespace for Kubernetes discovery')
+    init.add_argument('--agent-deployment', dest='agent_deployments', action='append',
+                      help='Include an additional Kubernetes agent Deployment by name (repeatable)')
+    init.add_argument('--discover', action='store_true', help='Infer a new MAS registration from Compose or rendered Kubernetes inputs')
     init.add_argument('--cf-address', help='External CF enforcement host:port for the proxy')
     init.add_argument('--project', help='Exact native Compose project')
     init.add_argument('--values-file', help='Native proxy installation values for Kubernetes')
@@ -114,13 +120,20 @@ def main(argv=None):
         command = options.pop('command')
         if command == 'init':
             interactive = sys.stdin.isatty() and sys.stdout.isatty() and not json_mode and not non_interactive
+            if options['manifest_dir'] is not None or options['manifest_files']:
+                if options.get('infra') == 'docker-compose':
+                    raise SetupError('manifest inputs require Kubernetes', 'arguments')
+                options.update(infra='kubernetes', discover=True)
+            if (options['namespace'] is not None or options['agent_deployments']) and not (
+                    options['discover'] and options.get('infra') == 'kubernetes'):
+                raise SetupError('--namespace and --agent-deployment require Kubernetes discovery', 'arguments')
             if options['compose_dir'] is not None:
                 options['discover'] = True
             if options['discover']:
                 from .discovery import can_discover
                 if not can_discover(options):
-                    raise SetupError('--discover requires a new Docker Compose registration without a profile or explicit mappings', 'arguments')
-                options.update(infra='docker-compose', mas='register')
+                    raise SetupError('--discover requires a new registration with matching native inputs and no profile or explicit mappings', 'arguments')
+                options.update(infra=options.get('infra') or 'docker-compose', mas='register')
             if options['cf_address'] and options['profile']:
                 raise SetupError('set the CF address in the application profile', 'arguments')
             if interactive:
@@ -132,7 +145,7 @@ def main(argv=None):
                 options = wizard(options)
             else:
                 if options['discover'] and not options.get('adapter'):
-                    raise SetupError('--adapter is required for non-interactive Compose discovery', 'arguments')
+                    raise SetupError('--adapter is required for non-interactive discovery', 'arguments')
                 if not options.get('adapter') or not options.get('infra'):
                     raise SetupError('--adapter and --infra are required without an interactive terminal', 'arguments')
             profile = options.pop('profile', None)
@@ -147,9 +160,12 @@ def main(argv=None):
                     if not options.get(key):
                         options[key] = default
                 if interactive and options.get('discover'):
-                    from .interactive import confirm_discovery, select_compose_files
+                    from .interactive import confirm_discovery, select_compose_files, select_namespace
                     options['confirm'] = confirm_discovery
-                    options['select_files'] = select_compose_files
+                    if options['infra'] == 'docker-compose':
+                        options['select_files'] = select_compose_files
+                    else:
+                        options['select_namespace'] = select_namespace
                 data = initialize(config_path, **options)
         else:
             config = Config.load(config_path)

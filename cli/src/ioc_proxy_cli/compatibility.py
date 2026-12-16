@@ -206,7 +206,7 @@ def _documents(config, files):
                 if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
                     raise SetupError('application List items must be native mappings', 'compatibility_input')
                 result.extend(items)
-    except (OSError, yaml.YAMLError):
+    except (OSError, UnicodeError, RecursionError, yaml.YAMLError):
         raise SetupError('application input is missing or invalid YAML/JSON', 'compatibility_input') from None
     return result
 

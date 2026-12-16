@@ -164,7 +164,7 @@ class DiscoveryTest(unittest.TestCase):
         self.assertFalse(Path('setup.inputs').exists())
 
     def test_refuses_ambiguous_files_and_incompatible_modes_before_render(self):
-        for args in [('--infra', 'kubernetes'), ('--mas', 'existing'), ('--profile', 'app.yaml'),
+        for args in [('--infra', 'kubernetes', '--compose-file', 'compose.yaml'), ('--mas', 'existing'), ('--profile', 'app.yaml'),
                      ('--identity-file', 'ids'), ('--registration-file', 'reg'), ('--cf-address', 'secret@host:80')]:
             with self.subTest(args=args):
                 self.assertEqual(self.run_init(*args, success=False)['code'], 'arguments')
