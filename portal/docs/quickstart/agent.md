@@ -7,8 +7,13 @@ SPDX-License-Identifier: Apache-2.0
 
 Running instrumented Python, LangChain or LangGraph agents in a shared
 process? Start with the [one-file Python quickstart](python.md) for cooperative
-Envoy. The native workflow below uses separate installation inputs and also
-supports experimental OpenShell.
+Envoy. For **experimental OpenShell**, choose the
+[one-file guide](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#openshell-with-one-yaml)
+for [Docker Compose](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-compose.yaml)
+or [Kubernetes](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-kubernetes.yaml).
+Use one identity per native workload. Keep the authenticated gateway for
+Docker or the qualified Agent Sandbox installation for Kubernetes.
+The v1 workflow below remains available with separate installation inputs.
 
 Use the [setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
 to connect an existing MAS to **Envoy** or **experimental OpenShell**. CF setup stays in

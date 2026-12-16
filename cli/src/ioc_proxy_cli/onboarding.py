@@ -48,14 +48,16 @@ def external(fabric, register):
     return platform
 
 
-def membership(source, project, register):
+def membership(source, project, register, *, openshell=False):
+    namespace = source['runtime'].get('namespace')
+    selector = 'deployment' if namespace else 'service'
     manifest = {'name': source['name']}
     ids, services = {}, {}
     for group in ('agents', 'mcp_servers', 'providers'):
         items = source.get(group, [])
         if not isinstance(items, list) or (group == 'agents' and not items):
             raise SetupError(group + ' must be an array; at least one agent is required')
-        allowed = {'setting'} if group == 'providers' else {'service'}
+        allowed = {'setting'} if group == 'providers' else {selector}
         allowed.update({'name', 'key'} if register else {'id'})
         if group == 'agents':
             allowed.add('key')
@@ -64,11 +66,21 @@ def membership(source, project, register):
         for index, item in enumerate(items):
             member = dict(fields(item, allowed, group))
             if group != 'providers':
-                service = text(member.pop('service', None), 'service')
-                if service in services and (group != 'agents' or services[service] != 'agents'):
+                owner = text(member.pop(selector, None), selector)
+                if openshell:
+                    if owner in services:
+                        raise SetupError('OpenShell requires a distinct owner for each agent or MCP server')
+                    if namespace and (len(owner) > 253 or not all(dns_label(part) for part in owner.split('.'))):
+                        raise SetupError('invalid OpenShell Deployment name')
+                    if not namespace and not re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_.-]*', owner):
+                        raise SetupError('invalid OpenShell service name')
+                    if register and group == 'mcp_servers' and member.get('transport') != 'streamable-http':
+                        raise SetupError('OpenShell requires streamable-http MCP servers')
+                if owner in services and (group != 'agents' or services[owner] != 'agents'):
                     raise SetupError('only agents can share a Compose service')
-                services[service] = group
-                member['workload_ref'] = f'compose:{project}/service:{service}'
+                services[owner] = group
+                member['workload_ref'] = (f'kubernetes:{namespace}/Deployment:{owner}' if namespace
+                                          else f'compose:{project}/service:{owner}')
             if register:
                 member.setdefault('key', member.get('name'))
             else:
@@ -257,19 +269,31 @@ def onboarding(path, source):
     runtime = source.get('runtime')
     if not isinstance(runtime, dict) or runtime.get('type') not in ('docker-compose', 'python', 'kubernetes'):
         raise SetupError('version 2 requires docker-compose, kubernetes or python')
-    cooperative = runtime['type'] != 'docker-compose' or 'workloads' in source
-    if not cooperative:
+    proxy = fields(source.get('proxy', {}), {'adapter', 'images', 'environment', 'openshell'}, 'proxy')
+    adapter = proxy.get('adapter', 'envoy')
+    if adapter not in ('envoy', 'openshell') or proxy.get('images', 'pull') not in ('local', 'pull'):
+        raise SetupError('version 2 requires adapter envoy or openshell and images pull or local')
+    openshell = adapter == 'openshell'
+    if openshell and (runtime['type'] == 'python' or 'workloads' in source):
+        raise SetupError('OpenShell requires native services or Deployments, one identity per sandbox')
+    kube = openshell and runtime['type'] == 'kubernetes'
+    if 'openshell' in proxy and not kube:
+        raise SetupError('proxy.openshell qualification flags require native OpenShell Kubernetes')
+    cooperative = not openshell and (runtime['type'] != 'docker-compose' or 'workloads' in source)
+    if not cooperative and not kube:
         fields(runtime, {'type', 'file', 'project'}, 'runtime')
     project = text(runtime.get('project', name), 'runtime.project')
     if not re.fullmatch('[a-z0-9][a-z0-9_-]*', project):
         raise SetupError('invalid Compose project')
-    proxy = fields(source.get('proxy', {}), {'adapter', 'images', 'environment'}, 'proxy')
-    if proxy.get('adapter', 'envoy') != 'envoy' or proxy.get('images', 'pull') not in ('local', 'pull'):
-        raise SetupError('version 2 requires Envoy and images pull or local')
-    overrides = fields(proxy.get('environment', {}), {
-        'CF_ENFORCEMENT_TIMEOUT', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT', 'LOG_LEVEL', 'LOG_FORMAT',
-        'MAX_MEDIATED_BODY_BYTES', 'AUDIT_CAPTURE_MAX_BYTES', 'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS',
-        'AUDIT_RPC_TIMEOUT', 'AUDIT_QUEUE_CAPACITY'}, 'proxy.environment')
+    environment = proxy.get('environment', {})
+    if openshell:
+        from .openshell import native_inputs
+        options, overrides, kubernetes = native_inputs(runtime, proxy, project)
+    else:
+        overrides = fields(environment, {
+            'CF_ENFORCEMENT_TIMEOUT', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT', 'LOG_LEVEL', 'LOG_FORMAT',
+            'MAX_MEDIATED_BODY_BYTES', 'AUDIT_CAPTURE_MAX_BYTES', 'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS',
+            'AUDIT_RPC_TIMEOUT', 'AUDIT_QUEUE_CAPACITY'}, 'proxy.environment')
     for key, value in overrides.items():
         if '\r' in text(value, key) or '$' in value:
             raise SetupError('proxy.environment requires literal single-line strings')
@@ -285,12 +309,15 @@ def onboarding(path, source):
         if 'CF_ENFORCEMENT_ALLOW_PLAINTEXT' in overrides and overrides['CF_ENFORCEMENT_ALLOW_PLAINTEXT'] not in ('true', 'false'):
             raise SetupError('CF_ENFORCEMENT_ALLOW_PLAINTEXT requires true or false as a string')
     else:
-        options = {'compose_files': [text(runtime.get('file'), 'runtime.file')], 'project': project,
-                   'images': proxy.get('images', 'pull'), 'check_compatibility': True}
-        members = membership(source, project, register)
-    data = {'schema_version': 1, 'name': name, 'infra': 'python' if cooperative else runtime['type'], 'adapter': 'envoy',
+        if not openshell:
+            options = {'compose_files': [text(runtime.get('file'), 'runtime.file')], 'project': project,
+                       'images': proxy.get('images', 'pull'), 'check_compatibility': True}
+        members = membership(source, project, register, openshell=openshell)
+    data = {'schema_version': 1, 'name': name, 'infra': 'python' if cooperative else runtime['type'], 'adapter': adapter,
             'platform': external(source.get('fabric', {}), register), 'mas': {'mode': mode},
             'ce': {'mode': 'none'}, 'proxy': options}
+    if kube:
+        data['kubernetes'] = kubernetes
     config = Config(path, data, members, overrides)
     try:
         config.validate()

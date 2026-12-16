@@ -16,7 +16,8 @@ The [setup CLI documentation](../cli/README.md) is maintained with the Python pa
 under `cli/`; its generic MAS guides and parser reference are built locally with
 `make cli-docs`. The [Python onboarding guide](../portal/docs/quickstart/python.md)
 covers cooperative Envoy clients, framework integrations and one version 2
-file per runtime. For native workloads, install
+file per runtime. The [OpenShell v2 guide](../cli/README.md#openshell-with-one-yaml)
+covers native services and Deployments. For the v1 installer, install
 [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/).
 The [CLI publication guide](../.github/actions/ci/README.md)
 describes automatic versioning and Trusted Publishing.

@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+name: travel
+runtime: {type: docker-compose, file: compose.yaml}
+proxy:
+  adapter: openshell
+  environment:
+    OPENSHELL_GATEWAY: ${OPENSHELL_GATEWAY}
+    OPENSHELL_GATEWAY_ENDPOINT: ${OPENSHELL_GATEWAY_ENDPOINT}
+    OPENSHELL_GATEWAY_ID: ${OPENSHELL_GATEWAY_ID}
+    OPENSHELL_CLI_CONFIG_DIRECTORY: ${OPENSHELL_CLI_CONFIG_DIRECTORY}
+    OPENSHELL_GATEWAY_PUBLIC_KEY_FILE: ${OPENSHELL_GATEWAY_PUBLIC_KEY_FILE}
+    OPENSHELL_MIDDLEWARE_TLS_DIRECTORY: ${OPENSHELL_MIDDLEWARE_TLS_DIRECTORY}
+mas: {mode: existing, id: REPLACE_MAS_ID}
+agents:
+  - {service: planner, id: REPLACE_AGENT_ID}
+mcp_servers:
+  - {service: tools, id: REPLACE_MCP_ID}

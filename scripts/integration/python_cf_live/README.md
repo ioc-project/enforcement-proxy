@@ -63,7 +63,8 @@ its Python dependencies.
 | 6 · User workflow | Public examples outside the checkout, offline and live diagnostics and credential cleanup |
 
 The runs below exercise cooperative Python workloads. They do not qualify
-a mixed Compose and Kubernetes deployment or migrate OpenShell to schema v2.
+a mixed Compose and Kubernetes deployment. See the separate
+[native OpenShell v2 results](../openshell/README.md).
 The [CLI guide](../../../cli/README.md#quickstart-for-an-existing-python-application)
 describes the application hooks and trust boundary.
 

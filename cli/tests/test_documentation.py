@@ -24,6 +24,10 @@ class DocumentationTest(unittest.TestCase):
             pages = package / 'docs/guide'
             quickstart = (pages / 'python-quickstart.md').read_text()
             self.assertIn('](python-examples.md#python-examples)', quickstart)
+            openshell = (pages / 'openshell.md').read_text()
+            self.assertIn('](infrastructure.md#docker-compose-proxy)', openshell)
+            for target in ('compose', 'kubernetes'):
+                self.assertIn(f'cli/examples/openshell-{target}.yaml', openshell)
             examples = (pages / 'python-examples.md').read_text()
             for heading in ('Plain Python', 'LangChain', 'LangGraph',
                             'Multiple agents in one process', 'Docker Compose', 'Kubernetes'):

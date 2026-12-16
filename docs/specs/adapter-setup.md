@@ -288,6 +288,25 @@ of either name. A local object rename requires an updated reference; it must not
 another workload. A replacement instance under the same declared owner retains its logical ID
 only after its new physical binding is qualified.
 
+### Native OpenShell with schema v2
+
+With `proxy.adapter: openshell`, the CLI maps each distinct Compose service or
+Kubernetes Deployment directly to a single canonical identity. Existing IDs
+and explicit registration share the native identity validation. The CLI must
+reject duplicate owners, shared Python workloads and cross-adapter inputs
+before registration. It must retain the adapter and Docker gateway ID in the
+installation receipt and refuse conflicting lifecycle operations.
+
+Docker consumes the private generated owner environment and canonical
+identity file. The external gateway and trust material remain prerequisites.
+Kubernetes consumes generated Helm values with the exact namespace, identity
+source, digest-qualified client and middleware, and explicit CNI and Agent
+Sandbox acknowledgements. The existing controller owns admission, sandbox
+bindings, runtime grants and retirement. A schema selection cannot establish
+network isolation or confer live qualification. See the
+[CLI guide](../../cli/README.md#openshell-with-one-yaml) and
+[scoped verification](../../scripts/integration/openshell/README.md).
+
 ### Shared Compose service identities (offline planning and CF registration)
 
 The [version 2 CLI example](../../cli/examples/radar.yaml) groups all agents

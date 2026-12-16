@@ -63,7 +63,8 @@ class Setup:
                     if config.inline_environment is None:
                         paths.append(proxy['env_file'])
                 else:
-                    paths = [proxy['values_file']]
+                    paths = ([proxy['values_file']] if config.inline_members is None
+                             else proxy.get('application_files', []))
                 for path in paths:
                     if not config.resolve(path).is_file():
                         raise SetupError('required proxy input file is missing')
@@ -164,6 +165,11 @@ class Setup:
              'note': 'Override application inputs were inspected; installation evidence was not compared.'})
         return report
 
+    def _native_openshell_compose(self):
+        data = self.config.data
+        return (self.config.inline_members is not None and data['infra'] == 'docker-compose'
+                and data['adapter'] == 'openshell')
+
     def doctor(self, *, live=False):
         checks = []
         try:
@@ -186,6 +192,13 @@ class Setup:
                 checks.append({'name': 'shared_agent_identity', 'ok': False, 'message': preview['blocked']})
         except SetupError as error:
             checks.append({'name': 'installation_inputs', 'ok': False, 'message': str(error)})
+        if self._native_openshell_compose():
+            try:
+                from .openshell import check_trust
+                check_trust(self.config.inline_environment)
+                checks.append({'name': 'openshell_trust', 'ok': True})
+            except SetupError as error:
+                checks.append({'name': 'openshell_trust', 'ok': False, 'message': str(error)})
         token_env = self.config.data['platform'].get('token_env', 'IOC_PROXY_CLI_TOKEN')
         report = {'ready': all(c['ok'] for c in checks), 'checks': checks,
                 'next': 'Verify the gateway image and run up.' if self.config.data['infra'] == 'python' else
@@ -384,6 +397,9 @@ class Setup:
             return self.plan(options.get('plan_action', 'up') if action == 'plan' else action)
         if action in ('up', 'proxy-up', 'enroll') and self.config.shared_agents:
             raise SetupError(SHARED_BLOCK, 'shared_agent_identity')
+        if action in ('up', 'proxy-up') and self._native_openshell_compose():
+            from .openshell import check_trust
+            check_trust(self.config.inline_environment)
         if action == 'qualification':
             from .qualification import run
             return run(self.config, options.get('qualification_action', 'status'),
@@ -473,6 +489,10 @@ class Setup:
                                       'files': [str(config.resolve(p)) for p in data['proxy'].get('compose_files', [])]}
         if data['infra'] == 'python' and 'target' in data['proxy']:
             expected['target'] = data['proxy']['target']
+        if config.inline_members is not None and data['adapter'] == 'openshell':
+            expected['onboarding']['adapter'] = 'openshell'
+            if data['infra'] == 'docker-compose':
+                expected['onboarding']['gateway_id'] = config.inline_environment['OPENSHELL_GATEWAY_ID']
         if 'identity_source' in kube:
             expected['identity_source'] = kube['identity_source']
         if 'server_side' in data['proxy']:
@@ -570,6 +590,9 @@ class Setup:
             return self.run('images')
         config = self.config
         if config.data['infra'] == 'kubernetes':
+            if config.inline_members is not None:
+                return {'adapter': config.data['adapter'], 'images': {
+                    k: v for k, v in config.inline_environment.items() if k.endswith('_IMAGE')}}
             values = document(config.resolve(config.data['proxy']['values_file']))
             return {'adapter': config.data['adapter'], 'images': values.get('images', {}), 'operator': values.get('operator', {}).get('image', {})}
         values = native.proxy_environment(config)

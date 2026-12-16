@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 GROUPS = {
     'installation': ('Install and start',),
     'python-quickstart': ('Quickstart for an existing Python application',),
+    'openshell': ('OpenShell with one YAML',),
     'python-examples': ('Python examples',),
     'python-advanced': ('Advanced Python onboarding',),
     'mas-setup': ('Configure your MAS', 'Declarative selection files', 'Check application compatibility', 'Track live qualification separately'),

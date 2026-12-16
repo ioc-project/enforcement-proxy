@@ -5,6 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # OpenShell — sandbox supervisor middleware
 
+[Onboard with one YAML](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#openshell-with-one-yaml)
+on Docker Compose or Kubernetes. The experimental native adapter requires
+a distinct service or Deployment for each agent or MCP identity.
+
 The [NVIDIA OpenShell](https://docs.nvidia.com/openshell/v0.1.6/extensibility/overview)
 supervisor routes outbound traffic from sandboxed applications through its proxy.
 For selected HTTP/1.x requests, it calls the OpenShell adapter and waits for

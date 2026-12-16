@@ -286,7 +286,7 @@ inside the handler. Remove unused destinations. See
 Agents in a process share trust and can access each other's credentials.
 The gateway rejects streaming. Direct traffic and unwrapped internal calls
 fall outside this cooperative coverage. Separate workloads that need isolation and enforce egress independently.
-OpenShell uses the native v1 configuration.
+For native OpenShell, see [OpenShell with one YAML](#openshell-with-one-yaml).
 
 ### Troubleshooting
 
@@ -294,6 +294,97 @@ Use [diagnostics](#diagnose-a-problem) to check identities and connectivity.
 If readiness passes, compare an allowed and a denied test trace with CF audit.
 For a missing decision, check the active span, agent key and gateway client.
 For a denied call, confirm the upstream received no request for that span.
+
+## OpenShell with one YAML
+
+Use this experimental native adapter with an existing Cognition Fabric (CF).
+Choose one runtime and one identity per native workload. The controller maps
+sandbox UUIDs to registered IDs. For several logical agents inside one process,
+use the [cooperative Python quickstart](#quickstart-for-an-existing-python-application).
+Existing v1 installations can keep their current files.
+
+### Choose the runtime
+
+Install this revision from the repository root with
+`python3 -m pip install ./cli` in a Python 3.10+ environment. Copy the
+appropriate example to your application directory as `ioc.yaml`. Set
+`IOC_CF_ENFORCEMENT_ADDRESS` to the CFN host and port reachable from the
+middleware. Keep your normal application deployment and instrumentation.
+
+**Docker Compose** — Use [openshell-compose.yaml](examples/openshell-compose.yaml).
+Set the exact project name in `runtime.project` if it differs from `name`.
+Use the service names from your Compose file. The native controller replaces
+selected application containers with sandboxes. Start with a disposable
+project that meets the [native Docker requirements](#docker-compose-proxy).
+Provide an authenticated OpenShell gateway on the same Docker daemon with
+the middleware already registered. Export these settings before invoking the CLI.
+
+| Variable | Value |
+| --- | --- |
+| `OPENSHELL_GATEWAY` | Registered gateway name |
+| `OPENSHELL_GATEWAY_ENDPOINT` | HTTPS origin reachable from the controller |
+| `OPENSHELL_GATEWAY_ID` | Gateway ID used to verify the signed request |
+| `OPENSHELL_CLI_CONFIG_DIRECTORY` | Absolute path to the protected CLI configuration root |
+| `OPENSHELL_GATEWAY_PUBLIC_KEY_FILE` | Absolute path to the gateway signing public key |
+| `OPENSHELL_MIDDLEWARE_TLS_DIRECTORY` | Protected directory containing `tls.crt`, `tls.key` and `ca.crt` |
+
+Use the gateway's registered port, audience and middleware name. Override
+`OPENSHELL_MIDDLEWARE_PORT`, `OPENSHELL_MIDDLEWARE_AUDIENCE` and
+`OPENSHELL_MIDDLEWARE_NAME` in `proxy.environment` if they differ from
+`15091`, `urn:ioc:openshell:mediation` and `ioc-mediation`. For prebuilt
+local images use `proxy.images: local` and set `OPERATOR_DOCKER_IMAGE` and
+`OPENSHELL_MIDDLEWARE_IMAGE` there.
+
+**Kubernetes** — Use [openshell-kubernetes.yaml](examples/openshell-kubernetes.yaml).
+Set `runtime.context` and `runtime.namespace` for your existing Deployments.
+Optionally set `runtime.release`, `runtime.operator_namespace` and
+`runtime.manifests` (a list of rendered application files for compatibility
+checks). The CLI generates private Helm values. Supply both
+`OPENSHELL_CLIENT_IMAGE` and `OPENSHELL_MIDDLEWARE_IMAGE` as full image
+references pinned by `@sha256:` digest. Verify Strict supplemental groups,
+Agent Sandbox and NetworkPolicy enforcement using the
+[native operator prerequisites](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md#experimental-native-openshell).
+Only then set `proxy.openshell.cni_qualified` and
+`proxy.openshell.agent_sandbox_installed` to the boolean `true`. These
+acknowledgements do not install or qualify the prerequisites. For CF mTLS,
+set `OPENSHELL_CF_TLS_SECRET` in `proxy.environment` to the name of a Secret
+in the workload namespace containing `ca.crt`, `tls.crt` and `tls.key`.
+
+### Select identities and start
+
+Replace the sample MAS, agent and MCP IDs with the exact CF IDs. Specify one
+`service` or `deployment` per agent or MCP server. Use one replica per MCP
+server. Remove unused entries. A model destination uses `providers` with
+`setting` and `id`. For automatic registration, use `mas: {mode: register}`,
+supply `fabric.cfn_name` or `fabric.cfn_id`, and replace each member ID with
+a unique `name`. Register MCP servers with `transport: streamable-http` and
+their native `config`. Set `IOC_CF_MANAGEMENT_URL` and the management token
+when required. Confirm the CE policy covers the resulting IDs.
+
+OpenShell environment entries accept a literal or a complete reference to
+the same variable, such as `${OPENSHELL_CLIENT_IMAGE}`. Keep private key
+contents out of YAML. Express deadlines as strings in seconds or milliseconds.
+Keep `CF_ENFORCEMENT_TIMEOUT` (default `2s`) below the middleware timeout
+(`4s` by default on Docker, fixed at `3s` on Kubernetes). OpenShell fails closed.
+
+```sh
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
+```
+
+### Verify and retire OpenShell
+
+Check for an active binding. Send an allowed and a denied instrumented
+request. Match the source, destination, trace and span in CF audit. Check
+the receiving application counted only the allowed request. Repeat `up`
+and verify that the same sandbox IDs remain. Keep the private
+`.ioc-proxy-cli` directory and the original adapter and gateway ID for
+retirement. Run `ioc-proxy-cli down -f ioc.yaml` and confirm the native
+sandboxes have gone. Registration records and recovery state persist.
+See [live verification](https://github.com/ioc-project/enforcement-proxy/blob/main/scripts/integration/openshell/README.md).
 
 ## Configure your MAS
 
@@ -303,7 +394,7 @@ With this checkout installed, skip `init` for the version 2 path. Bring a
 running external CF/SCOPE, a configured CFN, instrumented services, Docker
 Compose, registry access and your application's own Compose file. Keep its
 deployment and application credentials under your control. Activation requires one service per
-agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. Native Kubernetes, OpenShell and managed dependencies use `schema_version: 1`.
+agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. The native Istio installer and managed dependencies use `schema_version: 1`.
 
 Copy [ioc.yaml](examples/ioc.yaml) beside your Compose file. Replace the example
 IDs with registered IDs and service names with exact Compose keys. Set

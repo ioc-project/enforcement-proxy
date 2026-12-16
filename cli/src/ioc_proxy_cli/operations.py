@@ -126,7 +126,11 @@ def helm(config, action, *, component='proxy'):
 
 
 def proxy_values(config, identity, *, retire=False):
-    value = document(config.resolve(config.data['proxy']['values_file']))
+    if config.inline_members is not None:
+        from .openshell import helm_values
+        value = helm_values(config)
+    else:
+        value = document(config.resolve(config.data['proxy']['values_file']))
     if config.data['adapter'] == 'openshell':
         value.setdefault('openshell', {})['enabled'] = True
     value.setdefault('operator', {})
