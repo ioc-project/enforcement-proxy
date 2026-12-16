@@ -74,7 +74,8 @@ def compose_override(config, identity, owner, directory, services):
     return {'services': result}
 
 
-def containers(config, target, receipt):
+def containers(config, target, receipt, *, creating=()):
+    # Only accept previously unseen IDs while collecting the result of our own create.
     result = {}
     for service in receipt['services']:
         ids = docker(config, 'ps', '-aq', '--no-trunc', '--filter',
@@ -86,11 +87,13 @@ def containers(config, target, receipt):
             raise SetupError('expected a single owned container per service')
         info = json.loads(docker(config, 'inspect', '--format', '{{json .}}', ids))
         labels = info['Config']['Labels']
-        if (labels.get(LABEL) != receipt['owner'] or labels.get('com.docker.compose.service') != service
+        state = info.get('State', {})
+        expected = receipt.get('ids', {}).get(service)
+        new = expected is None and service in creating and state.get('Status') == 'created'
+        if (not state or labels.get(LABEL) != receipt['owner'] or labels.get('com.docker.compose.service') != service
                 or labels.get('com.docker.compose.project') != target['project']
-                or receipt.get('ids', {}).get(service, ids) != ids):
+                or (expected != ids and not new)):
             raise SetupError('existing or replaced Compose container, refusing adoption')
-        state = info['State']
         healthy = state.get('Health', {}).get('Status') == 'healthy'
         ready = state['Running'] and (healthy if 'Health' in state or service.startswith('ioc-gw-') else True)
         result[service] = (ids, ready)
@@ -140,11 +143,20 @@ def compose(config, action, receipt, path, identity, services):
         for group in (gateways, apps):
             if all(current.get(name, (None, False))[1] for name in group):
                 continue
-            docker(config, *args, 'up', '-d', '--no-build', '--no-deps', '--no-recreate', '--wait',
-                   '--wait-timeout', '45', *group)
+            command = [*args, 'up', '--no-build', '--no-deps', '--no-recreate']
+            missing = set(group) - current.keys()
+            if missing:
+                # Pin the IDs before waiting for health, even on a partial create.
+                try:
+                    docker(config, *command, '--no-start', *group)
+                finally:
+                    current = containers(config, target, receipt, creating=missing)
+                    receipt.setdefault('ids', {}).update({name: info[0] for name, info in current.items()})
+                    save(path, receipt)
+                if not set(group).issubset(current):
+                    raise SetupError('Compose did not create all selected containers')
+            docker(config, *command, '-d', '--wait', '--wait-timeout', '45', *group)
             current = containers(config, target, receipt)
-            receipt['ids'] = {name: info[0] for name, info in current.items()}
-            save(path, receipt)
             if not all(name in current and current[name][1] for name in group):
                 raise SetupError('Compose services failed to start')
     ready = {name: current.get(name, (None, False))[1] for name in receipt['services']}

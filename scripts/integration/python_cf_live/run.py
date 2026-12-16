@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+from unittest.mock import patch
 from urllib.request import urlopen
 
 import yaml
@@ -24,7 +25,8 @@ import yaml
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parents[2] / 'cli/src'
 sys.path.insert(0, str(SRC))
-from ioc_proxy_cli import management
+from ioc_proxy_cli import local as host_runtime, management, workloads
+from ioc_proxy_cli.errors import SetupError
 from ioc_proxy_cli.api import Setup
 
 
@@ -200,6 +202,26 @@ def verify(audit, mas_id, members, server, output, mode="host", source_traces=No
     print('PASS', sorted(traces), count, 'decisions and matching proxy records', dict(edges), flush=True)
 
 
+def lose_response(setup, module, matches):
+    """Execute the real Docker command and discard only its successful response."""
+    docker = module.docker
+
+    def interrupted(config, *args):
+        result = docker(config, *args)
+        if matches(args):
+            raise SetupError('injected lost Docker response', 'lost_response')
+        return result
+
+    with patch.object(module, 'docker', interrupted):
+        try:
+            setup.up()
+        except SetupError as error:
+            if error.code != 'lost_response':
+                raise
+        else:
+            raise AssertionError('Docker fault injection did not run')
+
+
 def qualify(python, mad, image, framework_python, profile=None, examples=False):
     project = 'iocproof' + secrets.token_hex(6)
     dc = ['docker', 'compose', '-p', project, '-f', 'compose.json']
@@ -230,8 +252,11 @@ def qualify(python, mad, image, framework_python, profile=None, examples=False):
             return
         Path('python.yaml').write_text(yaml.safe_dump(data))
         local = Setup('python.yaml')
-        manifest = local.up()['IOC_PYTHON_CLIENTS']
         stack.callback(local.down)
+        lose_response(local, host_runtime, lambda args: args[0] == 'create')
+        assert not (local.config.state / 'gateway.json').exists()
+        manifest = local.up()['IOC_PYTHON_CLIENTS']
+        print('PASS recovered lost docker create response', flush=True)
         assert manifest == local.up()['IOC_PYTHON_CLIENTS']
         report = local.doctor(live=True)
         assert report['ready'], report['checks']
@@ -265,8 +290,14 @@ def qualify(python, mad, image, framework_python, profile=None, examples=False):
         Path('container.yaml').write_text(yaml.safe_dump(data))
         app = Setup('container.yaml')
         try:
+            lose_response(app, workloads, lambda args: args[0] == 'compose' and '--wait' in args and 'worker' in args)
+            receipt = app.config.state / 'workloads.json'
+            before = json.loads(receipt.read_text())['ids']
+            assert len(before) == 4 and set(services) <= before.keys()
             assert app.up()['phase'] == 'Running'
             assert app.up()['phase'] == 'Running'
+            assert json.loads(receipt.read_text())['ids'] == before
+            print('PASS recovered Compose wait with all four original IDs', flush=True)
             report = app.doctor(live=True)
             assert report['ready'], report['checks']
             output = run('docker', 'compose', '-p', app_project, '-f', 'app.yaml', 'logs', '--no-log-prefix')

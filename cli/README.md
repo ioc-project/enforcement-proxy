@@ -126,6 +126,8 @@ Copy [python.yaml](examples/python.yaml) to your application directory as
 `ioc.yaml` and [plain_agents.py](examples/plain_agents.py) alongside it.
 Replace all four `REPLACE_...` values with the exact registered IDs. The
 example maps the logical keys `researcher` and `supervisor` to one process.
+Choose keys that stay distinct when lowercased within each workload. For
+example, `Analyst` and `analyst` could share a certificate directory on macOS.
 Run from that directory with the same Python environment active.
 
 ```sh
@@ -350,6 +352,9 @@ supply `fabric.cfn_id` or `fabric.cfn_name` and configure the management
 environment described above. Registration uses each stable key as its default
 display name. The local runtime supports two provider settings
 (`OPENAI_BASE_URL` and `AI_GATEWAY_BASE_URL`) and one HTTP MCP endpoint.
+The MCP hostname must use ASCII letters, digits, dots, underscores or hyphens.
+Use a DNS alias for an IPv6 literal or a reserved name such as `gateway` or
+`client-<agent-key>`. The CLI checks these names before registering with CF.
 
 **Connect your application.** Scope each logical agent at entry. Inside an
 instrumented activity, use the client for outbound calls. Supply the actual
@@ -397,6 +402,11 @@ against your CF separately. Stop the application before `down`, which removes
 the owned gateway and its local client credentials. Registration receipts
 remain available. Restart with `down` then `up` after configuration changes
 or before the 24-hour client certificates expire.
+
+If Docker loses the response to local gateway creation, retry `up` or `down`
+with the original configuration. For an incomplete receipt the CLI only
+recovers an unstarted container after checking its engine, installation
+name, label, image, command and private mounts.
 
 This integration is cooperative. Direct network traffic and in-process calls
 remain possible. A process can access every client key in its manifest.
@@ -593,7 +603,11 @@ with its own logical keys and `IOC_PYTHON_CLIENTS`. Run the application as the
 CLI user's numeric UID if needed to read the private client files. Exclude
 `.ioc-proxy-cli` from source control and container build contexts. A bind
 mount exposing the private state directory is rejected, even when read-only.
-If a container disappears, use `down` before recreating this installation.
+The CLI records the IDs of newly created Compose containers before starting them.
+If startup times out, retry `up` with the same inputs. If a container
+disappears, use `down` before recreating this installation. A missing or
+mismatched ID for a present container stops the operation. Inspect the
+project and the original receipt before resolving the conflict.
 
 `down` removes the selected application and gateway containers after checking
 engine, project, labels and recorded container IDs. It leaves networks,

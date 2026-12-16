@@ -64,6 +64,70 @@ class PythonGatewayTest(unittest.TestCase):
         with self.assertRaises(SetupError):
             self.load(self.source)
 
+    def test_rejects_ambiguous_slots_and_mcp_hosts_before_registration(self):
+        for register in (False, True):
+            source = deepcopy(self.source)
+            if register:
+                source.update(mas={'mode': 'register'},
+                              fabric={'cfn_name': 'test', 'management_url': 'https://cf.example'})
+                for group in ('agents', 'providers', 'mcp_servers'):
+                    for entry in source[group]:
+                        entry.pop('id')
+            for host in ('gateway', 'CLIENT-ANALYST', '[2001:db8::1]', 'bad%20host'):
+                bad = deepcopy(source)
+                bad['mcp_servers'][0]['url'] = 'http://' + host + ':8000/mcp'
+                with self.subTest(register=register, host=host), self.assertRaisesRegex(SetupError, 'MCP host'):
+                    self.load(bad)
+            source['agents'][0]['key'] = 'Analyst'
+            with self.subTest(register=register), self.assertRaisesRegex(SetupError, 'case'):
+                self.load(source)
+        self.assertFalse((self.path.parent / '.ioc-proxy-cli').exists())
+
+    def test_lost_create_response_recovers_only_the_pending_gateway(self):
+        setup = self.load(self.source)
+        config = setup.config
+        path = config.state / 'gateway.json'
+        calls = []
+        cid = 'f' * 64
+        info = {}
+
+        def docker(config, *args):
+            calls.append(args)
+            if args[0] == 'create':
+                receipt = document(path)
+                root = config.state / ('gateway-' + receipt['owner'])
+                info.update(Id=cid, Name='/' + args[args.index('--name') + 1],
+                            Config={'Labels': {local.LABEL: receipt['owner']}, 'Image': args[-2],
+                                    'Entrypoint': [local.ENTRYPOINT], 'Cmd': ['cooperative']},
+                            State={'Status': 'created'},
+                            Mounts=[dict(Type='bind', Source=str(root), Destination='/exchange', RW=True),
+                                    dict(Type='bind', Source=str(root / 'assets'), Destination='/etc/sidecar', RW=False)])
+                raise SetupError('create timed out')
+            if args[0] == 'ps':
+                return cid
+            if args[0] == 'inspect':
+                return json.dumps(info)
+            return ''
+
+        with patch.object(local, 'docker', side_effect=docker), patch.object(local.operations, 'docker_engine_id', return_value='engine'):
+            with self.assertRaisesRegex(SetupError, 'create timed out'):
+                setup.up()
+            self.assertEqual(calls[-1], ('rm', '-f', cid))
+            self.assertFalse(path.exists())
+            # Emulate a hard interruption before the receipt acquired its ID.
+            with patch.object(local, 'stop'):
+                with self.assertRaisesRegex(SetupError, 'create timed out'):
+                    setup.up()
+            calls.clear()
+            for drift in ({'Name': '/other'}, {'Mounts': []}, {'State': {'Status': 'running'}}, {'Id': '0' * 64}):
+                with patch.dict(info, drift), self.assertRaisesRegex(SetupError, 'ownership'):
+                    setup.down()
+            self.assertFalse(any(cmd[0] == 'rm' for cmd in calls))
+            self.assertTrue(path.exists())
+            setup.down()
+            self.assertEqual(calls[-1], ('rm', '-f', cid))
+            self.assertFalse(path.exists())
+
     def test_gateway_ownership_reuse_and_launch(self):
         setup = self.load(self.source)
         commands = []

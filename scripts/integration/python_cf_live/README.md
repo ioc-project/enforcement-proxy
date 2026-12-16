@@ -35,6 +35,12 @@ dependencies. Set `MAD` to the absolute path to its `mad_attack_env` directory.
 Omit `--framework-python` to skip [mixed.py](mixed.py). Omitting `--mad`
 skips both RADAR scenarios. Keep Python assertions enabled.
 
+The host and Compose run also tests recovery. It discards the response
+after a real `docker create` and checks cleanup of the incomplete receipt.
+It then discards the response to the Compose application health wait and
+checks that both applications and both gateways keep their original IDs
+across retries. Only the responses are simulated.
+
 ## Results with the standard images
 
 On 2026-12-16 the three runs below produced **42 CFN decisions** (34 allowed,
@@ -81,12 +87,12 @@ A blocked researcher must stop the flow before the supervisor runs.
 
 | Scenario | Allow | Block | Trace on 2026-12-16 |
 | --- | ---: | ---: | --- |
-| Single Python agent | 1 | 0 | `c0988f5ce1e928a10c675a4c4e6e41b0` |
-| Plain Python | 2 | 0 | `7674cbe549e452be98f502229b64703b` |
-| LangChain | 2 | 0 | `fa2d1adc76fe73507998360ba9f5940b` |
-| LangGraph | 2 | 0 | `92f290e9cfe1e2a10da847fbcd0c11ce` |
-| Mixed frameworks | 3 | 0 | `8dffdd91c0d1e4dfd5dc48684e4536cc` |
-| Blocked researcher | 0 | 1 | `8fdc0df9bed304ae3b6d3058d718ed20` |
+| Single Python agent | 1 | 0 | `dee59c908a0867440145bb2a7d0b9e7f` |
+| Plain Python | 2 | 0 | `0a16496b383abd33b7cd8cf6f929bdcc` |
+| LangChain | 2 | 0 | `f366587ad70b796abfd289124da385a1` |
+| LangGraph | 2 | 0 | `664cef8fe6fc8facbd87e4cce668aeef` |
+| Mixed frameworks | 3 | 0 | `2e860b7f59192211f6473ceb4171fb97` |
+| Blocked researcher | 0 | 1 | `4d08211fcde6f0e86ea55c5fc42636d7` |
 
 ## Live Kubernetes qualification
 
@@ -145,8 +151,8 @@ passed on both Deployments.
 
 | Deployment | Allowed | Blocked | Final trace |
 | --- | --- | --- | --- |
-| shared | one → two, two → three, three → tools, one → model | one → three | `45c90e0e2d044cbbd237a96af14f0ae6` |
-| worker | None | denied → model | `d78f6adaa01dbedba55dbeb5e6e66e01` |
+| shared | one → two, two → three, three → tools, one → model | one → three | `40e72340a35e3313fb0e4351e0b6c210` |
+| worker | None | denied → model | `c2c2d6f7efe10fa5917b7801c84738d0` |
 
 The blocked function did not run. The blocked model request returned HTTP
 403. The fixtures received only the allowed model and MCP requests.
@@ -185,11 +191,11 @@ Docker Desktop on Apple Silicon, ce-radar
 
 | Scenario | Allow | Block | Trace IDs |
 | --- | ---: | ---: | --- |
-| Host Python | 4 | 2 | `00d12ed9ecb72055ae78de50bc8f0210` |
-| LangGraph → LangChain → Python → ChatOpenAI | 3 | 0 | `3284e4f1b4d0c639362cfd55e7755f22` |
-| RADAR debate | 9 | 0 | `3055b914e6d7abef0c8a9d3c01b8157a` |
-| RADAR opening ballot denied (HTTP 403) | 0 | 1 | `d31c9125d6d44d5a88c623fe95ff12e4` |
-| Two Compose services | 4 | 2 | `101cd4a2328f14b863c98b15c3501cc4`, `624426762e5285e629bee07db1dadb55` |
+| Host Python | 4 | 2 | `6d289531c57a964a183a5c8a32d658f9` |
+| LangGraph → LangChain → Python → ChatOpenAI | 3 | 0 | `57d5e66ee62bfa78db95288a47aba9e6` |
+| RADAR debate | 9 | 0 | `950acabfc9a399850cfd2f0812bd1dcc` |
+| RADAR opening ballot denied (HTTP 403) | 0 | 1 | `9fa4f5587d440520efd6c5e3190d154c` |
+| Two Compose services | 4 | 2 | `80b0ec73613ab3a3380e9d83b7b5324d`, `8c292488fc00748494fbf26d7e2f2da7` |
 
 Each of 25 CFN decisions invoked the CE and matched exactly one proxy
 record by MAS, source, destination, trace and span. All five denials

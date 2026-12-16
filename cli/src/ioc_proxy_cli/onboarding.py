@@ -167,6 +167,7 @@ def python_inputs(source, runtime, proxy, register):
     name = source['name']
     manifest = {'name': name}
     ids, settings, keys = {}, {}, []
+    slots = set()
     for group in ('agents', 'providers', 'mcp_servers'):
         items = source.get(group, [])
         if not isinstance(items, list) or (group == 'agents' and not items):
@@ -197,6 +198,11 @@ def python_inputs(source, runtime, proxy, register):
                     member['workload_ref'] = workloads[owner]['ref']
                 else:
                     member['workload_ref'] = f'python:{name}/process:app'
+                # A host volume can map two spellings to the same client key file.
+                slot = (member['workload_ref'], key.lower())
+                if slot in slots:
+                    raise SetupError('agent keys in one workload cannot differ only by case')
+                slots.add(slot)
             else:
                 raw = endpoint(item.get('url'), 'destination URL')
                 try:
@@ -210,6 +216,10 @@ def python_inputs(source, runtime, proxy, register):
                     raise SetupError('use host.docker.internal for a host destination reachable from Docker')
                 # Keep the MCP service key and the URL host identical across Python and Go.
                 if group == 'mcp_servers':
+                    # The planner indexes the MCP by host alongside its generated service names.
+                    if (not re.fullmatch(r'[a-z0-9_.-]+', url.hostname) or url.hostname == 'gateway'
+                            or any(url.hostname == 'client-' + k.lower() for k in keys)):
+                        raise SetupError('unsupported or reserved MCP host')
                     raw = url._replace(netloc=url.netloc.lower()).geturl()
                 if group == 'providers':
                     setting = member['setting'] = text(item.get('setting'), 'provider setting')

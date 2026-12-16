@@ -325,8 +325,15 @@ a logical key to exactly one Compose service or Kubernetes Deployment.
 The CLI generates one gateway input per owner. The credentials for a
 service or Pod contain only that owner's keys. Each slot has its own leaf
 and matching route. The application selects the active key per request.
+Slot names must remain unique after ASCII case folding within each owner.
+The CLI checks this before registration and the runtime checks again before
+exporting keys. The MCP hostname must be a valid service reference and
+cannot occupy a reserved gateway or client slot.
 
 Compose uses a generated override and private exchange directory per service.
+The CLI creates containers without starting them, records their immutable
+IDs, then waits for health. An unknown or changed ID prevents adoption and
+removal even when project, service and installation labels match.
 Kubernetes uses the operator's explicit offline patch mode and a native
 restartable `ioc-envoy` sidecar per Pod. Two init containers copy the Go filter,
 shared proxy entrypoint and Wasm artifact from the standard installers. Only the stock Envoy container

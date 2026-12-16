@@ -94,7 +94,23 @@ def docker(config, *args):
     return operations.execute(['docker', *args], cwd=config.root, timeout=180, include_stderr=args[0] == 'logs').strip()
 
 
-def owned(config, receipt):
+def _pending_create(config, receipt, cid):
+    # The daemon can finish create after the CLI loses its response. Only
+    # recover an unstarted container with the exact installation mounts.
+    info = json.loads(docker(config, 'inspect', '--format', '{{json .}}', cid))
+    owner = receipt['owner']
+    directory = config.state / ('gateway-' + owner)
+    spec = info['Config']
+    binds = [(m['Destination'], m['Source'], m['RW']) for m in info['Mounts'] if m['Type'] == 'bind']
+    return (info['Id'] == cid and info['Name'] == '/ioc-gw-' + owner
+            and info['State']['Status'] == 'created' and spec['Labels'].get(LABEL) == owner
+            and spec['Image'] == receipt.get('image') and spec['Entrypoint'] == [ENTRYPOINT]
+            and spec['Cmd'] == ['cooperative']
+            and sorted(binds) == [('/etc/sidecar', str(directory / 'assets'), False),
+                                 ('/exchange', str(directory), True)])
+
+
+def owned(config, receipt, *, recover=False):
     if not re.fullmatch('[a-f0-9]{32}', receipt.get('owner', '')):
         raise SetupError('invalid gateway receipt')
     if receipt['engine'] != operations.docker_engine_id(config):
@@ -102,7 +118,12 @@ def owned(config, receipt):
     found = docker(config, 'ps', '-aq', '--no-trunc', '--filter', f"label={LABEL}={receipt['owner']}")
     if not found:
         return None
-    if not re.fullmatch('[a-f0-9]{64}', found) or found != receipt.get('id'):
+    if not re.fullmatch('[a-f0-9]{64}', found):
+        raise SetupError('Docker ownership mismatch; expected one gateway')
+    if recover and 'id' not in receipt and _pending_create(config, receipt, found):
+        receipt['id'] = found
+        save(config.state / 'gateway.json', receipt)
+    if found != receipt.get('id'):
         raise SetupError('Docker ownership mismatch; refusing to manage the container')
     return found
 
@@ -124,7 +145,7 @@ def ready(path, port):
 
 
 def stop(config, receipt):
-    container = owned(config, receipt)
+    container = owned(config, receipt, recover=True)
     if container:
         docker(config, 'rm', '-f', container)
     directory = config.state / ('gateway-' + receipt['owner'])
@@ -149,7 +170,7 @@ def start(config, inputs, engine, fingerprint):
     directory.mkdir(mode=0o700)
     save(directory / 'input.json', inputs)
     env = gateway_environment(config)
-    args = ['create', '--label', LABEL + '=' + owner, '--user', f'{os.getuid()}:{os.getgid()}',
+    args = ['create', '--name', 'ioc-gw-' + owner, '--label', LABEL + '=' + owner, '--user', f'{os.getuid()}:{os.getgid()}',
             '--pull', 'never' if proxy['images'] == 'local' else 'always',
             '--cap-drop=ALL', '--security-opt=no-new-privileges', '--read-only',
             '--entrypoint', ENTRYPOINT,
@@ -161,11 +182,15 @@ def start(config, inputs, engine, fingerprint):
         args.extend(['-p', f'127.0.0.1:{internal}:{internal}'])
     for key, value in env.items():
         args.extend(['-e', key + '=' + value])
-    receipt = {'owner': owner, 'engine': engine, 'fingerprint': fingerprint, 'port': proxy['port']}
+    receipt = {'owner': owner, 'engine': engine, 'fingerprint': fingerprint, 'port': proxy['port'],
+               'image': proxy['image']}
     save(config.state / 'gateway.json', receipt)
     try:
         install_assets(config, directory / 'assets')
-        receipt['id'] = docker(config, *args, proxy['image'], COOPERATIVE[1])
+        cid = docker(config, *args, proxy['image'], COOPERATIVE[1])
+        if not re.fullmatch('[a-f0-9]{64}', cid):
+            raise SetupError('Docker create returned no valid container ID')
+        receipt['id'] = cid
         save(config.state / 'gateway.json', receipt)
         docker(config, 'start', receipt['id'])
         for _ in range(80):
@@ -226,6 +251,10 @@ def lifecycle(setup, action, *, dry_run=False, **options):
         if receipt:
             if receipt['fingerprint'] != fingerprint:
                 raise SetupError('gateway inputs changed; run down before replacing the gateway')
+            if action in ('up', 'proxy-up') and 'id' not in receipt:
+                stop(config, receipt)
+                receipt = None
+        if receipt:
             manifest = config.state / ('gateway-' + receipt['owner']) / 'clients.json'
             if not owned(config, receipt) or not ready(manifest, receipt['port']):
                 if action == 'status':

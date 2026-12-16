@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
@@ -48,10 +49,33 @@ func Decode(raw []byte, in *Input) error {
 	if decoder.Decode(new(any)) != io.EOF {
 		return errors.New("trailing cooperative input")
 	}
-	return nil
+	return in.validateSlots()
 }
 
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+
+// Client certificates are exported to a host volume which may fold case.
+// The MCP hostname also occupies a service slot in the HTTP planner.
+func (in Input) validateSlots() error {
+	seen := make(map[string]bool, len(in.Agents))
+	for key := range in.Agents {
+		folded := strings.ToLower(key)
+		if !keyPattern.MatchString(key) || seen[folded] {
+			return errors.New("invalid or case-conflicting agent key")
+		}
+		seen[folded] = true
+	}
+	if in.MCPHost != "" {
+		host := strings.ToLower(in.MCPHost)
+		if host == "gateway" || strings.HasPrefix(host, "client-") && seen[strings.TrimPrefix(host, "client-")] {
+			return errors.New("conflicting MCP host")
+		}
+		if _, _, err := declaration.ParseWorkloadRef("compose:" + in.Name + "/service:" + in.MCPHost); err != nil {
+			return errors.New("unsupported MCP host")
+		}
+	}
+	return nil
+}
 
 // Use the HTTP planner's source slots as credential slots, not as inventory
 // claims about host processes. No Docker discovery or workload adoption occurs.
@@ -59,12 +83,12 @@ func build(in Input, opts plan.EnvoyOptions) (plan.HTTPPlan, error) {
 	if len(in.Agents) == 0 || in.Port < 1024 || in.Port > 65535 || (in.InternalPort != 0 && (in.InternalPort < 1024 || in.InternalPort > 65535 || in.InternalPort == in.Port)) {
 		return plan.HTTPPlan{}, errors.New("invalid cooperative clients or listener")
 	}
+	if err := in.validateSlots(); err != nil {
+		return plan.HTTPPlan{}, err
+	}
 	ids := declaration.IdentityConfig{MASID: in.MAS, ExternalDestinations: in.Providers}
 	services := map[string]plan.ComposeService{"gateway": {}}
 	for key, id := range in.Agents {
-		if !keyPattern.MatchString(key) {
-			return plan.HTTPPlan{}, errors.New("invalid agent key")
-		}
 		slot := "client-" + key
 		services[slot] = plan.ComposeService{Environment: in.Settings}
 		ids.Workloads = append(ids.Workloads, declaration.WorkloadIdentity{Reference: "compose:" + in.Name + "/service:" + slot, Kind: declaration.AgentResource, AgentID: id})
@@ -77,9 +101,6 @@ func build(in Input, opts plan.EnvoyOptions) (plan.HTTPPlan, error) {
 		}
 	}
 	if in.MCPHost != "" {
-		if _, exists := services[in.MCPHost]; exists {
-			return plan.HTTPPlan{}, errors.New("conflicting MCP host")
-		}
 		services[in.MCPHost] = plan.ComposeService{}
 		ids.Workloads = append(ids.Workloads, declaration.WorkloadIdentity{Reference: "compose:" + in.Name + "/service:" + in.MCPHost, Kind: declaration.MCPResource, MCPServerID: in.MCPID})
 	}

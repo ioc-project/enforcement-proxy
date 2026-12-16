@@ -152,3 +152,32 @@ func TestSharedInputContract(t *testing.T) {
 		}
 	}
 }
+
+func TestRejectCredentialDirectoryAliases(t *testing.T) {
+	in, opts := sample(t)
+	in.Agents["Analyst"] = "third"
+	if _, err := build(in, opts); err == nil {
+		t.Fatal("case alias could overwrite another client certificate")
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Decode(raw, new(Input)) == nil {
+		t.Fatal("operator accepted ambiguous agent slots")
+	}
+}
+
+func TestReservedMCPHostRejectedAtDecode(t *testing.T) {
+	in, _ := sample(t)
+	for _, host := range []string{"gateway", "CLIENT-Analyst", "2001:db8::1", "bad%20host"} {
+		in.MCPHost = host
+		raw, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if Decode(raw, new(Input)) == nil {
+			t.Fatalf("accepted invalid MCP host %q", host)
+		}
+	}
+}
