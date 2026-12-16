@@ -11,6 +11,7 @@ hide:
 Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/SCOPE.
 
 [Get started →](guide/installation.md){ .md-button .md-button--primary }
+[Existing Python apps](guide/python-quickstart.md){ .md-button }
 [Explore the CLI](reference/cli.md){ .md-button }
 
 <div class="ioc-pills"><span>Python 3.10+</span><span>Envoy + OpenShell</span><span>Compose + Kubernetes</span></div>

@@ -21,7 +21,9 @@ def endpoint(raw, field):
     value = text(raw, field)
     ref = re.fullmatch(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}', value)
     if ref:
-        value = text(os.environ.get(ref[1]), ref[1])
+        if not os.environ.get(ref[1]):
+            raise SetupError(f'Set {ref[1]} for {field} before running the CLI')
+        value = text(os.environ[ref[1]], ref[1])
     if '$' in value or any(c.isspace() for c in value):
         raise SetupError(field + ' requires a literal endpoint or one complete environment reference')
     return value
@@ -87,19 +89,20 @@ def membership(source, project, register):
 
 def placement(source, runtime):
     kind = runtime['type']
+    images = {'image', 'wasm_image', 'sidecar_image'}
     if kind == 'python':
-        fields(runtime, {'type', 'port', 'command', 'image', 'internal_port'}, 'runtime')
+        fields(runtime, {'type', 'port', 'command', *images, 'internal_port'}, 'runtime')
         if 'workloads' not in source:
             return {}
         allowed = set()
         target = {'type': kind}
     elif kind == 'docker-compose':
-        fields(runtime, {'type', 'file', 'project', 'port', 'image', 'internal_port'}, 'runtime')
+        fields(runtime, {'type', 'file', 'project', 'port', *images, 'internal_port'}, 'runtime')
         target = {'type': kind, 'file': text(runtime.get('file'), 'runtime.file'),
                   'project': runtime.get('project', source['name'])}
         allowed = {'service'}
     else:
-        fields(runtime, {'type', 'context', 'namespace', 'port', 'image', 'internal_port'}, 'runtime')
+        fields(runtime, {'type', 'context', 'namespace', 'port', *images, 'internal_port'}, 'runtime')
         target = {'type': kind, 'context': text(runtime.get('context'), 'runtime.context'),
                   'namespace': text(runtime.get('namespace'), 'runtime.namespace')}
         if not dns_label(target['namespace']):
@@ -153,9 +156,14 @@ def python_inputs(source, runtime, proxy, register):
             raise SetupError('runtime.command requires an argv array')
         for arg in command:
             text(arg, 'command argument')
-    image = text(runtime.get('image', 'ioc-python-gateway:dev'), 'runtime.image')
-    if image.startswith('-') or any(c.isspace() for c in image):
-        raise SetupError('invalid runtime.image')
+    images = {}
+    for field, default in (('image', 'envoyproxy/envoy:contrib-v1.38.0'),
+                           ('sidecar_image', 'ioc-enforcement-sidecar:dev'),
+                           ('wasm_image', 'ioc-enforcement-traceparent:dev')):
+        image = text(runtime.get(field, default), 'runtime.' + field)
+        if image.startswith('-') or any(c.isspace() for c in image):
+            raise SetupError('invalid runtime.' + field)
+        images[field] = image
     name = source['name']
     manifest = {'name': name}
     ids, settings, keys = {}, {}, []
@@ -200,6 +208,9 @@ def python_inputs(source, runtime, proxy, register):
                     raise SetupError('expected HTTP(S) URL without credentials, query or fragment') from None
                 if url.hostname in ('localhost', '127.0.0.1', '::1', '0.0.0.0'):
                     raise SetupError('use host.docker.internal for a host destination reachable from Docker')
+                # Keep the MCP service key and the URL host identical across Python and Go.
+                if group == 'mcp_servers':
+                    raw = url._replace(netloc=url.netloc.lower()).geturl()
                 if group == 'providers':
                     setting = member['setting'] = text(item.get('setting'), 'provider setting')
                 else:
@@ -213,7 +224,7 @@ def python_inputs(source, runtime, proxy, register):
     for group in ('agents', 'mcp_servers', 'providers'):
         if group in manifest:
             manifest[group].sort(key=lambda m: m['key'])
-    options = {'port': port, 'command': command, 'image': image, 'agents': sorted(keys),
+    options = {'port': port, 'command': command, **images, 'agents': sorted(keys),
                'settings': settings, 'images': proxy.get('images', 'local')}
     if 'internal_port' in runtime:
         internal = runtime['internal_port']

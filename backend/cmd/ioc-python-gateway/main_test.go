@@ -4,11 +4,14 @@
 package main
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
@@ -61,6 +64,57 @@ func TestSeparateCredentialSlots(t *testing.T) {
 				t.Fatal("wrong source binding")
 			}
 		}
+	}
+}
+
+func TestProbeAllClientsOnStockEnvoy(t *testing.T) {
+	in, opts := sample(t)
+	opts.LocalMaterial = true
+	p, err := build(in, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = material.MaterializeHTTPPlan(p, opts); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(opts.OutputDirectory, "generations", p.Generation)
+	dir := t.TempDir()
+	if err = clients(dir, root, in, p); err != nil {
+		t.Fatal(err)
+	}
+	bootstrap, err := os.ReadFile(filepath.Join(root, "envoy", "envoy.yaml"))
+	if err != nil || !bytes.Contains(bootstrap, []byte("/tmp/envoy/server.crt")) || !bytes.Contains(bootstrap, []byte("/tmp/control/control.json")) {
+		t.Fatal("stock Envoy must use the ephemeral gateway paths", err)
+	}
+	server, err := tls.LoadX509KeyPair(filepath.Join(root, "envoy", "server.crt"), filepath.Join(root, "envoy", "server.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{server}, ClientAuth: tls.RequireAnyClientCert, MinVersion: tls.VersionTLS12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			c, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+			_ = c.(*tls.Conn).Handshake()
+			c.Close()
+		}
+	}()
+	in.Port = listener.Addr().(*net.TCPAddr).Port
+	if err = probeClients(in, dir); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(dir, "client-analyst", "client.key")); err != nil {
+		t.Fatal(err)
+	}
+	if err = probeClients(in, dir); err == nil {
+		t.Fatal("incomplete key set reported ready")
 	}
 }
 

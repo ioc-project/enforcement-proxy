@@ -81,6 +81,9 @@ def parser():
         'request': 'Read a management API path using configured authentication',
     }.items():
         sub = commands.add_parser(command, parents=[common], help=help_text)
+        if command == 'doctor':
+            sub.add_argument('--live', action='store_true',
+                             help='Check identities, listeners and TCP connectivity from installed Python gateways')
         if command == 'qualification':
             sub.add_argument('qualification_action', nargs='?', default='status', choices=('status', 'snapshot', 'record'))
             sub.add_argument('--scope-file', help='Explicit campaign scope, versions and additional input files')
@@ -199,6 +202,8 @@ def main(argv=None):
             print(data)
         else:
             print(json.dumps(data, indent=2, sort_keys=True))
+        if command == 'doctor' and options.get('live') and not data['ready']:
+            return 2
         return 2 if command == 'compatibility' and data['status'] == 'blocked' else 0
     except SetupError as error:
         if json_mode:

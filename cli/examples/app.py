@@ -65,6 +65,7 @@ async def main():
             with trace.get_tracer(__name__).start_as_current_span('example.run') as span:
                 if not span.get_span_context().is_valid:
                     raise RuntimeError('Configure application tracing before running this example')
+                print(f'Trace {span.get_span_context().trace_id:032x}', flush=True)
                 result = await graph.ainvoke({'question': 'How does a solar eclipse happen?'})
                 print(result['answer'])
 

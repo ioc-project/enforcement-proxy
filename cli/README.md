@@ -20,6 +20,8 @@ Compose files or existing Kubernetes workloads, registered identities or a
 registration manifest, endpoint credentials and the selected adapter's prerequisites.
 The CLI enrolls those workloads; their application deployment remains yours.
 
+For an existing Python application, start with the [Python quickstart](#quickstart-for-an-existing-python-application).
+
 ## Install and start
 
 Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/)
@@ -69,6 +71,133 @@ connectivity, cluster permissions, secrets and qualified adapter images must be
 available in your environment. Package installation and offline checks do not
 establish live compatibility or enforcement.
 
+## Quickstart for an existing Python application
+
+Use one onboarding file for Plain Python, LangChain and LangGraph. Start with
+the two-agent example below, or map the same keys to your instrumented
+functions. You can skip `init` for this path.
+
+### Prerequisites
+
+- A running Cognition Fabric (CF) with a configured CF node (CFN), a Cognition
+  Engine (CE) and a policy for your agents and model. Use a test account.
+- Your MAS ID, two agent IDs and the model's registered provider ID. For new
+  identities, see the registration option below.
+- A reachable OpenAI-compatible chat completions endpoint. The examples
+  make two billable requests per run if you use a paid model.
+- Python 3.10+, Docker with Linux containers and this checkout. Use the CLI
+  and sidecar installer from the same revision. No additional Python image
+  is required for the host application.
+
+### Install once
+
+From the repository root, activate your application environment and run
+
+```sh
+python3 -m pip install './cli[gateway]' opentelemetry-sdk
+make python-runtime-images
+```
+
+The build prepares the standard Envoy Contrib, sidecar and traceparent Wasm
+images locally. The sidecar installer carries the Go supervisor alongside
+the filter. For a prebuilt installation, use `runtime.image` for Envoy,
+`runtime.sidecar_image` and `runtime.wasm_image` for the two installers.
+Set `proxy.images` to `pull` only with accessible, compatible image references.
+Run `ioc-proxy-cli images -f ioc.yaml` to inspect the selected images.
+
+### Set environment variables
+
+| Variable | Required for | Value |
+| --- | --- | --- |
+| `IOC_CF_ENFORCEMENT_ADDRESS` | Gateway | CFN enforcement host and port, such as `cf.example.org:9003` |
+| `MODEL_URL` | Model example | Provider base URL ending in `/v1`, reachable from Envoy |
+| `MODEL_NAME`, `OPENAI_API_KEY` | Example application | Model name and a test credential supplied by your application environment |
+| `TOOLS_URL` | Only with the optional MCP entry | HTTP endpoint including the MCP path |
+| `IOC_CF_MANAGEMENT_URL`, `IOC_PROXY_CLI_TOKEN` | Registration | Management endpoint and token if required |
+
+Keep credentials out of YAML and URLs. Use `host.docker.internal` for services
+on the Docker Desktop host. CF transport uses TLS by default. For an isolated
+plaintext development CFN, add `proxy: {environment: {CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"}}`.
+
+### Create ioc.yaml and start
+
+Copy [python.yaml](examples/python.yaml) to your application directory as
+`ioc.yaml` and [plain_agents.py](examples/plain_agents.py) alongside it.
+Replace all four `REPLACE_...` values with the exact registered IDs. The
+example maps the logical keys `researcher` and `supervisor` to one process.
+Run from that directory with the same Python environment active.
+
+```sh
+ioc-proxy-cli up -f ioc.yaml
+```
+
+For **automatic registration**, replace the MAS block with `mas: {mode: register}`,
+remove the IDs from the agents and provider and add `fabric: {cfn_name: my-cfn}`.
+Set the management variables above. The default workspace must already be bound
+to that CFN. Confirm that the CE covers the new IDs before sending traffic.
+Keep the private `.ioc-proxy-cli` directory for repeat runs and removal.
+
+### Verify and run
+
+```sh
+ioc-proxy-cli doctor --live -f ioc.yaml
+ioc-proxy-cli run -f ioc.yaml
+```
+
+Expect `ready: true` and two distinct agent IDs. The example prints a trace ID
+and the answer. Find that trace in CF audit. Expect the researcher and then
+the supervisor to call the model, each with its own span and matching CFN
+and proxy records. Repeat with a test policy denying the researcher.
+Expect HTTP 403, a blocked record and no model request for that span.
+The supervisor should not run after that denial.
+
+| Application | Files and dependencies | Set `runtime.command` to |
+| --- | --- | --- |
+| Plain Python | [plain_agents.py](examples/plain_agents.py) | `[python3, plain_agents.py]` |
+| LangChain | Keep the plain file, add [langchain_agents.py](examples/langchain_agents.py) and install `langchain-core` | `[python3, langchain_agents.py]` |
+| LangGraph | Keep the plain file, add [langgraph_agents.py](examples/langgraph_agents.py) and install `langgraph` | `[python3, langgraph_agents.py]` |
+| All three together | [app.py](examples/app.py) and [radar-python.yaml](examples/radar-python.yaml) use a third agent and the instrumented SDK clients described in the MAS guide | `[opentelemetry-instrument, python3, app.py]` |
+
+Run `ioc-proxy-cli down -f ioc.yaml` before changing the command, updating
+the gateway or removing local client keys. Repeat `up` after editing.
+The same logical keys work with [Compose](examples/radar-compose.yaml)
+and [Kubernetes](examples/radar-kubernetes.yaml). Each workload owns its
+application launch and receives `IOC_PYTHON_CLIENTS` automatically.
+
+### What the application must do
+
+Keep your existing OpenTelemetry provider. The standalone example starts its
+own provider only to create local spans. Bind each trusted invocation with
+`@as_agent`, provide an activity span per request and route the supported
+clients through the gateway. Use `@internal_agent` and `runtime.internal_port`
+for selected local calls. The CLI manages identity mapping, gateway
+configuration, client certificates and lifecycle. The application owns its
+credentials, deployment, instrumentation and the choice of calls to mediate.
+
+This mode supports buffered JSON chat completions and HTTP MCP `tools/call`.
+Streaming, arbitrary SDK traffic and unwrapped local calls are outside its
+coverage. Code within the same process can use any of its client identities
+or contact a destination directly. Use separate trust domains for untrusted
+code.
+
+### Diagnose a problem
+
+- Before startup, `doctor -f ioc.yaml` checks prerequisites and maps each
+  workload to its configured keys. A null ID means registration is pending.
+  Use `plan -f ioc.yaml` to preview changes without contacting CF.
+- After startup, `doctor --live` runs the installed supervisor's diagnostics
+  in each owned gateway. The command needs Docker exec or Kubernetes Pod
+  list and exec permissions. It checks identity mappings, local TLS listeners
+  and TCP reachability to the CFN and declared destinations. A failed live
+  check exits 2. It sends no application payload or provider credential.
+- A successful TCP check cannot establish policy behavior, remote TLS trust
+  or audit delivery. `enforcement_verified` stays false. Use the allowed and
+  denied calls above to verify actual coverage.
+- If the gateway is unavailable, use `status` and `logs` for local Python,
+  or check the service or Pod logs for container workloads. If a Compose
+  service mounts the project root, keep the onboarding YAML outside that
+  mount and use a relative path to the application Compose file.
+
 ## Configure your MAS
 
 ### One onboarding file for Compose and Envoy
@@ -77,8 +206,7 @@ With this checkout installed, skip `init` for the version 2 path. Bring a
 running external CF/SCOPE, a configured CFN, instrumented services, Docker
 Compose, registry access and your application's own Compose file. Keep its
 deployment and application credentials under your control. Activation requires one service per
-agent or MCP server. Shared agents support planning and registration below. Kubernetes, OpenShell, managed dependencies and other
-advanced options continue to use `schema_version: 1`.
+agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. Native Kubernetes, OpenShell and managed dependencies use `schema_version: 1`.
 
 Copy [ioc.yaml](examples/ioc.yaml) beside your Compose file. Replace the example
 IDs with registered IDs and service names with exact Compose keys. Set
@@ -191,12 +319,12 @@ in the application process as one trust domain.
 
 **Prerequisites.** Use an instrumented Python application, external CF/SCOPE,
 Docker, and this revision of the CLI in the application's Python environment.
-For this development image, build once from the repository root using Go and
-Docker on the same architecture. The image combines the local supervisor with
-pinned Envoy, sidecar and Wasm images.
+Build the existing sidecar installer and prepare the Envoy and Wasm images
+once from the repository root. The CLI installs the supervisor and filters
+into a private directory and mounts them read-only into Envoy.
 
 ```sh
-make python-gateway-image
+make python-runtime-images
 python3 -m pip install ./cli
 ```
 
@@ -356,7 +484,8 @@ the handler. Use `asyncio.to_thread` for blocking calls in async code.
 Set `OPENAI_API_KEY` and `MODEL_NAME` in addition to the gateway variables.
 The example needs only the model provider, so you can omit `mcp_servers` and
 `TOOLS_URL`. Configure the application's tracer provider at startup. If you
-use the OpenTelemetry launcher, set `runtime.command` to
+use the OpenTelemetry launcher, install `opentelemetry-distro` and
+`opentelemetry-sdk`, then set `runtime.command` to
 `[opentelemetry-instrument, python3, app.py]` and configure your existing
 exporter. Run `up`, then `run`. The example makes three model requests, which
 may incur provider charges. Expect analyst, researcher and supervisor in that
@@ -382,7 +511,7 @@ denial and audit with local test doubles.
 Add `internal_port: 18445` under `runtime` in [radar-python.yaml](examples/radar-python.yaml).
 Choose a port distinct from the external listener. Keep the declared model
 or MCP destination. The same setting works in a Python workload on Compose
-or Kubernetes. Rebuild with `make python-gateway-image` and use the matching
+or Kubernetes. Rebuild with `make python-runtime-images` and use the matching
 CLI package in the application. Without this setting the listener stays off.
 
 Start with an active OpenTelemetry SDK span. Bind the caller and mark each
@@ -452,7 +581,7 @@ ioc-proxy-cli status -f radar-compose.yaml
 ioc-proxy-cli down -f radar-compose.yaml
 ```
 
-**Compose.** Build the gateway and application images first. Select a
+**Compose.** Prepare the three runtime images and the application images first. Select a
 dedicated project with no existing containers for the selected services.
 Use one replica per service on standard Compose networks. Start dependencies
 outside the selected services separately. The CLI generates a private
@@ -461,7 +590,9 @@ using their native commands. The original Compose file stays unchanged.
 Gateways publish no host ports. Each application gets a read-only bind mount
 with its own logical keys and `IOC_PYTHON_CLIENTS`. Run the application as the
 CLI user's numeric UID if needed to read the private client files. Exclude
-`.ioc-proxy-cli` from source control and container build contexts.
+`.ioc-proxy-cli` from source control and container build contexts. A bind
+mount exposing the private state directory is rejected, even when read-only.
+If a container disappears, use `down` before recreating this installation.
 
 `down` removes the selected application and gateway containers after checking
 engine, project, labels and recorded container IDs. It leaves networks,
@@ -471,14 +602,16 @@ installations after a failed start.
 
 **Kubernetes.** Select an existing Deployment,
 one application container and its non-root UID per workload. Use a cluster
-with native restartable init containers. Make the gateway image available
-on each node, or supply `runtime.image` with `proxy.images: pull`. Install
+with native restartable init containers. Make Envoy and both installer images
+available on each node or configure all three image references with
+`proxy.images: pull`. Install
 `kubectl` and build the matching operator binary on the CLI host with
 `(cd backend && go install ./cmd/ioc-operator)`. Put the Go binary directory
 on PATH. Check the configured context and namespace before deployment.
 
 `plan` stays offline. `up` reads each Deployment using the explicit context.
-The local operator renders a strategic merge patch for a gateway sidecar
+The local operator renders a strategic merge patch for two short-lived
+installers and a restartable Envoy sidecar
 with an in-memory credential volume mounted read-only into the selected
 application container. The CLI submits the patch with UID and resource
 version preconditions. This triggers a rollout. `status` checks the template
@@ -1232,7 +1365,7 @@ running any deployment or management steps. Changing `DOCKER_CONTEXT`,
 `DOCKER_HOST` or the current context to another daemon is rejected, even when
 project and service names match. Context aliases for the same daemon are allowed.
 An unavailable daemon or missing ID also fails closed. `plan`, lifecycle dry runs
-and `doctor` remain offline and do not verify the live daemon identity.
+and default `doctor` remain offline. Only explicit `doctor --live` probes the installed Python gateways.
 
 Legacy receipts without `docker_engine_id` fail closed and are never automatically
 upgraded from the currently selected daemon. Keep the original receipt and state;
@@ -1363,7 +1496,7 @@ result = setup.up()
 For commands that return normally, `--json` emits one stdout object:
 `{"ok": true, "data": ...}` or
 `{"ok": false, "error": {"code": "...", "message": "..."}}`. Failures return a
-nonzero status; diagnostic readiness is reported separately as described above.
+nonzero status. The offline doctor reports readiness in the response. A failed Python `doctor --live` check exits 2 with the report.
 `--help` and `--version` produce plain text even with `--json`; Ctrl+C returns 130
 without an envelope. Native command errors omit captured output and credentials.
 Port forwarding runs in the foreground; its completion envelope is emitted when

@@ -24,7 +24,7 @@ func fixture() Request {
 		{Name: "metrics", Image: "metrics:1"},
 	}
 	return Request{Deployment: d, Reference: "kubernetes:sample/Deployment:radar", Container: "app", UID: "original",
-		RunAs: 1001, Owner: "0123456789abcdef0123456789abcdef", Image: "test:1", Pull: "Never",
+		RunAs: 1001, Owner: "0123456789abcdef0123456789abcdef", Image: "test:1", SidecarImage: "sidecar:1", WasmImage: "wasm:1", Pull: "Never",
 		Input:       json.RawMessage(`{"MAS":"mas","Port":18444,"Agents":{"one":"a","two":"b"}}`),
 		Environment: map[string]string{"CF_ENFORCEMENT_ADDRESS": "test:9003", "ENFORCEMENT_FAILURE_POSTURE": "fail_closed"}}
 }
@@ -51,8 +51,9 @@ func apply(t *testing.T, r Request) Request {
 func TestSharedDeployment(t *testing.T) {
 	r := apply(t, fixture())
 	spec := &r.Deployment.Spec.Template.Spec
-	if len(spec.InitContainers) != 1 || *spec.InitContainers[0].RestartPolicy != v1.ContainerRestartPolicyAlways || spec.InitContainers[0].StartupProbe == nil ||
-		len(spec.Volumes) != 1 || !spec.Containers[0].VolumeMounts[0].ReadOnly || len(spec.Containers[1].VolumeMounts) != 0 {
+	if len(spec.InitContainers) != 3 || spec.InitContainers[0].Image != "sidecar:1" || spec.InitContainers[1].Image != "wasm:1" ||
+		spec.InitContainers[2].Command[0] != supervisor || *spec.InitContainers[2].RestartPolicy != v1.ContainerRestartPolicyAlways || spec.InitContainers[2].StartupProbe == nil ||
+		len(spec.Volumes) != 3 || !spec.Containers[0].VolumeMounts[0].ReadOnly || len(spec.Containers[1].VolumeMounts) != 0 {
 		t.Fatal("incorrect projection")
 	}
 	if patch, err := r.patch(); err != nil || len(patch) != 0 {

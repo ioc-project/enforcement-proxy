@@ -285,8 +285,11 @@ portal:
 portal-serve:
 	cd portal && "$(PORTAL_PYTHON)" -m zensical serve --dev-addr "$(PORTAL_ADDR)"
 
-.PHONY: python-gateway-image
-python-gateway-image:
-	@set -eu; out=$$(mktemp -d); trap 'rm -f "$$out/ioc-python-gateway"; rmdir "$$out"' EXIT; \
-	(cd backend && CGO_ENABLED=0 GOOS=linux go build -trimpath -o "$$out/ioc-python-gateway" ./cmd/ioc-python-gateway); \
-	docker build -f deployments/docker/Dockerfile.python-gateway -t ioc-python-gateway:dev "$$out"
+ENVOY_CONTRIB ?= envoyproxy/envoy:contrib-v1.38.0
+TRACEPARENT_WASM_IMAGE ?= ioc-enforcement-traceparent:dev
+.PHONY: python-runtime-images
+python-runtime-images: sidecar-build
+	docker pull envoyproxy/envoy:contrib-v1.38.0@sha256:d10a4a7fe1887aa73ccf4e03e23c62fb59c5c4b8d040fe2287cb055469435b7c
+	docker tag envoyproxy/envoy@sha256:d10a4a7fe1887aa73ccf4e03e23c62fb59c5c4b8d040fe2287cb055469435b7c $(ENVOY_CONTRIB)
+	docker pull ghcr.io/ioc-project/ioc-wasm@sha256:549e6aea8b81ca2f07ff3bb81efd0c5cd795a4b2670b84de254437205fdde9bf
+	docker tag ghcr.io/ioc-project/ioc-wasm@sha256:549e6aea8b81ca2f07ff3bb81efd0c5cd795a4b2670b84de254437205fdde9bf $(TRACEPARENT_WASM_IMAGE)

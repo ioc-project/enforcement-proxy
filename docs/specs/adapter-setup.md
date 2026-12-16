@@ -328,7 +328,9 @@ and matching route. The application selects the active key per request.
 
 Compose uses a generated override and private exchange directory per service.
 Kubernetes uses the operator's explicit offline patch mode and a native
-restartable sidecar per Pod. Apply and removal use the Deployment UID and
+restartable sidecar per Pod. Two init containers copy the Go filter, supervisor
+and Wasm artifact from the standard installers. Only the stock Envoy container
+mounts those two volumes. The private client volume is separate. Apply and removal use the Deployment UID and
 resource version. Removal checks the projected fields for drift. The native
 controllers retain the single-caller restriction. Offline patch tests cover drift
 and ownership conflicts. The [live Minikube qualification](../../scripts/integration/python_cf_live/README.md#live-kubernetes-qualification)
@@ -338,7 +340,7 @@ membership, allowed and blocked calls, audit readback and removal.
 ### Local Python gateway (cooperative)
 
 The [local Python CLI path](../../cli/README.md#local-python-with-a-docker-gateway)
-uses a separate installation and a dedicated gateway container. The host
+uses a separate installation and a dedicated Envoy Contrib container. The existing sidecar installer supplies the supervisor and Go filter, and the Wasm installer supplies the trace extension. The host
 process declares a single `python:<installation>/process:app` owner and stable
 logical keys. Each key is projected into its own HTTP planner source slot,
 client certificate, URI SAN and outbound routes. These slots do not assert

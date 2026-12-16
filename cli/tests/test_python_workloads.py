@@ -29,6 +29,7 @@ class PythonWorkloads(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         self.source = document(Path(__file__).parents[1] / 'examples/radar-python.yaml')
+        (self.root / 'compose.yaml').write_text('services: {app: {image: example}}')
         self.compose = {'type': 'docker-compose', 'file': 'compose.yaml', 'project': 'demo'}
         self.kube = {'type': 'kubernetes', 'context': 'offline', 'namespace': 'sample'}
         self.dep = {'name': 'radar', 'deployment': 'radar', 'container': 'app', 'uid': 1001}
@@ -141,5 +142,5 @@ class PythonWorkloads(unittest.TestCase):
                 setup.down()
             dep['metadata']['uid'] = 'id'
             setup.down()
-            self.assertEqual(patches[1]['initContainers'][0]['$patch'], 'delete')
+            self.assertEqual([c['$patch'] for c in patches[1]['initContainers']], ['delete'] * 3)
             self.assertEqual(setup.status()['phase'], 'Stopped')

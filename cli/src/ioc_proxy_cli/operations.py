@@ -21,7 +21,7 @@ from .resources import CHART, LAUNCHER, PLATFORM_CHART, PROXY, materialize_platf
 from .state import save, write_private
 
 
-def execute(argv, *, environment=None, input=None, timeout=240, cwd=None):
+def execute(argv, *, environment=None, input=None, timeout=240, cwd=None, include_stderr=False):
     try:
         result = subprocess.run(list(map(str, argv)), env=environment, input=input, text=True,
                                 capture_output=True, timeout=timeout, cwd=cwd)
@@ -53,7 +53,7 @@ def execute(argv, *, environment=None, input=None, timeout=240, cwd=None):
             if marker in diagnostic:
                 raise SetupError(message, code)
         raise SetupError('native command failed: ' + Path(argv[0]).name + ' (exit ' + str(result.returncode) + ')', 'native_command')
-    return result.stdout
+    return result.stdout + (result.stderr or '') if include_stderr else result.stdout
 
 
 def literal_env(path):

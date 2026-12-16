@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 
 GROUPS = {
     'installation': ('Install and start',),
+    'python-quickstart': ('Quickstart for an existing Python application',),
     'mas-setup': ('Configure your MAS', 'Declarative selection files', 'Check application compatibility', 'Track live qualification separately'),
     'configuration': ('Installation choices',),
     'identities': ('Existing MAS', 'Register a MAS'),

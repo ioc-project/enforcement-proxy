@@ -132,38 +132,59 @@ func readInput(in *input) error {
 	return decoder.Decode(in)
 }
 
-func ready() error {
-	var in input
-	if err := readInput(&in); err != nil {
-		return err
+func probeClients(in input, dir string) error {
+	if len(in.Agents) == 0 {
+		return errors.New("no clients")
 	}
 	if in.GatewayHost == "" {
 		in.GatewayHost = "127.0.0.1"
 	}
 	for key := range in.Agents {
-		if !keyPattern.MatchString(key) {
-			return errors.New("invalid key")
-		}
-		dir := "/exchange/client-" + key
-		cert, err := tls.LoadX509KeyPair(dir+"/client.crt", dir+"/client.key")
-		if err != nil {
+		if err := probeClient(in, dir, key); err != nil {
 			return err
 		}
-		ca, err := os.ReadFile(dir + "/ca.crt")
-		if err != nil {
-			return err
-		}
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(ca) {
-			return errors.New("invalid CA")
-		}
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", fmt.Sprintf("127.0.0.1:%d", in.Port), &tls.Config{RootCAs: pool, Certificates: []tls.Certificate{cert}, ServerName: in.GatewayHost, MinVersion: tls.VersionTLS12})
-		if err != nil {
-			return err
-		}
-		return conn.Close()
 	}
-	return errors.New("no clients")
+	return nil
+}
+
+func ready() error {
+	var in input
+	if err := readInput(&in); err != nil {
+		return err
+	}
+	return probeClients(in, "/exchange")
+}
+
+func probeClient(in input, exchange, key string) error {
+	if !keyPattern.MatchString(key) {
+		return errors.New("invalid key")
+	}
+	dir := filepath.Join(exchange, "client-"+key)
+	cert, err := tls.LoadX509KeyPair(dir+"/client.crt", dir+"/client.key")
+	if err != nil {
+		return err
+	}
+	ca, err := os.ReadFile(dir + "/ca.crt")
+	if err != nil {
+		return err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(ca) {
+		return errors.New("invalid CA")
+	}
+	for _, port := range []int{in.Port, in.InternalPort} {
+		if port == 0 {
+			continue
+		}
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", fmt.Sprintf("127.0.0.1:%d", port), &tls.Config{RootCAs: pool, Certificates: []tls.Certificate{cert}, ServerName: in.GatewayHost, MinVersion: tls.VersionTLS12})
+		if err != nil {
+			return err
+		}
+		if err := conn.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func run(ctx context.Context) error {
@@ -182,7 +203,7 @@ func run(ctx context.Context) error {
 	if _, err = rand.Read(epoch); err != nil {
 		return err
 	}
-	opts := plan.EnvoyOptions{Installation: in.Name, GatewayHost: in.GatewayHost, ListenerPort: in.Port, GatewayService: "gateway", OutputDirectory: "/tmp/material", Epoch: hex.EncodeToString(epoch)}
+	opts := plan.EnvoyOptions{LocalMaterial: true, Installation: in.Name, GatewayHost: in.GatewayHost, ListenerPort: in.Port, GatewayService: "gateway", OutputDirectory: "/tmp/material", Epoch: hex.EncodeToString(epoch)}
 	for _, raw := range in.Settings {
 		u, err := url.Parse(raw)
 		if err != nil {
@@ -227,7 +248,7 @@ func run(ctx context.Context) error {
 	if err = renew(); err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, "/usr/local/bin/envoy", "-c", "/etc/envoy/envoy.yaml", "--concurrency", "2", "--disable-hot-restart", "--log-level", "warning")
+	cmd := exec.CommandContext(ctx, "/usr/local/bin/envoy", "-c", "/tmp/envoy/envoy.yaml", "--concurrency", "2", "--disable-hot-restart", "--log-level", "warning")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	failed := make(chan error, 1)
 	if in.InternalPort != 0 {
@@ -263,6 +284,12 @@ func run(ctx context.Context) error {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--diagnose" {
+		if err := diagnose(os.Stdout); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--ready" {
 		if err := ready(); err != nil {
 			os.Exit(1)

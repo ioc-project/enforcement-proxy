@@ -164,7 +164,7 @@ class Setup:
              'note': 'Override application inputs were inspected; installation evidence was not compared.'})
         return report
 
-    def doctor(self):
+    def doctor(self, *, live=False):
         checks = []
         try:
             verify()
@@ -187,12 +187,19 @@ class Setup:
         except SetupError as error:
             checks.append({'name': 'installation_inputs', 'ok': False, 'message': str(error)})
         token_env = self.config.data['platform'].get('token_env', 'IOC_PROXY_CLI_TOKEN')
-        return {'ready': all(c['ok'] for c in checks), 'checks': checks,
+        report = {'ready': all(c['ok'] for c in checks), 'checks': checks,
                 'next': 'Verify the gateway image and run up.' if self.config.data['infra'] == 'python' else
                         SHARED_BLOCK if self.config.shared_agents else
                         'Run compatibility to inspect native application connections, then plan and up.',
                 'mode': 'offline', 'auth': {'source': 'env' if os.environ.get(token_env) else 'not-configured'},
                 'note': 'Local checks only; live endpoint, image, ABI, trust and enforcement qualification are separate.'}
+
+        if self.config.data['infra'] == 'python':
+            from .diagnostics import inspect
+            return inspect(self, report, live)
+        if live:
+            raise SetupError('doctor --live requires a Python gateway installation', 'arguments')
+        return report
 
     def _wait_platform(self):
         platform = self.config.data['platform']
@@ -368,6 +375,8 @@ class Setup:
         return {'operation': operation, 'completed': True}
 
     def run(self, action, *, dry_run=False, **options):
+        if action == 'doctor' and options.get('live'):
+            return self.doctor(live=True)
         if self.config.data['infra'] == 'python':
             from .local import lifecycle
             return lifecycle(self, action, dry_run=dry_run, **options)

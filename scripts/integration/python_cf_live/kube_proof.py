@@ -69,6 +69,9 @@ def exercise(profile, namespace, image, data, run, verify):
         assert app.up()['changed'] == targets
         installed = snapshot()
         assert app.status()['phase'] == 'Running'
+        report = app.doctor(live=True)
+        assert report['ready'] and not report['enforcement_verified'], report['checks']
+        print('PASS live diagnostics on both Deployments', flush=True)
         repeat = app.up()
         assert repeat['phase'] == 'Running' and repeat['changed'] == []
         assert snapshot() == installed
@@ -81,7 +84,8 @@ def exercise(profile, namespace, image, data, run, verify):
             target = 'pod/' + pod['metadata']['name']
             status = pod['status']
             containers = status['containerStatuses'] + status['initContainerStatuses']
-            assert {c['name'] for c in containers} == {'app', 'ioc-python-gateway'}
+            assert {c['name'] for c in containers} == {
+                'app', 'ioc-python-plugins', 'ioc-python-wasm', 'ioc-python-gateway'}
             assert all(c['ready'] and c['restartCount'] == 0 for c in containers)
             print('Ready', target, 'without restarts', flush=True)
             clients = json.loads(run(*cmd, 'exec', target, '-c', 'app', '--', 'cat',

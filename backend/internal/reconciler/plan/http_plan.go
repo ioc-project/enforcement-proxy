@@ -24,6 +24,8 @@ import (
 )
 
 type EnvoyOptions struct {
+	// LocalMaterial keeps private files in the supervisor's ephemeral filesystem.
+	LocalMaterial bool
 	// HostGateway is an optional Docker host alias resolved inside the local gateway.
 	HostGateway     string
 	ReplicaSources  map[string]string
@@ -386,7 +388,14 @@ var envoyBootstrap []byte
 
 func renderEnvoy(plan HTTPPlan, opts EnvoyOptions) []byte {
 	var bootstrap map[string]any
-	if err := json.Unmarshal(envoyBootstrap, &bootstrap); err != nil {
+	template := envoyBootstrap
+	specPath, activationPath := "/etc/envoy/sidecar-spec.yaml", "/etc/ioc/control/control.json"
+	if opts.LocalMaterial {
+		// Change the fixed template before inserting any user-controlled values.
+		template = []byte(strings.ReplaceAll(string(template), "/etc/envoy/", "/tmp/envoy/"))
+		specPath, activationPath = "/tmp/envoy/sidecar-spec.yaml", "/tmp/control/control.json"
+	}
+	if err := json.Unmarshal(template, &bootstrap); err != nil {
 		panic("invalid embedded Envoy bootstrap")
 	}
 	resources := bootstrap["static_resources"].(map[string]any)
@@ -428,7 +437,7 @@ func renderEnvoy(plan HTTPPlan, opts EnvoyOptions) []byte {
 	}
 	resources["clusters"] = ordered
 	specDigest := sha256.Sum256(plan.SidecarConfig)
-	plugin, _ := json.Marshal(map[string]any{"spec_path": "/etc/envoy/sidecar-spec.yaml", "spec_sha256": hex.EncodeToString(specDigest[:]), "direction": "outbound", "activation_file": "/etc/ioc/control/control.json", "activation_epoch": opts.Epoch, "activation_generation": plan.Generation})
+	plugin, _ := json.Marshal(map[string]any{"spec_path": specPath, "spec_sha256": hex.EncodeToString(specDigest[:]), "direction": "outbound", "activation_file": activationPath, "activation_epoch": opts.Epoch, "activation_generation": plan.Generation})
 	for _, filter := range hcm["http_filters"].([]any) {
 		entry := filter.(map[string]any)
 		if entry["name"] == "envoy.filters.http.golang" {

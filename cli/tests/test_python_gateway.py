@@ -79,7 +79,7 @@ class PythonGatewayTest(unittest.TestCase):
             self.assertEqual(setup.up(), result)
             run.assert_not_called()
             self.assertEqual(sum(cmd[0] == 'create' for cmd in commands), 1)
-            self.assertIn('127.0.0.1:18444:18444', commands[0])
+            self.assertIn('127.0.0.1:18444:18444', next(cmd for cmd in commands if cmd[0] == 'create'))
             self.assertNotIn('secret', repr(commands))
             run.return_value.returncode = 7
             self.assertEqual(setup.run('run'), 7)

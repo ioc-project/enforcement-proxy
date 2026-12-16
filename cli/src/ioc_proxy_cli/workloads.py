@@ -5,6 +5,7 @@
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import shutil
@@ -12,15 +13,28 @@ import shutil
 from . import operations
 from .config import document
 from .errors import SetupError
-from .local import LABEL, docker, gateway_environment, gateway_input, preview
-from .management import register
+from .local import LABEL, SUPERVISOR, docker, gateway_environment, gateway_input, install_assets, preview
+from .management import _identity, register
 from .state import locked, save
 
 MOUNT = '/run/ioc-python'
 CLIENTS = 'IOC_PYTHON_CLIENTS'
 
 
+def validate_mounts(config, services):
+    # A second bind of the project root would expose every sibling gateway's keys.
+    private = config.state.parent.resolve()
+    for service in services.values():
+        for mount in service.get('volumes', []):
+            if mount.get('type') == 'bind':
+                source = Path(mount['source']).resolve()
+                if private.is_relative_to(source) or source.is_relative_to(private):
+                    raise SetupError('Compose bind mount exposes .ioc-proxy-cli. Mount only application '
+                                     'files or place the onboarding YAML outside the mounted tree.')
+
+
 def compose_override(config, identity, owner, directory, services):
+    validate_mounts(config, services)
     proxy = config.data['proxy']
     result = {}
     for key, row in proxy['target']['workloads'].items():
@@ -33,6 +47,9 @@ def compose_override(config, identity, owner, directory, services):
                 or any(m.get('target') == MOUNT for m in base.get('volumes', []))
                 or base.get('deploy', {}).get('replicas', 1) != 1 or base.get('scale', 1) != 1):
             raise SetupError('conflicting Python integration or unsupported service replicas')
+        if directory is None:
+            result[name] = result[gateway] = None
+            continue
         networks = list(base.get('networks') or {'default': {}})
         inputs = gateway_input(config, identity, row)
         inputs['GatewayHost'] = gateway
@@ -45,8 +62,11 @@ def compose_override(config, identity, owner, directory, services):
             'user': f'{os.getuid()}:{os.getgid()}', 'networks': networks, 'labels': {LABEL: owner},
             'read_only': True, 'tmpfs': ['/tmp:rw,mode=1777'], 'cap_drop': ['ALL'],
             'security_opt': ['no-new-privileges:true'], 'extra_hosts': ['host.docker.internal:host-gateway'],
-            'environment': gateway_environment(config), 'volumes': [dict(bind, target='/exchange')],
-            'healthcheck': {'test': ['CMD', '/usr/local/bin/ioc-python-gateway', '--ready'],
+            'environment': gateway_environment(config), 'entrypoint': [SUPERVISOR],
+            'volumes': [dict(bind, target='/exchange'),
+                        dict(bind, source=str(directory / 'assets').replace('$', '$$'),
+                             target='/etc/sidecar', read_only=True)],
+            'healthcheck': {'test': ['CMD', SUPERVISOR, '--ready'],
                             'interval': '2s', 'timeout': '2s', 'retries': 15}}
         result[name] = {'environment': {CLIENTS: MOUNT + '/clients.json'}, 'labels': {LABEL: owner},
                         'volumes': [dict(bind, target=MOUNT, read_only=True)],
@@ -71,13 +91,13 @@ def containers(config, target, receipt):
                 or receipt.get('ids', {}).get(service, ids) != ids):
             raise SetupError('existing or replaced Compose container, refusing adoption')
         state = info['State']
-        ready = state['Running'] and (not service.startswith('ioc-gw-')
-                                      or state.get('Health', {}).get('Status') == 'healthy')
+        healthy = state.get('Health', {}).get('Status') == 'healthy'
+        ready = state['Running'] and (healthy if 'Health' in state or service.startswith('ioc-gw-') else True)
         result[service] = (ids, ready)
     return result
 
 
-def compose(config, action, receipt, path, identity):
+def compose(config, action, receipt, path, identity, services):
     target = config.data['proxy']['target']
     owner = receipt['owner']
     directory = config.state / ('compose-' + owner)
@@ -88,12 +108,12 @@ def compose(config, action, receipt, path, identity):
     base = ['compose', '-p', target['project'], '-f', str(config.resolve(target['file']))]
     args = base + ['-f', str(override)]
     if action == 'up' and 'services' not in receipt:
-        services = json.loads(docker(config, *base, 'config', '--format', 'json'))['services']
         directory.mkdir(mode=0o700)
         try:
             spec = compose_override(config, identity, owner, directory, services)
             receipt['services'] = sorted(spec['services'])
             containers(config, target, receipt)
+            install_assets(config, directory / 'assets')
             save(override, spec)
             receipt['override_hash'] = hashlib.sha256(override.read_bytes()).hexdigest()
             docker(config, *args, 'config', '--quiet')
@@ -113,6 +133,8 @@ def compose(config, action, receipt, path, identity):
         path.unlink()
         return {'phase': 'Stopped'}
     if action == 'up':
+        if set(receipt.get('ids', {})) - current.keys():
+            raise SetupError('owned Compose container missing. Run down before recreating the installation')
         if hashlib.sha256(override.read_bytes()).hexdigest() != receipt['override_hash']:
             raise SetupError('generated Compose override changed')
         for group in (gateways, apps):
@@ -143,6 +165,7 @@ def kubernetes(config, action, receipt, path, identity):
         uid = receipt.setdefault('uids', {}).setdefault(key, dep['metadata']['uid'])
         request = {'Deployment': dep, 'Reference': row['ref'], 'Container': row['container'],
                    'UID': uid, 'RunAs': row['uid'], 'Owner': receipt['owner'], 'Image': proxy['image'],
+                   'SidecarImage': proxy['sidecar_image'], 'WasmImage': proxy['wasm_image'],
                    'Pull': 'Never' if proxy['images'] == 'local' else 'Always',
                    'Environment': gateway_environment(config), 'Input': gateway_input(config, identity, row),
                    'Remove': action == 'down'}
@@ -180,7 +203,7 @@ def lifecycle(setup, action, **options):
     if action == 'status' and not path.exists():
         return {'phase': 'Stopped'}
     with locked(config.state / 'lifecycle'):
-        setup._ownership(action, record=action in ('up', 'register'))
+        setup._ownership(action, record=action == 'register')
         if action == 'register':
             return register(config, recover_id=options.get('recover_mas_id'))
         if not path.exists() and action != 'up':
@@ -188,12 +211,32 @@ def lifecycle(setup, action, **options):
         receipt = document(path) if path.exists() else {'owner': secrets.token_hex(16)}
         if not re.fullmatch('[a-f0-9]{32}', receipt.get('owner', '')):
             raise SetupError('invalid workload receipt')
-        if action == 'up' and config.data['mas']['mode'] == 'register' and not path.exists():
-            register(config)
+        services = None
+        if action == 'up':
+            # Validate placement before persisting ownership or creating remote identities.
+            if target['type'] == 'docker-compose':
+                services = json.loads(docker(config, 'compose', '-p', target['project'], '-f',
+                                             str(config.resolve(target['file'])), 'config', '--format', 'json'))['services']
+                names = compose_override(config, None, receipt['owner'], None, services)
+                if not path.exists():
+                    containers(config, target, dict(receipt, services=sorted(names)))
+            elif not path.exists():
+                if config.data['mas']['mode'] == 'register':
+                    manifest = config.inline_members
+                    ids = {m['key']: secrets.token_hex(16) for group in ('agents', 'providers', 'mcp_servers')
+                           for m in manifest.get(group, [])}
+                    provisional = _identity(manifest, ids, 'pending')
+                else:
+                    provisional = setup.identity()
+                kubernetes(config, 'status', receipt, path, provisional)
+            setup._ownership(action)
+            if config.data['mas']['mode'] == 'register' and not path.exists():
+                register(config, recover_id=options.get('recover_mas_id'))
         identity = setup.identity()
         fingerprint = hashlib.sha256(json.dumps([config.data, identity, config.inline_environment],
                                                 sort_keys=True).encode()).hexdigest()
         if receipt.setdefault('fingerprint', fingerprint) != fingerprint:
             raise SetupError('restore the installed workload inputs before running down')
-        deploy = compose if target['type'] == 'docker-compose' else kubernetes
-        return deploy(config, action, receipt, path, identity)
+        if target['type'] == 'docker-compose':
+            return compose(config, action, receipt, path, identity, services)
+        return kubernetes(config, action, receipt, path, identity)

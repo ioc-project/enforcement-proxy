@@ -139,10 +139,13 @@ def prepare(dc, upstream, port, internal_port):
     data['runtime'].update(port=port, internal_port=internal_port)
     return data, members, audit
 
-def verify(audit, mas_id, members, server, output, mode="host", source_traces=None):
-    traces = set(re.findall(r'TRACE ([a-f0-9]{32})', output))
+def verify(audit, mas_id, members, server, output, mode="host", source_traces=None, model_calls=None):
+    traces = set(re.findall(r'(?:TRACE|Trace) ([a-f0-9]{32})', output))
     assert traces, 'missing application trace'
-    if mode == 'radar':
+    if model_calls:
+        assert len(traces) == 1
+        expected = Counter((name, 'model') for name in model_calls)
+    elif mode == 'radar':
         expected = Counter({(name, 'model'): 3 for name in ('one', 'two', 'three')})
     elif mode == 'blocked':
         expected = Counter([('denied', 'model')])
@@ -187,6 +190,9 @@ def verify(audit, mas_id, members, server, output, mode="host", source_traces=No
             upstream.append(('/mcp' if pair[1] == 'tools' else '/v1/chat/completions', sid))
     assert edges == expected, edges
     assert Counter(upstream) == Counter(server.calls), server.calls
+    if model_calls:
+        actual = {sid: ids[records['CFN']['source_agent_id']] for (_, sid), records in by_span.items()}
+        assert [actual[sid] for _, sid in server.calls] == [k for k in model_calls if k != 'denied']
     server.calls.clear()
     if mode in ('radar', 'blocked'):
         spans = json.loads(output.split('SPANS ')[1].splitlines()[0])
@@ -194,7 +200,7 @@ def verify(audit, mas_id, members, server, output, mode="host", source_traces=No
     print('PASS', sorted(traces), count, 'decisions and matching proxy records', dict(edges), flush=True)
 
 
-def qualify(python, mad, image, framework_python, profile=None):
+def qualify(python, mad, image, framework_python, profile=None, examples=False):
     project = 'iocproof' + secrets.token_hex(6)
     dc = ['docker', 'compose', '-p', project, '-f', 'compose.json']
     platform()
@@ -210,6 +216,12 @@ def qualify(python, mad, image, framework_python, profile=None):
             first.bind(('127.0.0.1', 0))
             second.bind(('127.0.0.1', 0))
             data, members, audit = prepare(dc, server.server_port, first.getsockname()[1], second.getsockname()[1])
+        if examples:
+            from example_proof import exercise
+            exercise(SRC.parent / 'examples', data, members,
+                     lambda output, calls: verify(audit, data['mas']['id'], members, server,
+                                                  output, model_calls=calls))
+            return
         if profile:
             from kube_proof import exercise
             exercise(profile, project, image, data, run,
@@ -221,6 +233,8 @@ def qualify(python, mad, image, framework_python, profile=None):
         manifest = local.up()['IOC_PYTHON_CLIENTS']
         stack.callback(local.down)
         assert manifest == local.up()['IOC_PYTHON_CLIENTS']
+        report = local.doctor(live=True)
+        assert report['ready'], report['checks']
         env = dict(os.environ, IOC_PYTHON_CLIENTS=manifest, PYTHONPATH=str(SRC), OBSERVE_METRICS_ENABLED='false')
         mas = data['mas']['id']
         print('Host Python', flush=True)
@@ -253,6 +267,8 @@ def qualify(python, mad, image, framework_python, profile=None):
         try:
             assert app.up()['phase'] == 'Running'
             assert app.up()['phase'] == 'Running'
+            report = app.doctor(live=True)
+            assert report['ready'], report['checks']
             output = run('docker', 'compose', '-p', app_project, '-f', 'app.yaml', 'logs', '--no-log-prefix')
             verify(audit, mas, members, server, output)
         finally:
@@ -264,10 +280,15 @@ def qualify(python, mad, image, framework_python, profile=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mad', type=Path, help='ce-radar/mad_attack_env checkout with its observability venv')
-    parser.add_argument('--image', required=True, help='local Python 3 image with opentelemetry-sdk')
+    parser.add_argument('--examples', action='store_true', help='only test quickstarts via the installed CLI')
+    parser.add_argument('--image', help='local Python 3 image with opentelemetry-sdk')
     parser.add_argument('--framework-python', type=Path, help='Python with LangGraph, langchain-openai and OTel SDK')
     parser.add_argument('--minikube-profile', help='run only the live Kubernetes proof on this disposable cluster')
     args = parser.parse_args()
+    if args.examples and (args.minikube_profile or args.mad or args.framework_python or args.image):
+        parser.error('run --examples separately')
+    if not args.examples and not args.image:
+        parser.error('--image is required for the container scenarios')
     if args.minikube_profile and (args.mad or args.framework_python):
         parser.error('Minikube runs separately from the host and Compose scenarios')
     framework_python = args.framework_python.absolute() if args.framework_python else None
@@ -280,4 +301,4 @@ if __name__ == '__main__':
             os.environ.pop(key)
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
-        qualify(python, mad, args.image, framework_python, args.minikube_profile)
+        qualify(python, mad, args.image, framework_python, args.minikube_profile, args.examples)

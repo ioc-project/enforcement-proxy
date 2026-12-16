@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+name: my-agents
+runtime:
+  type: python
+  command: [python3, plain_agents.py]
+mas: {mode: existing, id: REPLACE_MAS_ID}
+agents:
+  - {key: researcher, id: REPLACE_RESEARCHER_ID}
+  - {key: supervisor, id: REPLACE_SUPERVISOR_ID}
+providers:
+  - key: model
+    setting: OPENAI_BASE_URL
+    id: REPLACE_MODEL_ID
+    url: "${MODEL_URL}"

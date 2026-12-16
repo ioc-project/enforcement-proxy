@@ -22,6 +22,24 @@ from .state import locked, save
 LABEL = 'io.ioc.python.owner'
 
 
+SUPERVISOR = '/etc/sidecar/plugins/ioc-python-gateway'
+
+
+def install_assets(config, folder):
+    """Run the existing installers once. Only the gateway mounts their output."""
+    proxy = config.data['proxy']
+    for subdir, image, files in (
+        ('plugins', proxy['sidecar_image'], ['/ioc_sidecar_core.so', '/ioc-python-gateway']),
+        ('wasm', proxy['wasm_image'], ['/ioc_traceparent.wasm']),
+    ):
+        dest = folder / subdir
+        dest.mkdir(mode=0o700, parents=True)
+        docker(config, 'run', '--rm', '--network=none', '--read-only', '--cap-drop=ALL',
+               '--security-opt=no-new-privileges', '--user', f'{os.getuid()}:{os.getgid()}',
+               '--pull', 'never' if proxy['images'] == 'local' else 'always',
+               '--mount', f'type=bind,src={dest},dst=/out', '--entrypoint=/bin/cp', image, *files, '/out/')
+
+
 def preview(config, action):
     if action not in ('up', 'down', 'register', 'proxy-up', 'proxy-down'):
         raise SetupError('unsupported Python lifecycle action')
@@ -34,6 +52,8 @@ def preview(config, action):
         steps.append('stop-owned-gateway' if action.endswith('down') else 'start-local-gateway')
     if 'target' in proxy:
         target = proxy['target']
+        if target['type'] == 'docker-compose' and action == 'up' and not config.resolve(target['file']).is_file():
+            raise SetupError('runtime.file is missing. Set it to the Compose file relative to the onboarding YAML')
         if action.startswith('proxy-'):
             raise SetupError('container workloads use up or down')
         return {'action': action, 'infra': target['type'], 'adapter': 'envoy', 'name': config.data['name'],
@@ -70,7 +90,7 @@ def gateway_input(config, identity, workload=None):
 
 
 def docker(config, *args):
-    return operations.execute(['docker', *args], cwd=config.root, timeout=180).strip()
+    return operations.execute(['docker', *args], cwd=config.root, timeout=180, include_stderr=args[0] == 'logs').strip()
 
 
 def owned(config, receipt):
@@ -89,15 +109,16 @@ def owned(config, receipt):
 def ready(path, port):
     try:
         data = document(path)
-        key = next(iter(data['routes']))
-        setting = next(iter(data['routes'][key]))
-        client, _ = connection(path, key, setting, 1)
-        try:
-            client.connect()
-            return data['port'] == port
-        finally:
-            client.close()
-    except (OSError, SetupError, ValueError, KeyError, StopIteration):
+        if not data['agents'] or set(data['routes']) != set(data['agents']) or data['port'] != port:
+            return False
+        for key, routes in data['routes'].items():
+            client, _ = connection(path, key, next(iter(routes)), 1)
+            try:
+                client.connect()
+            finally:
+                client.close()
+        return True
+    except (OSError, SetupError, ValueError, KeyError, TypeError, StopIteration):
         return False
 
 
@@ -130,6 +151,8 @@ def start(config, inputs, engine, fingerprint):
     args = ['create', '--label', LABEL + '=' + owner, '--user', f'{os.getuid()}:{os.getgid()}',
             '--pull', 'never' if proxy['images'] == 'local' else 'always',
             '--cap-drop=ALL', '--security-opt=no-new-privileges', '--read-only',
+            '--entrypoint', SUPERVISOR,
+            '--mount', f'type=bind,src={directory}/assets,dst=/etc/sidecar,readonly',
             '--tmpfs', '/tmp:rw,mode=1777', '--add-host', 'host.docker.internal:host-gateway',
             '--mount', f'type=bind,src={directory},dst=/exchange', '-p', f'127.0.0.1:{port}:{port}']
     if 'internal_port' in proxy:
@@ -140,6 +163,7 @@ def start(config, inputs, engine, fingerprint):
     receipt = {'owner': owner, 'engine': engine, 'fingerprint': fingerprint, 'port': proxy['port']}
     save(config.state / 'gateway.json', receipt)
     try:
+        install_assets(config, directory / 'assets')
         receipt['id'] = docker(config, *args, proxy['image'])
         save(config.state / 'gateway.json', receipt)
         docker(config, 'start', receipt['id'])
@@ -161,9 +185,10 @@ def lifecycle(setup, action, *, dry_run=False, **options):
     if action == 'plan' or dry_run:
         return preview(config, options.get('plan_action', 'up') if action == 'plan' else action)
     if action == 'doctor':
-        return setup.doctor()
+        return setup.doctor(live=options.get('live', False))
     if action == 'images':
-        return {'gateway': proxy['image'], 'mode': proxy['images']}
+        return {'envoy': proxy['image'], 'sidecar': proxy['sidecar_image'],
+                'wasm': proxy['wasm_image'], 'mode': proxy['images']}
     if action == 'compatibility':
         if options.get('input_files'):
             raise SetupError('Python integration uses declared destinations only')
