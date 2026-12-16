@@ -6,6 +6,7 @@ package pythongateway
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -52,9 +53,12 @@ func TestSharedDeployment(t *testing.T) {
 	r := apply(t, fixture())
 	spec := &r.Deployment.Spec.Template.Spec
 	if len(spec.InitContainers) != 3 || spec.InitContainers[0].Image != "sidecar:1" || spec.InitContainers[1].Image != "wasm:1" ||
-		spec.InitContainers[2].Command[0] != supervisor || *spec.InitContainers[2].RestartPolicy != v1.ContainerRestartPolicyAlways || spec.InitContainers[2].StartupProbe == nil ||
+		!slices.Equal(spec.InitContainers[2].Command, []string{"/etc/sidecar/plugins/ioc-proxy-entrypoint", "cooperative"}) || *spec.InitContainers[2].RestartPolicy != v1.ContainerRestartPolicyAlways || spec.InitContainers[2].StartupProbe == nil ||
 		len(spec.Volumes) != 3 || !spec.Containers[0].VolumeMounts[0].ReadOnly || len(spec.Containers[1].VolumeMounts) != 0 {
 		t.Fatal("incorrect projection")
+	}
+	if !slices.Contains(spec.InitContainers[0].Command, "/ioc-proxy-entrypoint") || !slices.Equal(spec.InitContainers[2].StartupProbe.Exec.Command, []string{supervisor, "cooperative", "--ready"}) {
+		t.Fatal("missing shared installer or readiness command")
 	}
 	if patch, err := r.patch(); err != nil || len(patch) != 0 {
 		t.Fatalf("repeat: %v %v", patch, err)
@@ -103,5 +107,13 @@ func TestRefusesConflicts(t *testing.T) {
 		if _, err := r.patch(); err == nil {
 			t.Error("unsafe patch accepted")
 		}
+	}
+}
+
+func TestRefusesCooperativeInputOverride(t *testing.T) {
+	r := fixture()
+	r.Environment["IOC_COOPERATIVE_INPUT"] = "{}"
+	if _, err := r.patch(); err == nil {
+		t.Fatal("environment can replace operator-provided identities")
 	}
 }

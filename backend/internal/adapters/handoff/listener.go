@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package handoff
 
 import (
 	"context"
@@ -151,11 +151,9 @@ func (handoffMetrics) DeliveryFailure()    { log.Print("internal audit delivery 
 func (handoffMetrics) QueueDepth(int64)    {}
 func (handoffMetrics) QueueCapacity(int64) {}
 
-func serveHandoffs(in input, root string, sans map[string]string, state runtimegate.State, done chan<- error) (func(), error) {
-	gate, err := runtimegate.NewFile("/tmp/control/control.json", state.Epoch, state.Generation)
-	if err != nil {
-		return nil, err
-	}
+// Serve starts the optional mTLS endpoint for explicitly instrumented calls.
+// Callers maps verified certificate URIs to agent IDs for this generation.
+func Serve(port int, mas string, agents, callers map[string]string, root string, gate runtimegate.Checker, done chan<- error) (func(), error) {
 	cfg, err := runtimeconfig.ConnectionFromEnv(os.Getenv)
 	if err != nil {
 		return nil, err
@@ -172,15 +170,7 @@ func serveHandoffs(in input, root string, sans map[string]string, state runtimeg
 	if !pool.AppendCertsFromPEM(ca) {
 		return nil, errors.New("missing handoff CA")
 	}
-	callers := map[string]string{}
-	for key, id := range in.Agents {
-		san := sans["client-"+key]
-		if san == "" {
-			return nil, errors.New("missing caller SAN")
-		}
-		callers[san] = id
-	}
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", in.InternalPort))
+	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +182,7 @@ func serveHandoffs(in input, root string, sans map[string]string, state runtimeg
 		return nil, err
 	}
 	h := &handoffs{service: mediation.Service{CF: client, Store: queue, FailurePosture: mediation.FailClosed},
-		mas: in.MAS, agents: in.Agents, callers: callers, pending: map[string]pendingCall{}, active: gate, slots: make(chan struct{}, cfg.AuditQueueCapacity)}
+		mas: mas, agents: agents, callers: callers, pending: map[string]pendingCall{}, active: gate, slots: make(chan struct{}, cfg.AuditQueueCapacity)}
 	server := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 4096}
 	secure := tls.NewListener(listener, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool})
 	go func() { done <- server.Serve(secure) }()

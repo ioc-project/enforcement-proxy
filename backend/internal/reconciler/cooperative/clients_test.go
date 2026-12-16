@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package cooperative
 
 import (
 	"bytes"
@@ -19,9 +19,9 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/plan"
 )
 
-func sample(t *testing.T) (input, plan.EnvoyOptions) {
+func sample(t *testing.T) (Input, plan.EnvoyOptions) {
 	t.Helper()
-	return input{Name: "radar", Port: 18444, MAS: "mas", Agents: map[string]string{"supervisor": "one", "analyst": "two"}, Providers: []declaration.ExternalIdentity{{Setting: "OPENAI_BASE_URL", AgentID: "provider"}}, Settings: map[string]string{"OPENAI_BASE_URL": "https://model.test/v1", "MCP_SERVER_URL": "http://host.docker.internal:9000/mcp"}, MCPHost: "host.docker.internal", MCPID: "mcp"}, plan.EnvoyOptions{Installation: "radar", Epoch: "new", ListenerPort: 18444, GatewayService: "gateway", GatewayHost: "127.0.0.1", HostGateway: "192.0.2.1", OutputDirectory: t.TempDir()}
+	return Input{Name: "radar", Port: 18444, MAS: "mas", Agents: map[string]string{"supervisor": "one", "analyst": "two"}, Providers: []declaration.ExternalIdentity{{Setting: "OPENAI_BASE_URL", AgentID: "provider"}}, Settings: map[string]string{"OPENAI_BASE_URL": "https://model.test/v1", "MCP_SERVER_URL": "http://host.docker.internal:9000/mcp"}, MCPHost: "host.docker.internal", MCPID: "mcp"}, plan.EnvoyOptions{Installation: "radar", Epoch: "new", ListenerPort: 18444, GatewayService: "gateway", GatewayHost: "127.0.0.1", HostGateway: "192.0.2.1", OutputDirectory: t.TempDir()}
 }
 
 func TestSeparateCredentialSlots(t *testing.T) {
@@ -107,31 +107,48 @@ func TestProbeAllClientsOnStockEnvoy(t *testing.T) {
 		}
 	}()
 	in.Port = listener.Addr().(*net.TCPAddr).Port
-	if err = probeClients(in, dir); err != nil {
+	if err = ProbeClients(in, dir); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Remove(filepath.Join(dir, "client-analyst", "client.key")); err != nil {
 		t.Fatal(err)
 	}
-	if err = probeClients(in, dir); err == nil {
+	if err = ProbeClients(in, dir); err == nil {
 		t.Fatal("incomplete key set reported ready")
 	}
 }
 
 func TestInvalidSourcesAndTargets(t *testing.T) {
-	for _, modify := range []func(*input){
-		func(i *input) { i.InternalPort = i.Port },
-		func(i *input) { i.InternalPort = 65536 },
-		func(i *input) { i.Agents["../x"] = "x" },
-		func(i *input) { i.Agents["duplicate"] = "one" },
-		func(i *input) { i.Settings["OTHER"] = "http://unexpected" },
-		func(i *input) { i.Providers = nil },
-		func(i *input) { i.MCPHost = "other.test" },
+	for _, modify := range []func(*Input){
+		func(i *Input) { i.InternalPort = i.Port },
+		func(i *Input) { i.InternalPort = 65536 },
+		func(i *Input) { i.Agents["../x"] = "x" },
+		func(i *Input) { i.Agents["duplicate"] = "one" },
+		func(i *Input) { i.Settings["OTHER"] = "http://unexpected" },
+		func(i *Input) { i.Providers = nil },
+		func(i *Input) { i.MCPHost = "other.test" },
 	} {
 		in, opts := sample(t)
 		modify(&in)
 		if _, err := build(in, opts); err == nil {
 			t.Fatal("invalid declaration accepted")
+		}
+	}
+}
+
+func TestSharedInputContract(t *testing.T) {
+	in, _ := sample(t)
+	raw, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Input
+	if err := Decode(raw, &decoded); err != nil || decoded.Agents["analyst"] != "two" {
+		t.Fatal("invalid input round trip", err)
+	}
+	for _, bad := range []string{string(raw) + "{}", string(raw) + "trailing", `{"Agents":{},"Unrecognized":true}`} {
+		if Decode([]byte(bad), new(Input)) == nil {
+			t.Fatal("ambiguous input accepted")
 		}
 	}
 }

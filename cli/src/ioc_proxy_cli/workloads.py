@@ -13,7 +13,7 @@ import shutil
 from . import operations
 from .config import document
 from .errors import SetupError
-from .local import LABEL, SUPERVISOR, docker, gateway_environment, gateway_input, install_assets, preview
+from .local import COOPERATIVE, LABEL, docker, gateway_environment, gateway_input, install_assets, preview
 from .management import _identity, register
 from .state import locked, save
 
@@ -62,11 +62,11 @@ def compose_override(config, identity, owner, directory, services):
             'user': f'{os.getuid()}:{os.getgid()}', 'networks': networks, 'labels': {LABEL: owner},
             'read_only': True, 'tmpfs': ['/tmp:rw,mode=1777'], 'cap_drop': ['ALL'],
             'security_opt': ['no-new-privileges:true'], 'extra_hosts': ['host.docker.internal:host-gateway'],
-            'environment': gateway_environment(config), 'entrypoint': [SUPERVISOR],
+            'environment': gateway_environment(config), 'entrypoint': list(COOPERATIVE),
             'volumes': [dict(bind, target='/exchange'),
                         dict(bind, source=str(directory / 'assets').replace('$', '$$'),
                              target='/etc/sidecar', read_only=True)],
-            'healthcheck': {'test': ['CMD', SUPERVISOR, '--ready'],
+            'healthcheck': {'test': ['CMD', *COOPERATIVE, '--ready'],
                             'interval': '2s', 'timeout': '2s', 'retries': 15}}
         result[name] = {'environment': {CLIENTS: MOUNT + '/clients.json'}, 'labels': {LABEL: owner},
                         'volumes': [dict(bind, target=MOUNT, read_only=True)],

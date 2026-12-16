@@ -22,14 +22,15 @@ from .state import locked, save
 LABEL = 'io.ioc.python.owner'
 
 
-SUPERVISOR = '/etc/sidecar/plugins/ioc-python-gateway'
+ENTRYPOINT = '/etc/sidecar/plugins/ioc-proxy-entrypoint'
+COOPERATIVE = (ENTRYPOINT, 'cooperative')
 
 
 def install_assets(config, folder):
     """Run the existing installers once. Only the gateway mounts their output."""
     proxy = config.data['proxy']
     for subdir, image, files in (
-        ('plugins', proxy['sidecar_image'], ['/ioc_sidecar_core.so', '/ioc-python-gateway']),
+        ('plugins', proxy['sidecar_image'], ['/ioc_sidecar_core.so', '/ioc-proxy-entrypoint']),
         ('wasm', proxy['wasm_image'], ['/ioc_traceparent.wasm']),
     ):
         dest = folder / subdir
@@ -151,7 +152,7 @@ def start(config, inputs, engine, fingerprint):
     args = ['create', '--label', LABEL + '=' + owner, '--user', f'{os.getuid()}:{os.getgid()}',
             '--pull', 'never' if proxy['images'] == 'local' else 'always',
             '--cap-drop=ALL', '--security-opt=no-new-privileges', '--read-only',
-            '--entrypoint', SUPERVISOR,
+            '--entrypoint', ENTRYPOINT,
             '--mount', f'type=bind,src={directory}/assets,dst=/etc/sidecar,readonly',
             '--tmpfs', '/tmp:rw,mode=1777', '--add-host', 'host.docker.internal:host-gateway',
             '--mount', f'type=bind,src={directory},dst=/exchange', '-p', f'127.0.0.1:{port}:{port}']
@@ -164,7 +165,7 @@ def start(config, inputs, engine, fingerprint):
     save(config.state / 'gateway.json', receipt)
     try:
         install_assets(config, directory / 'assets')
-        receipt['id'] = docker(config, *args, proxy['image'])
+        receipt['id'] = docker(config, *args, proxy['image'], COOPERATIVE[1])
         save(config.state / 'gateway.json', receipt)
         docker(config, 'start', receipt['id'])
         for _ in range(80):

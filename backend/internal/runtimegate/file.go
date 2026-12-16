@@ -35,6 +35,19 @@ type State struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 }
 
+// RenewUntil advances a local generation without extending it beyond its
+// credentials. A revoked generation cannot be revived by renewal.
+func (s *State) RenewUntil(now, limit time.Time) error {
+	expires := now.UTC().Add(20 * time.Second)
+	if s.Revoked || s.Epoch == "" || s.Generation == "" || !expires.Before(limit) ||
+		(s.Revision > 0 && !now.Before(s.ExpiresAt)) {
+		return ErrInactive
+	}
+	s.Revision++
+	s.ExpiresAt = expires
+	return nil
+}
+
 // Clock provides a coherent wall and monotonic observation for activation leases.
 type Clock interface {
 	Sample() (time.Time, time.Duration)

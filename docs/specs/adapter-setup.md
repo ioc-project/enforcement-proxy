@@ -328,8 +328,8 @@ and matching route. The application selects the active key per request.
 
 Compose uses a generated override and private exchange directory per service.
 Kubernetes uses the operator's explicit offline patch mode and a native
-restartable sidecar per Pod. Two init containers copy the Go filter, supervisor
-and Wasm artifact from the standard installers. Only the stock Envoy container
+restartable `ioc-envoy` sidecar per Pod. Two init containers copy the Go filter,
+shared proxy entrypoint and Wasm artifact from the standard installers. Only the stock Envoy container
 mounts those two volumes. The private client volume is separate. Apply and removal use the Deployment UID and
 resource version. Removal checks the projected fields for drift. The native
 controllers retain the single-caller restriction. Offline patch tests cover drift
@@ -340,11 +340,15 @@ membership, allowed and blocked calls, audit readback and removal.
 ### Local Python gateway (cooperative)
 
 The [local Python CLI path](../../cli/README.md#local-python-with-a-docker-gateway)
-uses a separate installation and a dedicated Envoy Contrib container. The existing sidecar installer supplies the supervisor and Go filter, and the Wasm installer supplies the trace extension. The host
+uses a separate installation and a dedicated Envoy Contrib container.
+The sidecar installer supplies `ioc-proxy-entrypoint` and the Go filter.
+The Wasm installer supplies the trace extension. The mounted entrypoint takes
+the explicit `cooperative` argument. The baked-in native entrypoint continues
+to dispatch validation and guarded Istio startup. The host
 process declares a single `python:<installation>/process:app` owner and stable
 logical keys. Each key is projected into its own HTTP planner source slot,
 client certificate, URI SAN and outbound routes. These slots do not assert
-that Docker observed separate application containers. The supervisor keeps
+that Docker observed separate application containers. The shared entrypoint keeps
 its CA private in ephemeral container storage, maintains the activation lease
 for this immutable generation and stops before leaf expiration. The CLI
 exports only the client leaves, public CA, routes and their identity mapping
@@ -367,7 +371,7 @@ or discover agents automatically.
 
 For [selected internal calls](../../cli/README.md#authorize-selected-internal-python-calls),
 `runtime.internal_port` enables a separate mTLS listener on the Python gateway.
-The listener derives the caller from the verified certificate URI and resolves
+The [handoff adapter](../../backend/internal/adapters/handoff) derives the caller from the verified certificate URI and resolves
 the target from the same workload's declared agents. The wrapper requires an
 active parent span and a distinct child activity. It calls the target only
 after CF allows the pair. No function arguments or results leave the process.

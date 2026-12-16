@@ -59,7 +59,7 @@ help: demo-help
 .PHONY: build test proto-generate proto-lint sidecar-build docs-beads-check cf-stack-up cf-stack-down
 .PHONY: check lint python-test backend-test demo-unit-test license-headers
 build:
-	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-openshell-middleware ./cmd/ioc-operator ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint ./cmd/ioc-python-gateway
+	cd $(BACKEND) && go build ./api/... ./internal/... ./pkg/... ./cmd/ioc-openshell-middleware ./cmd/ioc-operator ./cmd/ioc-node-guard ./cmd/ioc-proxy-entrypoint
 
 backend-test:
 	cd $(BACKEND) && go test ./...

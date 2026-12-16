@@ -18,14 +18,15 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
 
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/cooperative"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
 )
 
 const (
-	sidecar    = "ioc-python-gateway"
+	sidecar    = "ioc-envoy"
 	plugins    = "ioc-python-plugins"
 	wasm       = "ioc-python-wasm"
-	supervisor = "/etc/sidecar/plugins/ioc-python-gateway"
+	supervisor = "/etc/sidecar/plugins/ioc-proxy-entrypoint"
 	mount      = "/run/ioc-python"
 	variable   = "IOC_PYTHON_CLIENTS"
 )
@@ -53,13 +54,8 @@ func Render(r io.Reader, w io.Writer) error {
 }
 
 func (r Request) gateway() (v1.Container, error) {
-	var in struct {
-		MAS, GatewayHost string
-		Agents           map[string]string
-		Port             int
-		Providers        []declaration.ExternalIdentity
-	}
-	if json.Unmarshal(r.Input, &in) != nil || in.GatewayHost != "" || in.Port < 1024 || in.Port > 65535 || len(in.Agents) == 0 ||
+	var in cooperative.Input
+	if cooperative.Decode(r.Input, &in) != nil || in.GatewayHost != "" || in.Port < 1024 || in.Port > 65535 || len(in.Agents) == 0 ||
 		r.RunAs <= 0 || r.Image == "" || r.SidecarImage == "" || r.WasmImage == "" || (r.Pull != "Never" && r.Pull != "Always") ||
 		!regexp.MustCompile("^[a-f0-9]{32}$").MatchString(r.Owner) {
 		return v1.Container{}, errors.New("invalid cooperative gateway input")
@@ -72,9 +68,9 @@ func (r Request) gateway() (v1.Container, error) {
 	if r.Environment["ENFORCEMENT_FAILURE_POSTURE"] != "fail_closed" || r.Environment["CF_ENFORCEMENT_ADDRESS"] == "" {
 		return v1.Container{}, errors.New("missing enforcement configuration")
 	}
-	env := []v1.EnvVar{{Name: "IOC_PYTHON_OWNER", Value: r.Owner}, {Name: "IOC_PYTHON_INPUT", Value: string(r.Input)}}
+	env := []v1.EnvVar{{Name: "IOC_PYTHON_OWNER", Value: r.Owner}, {Name: "IOC_COOPERATIVE_INPUT", Value: string(r.Input)}}
 	for k, v := range r.Environment {
-		if strings.HasPrefix(k, "IOC_PYTHON_") {
+		if k == "IOC_COOPERATIVE_INPUT" || strings.HasPrefix(k, "IOC_PYTHON_") {
 			return v1.Container{}, errors.New("reserved environment")
 		}
 		env = append(env, v1.EnvVar{Name: k, Value: v})
@@ -82,8 +78,8 @@ func (r Request) gateway() (v1.Container, error) {
 	sort.Slice(env, func(i, j int) bool { return env[i].Name < env[j].Name })
 	always := v1.ContainerRestartPolicyAlways
 	yes, no := true, false
-	probe := &v1.Probe{ProbeHandler: v1.ProbeHandler{Exec: &v1.ExecAction{Command: []string{supervisor, "--ready"}}}, PeriodSeconds: 3, TimeoutSeconds: 2, FailureThreshold: 10, SuccessThreshold: 1}
-	return v1.Container{Name: sidecar, Command: []string{supervisor}, Image: r.Image, ImagePullPolicy: v1.PullPolicy(r.Pull), RestartPolicy: &always,
+	probe := &v1.Probe{ProbeHandler: v1.ProbeHandler{Exec: &v1.ExecAction{Command: []string{supervisor, "cooperative", "--ready"}}}, PeriodSeconds: 3, TimeoutSeconds: 2, FailureThreshold: 10, SuccessThreshold: 1}
+	return v1.Container{Name: sidecar, Command: []string{supervisor, "cooperative"}, Image: r.Image, ImagePullPolicy: v1.PullPolicy(r.Pull), RestartPolicy: &always,
 		StartupProbe: probe, ReadinessProbe: probe, Env: env, TerminationMessagePath: "/dev/termination-log", TerminationMessagePolicy: v1.TerminationMessageReadFile,
 		SecurityContext: &v1.SecurityContext{RunAsUser: &r.RunAs, RunAsNonRoot: &yes, AllowPrivilegeEscalation: &no, Capabilities: &v1.Capabilities{Drop: []v1.Capability{"ALL"}}, SeccompProfile: &v1.SeccompProfile{Type: v1.SeccompProfileTypeRuntimeDefault}},
 		VolumeMounts: []v1.VolumeMount{{Name: sidecar, MountPath: "/exchange"},
@@ -106,7 +102,7 @@ func (r Request) installers(gw v1.Container) []v1.Container {
 			VolumeMounts: []v1.VolumeMount{{Name: name, MountPath: "/out"}}}
 	}
 	return []v1.Container{
-		installer(plugins, r.SidecarImage, "/ioc_sidecar_core.so", "/ioc-python-gateway"),
+		installer(plugins, r.SidecarImage, "/ioc_sidecar_core.so", "/ioc-proxy-entrypoint"),
 		installer(wasm, r.WasmImage, "/ioc_traceparent.wasm"),
 		gw,
 	}

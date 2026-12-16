@@ -6,10 +6,11 @@ ARG GO_VERSION=1.26.11
 FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-bookworm AS entrypoint
 WORKDIR /src
 COPY backend/go.mod backend/go.sum ./
-COPY backend/cmd/ioc-proxy-entrypoint ./cmd/ioc-proxy-entrypoint
+RUN go mod download
+COPY backend/ ./
 ARG TARGETOS=linux
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOMAXPROCS=2 go build -trimpath -o /ioc-proxy-entrypoint ./cmd/ioc-proxy-entrypoint
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOMAXPROCS=2 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /ioc-proxy-entrypoint ./cmd/ioc-proxy-entrypoint
 FROM ${QUALIFIED_PROXY_IMAGE} AS runtime
 COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
 COPY --from=entrypoint /ioc-proxy-entrypoint /usr/local/bin/ioc-proxy-entrypoint

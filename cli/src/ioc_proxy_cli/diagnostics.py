@@ -8,7 +8,7 @@ import json
 from . import operations
 from .config import document
 from .errors import SetupError
-from .local import SUPERVISOR, gateway_input, owned
+from .local import COOPERATIVE, gateway_input, owned
 
 
 def _pods(target, key, receipt):
@@ -25,7 +25,7 @@ def _pods(target, key, receipt):
         if pod['metadata'].get('deletionTimestamp') or pod['status'].get('phase') != 'Running':
             continue
         for sidecar in pod['spec'].get('initContainers', []):
-            if sidecar['name'] == 'ioc-python-gateway' and any(
+            if sidecar['name'] == 'ioc-envoy' and any(
                     env['name'] == 'IOC_PYTHON_OWNER' and env.get('value') == receipt['owner']
                     for env in sidecar.get('env', [])):
                 name = pod['metadata']['name']
@@ -77,7 +77,7 @@ def inspect(setup, report, live):
         receipt = document(config.state / ('workloads.json' if target else 'gateway.json'))
         for key, agents in coverage.items():
             for instance, cmd in _commands(config, target, key, receipt):
-                probe = json.loads(operations.execute(cmd + [SUPERVISOR, '--diagnose'], timeout=20))
+                probe = json.loads(operations.execute(cmd + [*COOPERATIVE, '--diagnose'], timeout=20))
                 match = probe['mas'] == identity['mas_id'] and probe['agents'] == agents
                 checks = {'identity': match, 'listeners': probe['listeners']}
                 for dest in ['cf', *report['destinations']]:

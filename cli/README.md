@@ -99,8 +99,9 @@ make python-runtime-images
 ```
 
 The build prepares the standard Envoy Contrib, sidecar and traceparent Wasm
-images locally. The sidecar installer carries the Go supervisor alongside
-the filter. For a prebuilt installation, use `runtime.image` for Envoy,
+images locally. The sidecar installer supplies the existing `ioc-proxy-entrypoint`
+and Go filter. The CLI starts that entrypoint in cooperative mode.
+For a prebuilt installation, use `runtime.image` for Envoy,
 `runtime.sidecar_image` and `runtime.wasm_image` for the two installers.
 Set `proxy.images` to `pull` only with accessible, compatible image references.
 Run `ioc-proxy-cli images -f ioc.yaml` to inspect the selected images.
@@ -185,7 +186,7 @@ code.
 - Before startup, `doctor -f ioc.yaml` checks prerequisites and maps each
   workload to its configured keys. A null ID means registration is pending.
   Use `plan -f ioc.yaml` to preview changes without contacting CF.
-- After startup, `doctor --live` runs the installed supervisor's diagnostics
+- After startup, `doctor --live` runs the shared entrypoint's diagnostics
   in each owned gateway. The command needs Docker exec or Kubernetes Pod
   list and exec permissions. It checks identity mappings, local TLS listeners
   and TCP reachability to the CFN and declared destinations. A failed live
@@ -320,7 +321,7 @@ in the application process as one trust domain.
 **Prerequisites.** Use an instrumented Python application, external CF/SCOPE,
 Docker, and this revision of the CLI in the application's Python environment.
 Build the existing sidecar installer and prepare the Envoy and Wasm images
-once from the repository root. The CLI installs the supervisor and filters
+once from the repository root. The CLI installs the shared entrypoint and filters
 into a private directory and mounts them read-only into Envoy.
 
 ```sh
@@ -408,7 +409,7 @@ Envoy container and loopback CF and HTTP test doubles.
 
 ```sh
 cd backend
-IOC_TEST_PYTHON_GATEWAY=1 go test -count=1 -run TestLocalPythonEnvoy ./cmd/ioc-python-gateway
+IOC_TEST_PYTHON_GATEWAY=1 go test -count=1 -run TestLocalPythonEnvoy ./cmd/ioc-proxy-entrypoint
 ```
 
 ### One process with Plain Python, LangChain and LangGraph
@@ -611,8 +612,8 @@ on PATH. Check the configured context and namespace before deployment.
 
 `plan` stays offline. `up` reads each Deployment using the explicit context.
 The local operator renders a strategic merge patch for two short-lived
-installers and a restartable Envoy sidecar
-with an in-memory credential volume mounted read-only into the selected
+installers and a restartable `ioc-envoy` sidecar with an in-memory credential
+volume mounted read-only into the selected
 application container. The CLI submits the patch with UID and resource
 version preconditions. This triggers a rollout. `status` checks the template
 and replica counts. `down` submits the reverse patch and refuses changed

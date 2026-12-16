@@ -85,7 +85,7 @@ def exercise(profile, namespace, image, data, run, verify):
             status = pod['status']
             containers = status['containerStatuses'] + status['initContainerStatuses']
             assert {c['name'] for c in containers} == {
-                'app', 'ioc-python-plugins', 'ioc-python-wasm', 'ioc-python-gateway'}
+                'app', 'ioc-python-plugins', 'ioc-python-wasm', 'ioc-envoy'}
             assert all(c['ready'] and c['restartCount'] == 0 for c in containers)
             print('Ready', target, 'without restarts', flush=True)
             clients = json.loads(run(*cmd, 'exec', target, '-c', 'app', '--', 'cat',
@@ -107,7 +107,7 @@ def exercise(profile, namespace, image, data, run, verify):
         for args in (['get', 'pods'], ['get', 'events', '--field-selector=type=Warning']):
             subprocess.run(cmd + args, timeout=10)
         for name in names:
-            for container in ('app', 'ioc-python-gateway'):
+            for container in ('app', 'ioc-envoy'):
                 subprocess.run(cmd + ['logs', '-l', 'app=' + name, '-c', container, '--tail=8'], timeout=10)
         raise
     finally:

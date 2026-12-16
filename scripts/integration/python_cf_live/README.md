@@ -38,10 +38,28 @@ skips both RADAR scenarios. Keep Python assertions enabled.
 ## Results with the standard images
 
 On 2026-12-16 the three runs below produced **42 CFN decisions** (34 allowed,
-8 denied) and 42 matching proxy records. These runs use the existing sidecar
-and Wasm installers with Envoy Contrib. No dedicated Python gateway image is
-built or pulled. The test workload image contains only the example app and
+8 denied) and 42 matching proxy records. All three runs used the shared
+`ioc-proxy-entrypoint cooperative` command from the existing sidecar installer,
+stock Envoy Contrib and the standard Wasm installer. The runtime requires no
+Python-specific executable or image. The test workload image contains only the example app and
 its Python dependencies.
+
+### Onboarding coverage by phase
+
+| Phase | What the checks exercise |
+| --- | --- |
+| 0 · Instrumentation | RADAR DebateRunner and Observe spans, mixed application and concurrent calls |
+| 1 · One YAML | Installed CLI, offline planning, explicit environment settings and scoped lifecycle |
+| 2 · Identities | Repeat registration, existing MAS IDs, multiple logical agents per workload and certificate mapping |
+| 3 · Local runtime | Model and MCP requests through Envoy, denied requests stopped before upstream and audit readback |
+| 4 · Frameworks | Plain Python, LangChain and LangGraph in one process, nested calls, allowed and denied internal calls |
+| 5 · Workloads | Two Compose services and two Kubernetes Deployments, repeated startup and restoration |
+| 6 · User workflow | Public examples outside the checkout, offline and live diagnostics and credential cleanup |
+
+The runs below exercise cooperative Python workloads. They do not qualify
+a mixed Compose and Kubernetes deployment or migrate OpenShell to schema v2.
+The [CLI guide](../../../cli/README.md#quickstart-for-an-existing-python-application)
+describes the application hooks and trust boundary.
 
 ## Quickstart from outside the checkout
 
@@ -63,17 +81,17 @@ A blocked researcher must stop the flow before the supervisor runs.
 
 | Scenario | Allow | Block | Trace on 2026-12-16 |
 | --- | ---: | ---: | --- |
-| Single Python agent | 1 | 0 | `ba7a4d0be93c664aa5939d2b2a3dcf18` |
-| Plain Python | 2 | 0 | `a512dc93a8286e539fe9eae0a7690128` |
-| LangChain | 2 | 0 | `f5a82f1237185969ffb924be5469b037` |
-| LangGraph | 2 | 0 | `8961e6970ed4a89d12951ceb42ed9f26` |
-| Mixed frameworks | 3 | 0 | `95b9e4ca91e540e58447e7e2413ff0bc` |
-| Blocked researcher | 0 | 1 | `d475bf927cb7814efbea13a8372a391f` |
+| Single Python agent | 1 | 0 | `c0988f5ce1e928a10c675a4c4e6e41b0` |
+| Plain Python | 2 | 0 | `7674cbe549e452be98f502229b64703b` |
+| LangChain | 2 | 0 | `fa2d1adc76fe73507998360ba9f5940b` |
+| LangGraph | 2 | 0 | `92f290e9cfe1e2a10da847fbcd0c11ce` |
+| Mixed frameworks | 3 | 0 | `8dffdd91c0d1e4dfd5dc48684e4536cc` |
+| Blocked researcher | 0 | 1 | `8fdc0df9bed304ae3b6d3058d718ed20` |
 
 ## Live Kubernetes qualification
 
 Run separately on Docker Desktop with Minikube, kubectl and Go installed.
-Build the gateway, the proof base image and the Python environment above.
+Build the runtime images, the proof base image and the Python environment above.
 The commands below create a disposable single-node cluster with its own
 kubeconfig. Run them in a subshell from the repository root. The cluster
 needs enough resources to run both applications and the CF containers on
@@ -127,8 +145,8 @@ passed on both Deployments.
 
 | Deployment | Allowed | Blocked | Final trace |
 | --- | --- | --- | --- |
-| shared | one → two, two → three, three → tools, one → model | one → three | `9180221834a34f33981dd3d53fb17e22` |
-| worker | None | denied → model | `c5276334ce04846ba3d323b9c2404e2a` |
+| shared | one → two, two → three, three → tools, one → model | one → three | `45c90e0e2d044cbbd237a96af14f0ae6` |
+| worker | None | denied → model | `d78f6adaa01dbedba55dbeb5e6e66e01` |
 
 The blocked function did not run. The blocked model request returned HTTP
 403. The fixtures received only the allowed model and MCP requests.
@@ -167,11 +185,11 @@ Docker Desktop on Apple Silicon, ce-radar
 
 | Scenario | Allow | Block | Trace IDs |
 | --- | ---: | ---: | --- |
-| Host Python | 4 | 2 | `106a05072a4c1748b2c2859db63293b0` |
-| LangGraph → LangChain → Python → ChatOpenAI | 3 | 0 | `08ef859f82e8f1f0d58ea79ebc0bbae8` |
-| RADAR debate | 9 | 0 | `64ac5b9b11b38f71e0e215178edf1628` |
-| RADAR opening ballot denied (HTTP 403) | 0 | 1 | `9eceef8d7e5843f952ca17f4e4744522` |
-| Two Compose services | 4 | 2 | `a4bf4a761b395b4ba5af0fd7a3dfd976`, `b4ec34167a8161ecd063ccf96a60d30e` |
+| Host Python | 4 | 2 | `00d12ed9ecb72055ae78de50bc8f0210` |
+| LangGraph → LangChain → Python → ChatOpenAI | 3 | 0 | `3284e4f1b4d0c639362cfd55e7755f22` |
+| RADAR debate | 9 | 0 | `3055b914e6d7abef0c8a9d3c01b8157a` |
+| RADAR opening ballot denied (HTTP 403) | 0 | 1 | `d31c9125d6d44d5a88c623fe95ff12e4` |
+| Two Compose services | 4 | 2 | `101cd4a2328f14b863c98b15c3501cc4`, `624426762e5285e629bee07db1dadb55` |
 
 Each of 25 CFN decisions invoked the CE and matched exactly one proxy
 record by MAS, source, destination, trace and span. All five denials

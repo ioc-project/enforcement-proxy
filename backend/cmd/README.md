@@ -9,8 +9,7 @@ SPDX-License-Identifier: Apache-2.0
 |---|---|
 | `ioc-openshell-middleware` | Authenticated OpenShell middleware and direct CFN delivery (including middleware authorization and linked responses) |
 | `ioc-node-guard` | Chained CNI, signed namespace receipts, private kernel helper and proxy supervisor |
-| `ioc-proxy-entrypoint` | Baked-in validation/runtime dispatcher for the qualified native proxy derivative |
-| `ioc-python-gateway` | Go supervisor bundled in the existing sidecar installer for stock Envoy Contrib. Manages per-agent credentials, activation and diagnostics for host Python, Compose and Pods. |
+| `ioc-proxy-entrypoint` | Native validation and guarded Istio dispatch. The sidecar installer also supplies this entrypoint to stock Envoy Contrib for cooperative workloads, readiness and diagnostics. |
 | `ioc-operator` | Docker/Kubernetes canonical reconciliation, Envoy and native OpenShell setup, offline cooperative Deployment patches via `--platform=kubernetes-python` |
 | `ioc-sidecar-core` | Envoy Go shared library; configured HTTP mediation, CF submission, final CFN audit evidence |
 
