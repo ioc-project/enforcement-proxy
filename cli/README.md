@@ -158,6 +158,59 @@ omitted. The CLI creates an optional runtime overrides file unless you pass
 `--env-file`. Keep credentials outside Compose hints and registration. The
 registration contains MCP URLs, so use credential-free endpoint paths.
 
+### Discover a new MAS from Kubernetes manifests
+
+Run `ioc-proxy-cli init` in a directory containing rendered Kubernetes manifests.
+Choose Kubernetes and **Inspect rendered Kubernetes manifests in this directory**.
+Review the namespace, Service mappings, agents, MCP servers, model providers,
+connections and excluded Deployments. Cancelling leaves no setup or inputs.
+
+These commands select the current directory, another directory or individual
+files. Use one command per installation.
+
+```sh
+ioc-proxy-cli init --infra kubernetes --discover --adapter envoy
+ioc-proxy-cli init --manifest-dir ./rendered --adapter envoy --context travel
+ioc-proxy-cli init --adapter envoy --context travel --namespace agents \
+  --manifest-file ./app/deployments.yaml --manifest-file ./network/services.yaml
+```
+
+Both manifest flags select Kubernetes and imply `--discover`. JSON mode,
+redirected output and `--non-interactive` save the local proposal without a
+prompt. Discovery reads visible `.yaml`, `.yml` and `.json` files directly in
+the selected directory, skipping symlinks and subdirectories. Explicit files
+replace the search. Multi-document YAML and Kubernetes Lists work. Render Helm
+charts or Kustomize overlays first. The CLI records absolute paths in
+`proxy.application_files` for subsequent compatibility checks.
+
+Discovery matches `apps/v1` Deployments and `v1` Services in a single namespace.
+When several namespaces are present, the wizard asks which one contains the MAS.
+Use `--namespace` to skip the prompt, select one in automation, or supply a
+namespace omitted from the manifests. Cancelling leaves the files unchanged.
+For `A2A_HTTP_URLS` and `MCP_SERVER_URL`, the Service selector must match the Pod
+template labels of exactly one Deployment. Use local Service names such as
+`worker`, `worker.agents`, `worker.agents.svc` or `worker.agents.svc.cluster.local`.
+Use credential-free MCP URLs because registration stores the endpoint.
+
+For Envoy, the CLI includes an ingress agent when `MODERATOR_URL` or a
+setting ending in `_MODERATOR_URL` points to a local Service that selects
+another known agent. The preview shows this mapping separately from the
+A2A, MCP and model connections. This rule does not apply to OpenShell.
+Repeat `--agent-deployment NAME` to include additional agents explicitly.
+
+For `AI_GATEWAY_BASE_URL` and `OPENAI_BASE_URL`, a Secret or ConfigMap key
+reference identifies the provider setting. The preview flags the endpoint for
+verification. Discovery never fetches referenced values or expands `envFrom`.
+Provide explicit local A2A and MCP URLs. Conflicting roles, duplicate resources
+and unresolved Service targets stop discovery before any files are written.
+
+Review `setup.yaml` and `setup.inputs/registration.yaml`. Supply the cluster
+context, CF address and qualified proxy values before deployment. Pass
+`--values-file` to reuse existing values or complete the generated starter.
+Run `ioc-proxy-cli compatibility` and `ioc-proxy-cli plan` to check the proposal.
+Discovery never contacts the cluster or registers with CF. Actual routing
+and enforcement require separate live qualification.
+
 ### Configure explicit inputs
 
 For a noninteractive Compose setup, supply the files you already own:

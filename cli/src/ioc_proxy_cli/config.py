@@ -151,7 +151,8 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
                cluster_provider='existing', context='', env_file=None, platform_env=None,
                identity_file=None, registration_file=None, compose_files=None, project=None,
                values_file=None, images='pull', discover=False, confirm=None, cf_address=None,
-               compose_dir=None, select_files=None):
+               compose_dir=None, select_files=None, manifest_dir=None, manifest_files=None,
+               namespace=None, agent_deployments=None, select_namespace=None):
     """Configure one installation from owner inputs and bundled runtime resources."""
     import secrets
     path = Path(path).absolute()
@@ -166,7 +167,10 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         return str(selected)
     env_file, platform_env, identity_file, registration_file, values_file = (
         supplied_file(value) for value in (env_file, platform_env, identity_file, registration_file, values_file))
-    if discover and not compose_files:
+    if manifest_dir is not None or manifest_files or namespace is not None or agent_deployments:
+        if infra != 'kubernetes' or not discover:
+            raise SetupError('manifest inputs require Kubernetes discovery', 'arguments')
+    if discover and infra == 'docker-compose' and not compose_files:
         from .discovery import default_files
         compose_files = default_files(adapter, compose_dir, select_files)
     compose_files = [supplied_file(value) for value in compose_files] if compose_files else None
@@ -207,23 +211,39 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
               'next': 'Review inputs, run doctor, compatibility and plan, then up.'}
     registration = None
     if discover:
-        from .discovery import discover as discover_compose
-        if infra != 'docker-compose' or mas != 'register' or registration_file or values_file:
-            raise SetupError('discovery requires a new Compose registration')
+        if mas != 'register' or registration_file or identity_file:
+            raise SetupError('discovery requires a new registration')
         proxy = value['proxy']
-        proxy.pop('values_file')
-        value.pop('kubernetes')
         if platform == 'external' and not platform_env:
             value['platform'].pop('env_file')
         if ce == 'none':
             value['ce'].pop('policy_file')
         if not cf_address and platform == 'external':
             result['missing_inputs'] = ['platform.cf_address']
-        # Compose selects the project unless the owner explicitly pins it.
-        proxy['project'] = project
-        proxy['env_file'] = env_file
-        registration, preview = discover_compose(config)
-        proxy['env_file'] = env_file or inputs + '/runtime.env'
+        if infra == 'kubernetes':
+            from .manifest_discovery import discover as discover_manifests, manifest_paths
+            if compose_files or compose_dir is not None or project or env_file:
+                raise SetupError('Use only rendered manifests for Kubernetes discovery', 'arguments')
+            for field in ('project', 'compose_files', 'env_file'):
+                proxy.pop(field)
+            proxy['application_files'] = manifest_paths(manifest_files, manifest_dir)
+            config.validate()
+            registration, preview = discover_manifests(config, namespace, agent_deployments or (), select_namespace)
+            if not context:
+                result.setdefault('missing_inputs', []).append('kubernetes.context')
+            if not values_file:
+                result.setdefault('missing_inputs', []).append('proxy.values_file')
+        else:
+            from .discovery import discover as discover_compose
+            if values_file:
+                raise SetupError('Compose discovery does not use Kubernetes values')
+            proxy.pop('values_file')
+            value.pop('kubernetes')
+            # Compose selects the project unless the owner explicitly pins it.
+            proxy['project'] = project
+            proxy['env_file'] = env_file
+            registration, preview = discover_compose(config)
+            proxy['env_file'] = env_file or inputs + '/runtime.env'
         if confirm:
             confirm(preview)
         result['discovery'] = preview
@@ -238,7 +258,7 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         defaults['CFN_NAME'] = name + '-cfn'
         platform_content += '\n' + ''.join(key + "='" + val + "'\n" for key, val in defaults.items())
     folder.mkdir(parents=True, mode=0o700)
-    if not env_file:
+    if not env_file and 'env_file' in value['proxy']:
         write_private(folder / 'runtime.env', runtime, replace=False)
     if not platform_env and 'env_file' in value['platform']:
         write_private(folder / 'platform.env', platform_content, replace=False)
