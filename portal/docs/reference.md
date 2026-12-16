@@ -43,6 +43,8 @@ contains the full decision history.
 | Guide | Use it for |
 |---|---|
 | [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/) | First platform startup, NOA onboarding and audit walkthrough |
+| [Python with one YAML](quickstart/python.md) | Existing Python apps, LangChain, LangGraph, Compose and Kubernetes |
+| [Native onboarding](quickstart/agent.md) | Envoy and OpenShell installation inputs |
 | [Continue with the proxy](quickstart/noa.md) | Proxy configuration and qualification |
 | [Setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md) | Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/), then use `init`, `doctor`, `compatibility`, `plan` and `up` for your own MAS |
 | [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) | Kubernetes installation controller and identity values |

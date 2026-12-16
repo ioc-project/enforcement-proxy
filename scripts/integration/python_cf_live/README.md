@@ -94,6 +94,22 @@ A blocked researcher must stop the flow before the supervisor runs.
 | Mixed frameworks | 3 | 0 | `2e860b7f59192211f6473ceb4171fb97` |
 | Blocked researcher | 0 | 1 | `4d08211fcde6f0e86ea55c5fc42636d7` |
 
+### Additional denial checks on 2026-12-16
+
+A separate run of the installed examples applied the deny policy to the
+single agent or the researcher. These supplemental cases used a temporary
+variation of the test driver and are outside the default `--examples` run.
+Each denial returned HTTP 403 with no request to the model for that span.
+In the mixed graph the analyst finished before the researcher was blocked.
+All five decisions matched proxy records.
+
+| Scenario | Allow | Block | Trace |
+| --- | ---: | ---: | --- |
+| Single Python agent | 0 | 1 | `0195159331946994605da416fb980ed1` |
+| LangChain | 0 | 1 | `a616cc0a8612a203eb11e2eaa98dfd91` |
+| LangGraph | 0 | 1 | `d93813f5901b9ab1c39c39102c7da49a` |
+| Mixed frameworks | 1 | 1 | `d43c364d446c7c00d40c8d6966b76c4c` |
+
 ## Live Kubernetes qualification
 
 Run separately on Docker Desktop with Minikube, kubectl and Go installed.

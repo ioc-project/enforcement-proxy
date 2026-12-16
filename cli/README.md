@@ -120,7 +120,7 @@ Keep credentials out of YAML and URLs. Use `host.docker.internal` for services
 on the Docker Desktop host. CF transport uses TLS by default. For an isolated
 plaintext development CFN, add `proxy: {environment: {CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"}}`.
 
-### Create ioc.yaml and start
+### Create ioc.yaml
 
 Copy [python.yaml](examples/python.yaml) to your application directory as
 `ioc.yaml` and [plain_agents.py](examples/plain_agents.py) alongside it.
@@ -128,6 +128,9 @@ Replace all four `REPLACE_...` values with the exact registered IDs. The
 example maps the logical keys `researcher` and `supervisor` to one process.
 Choose keys that stay distinct when lowercased within each workload. For
 example, `Analyst` and `analyst` could share a certificate directory on macOS.
+
+### Start enforcement
+
 Run from that directory with the same Python environment active.
 
 ```sh
@@ -140,7 +143,7 @@ Set the management variables above. The default workspace must already be bound
 to that CFN. Confirm that the CE covers the new IDs before sending traffic.
 Keep the private `.ioc-proxy-cli` directory for repeat runs and removal.
 
-### Verify and run
+### Verify your integration
 
 ```sh
 ioc-proxy-cli doctor --live -f ioc.yaml
@@ -154,18 +157,9 @@ and proxy records. Repeat with a test policy denying the researcher.
 Expect HTTP 403, a blocked record and no model request for that span.
 The supervisor should not run after that denial.
 
-| Application | Files and dependencies | Set `runtime.command` to |
-| --- | --- | --- |
-| Plain Python | [plain_agents.py](examples/plain_agents.py) | `[python3, plain_agents.py]` |
-| LangChain | Keep the plain file, add [langchain_agents.py](examples/langchain_agents.py) and install `langchain-core` | `[python3, langchain_agents.py]` |
-| LangGraph | Keep the plain file, add [langgraph_agents.py](examples/langgraph_agents.py) and install `langgraph` | `[python3, langgraph_agents.py]` |
-| All three together | [app.py](examples/app.py) and [radar-python.yaml](examples/radar-python.yaml) use a third agent and the instrumented SDK clients described in the MAS guide | `[opentelemetry-instrument, python3, app.py]` |
-
+See [Python examples](#python-examples) for other frameworks and deployments.
 Run `ioc-proxy-cli down -f ioc.yaml` before changing the command, updating
 the gateway or removing local client keys. Repeat `up` after editing.
-The same logical keys work with [Compose](examples/radar-compose.yaml)
-and [Kubernetes](examples/radar-kubernetes.yaml). Each workload owns its
-application launch and receives `IOC_PYTHON_CLIENTS` automatically.
 
 ### What the application must do
 
@@ -200,6 +194,106 @@ code.
   or check the service or Pod logs for container workloads. If a Compose
   service mounts the project root, keep the onboarding YAML outside that
   mount and use a relative path to the application Compose file.
+
+## Python examples
+
+Start with the [Python quickstart](#quickstart-for-an-existing-python-application).
+Choose one runtime per onboarding file. Run `down` with the original file
+before switching examples. Use a test account, as the model may charge per call.
+
+### Plain Python
+
+Use [python.yaml](examples/python.yaml) as `ioc.yaml` alongside
+[plain_agents.py](examples/plain_agents.py). Keep `[python3, plain_agents.py]`
+as the command. The researcher asks the question and the supervisor summarizes
+the answer in the same trace.
+
+### LangChain
+
+Keep both files from the plain example, add
+[langchain_agents.py](examples/langchain_agents.py) and install `langchain-core`.
+Set `runtime.command` to `[python3, langchain_agents.py]`. Each runnable
+uses the identity of its decorated function.
+
+### LangGraph
+
+Keep both files from the plain example, add
+[langgraph_agents.py](examples/langgraph_agents.py) and install `langgraph`.
+Set `runtime.command` to `[python3, langgraph_agents.py]`. The graph invokes
+the same researcher and supervisor. Deny the researcher in your test policy
+and check that the supervisor never reaches the model.
+
+### Multiple agents in one process
+
+Pair [app.py](examples/app.py) with [radar-python.yaml](examples/radar-python.yaml).
+Replace the sample IDs and remove the unused `mcp_servers` block for this example.
+Follow the [mixed framework setup](#one-process-with-plain-python-langchain-and-langgraph)
+to configure tracing and the SDK clients. A LangGraph node calls a LangChain
+runnable that invokes a plain Python function. Expect three model calls in
+order from the analyst, researcher and supervisor.
+
+### Docker Compose
+
+Point [radar-compose.yaml](examples/radar-compose.yaml) at your Compose file
+and service in a dedicated project. Start with one replica and no existing
+containers for the selected services. The CLI adds an override and starts
+the application with its own command. See [container requirements](#containerized-python-workloads)
+before running `up`. Running `down` removes the selected containers.
+
+### Kubernetes
+
+Set the context, namespace, Deployment, container and non-root UID in
+[radar-kubernetes.yaml](examples/radar-kubernetes.yaml). Follow the
+[operator and image prerequisites](#containerized-python-workloads).
+Preview with `ioc-proxy-cli plan -f radar-kubernetes.yaml`. Applying the
+patch with `up` triggers a rollout. Check the rollout and test the running
+application. Both container runtimes supply `IOC_PYTHON_CLIENTS` automatically.
+
+## Advanced Python onboarding
+
+### Existing identities
+
+Use `mas.mode: existing` and copy the exact CF IDs for the MAS, agents and
+destinations. Keep logical keys unique within a workload even after lowercasing.
+Inspect mappings with `ioc-proxy-cli doctor -f ioc.yaml`.
+
+### Automatic registration
+
+Set `mas: {mode: register}` and `fabric: {cfn_name: my-cfn}`. Remove the
+sample IDs and supply the management variables from the
+[environment table](#set-environment-variables). Bind the default workspace
+to that CFN first. Keep the private `.ioc-proxy-cli` directory across runs.
+Verify policy coverage for the registered IDs before using the application.
+
+### Custom middleware
+
+Bind trusted entry points with `@as_agent` and keep an active span per request.
+The [framework guide](#one-process-with-plain-python-langchain-and-langgraph)
+shows LangChain middleware and SDK client configuration. To check a local
+handoff before executing it, configure `runtime.internal_port` and
+[decorate the callee](#authorize-selected-internal-python-calls) with `@internal_agent`.
+
+### Providers and MCP servers
+
+Declare the provider URL through `MODEL_URL` and keep its credentials in the
+application. For HTTP MCP `tools/call`, set `TOOLS_URL` to the full endpoint,
+declare its registered destination and use `post_json("MCP_SERVER_URL", payload)`
+inside the handler. Remove unused destinations. See
+[local gateway setup](#local-python-with-a-docker-gateway) for the client contract.
+
+### Security model
+
+Agents in a process share trust and can access each other's credentials.
+The gateway rejects streaming. Direct traffic and unwrapped internal calls
+fall outside this cooperative coverage. Separate workloads that need isolation and enforce egress independently.
+OpenShell uses the native v1 configuration.
+
+### Troubleshooting
+
+Use [diagnostics](#diagnose-a-problem) to check identities and connectivity.
+If readiness passes, compare an allowed and a denied test trace with CF audit.
+For a missing decision, check the active span, agent key and gateway client.
+For a denied call, confirm the upstream received no request for that span.
 
 ## Configure your MAS
 

@@ -17,6 +17,9 @@ Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcem
 <div class="ioc-pills"><span>Python 3.10+</span><span>Envoy + OpenShell</span><span>Compose + Kubernetes</span></div>
 </div>
 
+[Python, LangChain and LangGraph examples](guide/python-examples.md) ·
+[Advanced Python onboarding](guide/python-advanced.md)
+
 ## Start with your MAS
 
 Install the CLI, then let the assistant collect your choices. Published images

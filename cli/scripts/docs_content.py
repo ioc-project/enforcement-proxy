@@ -11,6 +11,8 @@ sys.path.insert(0, str(ROOT / 'src'))
 GROUPS = {
     'installation': ('Install and start',),
     'python-quickstart': ('Quickstart for an existing Python application',),
+    'python-examples': ('Python examples',),
+    'python-advanced': ('Advanced Python onboarding',),
     'mas-setup': ('Configure your MAS', 'Declarative selection files', 'Check application compatibility', 'Track live qualification separately'),
     'configuration': ('Installation choices',),
     'identities': ('Existing MAS', 'Register a MAS'),
@@ -37,12 +39,22 @@ def generate():
                 path.unlink()
     text = (ROOT / 'README.md').read_text()
     sections = dict(re.findall(r'^## ([^\n]+)\n(.*?)(?=^## |\Z)', text, re.M | re.S))
+    # Links within the single README can cross pages in the generated site.
+    anchors = {}
+    for slug, titles in GROUPS.items():
+        for title in titles:
+            for heading in [title, *re.findall(r'^### (.+)$', sections.get(title, ''), re.M)]:
+                anchor = re.sub(r'[^\w -]', '', heading.lower()).replace(' ', '-')
+                anchors[anchor] = slug
     for slug, titles in GROUPS.items():
         chunks = []
         for title in titles:
             if title not in sections:
                 raise ValueError(f'Missing maintained README section: {title}')
             body = sections[title]
+            for anchor, target in anchors.items():
+                if target != slug:
+                    body = body.replace(f'](#{anchor})', f']({target}.md#{anchor})')
             body = re.sub(r'\]\((examples/[^)]+|src/[^)]+)\)', r'](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/\1)', body)
             body = re.sub(r'\]\(\.\./(docs/[^)]+)\)',
                           r'](https://github.com/ioc-project/enforcement-proxy/blob/main/\1)', body)

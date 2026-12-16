@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-16T13:17:16Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-16T13:24:37Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-37 active, 11 blocked, 9 deferred and 478 closed records.
+37 active, 11 blocked, 9 deferred and 479 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests) and OpenShell middleware, including AgentBridge A2A/MCP over HTTP/1.x on OpenShell. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi and its native MCP/SLIM integration from OSS instead of postponing it; only Envoy and OpenShell are supported, and `shadi` is rejected without fallback. [ADR 0050](decisions/0050-retire-envoy-boundary-activity-publication.md) separately retires Envoy boundary activity publication; Envoy uses existing references and rejects `activity_profile: boundary`. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -32,6 +32,7 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `nu9h` | Document the single-file Python onboarding path in the portal and CLI | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `axo6` | Harden shared client identities, MCP validation and Docker ownership recovery | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `90h3` | Consolidate cooperative Envoy lifecycle and requalify the single YAML onboarding | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `k3kq` | Finish Python onboarding quickstart, runnable examples and diagnostics | closed | P2 | Rafael Silva (rafaelsi) | — |
@@ -39,6 +40,5 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 | `0f97` | Validate Python and Compose against isolated real Cognition Fabric | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `pf15` | Decide selected internal Python calls before execution | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `j3cf` | Cooperative Python workloads on Compose and Kubernetes | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `g29e` | Shared Python agent middleware for Plain Python, LangChain and LangGraph | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

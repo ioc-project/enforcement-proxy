@@ -21,7 +21,18 @@ class DocumentationTest(unittest.TestCase):
             shutil.copy(root / 'README.md', package / 'README.md')
             with patch.object(generator, 'ROOT', package):
                 generator.generate()
-            guide = (package / 'docs/guide/mas-setup.md').read_text()
+            pages = package / 'docs/guide'
+            quickstart = (pages / 'python-quickstart.md').read_text()
+            self.assertIn('](python-examples.md#python-examples)', quickstart)
+            examples = (pages / 'python-examples.md').read_text()
+            for heading in ('Plain Python', 'LangChain', 'LangGraph',
+                            'Multiple agents in one process', 'Docker Compose', 'Kubernetes'):
+                self.assertIn(f'### {heading}', examples)
+            self.assertIn('](mas-setup.md#containerized-python-workloads)', examples)
+            advanced = (pages / 'python-advanced.md').read_text()
+            self.assertIn('](python-quickstart.md#diagnose-a-problem)', advanced)
+            self.assertIn('](mas-setup.md#authorize-selected-internal-python-calls)', advanced)
+            guide = (pages / 'mas-setup.md').read_text()
             self.assertIn('## Check application compatibility', guide)
             self.assertIn('needs-verification', guide)
             self.assertIn('--input-file', guide)

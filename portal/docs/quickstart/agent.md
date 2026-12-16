@@ -5,6 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Onboard your agent
 
+Running instrumented Python, LangChain or LangGraph agents in a shared
+process? Start with the [one-file Python quickstart](python.md) for cooperative
+Envoy. The native workflow below uses separate installation inputs and also
+supports experimental OpenShell.
+
 Use the [setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
 to connect an existing MAS to **Envoy** or **experimental OpenShell**. CF setup stays in
 the [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
