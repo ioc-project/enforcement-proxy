@@ -1,5 +1,12 @@
 # Troubleshooting
 
+## Python gateway checks
+
+Follow the [Python quickstart](guide/python-quickstart.md) to inspect each
+workload and destination. A failed `doctor --live` check exits 2. If a TCP
+check fails, check DNS and ports from the gateway network. If the identity
+check fails, verify the declared keys and CF IDs before changing policy.
+
 ## Start with local checks
 
 ```sh

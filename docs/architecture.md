@@ -137,6 +137,7 @@ preserve mode for operator-managed Istio chains.
 |---|---|
 | `backend/internal/core/mediation` | Shared decision/failure-posture/final-record lifecycle |
 | `backend/internal/adapters/envoy`, `cmd/ioc-sidecar-core` | Implemented Go HTTP filter and Envoy ABI |
+| `cmd/ioc-proxy-entrypoint`, `internal/reconciler/cooperative`, `internal/adapters/handoff` | Shared Envoy entrypoint, per-agent credentials and [cooperative internal mediation](specs/adapter-setup.md#local-python-gateway-cooperative) |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditdelivery`, `internal/auditcodec` | Shared configuration, bounded volatile queue/direct CFN delivery and canonical protobuf mapping |
 | `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |

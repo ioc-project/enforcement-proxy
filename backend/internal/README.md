@@ -15,6 +15,7 @@ third supported path.
 | `nodeguard/runtime` | CNI execution, startup verification and private proxy supervision |
 | `core/mediation` | Shared decision/failure/final-record lifecycle |
 | `core/request` | Audit domain and nonblocking writer interface |
+| `adapters/handoff` | Authenticate explicitly instrumented internal calls and report outcomes through shared mediation |
 | `adapters/envoy` | HTTP callback lifecycle, route loading and authenticated peer/cluster binding |
 | `adapters/envoy/{activitycontext,routing}` | Activity carriers/span context and route/peer configuration |
 | `adapters/openshell/{authentication,configuration}` | JWT authentication and protected middleware configuration |
@@ -38,6 +39,7 @@ third supported path.
 | `reconciler/material` | Immutable artifact generations and credential issuance |
 | `reconciler/docker` | Bounded subprocess execution and authoritative inventory |
 | `reconciler/docker/openshell` | Scoped native client, receipts, recovery and protected environment handoff |
+| `reconciler/cooperative` | Shared operator and runtime input contract, logical client credentials, activation and mTLS probes |
 | `reconciler/internal/{artifactfs,contract,pki}` | Private artifact storage, input constraints and certificate primitives |
 | `adapters/openshell` | Authenticated upstream OpenShell request/response mediation |
 | `protocolcontext` | A2A/MCP activity context parsing and propagation |

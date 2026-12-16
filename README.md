@@ -46,6 +46,12 @@ workflow, not the next command to run against CF's sample; follow the
 
 ## Setup CLI
 
+For an instrumented Python application, follow the
+[one-file quickstart](portal/docs/quickstart/python.md). It covers Plain Python,
+LangChain and LangGraph in one process, Docker Compose and Kubernetes.
+For OpenShell, follow the [native one-file guide](cli/README.md#openshell-with-one-yaml).
+For the v1 installer, continue below.
+
 Install the CLI with Python 3.10 or newer on Linux or macOS.
 [**ioc-proxy-cli on PyPI**](https://pypi.org/project/ioc-proxy-cli/)
 

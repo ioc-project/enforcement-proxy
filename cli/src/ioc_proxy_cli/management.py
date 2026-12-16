@@ -121,6 +121,8 @@ def bind_workspace(config, client=None):
 
 
 def registration_manifest(config):
+    if config.inline_members is not None:
+        return validate_registration(config, config.inline_members)
     return validate_registration(config, document(config.resolve(config.data['mas']['registration_file'])))
 
 
@@ -149,12 +151,76 @@ def validate_registration(config, value):
 
 
 def _identity(manifest, ids, mas_id):
-    identity = {'workspace': 'default', 'mas_id': mas_id,
-            'workloads': [dict(workload_ref=m.get('workload_ref'), kind='agent', agent_id=ids[m['key']]) for m in manifest.get('agents', [])] +
-                         [dict(workload_ref=m.get('workload_ref'), kind='mcp_server', mcp_server_id=ids[m['key']]) for m in manifest.get('mcp_servers', [])],
-            'external_destinations': [dict(setting=m.get('setting'), agent_id=ids[m['key']]) for m in manifest.get('providers', [])]}
+    groups = {}
+    for agent in manifest.get('agents', []):
+        ref = text(agent.get('workload_ref'), 'workload_ref')
+        groups.setdefault(ref, {})[agent['key']] = ids[agent['key']]
+    workloads = []
+    for ref, members in groups.items():
+        binding = {'agent_ids': members} if len(members) > 1 else {'agent_id': next(iter(members.values()))}
+        workloads.append(dict(workload_ref=ref, kind='agent', **binding))
+    workloads.extend(dict(workload_ref=m.get('workload_ref'), kind='mcp_server', mcp_server_id=ids[m['key']])
+                     for m in manifest.get('mcp_servers', []))
+    identity = {'workspace': 'default', 'mas_id': mas_id, 'workloads': workloads,
+                'external_destinations': [dict(setting=m.get('setting'), agent_id=ids[m['key']])
+                                          for m in manifest.get('providers', [])]}
     if not identity['external_destinations']:
         identity.pop('external_destinations')
+    return identity
+
+
+def resolve(config, client=None):
+    """Read one complete MAS from the selected workspace. Pin the first identity locally."""
+    if config.data['mas']['mode'] != 'resolve':
+        raise SetupError('lookup requires mas.mode=resolve')
+    manifest = registration_manifest(config)
+    client = client or Management.for_config(config)
+    workspace_id = workspace(config, client)
+    collection = '/api/workspaces/' + quote(workspace_id, safe='') + '/multi-agentic-systems'
+    response = client.call(collection)
+    rows = response.get('systems') if isinstance(response, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise SetupError('invalid MAS list from management API')
+    # The CLI appends the same operation UUID to the MAS and MCP names.
+    name = manifest['name']
+    pattern = re.compile(re.escape(name) + r'(-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})?')
+    matches = [row for row in rows if pattern.fullmatch(text(row.get('name'), 'MAS name'))]
+    if len(matches) != 1:
+        raise SetupError('expected one matching MAS; specify existing IDs or explicitly choose mas.mode=register')
+    row, = matches
+    mas_id = text(row.get('id'), 'MAS ID')
+    detail = client.call(collection + '/' + quote(mas_id, safe=''))
+    if not isinstance(detail, dict) or (detail.get('id'), detail.get('name'), detail.get('workspace_id')) != (
+            mas_id, row['name'], workspace_id):
+        raise SetupError('MAS changed during lookup')
+    suffix = row['name'][len(name):]
+    ids = {}
+    for group, members, field in (
+        ('agents', manifest['agents'] + manifest.get('providers', []), 'agent_id'),
+        ('mcp_servers', manifest.get('mcp_servers', []), 'id'),
+    ):
+        actual = detail.get(group, [])
+        if (not isinstance(actual, list) or len(actual) != len(members)
+                or not all(isinstance(item, dict) for item in actual)):
+            raise SetupError('MAS membership differs from the declared configuration')
+        for member in members:
+            expected = member['name'] + (suffix if group == 'mcp_servers' else '')
+            found = [item for item in actual if item.get('name') == expected]
+            if len(found) != 1:
+                raise SetupError('unknown or ambiguous MAS member; specify existing IDs')
+            item, = found
+            if group == 'mcp_servers' and any(item.get(k) != member[k] for k in ('transport', 'config')):
+                raise SetupError('MCP destination differs from the registered server')
+            ids[member['key']] = text(item.get(field), 'member ID')
+    if len(set(ids.values())) != len(ids):
+        raise SetupError('MAS member IDs must be distinct')
+    identity = validate_identity(config, _identity(manifest, ids, mas_id))
+    path = config.identity_path
+    if path.exists():
+        if document(path) != identity:
+            raise SetupError('resolved identities changed; inspect CF and use a new installation')
+    else:
+        write_private(path, yaml.safe_dump(identity, sort_keys=False), replace=False)
     return identity
 
 
@@ -255,7 +321,9 @@ def associate(config, client=None, identity=None, *, health_check=None):
     detail = client.call(base)
     if detail.get('id') != identity['mas_id']:
         raise SetupError('MAS is not present in the selected default workspace')
-    agent_ids = {member['agent_id'] for member in identity['workloads'] if member['kind'] == 'agent'}
+    agent_ids = {member['agent_id'] for member in identity['workloads'] if 'agent_id' in member}
+    for member in identity['workloads']:
+        agent_ids.update(member.get('agent_ids', {}).values())
     agent_ids.update(member['agent_id'] for member in identity.get('external_destinations', []))
     mcp_ids = {member['mcp_server_id'] for member in identity['workloads'] if member['kind'] == 'mcp_server'}
     if (agent_ids != {member.get('agent_id') for member in detail.get('agents', [])} or

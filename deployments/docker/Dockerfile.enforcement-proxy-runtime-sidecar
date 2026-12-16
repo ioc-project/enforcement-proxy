@@ -15,8 +15,14 @@ COPY backend/ ./
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=1 GOOS=linux go build -trimpath -buildvcs=false -tags envoy -buildmode=c-shared -o /out/ioc_sidecar_core.so ./cmd/ioc-sidecar-core
 
+# The cooperative installer copies the shared proxy entrypoint alongside the Go filter.
+# Native installer invocations keep the existing command and volume layout.
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/ioc-proxy-entrypoint ./cmd/ioc-proxy-entrypoint
+
 FROM debian:bookworm-slim
 COPY LICENSE.txt /usr/share/licenses/enforcement-proxy/LICENSE.txt
+COPY --from=build /out/ioc-proxy-entrypoint /ioc-proxy-entrypoint
 COPY --from=build /out/ioc_sidecar_core.so /ioc_sidecar_core.so
 # Never truncate an inode that a running Envoy has mapped as executable code.
 CMD ["/bin/sh", "-c", "mkdir -p /etc/sidecar/plugins && cp /ioc_sidecar_core.so /etc/sidecar/plugins/ioc_sidecar_core.so.tmp && mv -f /etc/sidecar/plugins/ioc_sidecar_core.so.tmp /etc/sidecar/plugins/ioc_sidecar_core.so"]

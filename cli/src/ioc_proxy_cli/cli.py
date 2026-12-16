@@ -19,7 +19,7 @@ class Parser(argparse.ArgumentParser):
 
 def parser():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument('--config', default=argparse.SUPPRESS, help='Installation YAML (default: setup.yaml)')
+    common.add_argument('--config', '-f', default=argparse.SUPPRESS, help='Installation YAML (default: setup.yaml)')
     common.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Emit a JSON success/error envelope')
     common.add_argument('--non-interactive', action='store_true', default=argparse.SUPPRESS, help='Never prompt; require explicit choices')
     common.add_argument('--no-color', action='store_true', default=argparse.SUPPRESS, help='Disable terminal colors')
@@ -60,6 +60,7 @@ def parser():
         'compatibility': 'Inspect MAS integration without starting services or contacting CF or a cluster',
         'qualification': 'Snapshot, record or inspect local live-campaign evidence; never runs a campaign',
         'plan': 'Preview native operations without changes or API calls',
+        'run': 'Launch the configured Python application against an active local gateway',
         'up': 'Deploy selected managed dependencies and install the proxy',
         'enroll': 'Install Kubernetes proxy bindings before owner-managed application activation',
         'retire': 'Request Kubernetes binding retirement before owner-managed workload drain',
@@ -80,6 +81,9 @@ def parser():
         'request': 'Read a management API path using configured authentication',
     }.items():
         sub = commands.add_parser(command, parents=[common], help=help_text)
+        if command == 'doctor':
+            sub.add_argument('--live', action='store_true',
+                             help='Check identities, listeners and TCP connectivity from installed Python gateways')
         if command == 'qualification':
             sub.add_argument('qualification_action', nargs='?', default='status', choices=('status', 'snapshot', 'record'))
             sub.add_argument('--scope-file', help='Explicit campaign scope, versions and additional input files')
@@ -171,7 +175,9 @@ def main(argv=None):
             config = Config.load(config_path)
             if command == 'config':
                 data = {'config': str(config.path), 'name': config.data['name'],
-                        'adapter': config.data['adapter'], 'infra': config.data['infra'],
+                        'adapter': config.data['adapter'],
+                        'infra': config.data['proxy'].get('target', {}).get('type', config.data['infra'])
+                        if config.data['infra'] == 'python' else config.data['infra'],
                         'platform': config.data['platform']['mode'], 'mas': config.data['mas']['mode'],
                         'ce': config.data['ce']['mode']}
             else:
@@ -180,7 +186,11 @@ def main(argv=None):
                 if no_color:
                     import os
                     os.environ['NO_COLOR'] = '1'
+                if command == 'run' and json_mode:
+                    raise SetupError('run inherits application output and requires non-JSON mode', 'arguments')
                 data = Setup(config, progress=progress if sys.stderr.isatty() and not json_mode else None).run(command, **options)
+        if command == 'run':
+            return data
         if json_mode:
             print(json.dumps({'ok': True, 'data': data}, sort_keys=True))
         elif command == 'init':
@@ -192,6 +202,8 @@ def main(argv=None):
             print(data)
         else:
             print(json.dumps(data, indent=2, sort_keys=True))
+        if command == 'doctor' and options.get('live') and not data['ready']:
+            return 2
         return 2 if command == 'compatibility' and data['status'] == 'blocked' else 0
     except SetupError as error:
         if json_mode:

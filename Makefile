@@ -164,6 +164,11 @@ integration-response:
 # Native OpenShell qualification uses isolated Docker resources and protocol fixtures.
 OPENSHELL_APPLICATION_IMAGE ?= ioc-openshell-application:integration
 OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE ?= ioc-enforcement-openshell-middleware:integration
+# Opt in explicitly. A profile never targets a cluster by default.
+.PHONY: integration-onboarding
+integration-onboarding:
+	python3 scripts/integration/python_cf_live/matrix.py $(ONBOARDING_ARGS)
+
 .PHONY: integration-openshell integration-openshell-image
 integration-openshell-image:
 ifeq ($(INTEGRATION_IMAGES_PREBUILT),1)
@@ -284,3 +289,12 @@ portal:
 	cd portal && "$(PORTAL_PYTHON)" -m zensical build --clean --strict
 portal-serve:
 	cd portal && "$(PORTAL_PYTHON)" -m zensical serve --dev-addr "$(PORTAL_ADDR)"
+
+ENVOY_CONTRIB ?= envoyproxy/envoy:contrib-v1.38.0
+TRACEPARENT_WASM_IMAGE ?= ioc-enforcement-traceparent:dev
+.PHONY: python-runtime-images
+python-runtime-images: sidecar-build
+	docker pull envoyproxy/envoy:contrib-v1.38.0@sha256:d10a4a7fe1887aa73ccf4e03e23c62fb59c5c4b8d040fe2287cb055469435b7c
+	docker tag envoyproxy/envoy@sha256:d10a4a7fe1887aa73ccf4e03e23c62fb59c5c4b8d040fe2287cb055469435b7c $(ENVOY_CONTRIB)
+	docker pull ghcr.io/ioc-project/ioc-wasm@sha256:549e6aea8b81ca2f07ff3bb81efd0c5cd795a4b2670b84de254437205fdde9bf
+	docker tag ghcr.io/ioc-project/ioc-wasm@sha256:549e6aea8b81ca2f07ff3bb81efd0c5cd795a4b2670b84de254437205fdde9bf $(TRACEPARENT_WASM_IMAGE)

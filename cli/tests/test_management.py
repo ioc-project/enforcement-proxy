@@ -97,6 +97,89 @@ providers:
     setting: AI_GATEWAY_BASE_URL
 ''')
 
+    def test_python_registration_reuses_logical_ids(self):
+        from ioc_proxy_cli.api import Setup
+        from ioc_proxy_cli.local import gateway_input
+        path = self.root / 'ioc.yaml'
+        path.write_text(f"""version: 2
+name: radar
+runtime: {{type: python}}
+fabric: {{management_url: {self.client.base}, enforcement_address: cfn:9003, cfn_id: node-1}}
+mas: {{mode: register}}
+agents: [{{key: supervisor}}, {{key: researcher}}]
+providers:
+  - {{key: llm, setting: OPENAI_BASE_URL, url: https://model.test/v1}}
+mcp_servers:
+  - {{key: tools, url: https://tools.test/mcp}}
+""")
+        first = Setup(path).run('register')
+        self.assertEqual(first, Setup(path).run('register'))
+        self.assertEqual(len(self.server.posts), 1)
+        data = gateway_input(Config.load(path), first)
+        self.assertEqual(sorted(data['Agents']), ['researcher', 'supervisor'])
+        self.assertEqual(data['MCPID'], 'mcp-0')
+
+    def test_shared_registration_keeps_keys_on_retry_and_blocks_changes(self):
+        from unittest.mock import patch
+        from ioc_proxy_cli.api import Setup
+        path = self.root / 'ioc.yaml'
+        (self.root / 'compose.yaml').write_text('services: {app: {image: radar}}')
+        header = f"""version: 2
+name: radar
+runtime: {{type: docker-compose, file: compose.yaml}}
+fabric: {{management_url: {self.client.base}, enforcement_address: cfn:9003, cfn_id: node-1}}
+mas: {{mode: register}}
+agents:
+"""
+        entries = [f'  - {{key: {k}, name: {k.title()}, service: app}}\n'
+                   for k in ('supervisor', 'researcher', 'analyst')]
+        path.write_text(header + ''.join(entries))
+        setup = Setup(path)
+        self.assertIn('blocked', setup.plan())
+        with self.assertRaises(SetupError):
+            setup.up()
+        self.assertFalse(self.server.posts)
+        self.assertFalse(setup.config.state.exists())
+        with patch('ioc_proxy_cli.operations.docker_engine_id', return_value='engine'):
+            first = setup.run('register')['results'][0]['identity']
+            path.write_text(header + ''.join(reversed(entries)))
+            self.assertEqual(first, Setup(path).run('register')['results'][0]['identity'])
+            path.write_text(header + ''.join(entries).replace('analyst', 'other'))
+            with self.assertRaisesRegex(SetupError, 'different inputs'):
+                Setup(path).run('register')
+        self.assertEqual(len(self.server.posts), 1)
+        agents = self.server.posts[0][1]['agents']
+        self.assertEqual(len(agents), 3)
+        self.assertEqual(len(first['workloads']), 1)
+        self.assertEqual(first['workloads'][0]['agent_ids'], {a['name'].lower(): a['agent_id'] for a in agents})
+        self.assertEqual(first, setup.identity())
+
+    def test_single_file_registration_reuses_receipt(self):
+        path = self.root / 'ioc.yaml'
+        path.write_text(f"""version: 2
+name: travel
+fabric:
+  management_url: {self.client.base}
+  enforcement_address: cfn:9003
+  cfn_id: node-1
+runtime: {{type: docker-compose, file: compose.yaml}}
+mas: {{mode: register}}
+agents:
+  - {{name: Planner, service: planner}}
+mcp_servers:
+  - name: Tools
+    service: tools
+    transport: streamable-http
+    config: {{url: http://tools:8001/mcp}}
+providers:
+  - {{name: Model, setting: AI_GATEWAY_BASE_URL}}
+""")
+        first = register(Config.load(path))
+        self.assertEqual(first, register(Config.load(path)))
+        self.assertEqual(len(self.server.posts), 1)
+        self.assertEqual(first['workloads'][1]['mcp_server_id'], 'mcp-0')
+        self.assertEqual(first['external_destinations'][0]['setting'], 'AI_GATEWAY_BASE_URL')
+
     def test_registration_creates_once_and_keeps_mcp_resource_ids(self):
         first = register(self.config, self.client)
         second = register(self.config, self.client)

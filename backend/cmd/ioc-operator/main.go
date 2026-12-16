@@ -29,16 +29,20 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/pythongateway"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
 )
 
 func run() error {
-	platform := flag.String("platform", "kubernetes", "deployment platform: kubernetes or docker")
+	platform := flag.String("platform", "kubernetes", "deployment platform: kubernetes, docker or kubernetes-python (offline strategic patch)")
 	setup := flag.String("setup", "", "private launcher-generated Docker enrollment receipt")
 	retire := flag.Bool("retire-setup", false, "retire controller-owned Docker installations without deleting application data")
 	flag.Parse()
 	if *retire && *platform != "docker" {
 		return fmt.Errorf("--retire-setup requires --platform=docker")
+	}
+	if *platform == "kubernetes-python" && *setup == "" {
+		return pythongateway.Render(os.Stdin, os.Stdout)
 	}
 	if *platform == "docker" {
 		if *setup == "" {

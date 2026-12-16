@@ -165,7 +165,7 @@ def _openshell_kubernetes(obj, ref, check):
 
 def _members(config):
     if config.data['mas']['mode'] == 'existing':
-        ids = validate_identity(config, document(config.identity_path))
+        ids = validate_identity(config, config.identity_document())
         owner = config.data['proxy'].get('native_environment_file')
         if owner:
             try:
@@ -219,7 +219,7 @@ def render_compose(config, *, infer_project=False):
         return []
     env = operations.environment()
     owner = proxy.get('native_environment_file') or proxy.get('env_file')
-    values = operations.literal_env(config.resolve(owner)) if owner else {}
+    values = operations.literal_env(config.resolve(owner)) if owner else dict(config.inline_environment or {})
     invocation = config.root
     if proxy.get('native_environment_file'):
         # Native reenrollment retains its original invocation directory.
@@ -278,6 +278,10 @@ def assess(config, *, input_files=None, render=True):
         checks.append(item)
 
     members, providers, servers = _members(config)
+    if config.shared_agents:
+        members = list({m['workload_ref']: m for m in members}.values())
+        for ref in config.shared_agents:
+            check('shared_agent_identity', 'blocked', 'Per-interaction identity is required before activation.', ref)
     if config.data['infra'] == 'kubernetes':
         namespace = config.data.get('kubernetes', {}).get('namespace')
         prefix = 'kubernetes:' + str(namespace) + '/Deployment:'

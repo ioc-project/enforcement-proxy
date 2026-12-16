@@ -20,6 +20,7 @@ from .resources import materialize_platform, verify
 from .state import locked, save, write_private
 
 
+SHARED_BLOCK = 'Shared services require per-interaction identity before activation. Use plan to inspect or register to provision IDs.'
 PLAN_ACTIONS = ('up', 'down', 'proxy-up', 'proxy-down', 'enroll', 'retire', 'apply-platform', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop', 'platform-restart')
 
 
@@ -30,10 +31,12 @@ class Setup:
         self.progress = progress
 
     def identity(self):
-        return validate_identity(self.config, document(self.config.identity_path))
+        return validate_identity(self.config, self.config.identity_document())
 
     def _validate_inputs(self, action):
         config, data = self.config, self.config.data
+        if action == 'register' and config.shared_agents and data['mas']['mode'] != 'register':
+            raise SetupError('register requires mas.mode=register')
         if action == 'retire' and data['infra'] != 'kubernetes':
             raise SetupError('retire requires Kubernetes')
         if action == 'enroll':
@@ -55,7 +58,13 @@ class Setup:
                 from .native_runtime import plan
                 plan(config, 'proxy-up')
             else:
-                paths = [proxy['env_file'], *proxy.get('compose_files', [])] if data['infra'] == 'docker-compose' else [proxy['values_file']]
+                if data['infra'] == 'docker-compose':
+                    paths = list(proxy.get('compose_files', []))
+                    if config.inline_environment is None:
+                        paths.append(proxy['env_file'])
+                else:
+                    paths = ([proxy['values_file']] if config.inline_members is None
+                             else proxy.get('application_files', []))
                 for path in paths:
                     if not config.resolve(path).is_file():
                         raise SetupError('required proxy input file is missing')
@@ -78,6 +87,9 @@ class Setup:
                 raise SetupError('platform.env_file or platform.env_files input is missing')
 
     def plan(self, action='up'):
+        if self.config.data['infra'] == 'python':
+            from .local import preview
+            return preview(self.config, action)
         if self.config.data['proxy'].get('native_environment_file') and action in ('proxy-up', 'proxy-down'):
             from .native_runtime import plan
             return plan(self.config, action)
@@ -127,7 +139,14 @@ class Setup:
             steps.append({'operation': action, 'component': 'mas'})
         else:
             raise SetupError('unsupported plan action', 'arguments')
-        return {'action': action, 'name': data['name'], 'adapter': data['adapter'], 'infra': data['infra'], 'steps': steps}
+        result = {'action': action, 'name': data['name'], 'adapter': data['adapter'], 'infra': data['infra'], 'steps': steps}
+        if config.shared_agents and action in ('up', 'proxy-up', 'register'):
+            result['shared_agents'] = config.shared_agents
+            if data['mas']['mode'] == 'existing':
+                result['identity'] = self.identity()
+            if action != 'register':
+                result.update(steps=[], blocked=SHARED_BLOCK)
+        return result
 
     def _proxy_steps(self, *, retire=False):
         if self.config.data['proxy'].get('native_environment_file'):
@@ -136,6 +155,8 @@ class Setup:
         return native.proxy_steps(self.config, retire=retire)
 
     def compatibility(self, *, input_files=None):
+        if self.config.data['infra'] == 'python':
+            return self.run('compatibility', input_files=input_files)
         from .compatibility import assess
         report = assess(self.config, input_files=input_files)
         from .qualification import status
@@ -144,7 +165,12 @@ class Setup:
              'note': 'Override application inputs were inspected; installation evidence was not compared.'})
         return report
 
-    def doctor(self):
+    def _native_openshell_compose(self):
+        data = self.config.data
+        return (self.config.inline_members is not None and data['infra'] == 'docker-compose'
+                and data['adapter'] == 'openshell')
+
+    def doctor(self, *, live=False):
         checks = []
         try:
             verify()
@@ -154,18 +180,39 @@ class Setup:
         tools = ['docker', 'bash'] if self.config.data['infra'] == 'docker-compose' else ['kubectl', 'helm']
         if self.config.data.get('kubernetes', {}).get('provider') == 'minikube' and self.config.data['infra'] == 'kubernetes':
             tools.append('minikube')
+        if self.config.data['infra'] == 'python':
+            target = self.config.data['proxy'].get('target', {})
+            tools = ['kubectl', 'ioc-operator'] if target.get('type') == 'kubernetes' else ['docker']
         for tool in tools:
             checks.append({'name': tool, 'ok': shutil.which(tool) is not None})
         try:
-            self.plan()
+            preview = self.plan()
             checks.append({'name': 'installation_inputs', 'ok': True})
+            if preview.get('blocked'):
+                checks.append({'name': 'shared_agent_identity', 'ok': False, 'message': preview['blocked']})
         except SetupError as error:
             checks.append({'name': 'installation_inputs', 'ok': False, 'message': str(error)})
+        if self._native_openshell_compose():
+            try:
+                from .openshell import check_trust
+                check_trust(self.config.inline_environment)
+                checks.append({'name': 'openshell_trust', 'ok': True})
+            except SetupError as error:
+                checks.append({'name': 'openshell_trust', 'ok': False, 'message': str(error)})
         token_env = self.config.data['platform'].get('token_env', 'IOC_PROXY_CLI_TOKEN')
-        return {'ready': all(c['ok'] for c in checks), 'checks': checks,
-                'next': 'Run compatibility to inspect native application connections, then plan and up.',
+        report = {'ready': all(c['ok'] for c in checks), 'checks': checks,
+                'next': 'Verify the gateway image and run up.' if self.config.data['infra'] == 'python' else
+                        SHARED_BLOCK if self.config.shared_agents else
+                        'Run compatibility to inspect native application connections, then plan and up.',
                 'mode': 'offline', 'auth': {'source': 'env' if os.environ.get(token_env) else 'not-configured'},
                 'note': 'Local checks only; live endpoint, image, ABI, trust and enforcement qualification are separate.'}
+
+        if self.config.data['infra'] == 'python':
+            from .diagnostics import inspect
+            return inspect(self, report, live)
+        if live:
+            raise SetupError('doctor --live requires a Python gateway installation', 'arguments')
+        return report
 
     def _wait_platform(self):
         platform = self.config.data['platform']
@@ -269,7 +316,10 @@ class Setup:
             return result
         if operation == 'register':
             identity = register(config, recover_id=recover_id)
-            return {'mas_id': identity['mas_id']}
+            result = {'mas_id': identity['mas_id']}
+            if config.shared_agents:
+                result['identity'] = identity
+            return result
         if operation == 'associate-ce':
             # Wait for registration to become visible; never repeat MAS creation.
             deadline = time.monotonic() + config.data['proxy'].get('timeout', 180)
@@ -338,8 +388,18 @@ class Setup:
         return {'operation': operation, 'completed': True}
 
     def run(self, action, *, dry_run=False, **options):
+        if action == 'doctor' and options.get('live'):
+            return self.doctor(live=True)
+        if self.config.data['infra'] == 'python':
+            from .local import lifecycle
+            return lifecycle(self, action, dry_run=dry_run, **options)
         if action == 'plan' or dry_run:
             return self.plan(options.get('plan_action', 'up') if action == 'plan' else action)
+        if action in ('up', 'proxy-up', 'enroll') and self.config.shared_agents:
+            raise SetupError(SHARED_BLOCK, 'shared_agent_identity')
+        if action in ('up', 'proxy-up') and self._native_openshell_compose():
+            from .openshell import check_trust
+            check_trust(self.config.inline_environment)
         if action == 'qualification':
             from .qualification import run
             return run(self.config, options.get('qualification_action', 'status'),
@@ -424,6 +484,15 @@ class Setup:
                     'namespace': kube.get('namespace') if data['infra'] == 'kubernetes' else None,
                     'operator_namespace': kube.get('operator_namespace', data['name'] + '-system') if data['infra'] == 'kubernetes' else None,
                     'release': kube.get('release', data['name'] + '-proxy') if data['infra'] == 'kubernetes' else None}
+        if config.inline_members is not None:
+            expected['onboarding'] = {'mode': data['mas']['mode'],
+                                      'files': [str(config.resolve(p)) for p in data['proxy'].get('compose_files', [])]}
+        if data['infra'] == 'python' and 'target' in data['proxy']:
+            expected['target'] = data['proxy']['target']
+        if config.inline_members is not None and data['adapter'] == 'openshell':
+            expected['onboarding']['adapter'] = 'openshell'
+            if data['infra'] == 'docker-compose':
+                expected['onboarding']['gateway_id'] = config.inline_environment['OPENSHELL_GATEWAY_ID']
         if 'identity_source' in kube:
             expected['identity_source'] = kube['identity_source']
         if 'server_side' in data['proxy']:
@@ -474,6 +543,8 @@ class Setup:
         return self.run('down', **options)
 
     def status(self):
+        if self.config.data['infra'] == 'python':
+            return self.run('status')
         config = self.config
         if config.data['proxy'].get('native_environment_file'):
             from .native_runtime import run
@@ -495,6 +566,8 @@ class Setup:
         return data[component].get('namespace') or data['kubernetes']['namespace']
 
     def logs(self, *, component='proxy', service=None, tail=100, **options):
+        if self.config.data['infra'] == 'python':
+            return self.run('logs', component=component, service=service, tail=tail)
         if type(tail) is not int or not 1 <= tail <= 10000:
             raise SetupError('--tail must be between 1 and 10000')
         config = self.config
@@ -513,11 +586,16 @@ class Setup:
         return {'component': component, 'logs': output}
 
     def images(self):
+        if self.config.data['infra'] == 'python':
+            return self.run('images')
         config = self.config
         if config.data['infra'] == 'kubernetes':
+            if config.inline_members is not None:
+                return {'adapter': config.data['adapter'], 'images': {
+                    k: v for k, v in config.inline_environment.items() if k.endswith('_IMAGE')}}
             values = document(config.resolve(config.data['proxy']['values_file']))
             return {'adapter': config.data['adapter'], 'images': values.get('images', {}), 'operator': values.get('operator', {}).get('image', {})}
-        values = native.literal_env(config.resolve(config.data['proxy']['env_file']))
+        values = native.proxy_environment(config)
         return {'adapter': config.data['adapter'], 'mode': config.data['proxy'].get('images', 'pull'),
                 'overrides': {k: v for k, v in values.items() if k.endswith('_IMAGE') or k.endswith('_TAG') or k in ('CF_REGISTRY', 'ENFORCEMENT_REGISTRY')}}
 

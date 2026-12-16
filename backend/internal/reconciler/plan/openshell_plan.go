@@ -90,6 +90,9 @@ func BuildOpenShellPlan(ids declaration.IdentityConfig, model ComposeModel, opts
 	if err := ids.Validate(); err != nil {
 		return HTTPPlan{}, err
 	}
+	if ids.HasSharedAgents() {
+		return HTTPPlan{}, errors.New("OpenShell requires one identity per workload")
+	}
 	if err := policy.Validate(); err != nil {
 		return HTTPPlan{}, err
 	}

@@ -99,7 +99,12 @@ def _binding(config, scope_path):
     if not rendered:
         raise SetupError('qualification requires rendered application inputs or Compose files', 'qualification_input')
     resources.verify()
-    return {'config_sha256': _digest(config.data), 'files': files,
+    inputs = config.data
+    if config.inline_members is not None and config.data['adapter'] == 'openshell':
+        # The YAML stores variable names. A changed gateway or image must
+        # invalidate the old qualification even when the YAML is unchanged.
+        inputs = {**inputs, 'openshell_environment': config.inline_environment}
+    return {'config_sha256': _digest(inputs), 'files': files,
             'application_sha256': _digest(rendered), 'cli_version': __version__,
             'resources_sha256': _file_hash(resources.ASSETS / 'provenance.json'),
             'scope_sha256': _digest(scope)}, scope

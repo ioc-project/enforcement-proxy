@@ -21,7 +21,7 @@ from .resources import CHART, LAUNCHER, PLATFORM_CHART, PROXY, materialize_platf
 from .state import save, write_private
 
 
-def execute(argv, *, environment=None, input=None, timeout=240, cwd=None):
+def execute(argv, *, environment=None, input=None, timeout=240, cwd=None, include_stderr=False):
     try:
         result = subprocess.run(list(map(str, argv)), env=environment, input=input, text=True,
                                 capture_output=True, timeout=timeout, cwd=cwd)
@@ -53,7 +53,7 @@ def execute(argv, *, environment=None, input=None, timeout=240, cwd=None):
             if marker in diagnostic:
                 raise SetupError(message, code)
         raise SetupError('native command failed: ' + Path(argv[0]).name + ' (exit ' + str(result.returncode) + ')', 'native_command')
-    return result.stdout
+    return result.stdout + (result.stderr or '') if include_stderr else result.stdout
 
 
 def literal_env(path):
@@ -80,9 +80,17 @@ def docker_engine_id(config):
     return value
 
 
+def proxy_environment(config):
+    if config.inline_environment is not None:
+        return dict(config.inline_environment)
+    return literal_env(config.resolve(config.data['proxy']['env_file']))
+
+
 def runtime_environment(config):
-    source = config.resolve(config.data['proxy']['env_file'])
-    values = literal_env(source)
+    values = proxy_environment(config)
+    if config.inline_members is not None and config.data['mas']['mode'] == 'existing':
+        identity = validate_identity(config, config.identity_document())
+        write_private(config.identity_path, yaml.safe_dump(identity))
     values.update(RUNTIME_ADAPTER=config.data['adapter'], RUNTIME_IDENTITY_FILE=str(config.identity_path),
                   RUNTIME_STATE_DIRECTORY=str(config.state / 'runtime'), RUNTIME_IMAGES=config.data['proxy'].get('images', 'pull'))
     values['CF_ENFORCEMENT_ADDRESS'] = text(config.data['platform'].get('cf_address'), 'platform.cf_address')
@@ -118,7 +126,11 @@ def helm(config, action, *, component='proxy'):
 
 
 def proxy_values(config, identity, *, retire=False):
-    value = document(config.resolve(config.data['proxy']['values_file']))
+    if config.inline_members is not None:
+        from .openshell import helm_values
+        value = helm_values(config)
+    else:
+        value = document(config.resolve(config.data['proxy']['values_file']))
     if config.data['adapter'] == 'openshell':
         value.setdefault('openshell', {})['enabled'] = True
     value.setdefault('operator', {})

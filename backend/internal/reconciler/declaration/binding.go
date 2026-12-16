@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -31,7 +32,8 @@ type BoundWorkload struct {
 	Reference   string            `json:"workload_ref"`
 	OwnerUID    string            `json:"owner_uid"`
 	Kind        ResourceKind      `json:"kind"`
-	ID          string            `json:"id"`
+	ID          string            `json:"id,omitempty"`
+	AgentIDs    map[string]string `json:"agent_ids,omitempty"`
 	Environment map[string]string `json:"environment"`
 }
 
@@ -84,10 +86,10 @@ func Bind(config IdentityConfig, scope Scope, inventory []ObservedWorkload) (Bin
 		if declared.Kind == MCPResource {
 			id = declared.MCPServerID
 			environment["MCP_SERVER_ID"] = id
-		} else {
+		} else if declared.AgentIDs == nil {
 			environment["AGENT_ID"] = id
 		}
-		bound.Workloads = append(bound.Workloads, BoundWorkload{Reference: declared.Reference, OwnerUID: matches[0].OwnerUID, Kind: declared.Kind, ID: id, Environment: environment})
+		bound.Workloads = append(bound.Workloads, BoundWorkload{Reference: declared.Reference, OwnerUID: matches[0].OwnerUID, Kind: declared.Kind, ID: id, AgentIDs: maps.Clone(declared.AgentIDs), Environment: environment})
 	}
 	slices.SortFunc(bound.Workloads, func(a, b BoundWorkload) int { return strings.Compare(a.Reference, b.Reference) })
 	raw, err := json.Marshal(bound)
