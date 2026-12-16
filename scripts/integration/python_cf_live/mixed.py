@@ -3,6 +3,7 @@
 
 """LangGraph -> LangChain -> Python handoffs with the shared model client."""
 import asyncio
+import os
 from typing import TypedDict
 
 from langchain_core.runnables import RunnableLambda
@@ -25,7 +26,7 @@ async def main():
     tracer = trace.get_tracer(__name__)
     with model_client() as sync_http:
         async with async_model_client() as http:
-            model = ChatOpenAI(model='demo', api_key='local-fixture', base_url=MODEL_BASE_URL,
+            model = ChatOpenAI(model=os.environ.get('MODEL_NAME', 'demo'), api_key='local-fixture', base_url=MODEL_BASE_URL,
                                http_client=sync_http, http_async_client=http, max_retries=0)
 
             @internal_agent('three')

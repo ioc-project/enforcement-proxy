@@ -81,8 +81,8 @@ functions. You can skip `init` for this path.
 
 - A running Cognition Fabric (CF) with a configured CF node (CFN), a Cognition
   Engine (CE) and a policy for your agents and model. Use a test account.
-- Your MAS ID, two agent IDs and the model's registered provider ID. For new
-  identities, see the registration option below.
+- Read access to the MAS for lookup by name, or your MAS ID, two agent IDs
+  and the registered provider ID for the explicit example below.
 - A reachable OpenAI-compatible chat completions endpoint. The examples
   make two billable requests per run if you use a paid model.
 - Python 3.10+, Docker with Linux containers and this checkout. Use the CLI
@@ -114,11 +114,53 @@ Run `ioc-proxy-cli images -f ioc.yaml` to inspect the selected images.
 | `MODEL_URL` | Model example | Provider base URL ending in `/v1`, reachable from Envoy |
 | `MODEL_NAME`, `OPENAI_API_KEY` | Example application | Model name and a test credential supplied by your application environment |
 | `TOOLS_URL` | Only with the optional MCP entry | HTTP endpoint including the MCP path |
-| `IOC_CF_MANAGEMENT_URL`, `IOC_PROXY_CLI_TOKEN` | Registration | Management endpoint and token if required |
+| `IOC_CF_MANAGEMENT_URL`, `IOC_PROXY_CLI_TOKEN` | Lookup and registration | Management endpoint and token if required |
 
 Keep credentials out of YAML and URLs. Use `host.docker.internal` for services
 on the Docker Desktop host. CF transport uses TLS by default. For an isolated
 plaintext development CFN, add `proxy: {environment: {CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"}}`.
+
+### Use just the agent names
+
+For an existing instrumented Python process, save this as `ioc.yaml`. Use
+the registered MAS name and the complete set of agent names.
+
+```yaml
+version: 2
+name: radar
+runtime: {type: python}
+agents: [supervisor, researcher, analyst]
+```
+
+Set `IOC_CF_ENFORCEMENT_ADDRESS`, `IOC_CF_MANAGEMENT_URL`, `IOC_CFN_NAME`
+and, when authentication is enabled, `IOC_PROXY_CLI_TOKEN`. The default
+workspace must already be bound to that online CFN. Set one of
+`OPENAI_BASE_URL` or `AI_GATEWAY_BASE_URL` for the provider named `model`,
+`MCP_SERVER_URL` for the HTTP MCP server named `tools`, or both a provider
+and a server. At least one destination is required. Keep API keys in the
+application. Use the explicit destination lists for other names or to
+ignore ambient endpoint variables. Providing either list disables inference
+for both.
+
+```sh
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli doctor --live -f ioc.yaml
+```
+
+Pass the returned `IOC_PYTHON_CLIENTS` path to the instrumented application.
+Add `runtime.command` to use `ioc-proxy-cli run`. Use
+`ioc-proxy-cli down -f ioc.yaml` to remove the gateway. Keep the private
+installation directory to preserve identity bindings.
+
+Planning is offline. On each `up`, the default `resolve` mode reads CF
+management and requires one matching MAS and exact membership. It recognizes
+the CLI's registration UUID suffix and checks the MCP transport and URL.
+Missing or ambiguous names and changed IDs stop startup. Use this shortcut
+only in a workspace whose administrators you trust. For production deployments
+with preapproved IDs use the explicit mapping below. Only an explicit
+`mas: {mode: register}` requests creation. Neither mode installs a model,
+adds instrumentation or changes CE policy.
 
 ### Create ioc.yaml
 

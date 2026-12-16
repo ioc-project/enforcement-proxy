@@ -30,6 +30,10 @@ from ioc_proxy_cli.errors import SetupError
 from ioc_proxy_cli.api import Setup
 
 
+class ProofServer(ThreadingHTTPServer):
+    request_queue_size = 128
+
+
 class Upstream(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -124,8 +128,8 @@ def prepare(dc, upstream, port, internal_port):
     members = json.loads((setup.config.state / 'registration.json').read_text())['ids']
     rules = []
     for a, b in [('one', 'two'), ('two', 'three'), ('three', 'tools'), ('one', 'model'), ('two', 'model'),
-                 ('three', 'model'), ('denied', 'model'), ('one', 'three')]:
-        effect = 'DENY' if (a, b) in [('denied', 'model'), ('one', 'three')] else 'ALLOW'
+                 ('three', 'model'), ('denied', 'model'), ('denied', 'tools'), ('one', 'three')]:
+        effect = 'DENY' if (a, b) in [('denied', 'model'), ('denied', 'tools'), ('one', 'three')] else 'ALLOW'
         rules.append(dict(id=a + '_' + b, effect=effect, sources=[members[a]], destinations=[members[b]],
                           reason='qualification'))
     Path('policy.json').write_text(json.dumps({'mas': [{'mas_id': identity['mas_id'], 'rules': rules}]}))
@@ -141,12 +145,19 @@ def prepare(dc, upstream, port, internal_port):
     data['runtime'].update(port=port, internal_port=internal_port)
     return data, members, audit
 
-def verify(audit, mas_id, members, server, output, mode="host", source_traces=None, model_calls=None):
+
+def verify(audit, mas_id, members, server, output, mode="host", source_traces=None, model_calls=None, batch=None):
     traces = set(re.findall(r'(?:TRACE|Trace) ([a-f0-9]{32})', output))
     assert traces, 'missing application trace'
-    if model_calls:
+    if batch:
+        expected = Counter((key, 'model') for key in batch.values())
+    elif model_calls:
         assert len(traces) == 1
         expected = Counter((name, 'model') for name in model_calls)
+    elif mode == 'dedicated':
+        expected = Counter((key, 'model') for key in ('one', 'two', 'three', 'denied'))
+    elif mode == 'filesystem':
+        expected = Counter([('three', 'tools'), ('denied', 'tools')])
     elif mode == 'radar':
         expected = Counter({(name, 'model'): 3 for name in ('one', 'two', 'three')})
     elif mode == 'blocked':
@@ -158,8 +169,13 @@ def verify(audit, mas_id, members, server, output, mode="host", source_traces=No
                             ('one', 'model'), ('denied', 'model')])
     count = sum(expected.values())
     for _ in range(60):
-        with urlopen(audit + '/api/internal/mgmt/audit?page=0&pageSize=100', timeout=5) as response:
-            rows = json.load(response)['data']
+        rows = []
+        for page in range((count * 2 + 99) // 100 + 1):
+            with urlopen(audit + f'/api/internal/mgmt/audit?page={page}&pageSize=100', timeout=5) as response:
+                chunk = json.load(response)['data']
+            rows.extend(chunk)
+            if len(chunk) < 100 or not batch:
+                break
         selected = [r for r in rows if r['audit_information'].get('trace_id') in traces]
         if len(selected) >= count * 2:
             break
@@ -180,10 +196,12 @@ def verify(audit, mas_id, members, server, output, mode="host", source_traces=No
         cf, proxy = records['CFN'], records['PROXY']
         pair = ids[cf['source_agent_id']], ids[cf['destination_agent_id']]
         assert pair == (ids[proxy['source_agent_id']], ids[proxy['destination_agent_id']])
+        if batch:
+            assert batch[tid, sid] == pair[0]
         if source_traces is not None:
             assert source_traces[pair[0]] == tid, ('wrong workload trace', pair)
         edges[pair] += 1
-        deny = pair in [('one', 'three'), ('denied', 'model')]
+        deny = pair in [('one', 'three'), ('denied', 'model'), ('denied', 'tools')]
         assert cf['ce_invoked'] and cf['outcome'] == ('DECISION_DENY' if deny else 'DECISION_ALLOW')
         assert proxy['returned_disposition'] == 'DISPOSITION_ACTION_' + ('BLOCK' if deny else 'ALLOW')
         assert proxy['applied_outcome'] == 'APPLIED_OUTCOME_' + ('BLOCKED' if deny else 'ALLOWED')
@@ -199,7 +217,9 @@ def verify(audit, mas_id, members, server, output, mode="host", source_traces=No
     if mode in ('radar', 'blocked'):
         spans = json.loads(output.split('SPANS ')[1].splitlines()[0])
         assert set(by_span) == {(tid, sid) for tid, sid, name in spans if name == 'openai.chat'}
-    print('PASS', sorted(traces), count, 'decisions and matching proxy records', dict(edges), flush=True)
+    print('PASS', mode, count, 'decisions and matching proxy records', dict(edges), flush=True)
+    denied = sum(rec['CFN']['outcome'] == 'DECISION_DENY' for rec in by_span.values())
+    return dict(traces=sorted(traces), allow=count - denied, block=denied)
 
 
 def lose_response(setup, module, matches):
@@ -222,12 +242,18 @@ def lose_response(setup, module, matches):
             raise AssertionError('Docker fault injection did not run')
 
 
-def qualify(python, mad, image, framework_python, profile=None, examples=False):
+def qualify(python, mad, image, framework_python, profile=None, examples=False, *, matrix=False, live=None):
     project = 'iocproof' + secrets.token_hex(6)
     dc = ['docker', 'compose', '-p', project, '-f', 'compose.json']
     platform()
     with contextlib.ExitStack() as stack:
-        server = ThreadingHTTPServer(('127.0.0.1', 0), Upstream)
+        handler = Upstream
+        if live:
+            from live import Live
+            handler = Live
+        server = ProofServer(('127.0.0.1', 0), handler)
+        if live:
+            server.model_port, server.model = live
         server.calls = []
         threading.Thread(target=server.serve_forever, daemon=True).start()
         stack.callback(server.server_close)
@@ -238,18 +264,35 @@ def qualify(python, mad, image, framework_python, profile=None, examples=False):
             first.bind(('127.0.0.1', 0))
             second.bind(('127.0.0.1', 0))
             data, members, audit = prepare(dc, server.server_port, first.getsockname()[1], second.getsockname()[1])
+        results = {}
+        mas = data['mas']['id']
+        if matrix:
+            def preserve_external():
+                config = Setup('register.yaml').config
+                client = management.Management.for_config(config)
+                workspace = management.workspace(config, client)
+                remote = client.call(f'/api/workspaces/{workspace}/multi-agentic-systems/{mas}')
+                assert remote['id'] == mas and {r['agent_id'] for r in remote['agents']} == (
+                    set(members.values()) - {members['tools']})
+                assert [tool['id'] for tool in remote['mcp_servers']] == [members['tools']]
+            stack.callback(preserve_external)
         if examples:
             from example_proof import exercise
-            exercise(SRC.parent / 'examples', data, members,
-                     lambda output, calls: verify(audit, data['mas']['id'], members, server,
-                                                  output, model_calls=calls))
-            return
+            if live:
+                from matrix import compact
+                results.update(compact(data, members, server, audit))
+            results.update(exercise(
+                SRC.parent / 'examples', data, members,
+                lambda output, calls: verify(audit, mas, members, server, output, model_calls=calls),
+                model=server.model if live else 'demo', matrix=matrix))
+            return results
         if profile:
             from kube_proof import exercise
+            results['kubernetes'] = []
             exercise(profile, project, image, data, run,
-                     lambda output, traces: verify(audit, data['mas']['id'], members, server,
-                                                   output, source_traces=traces))
-            return
+                     lambda output, traces: results['kubernetes'].append(
+                         verify(audit, mas, members, server, output, source_traces=traces)), matrix=matrix)
+            return results
         Path('python.yaml').write_text(yaml.safe_dump(data))
         local = Setup('python.yaml')
         stack.callback(local.down)
@@ -261,51 +304,86 @@ def qualify(python, mad, image, framework_python, profile=None, examples=False):
         report = local.doctor(live=True)
         assert report['ready'], report['checks']
         env = dict(os.environ, IOC_PYTHON_CLIENTS=manifest, PYTHONPATH=str(SRC), OBSERVE_METRICS_ENABLED='false')
-        mas = data['mas']['id']
         print('Host Python', flush=True)
-        verify(audit, mas, members, server, run(python, HERE / 'activity.py', env=env))
+        results['host'] = [verify(audit, mas, members, server, run(python, HERE / 'activity.py', env=env))]
+        if matrix:
+            from matrix import stress
+            results.update(stress(local, dc, data, members, server, audit, env))
+            env['IOC_PYTHON_CLIENTS'] = local.up()['IOC_PYTHON_CLIENTS']
         if framework_python:
             print('LangGraph / LangChain / Python', flush=True)
-            verify(audit, mas, members, server, run(framework_python, HERE / 'mixed.py', env=env), 'mixed')
+            output = run(framework_python, HERE / 'mixed.py', env=env)
+            results['mixed'] = [verify(audit, mas, members, server, output, 'mixed')]
         if mad:
             print('RADAR DebateRunner + Observe', flush=True)
+            if matrix:
+                run(sys.executable, HERE / 'isolation.py', env=env)
             env['PYTHONPATH'] += os.pathsep + str(mad)
-            verify(audit, mas, members, server, run(python, HERE / 'radar.py', env=env), 'radar')
-            verify(audit, mas, members, server, run(python, HERE / 'radar.py', '--blocked', env=env), 'blocked')
+            results['radar'] = []
+            for mode, flags in (('radar', []), ('blocked', ['--blocked'])):
+                output = run(python, HERE / 'radar.py', *flags, env=env)
+                results['radar'].append(verify(audit, mas, members, server, output, mode))
 
-        print('Compose', flush=True)
-        app_project = project + 'app'
-        data['name'] = 'containerproof'
-        data['runtime'] = dict(type='docker-compose', project=app_project, file='app.yaml', internal_port=19445)
-        services = {}
-        for name in ('shared', 'worker'):
-            services[name] = dict(image=image, pull_policy='never', command=['python3', '/activity.py'],
-                                  environment=dict(PROOF_ROLE=name, PYTHONPATH='/cli'),
-                                  volumes=[f'{SRC}:/cli:ro', f'{HERE}/activity.py:/activity.py:ro'],
-                                  healthcheck=dict(test=['CMD', 'test', '-f', '/tmp/ready'], interval='2s', retries=10))
-        data['workloads'] = [dict(name=name, service=name) for name in services]
-        for a in data['agents']:
-            a['workload'] = 'worker' if a['key'] == 'denied' else 'shared'
-        Path('app.yaml').write_text(yaml.safe_dump(dict(services=services)))
-        Path('container.yaml').write_text(yaml.safe_dump(data))
-        app = Setup('container.yaml')
-        try:
+        keys = [a['key'] for a in data['agents']]
+        layouts = {'hybrid': {key: 'worker' if key == 'denied' else 'shared' for key in keys}}
+        if matrix:
+            layouts['shared'] = dict.fromkeys(keys, 'all')
+            layouts['dedicated'] = {key: 'dedicated-' + key for key in keys}
+        for mode, placement in layouts.items():
+            results[mode] = [compose(project + mode, mode, placement, image, data, audit, members, server, matrix)]
+        return results
+
+
+def compose(app_project, mode, placement, image, data, audit, members, server, matrix):
+    data['name'] = 'containerproof-' + mode
+    data['runtime'] = dict(type='docker-compose', project=app_project, file='app.yaml', internal_port=19445)
+    services = {}
+    for name in sorted(set(placement.values())):
+        services[name] = dict(image=image, pull_policy='never', command=['python3', '/activity.py'],
+                              environment=dict(PROOF_ROLE=name, PYTHONPATH='/cli'),
+                              volumes=[f'{SRC}:/cli:ro', f'{HERE}/activity.py:/activity.py:ro'],
+                              healthcheck=dict(test=['CMD', 'test', '-f', '/tmp/ready'], interval='2s', retries=10))
+    if matrix:
+        for service in services.values():
+            service['environment']['PROOF_ISOLATION'] = '1'
+            service['volumes'].append(f'{HERE}/isolation.py:/isolation.py:ro')
+    data['workloads'] = [dict(name=name, service=name) for name in services]
+    for a in data['agents']:
+        a['workload'] = placement[a['key']]
+    Path('app.yaml').write_text(yaml.safe_dump(dict(services=services)))
+    Path('container.yaml').write_text(yaml.safe_dump(data))
+    app = Setup('container.yaml')
+    try:
+        if mode == 'hybrid':
             lose_response(app, workloads, lambda args: args[0] == 'compose' and '--wait' in args and 'worker' in args)
-            receipt = app.config.state / 'workloads.json'
-            before = json.loads(receipt.read_text())['ids']
-            assert len(before) == 4 and set(services) <= before.keys()
+        else:
             assert app.up()['phase'] == 'Running'
-            assert app.up()['phase'] == 'Running'
-            assert json.loads(receipt.read_text())['ids'] == before
-            print('PASS recovered Compose wait with all four original IDs', flush=True)
-            report = app.doctor(live=True)
-            assert report['ready'], report['checks']
-            output = run('docker', 'compose', '-p', app_project, '-f', 'app.yaml', 'logs', '--no-log-prefix')
-            verify(audit, mas, members, server, output)
-        finally:
-            if (app.config.state / 'workloads.json').exists():
-                app.down()
-                run('docker', 'network', 'rm', app_project + '_default')
+        receipt = app.config.state / 'workloads.json'
+        before = json.loads(receipt.read_text())['ids']
+        assert len(before) == 2 * len(services) and set(services) <= before.keys()
+        assert app.up()['phase'] == 'Running'
+        assert app.up()['phase'] == 'Running'
+        assert json.loads(receipt.read_text())['ids'] == before
+        print('PASS repeated Compose startup', mode, flush=True)
+        report = app.doctor(live=True)
+        assert report['ready'], report['checks']
+        traces = {}
+        outputs = []
+        for name in services:
+            logs = run('docker', 'logs', before[name])
+            if matrix:
+                assert logs.count('ISOLATED') == 1
+            tid, = re.findall(r'TRACE ([0-9a-f]{32})', logs)
+            traces.update({key: tid for key, owner in placement.items() if owner == name})
+            outputs.append(logs)
+        assert len(set(traces.values())) == len(services)
+        evidence = verify(audit, data['mas']['id'], members, server, '\n'.join(outputs), mode, source_traces=traces)
+    finally:
+        if (app.config.state / 'workloads.json').exists():
+            app.down()
+            run('docker', 'network', 'rm', app_project + '_default')
+    assert app.status()['phase'] == 'Stopped'
+    return evidence
 
 
 if __name__ == '__main__':

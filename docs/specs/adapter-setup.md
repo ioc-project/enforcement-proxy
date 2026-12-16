@@ -189,7 +189,7 @@ OpenShell setup.
 Endpoints, routes and runtime integration come from platform discovery, existing application
 connection settings and reusable installation policy. The controller watches these inputs for updates.
 
-There are no CFN registry reads, membership checks, management writes or name/URL joins. No
+The native controller performs no CFN registry reads, membership checks, management writes or name/URL joins. No
 `GetMASIdentity` method, discovery token or new CFN contract is required. The existing
 [GetDisposition contract](enforcement-contract.md) still governs per-call enforcement. Audit
 destinations and CFN ingestion remain governed by [audit persistence](audit-persistence-settings.md).
@@ -364,6 +364,16 @@ checks two Python Deployments with an external CF, including per-Pod identity
 membership, allowed and blocked calls, audit readback and removal.
 
 ### Local Python gateway (cooperative)
+
+For a v2 host process with a list of agent names, the CLI defaults to
+read-only management lookup before startup. It verifies the bound default
+workspace, unique MAS name (including an optional registration UUID),
+exact agent and provider membership and any MCP registration. The resulting
+canonical IDs are pinned in private installation state and checked on repeat
+startup. Explicit registration remains opt-in. An explicit destination list
+disables all environment-based destination inference. Name resolution is a
+trusted CLI setup input. The controller and per-call enforcement consume
+canonical IDs. See the [compact example](../../cli/examples/compact-python.yaml).
 
 The [local Python CLI path](../../cli/README.md#local-python-with-a-docker-gateway)
 uses a separate installation and a dedicated Envoy Contrib container.

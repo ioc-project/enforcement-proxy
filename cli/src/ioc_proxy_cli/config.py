@@ -124,7 +124,7 @@ class Config:
             raise SetupError('name must contain 1–40 lowercase letters, digits or hyphens and start with a letter')
         self._check_legacy_state()
         for section, allowed in (
-            ('platform', ('external', 'managed')), ('mas', ('existing', 'register')),
+            ('platform', ('external', 'managed')), ('mas', ('existing', 'register', 'resolve') if local_python else ('existing', 'register')),
             ('ce', ('none', 'existing', 'managed', 'custom')),
         ):
             options = value.get(section)

@@ -67,7 +67,7 @@ def inspect(setup, report, live):
         report['next'] = 'Resolve the failed prerequisites before running up.'
         return report
     if not live:
-        report['next'] = 'Run up, then doctor --live. Null identities are pending registration.'
+        report['next'] = 'Run up, then doctor --live. Null identities are pending lookup or registration.'
         return report
     report['note'] = 'Checks listeners and TCP from the gateway. Verify CF policy and audit with application calls.'
     state = setup.status()

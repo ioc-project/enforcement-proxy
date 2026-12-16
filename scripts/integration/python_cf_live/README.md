@@ -41,6 +41,100 @@ It then discards the response to the Compose application health wait and
 checks that both applications and both gateways keep their original IDs
 across retries. Only the responses are simulated.
 
+## Live acceptance matrix (phases 7.1–7.3)
+
+These are opt-in test tools. The CLI does not download, install or start a
+model or an MCP server. The compact example uses the application's existing
+endpoints. [See the CLI contract](../../../cli/README.md#use-just-the-agent-names).
+
+Activate the Python 3.12 proof environment from above. Install the optional
+test dependencies, build the workload and OpenShell test images and use a
+fresh directory for each campaign. Run each profile sequentially from the
+repository root. The examples require a local, unauthenticated
+OpenAI-compatible endpoint on loopback, a model already served there and
+Node 24 or later. Use synthetic inputs. Set `MODEL_PORT` and `MODEL_NAME`
+to the local port and model identifier. Set `MAD` as described above.
+
+```sh
+. .venv-proof/bin/activate
+uv pip install opentelemetry-distro langchain 'mcp==2.3.0'
+work=$(mktemp -d)
+npm install --prefix "$work" --ignore-scripts @modelcontextprotocol/server-filesystem@2.4.3
+export PATH="$work/node_modules/.bin:$PATH"
+out="$work/results"
+make integration-onboarding ONBOARDING_ARGS="examples --output $out --model-port $MODEL_PORT --model $MODEL_NAME"
+make integration-onboarding ONBOARDING_ARGS="workloads --output $out --mad $MAD --image ioc-python-proof:dev"
+make integration-controller-image integration-openshell-image
+make integration-onboarding ONBOARDING_ARGS="openshell --output $out"
+```
+
+For the fourth profile, follow the disposable Minikube instructions below.
+Copy both `activity.py` and `isolation.py` into the image context. Include
+both in the Dockerfile's final COPY instruction. Inside the subshell after
+image loading, replace the invocation of `run.py` with the following command.
+
+```sh
+make integration-onboarding ONBOARDING_ARGS="kubernetes --output $out --minikube-profile $profile --image $profile:proof"
+```
+
+After all four profiles succeed, generate `matrix.json` and `matrix.md`.
+
+```sh
+make integration-onboarding ONBOARDING_ARGS="report --output $out"
+```
+
+Each profile writes trace IDs and decision counts after its teardown checks.
+The report rejects incomplete profiles and unexpected counts. It covers the
+eleven scenarios and eight criteria below. A scope probe runs overlapping
+tasks against each shared process's manifest, checks restoration on cancellation
+and exceptions, and verifies rejection of an unknown key. The 10, 50 and 100
+task host batches additionally correlate every concurrent request with both
+audit records. The single-agent, dedicated-service and native sandbox cases
+have no shared-process agent concurrency. OpenShell rejects conflicting
+ownership before enrollment. Its scope remains one identity per sandbox.
+
+The examples repeat every installed workflow with a blocked caller. The
+test-only loopback bridge counts requests and bounds local completions to 12
+tokens. For MCP it forwards buffered HTTP tool requests through the Python SDK
+to the official filesystem server over stdio, scoped to one scratch directory.
+The permitted read must return a random marker. The denied write must produce
+HTTP 403, leave the marker unchanged and never reach the bridge. Demo CE
+selects by caller and destination, so this tests two identities. Tool-name
+policy is outside this check. RADAR, workload and native scenarios keep controlled
+receivers for deterministic checks. All profiles run the real CF services,
+PostgreSQL and Demo CE. They inspect the external MAS after retirement.
+
+The host profile also pauses only its disposable CFN, confirms failure without
+a model invocation, resumes CFN and verifies recovery after replacing the
+gateway. This outage probe is separate from the paired CE decisions.
+Hybrid here means shared and dedicated services in one Compose deployment.
+
+### Acceptance results on 2026-12-16
+
+| Scenario | ALLOW | BLOCK |
+| --- | ---: | ---: |
+| Single Python agent | 1 | 1 |
+| Plain Python in one process | 2 | 1 |
+| LangChain | 2 | 1 |
+| LangGraph | 2 | 1 |
+| Mixed process | 4 | 1 |
+| RADAR DebateRunner and Observe | 9 | 1 |
+| Compose, four agents sharing one service | 4 | 2 |
+| Compose, four dedicated services | 3 | 1 |
+| Kubernetes, shared Pod and dedicated worker | 4 | 2 |
+| Hybrid Compose, shared service and dedicated worker | 4 | 2 |
+| Native OpenShell v2 on Docker Compose | 2 | 1 |
+| Supporting checks for compact lookup, host, handoffs, restart and concurrent batches | 136 | 44 |
+| **Total** | **173** | **58** |
+
+The mixed denial run allowed the analyst before blocking the researcher.
+All 231 decisions matched proxy authorizations. The installed example and
+compact runs used local Qwen2.5 0.5B inference and the compact run used the
+official filesystem server. The standalone wheel repeated the compact flow,
+rejected a missing MAS without creation and registered only after explicit
+opt-in. Its repeat decisions are excluded from the table. The temporary
+Kubernetes cluster used Minikube and Kubernetes v1.35.1.
+
 ## Results with the standard images
 
 On 2026-12-16 the three runs below produced **42 CFN decisions** (34 allowed,
@@ -99,7 +193,7 @@ A blocked researcher must stop the flow before the supervisor runs.
 
 A separate run of the installed examples applied the deny policy to the
 single agent or the researcher. These supplemental cases used a temporary
-variation of the test driver and are outside the default `--examples` run.
+variation of the test driver. The matrix now automates all these cases.
 Each denial returned HTTP 403 with no request to the model for that span.
 In the mixed graph the analyst finished before the researcher was blocked.
 All five decisions matched proxy records.

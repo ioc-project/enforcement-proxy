@@ -29,7 +29,7 @@ def deployment(name, image, namespace):
                 spec=dict(replicas=1, selector=dict(matchLabels=labels), template=template))
 
 
-def exercise(profile, namespace, image, data, run, verify):
+def exercise(profile, namespace, image, data, run, verify, *, matrix=False):
     if not re.fullmatch(r'ioc-kpy-[a-z0-9]+', profile) or not os.environ.get('KUBECONFIG'):
         raise ValueError('Use a temporary ioc-kpy- profile with a separate KUBECONFIG')
     base = ['kubectl', '--context', profile]
@@ -58,7 +58,11 @@ def exercise(profile, namespace, image, data, run, verify):
     Path('ioc.yaml').write_text(yaml.safe_dump(data))
     app = Setup('ioc.yaml')
     assert app.plan() == app.up(dry_run=True)
-    Path('apps.yaml').write_text(yaml.safe_dump_all(deployment(name, image, namespace) for name in names))
+    apps = [deployment(name, image, namespace) for name in names]
+    if matrix:
+        for item in apps:
+            item['spec']['template']['spec']['containers'][0]['env'].append(dict(name='PROOF_ISOLATION', value='1'))
+    Path('apps.yaml').write_text(yaml.safe_dump_all(apps))
     run(*base, 'create', 'namespace', namespace)
     try:
         print('Minikube', profile, namespace, flush=True)
@@ -96,6 +100,8 @@ def exercise(profile, namespace, image, data, run, verify):
             tid, = re.findall(r'TRACE ([0-9a-f]{32})', logs)
             print('Trace', name, tid, flush=True)
             traces.update(dict.fromkeys(expected, tid))
+            if matrix:
+                assert 'ISOLATED' in logs
             output.append(logs)
         assert len(set(traces.values())) == len(names)
         verify('\n'.join(output), traces)

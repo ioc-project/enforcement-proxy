@@ -164,6 +164,11 @@ integration-response:
 # Native OpenShell qualification uses isolated Docker resources and protocol fixtures.
 OPENSHELL_APPLICATION_IMAGE ?= ioc-openshell-application:integration
 OPENSHELL_INTEGRATION_MIDDLEWARE_IMAGE ?= ioc-enforcement-openshell-middleware:integration
+# Opt in explicitly. A profile never targets a cluster by default.
+.PHONY: integration-onboarding
+integration-onboarding:
+	python3 scripts/integration/python_cf_live/matrix.py $(ONBOARDING_ARGS)
+
 .PHONY: integration-openshell integration-openshell-image
 integration-openshell-image:
 ifeq ($(INTEGRATION_IMAGES_PREBUILT),1)

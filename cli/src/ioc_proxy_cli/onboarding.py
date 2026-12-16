@@ -262,6 +262,30 @@ def python_inputs(source, runtime, proxy, register):
     return options, manifest if register else _identity(manifest, ids, source['mas']['id'])
 
 
+def compact_python(source):
+    """Expand a names-only process without doing management I/O during planning."""
+    result = dict(source)
+    result.setdefault('mas', {'mode': 'resolve'})
+    result['agents'] = [{'key': key} for key in source['agents']]
+    fabric = dict(fields(source.get('fabric', {}), {
+        'management_url', 'enforcement_address', 'token_env', 'cfn_name', 'cfn_id'}, 'fabric'))
+    if not {'cfn_name', 'cfn_id'} & fabric.keys():
+        fabric['cfn_name'] = text(os.environ.get('IOC_CFN_NAME'), 'IOC_CFN_NAME')
+    result['fabric'] = fabric
+    if 'providers' not in source and 'mcp_servers' not in source:
+        providers = [key for key in ('OPENAI_BASE_URL', 'AI_GATEWAY_BASE_URL') if os.environ.get(key)]
+        if len(providers) > 1:
+            raise SetupError('multiple model URLs set; declare providers explicitly')
+        if providers:
+            setting, = providers
+            result['providers'] = [{'key': 'model', 'setting': setting, 'url': '${' + setting + '}'}]
+        if os.environ.get('MCP_SERVER_URL'):
+            result['mcp_servers'] = [{'key': 'tools', 'url': '${MCP_SERVER_URL}'}]
+        if not providers and 'mcp_servers' not in result:
+            raise SetupError('set OPENAI_BASE_URL, AI_GATEWAY_BASE_URL or MCP_SERVER_URL')
+    return result
+
+
 def onboarding(path, source):
     fields(source, {'version', 'name', 'fabric', 'runtime', 'mas', 'agents', 'mcp_servers',
                     'providers', 'proxy', 'workloads'}, 'onboarding')
@@ -297,11 +321,19 @@ def onboarding(path, source):
     for key, value in overrides.items():
         if '\r' in text(value, key) or '$' in value:
             raise SetupError('proxy.environment requires literal single-line strings')
+    agents = source.get('agents')
+    compact = (runtime['type'] == 'python' and isinstance(agents, list) and bool(agents)
+               and all(isinstance(key, str) for key in agents))
+    if compact:
+        source = compact_python(source)
     mas = fields(source.get('mas'), {'mode', 'id'}, 'mas')
     mode = mas.get('mode')
-    if mode not in ('existing', 'register') or ('id' in mas) != (mode == 'existing'):
+    modes = ('resolve', 'register') if compact else ('existing', 'register')
+    if compact and mode not in modes:
+        raise SetupError('agent names require resolve or register; use mappings for existing IDs')
+    if mode not in modes or ('id' in mas) != (mode == 'existing'):
         raise SetupError('choose mas.mode existing with mas.id or register without an id')
-    register = mode == 'register'
+    register = mode in ('register', 'resolve')
     if cooperative:
         options, members = python_inputs(source, runtime, proxy, register)
         if 'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS' in overrides:

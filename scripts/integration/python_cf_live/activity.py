@@ -6,7 +6,7 @@ import asyncio
 import os
 from pathlib import Path
 import time
-from ioc_proxy_cli.runtime import as_agent, current_agent, post_json
+from ioc_proxy_cli.runtime import agent, as_agent, current_agent, post_json
 from ioc_proxy_cli.handoff import internal_agent, HandoffDenied
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
@@ -66,14 +66,27 @@ async def main():
     with tracer.start_as_current_span('qualification') as span:
         print('TRACE', format(span.get_span_context().trace_id,'032x'),flush=True)
         role = os.environ.get('PROOF_ROLE')
-        if role == 'shared':
+        if role and role.startswith('dedicated-'):
+            key = role.removeprefix('dedicated-')
+            with tracer.start_as_current_span('dedicated.model'):
+                with agent(key):
+                    status, _ = post_json('OPENAI_BASE_URL', {'model': 'demo', 'messages': [
+                        {'role': 'user', 'content': 'test'}]})
+                    assert status == (403 if key == 'denied' else 200)
+        elif role == 'shared':
             await first()
         elif role == 'worker':
             await external_denial()
         else:
             await asyncio.gather(first(), external_denial())
-    assert executed == ([] if role == 'worker' else ['two', 'three'])
+    assert executed == (['two', 'three'] if role in (None, 'shared', 'all') else [])
     assert current_agent() is None
+    if os.environ.get('PROOF_ISOLATION'):
+        import json
+        from isolation import isolation
+        keys = list(json.loads(Path(os.environ['IOC_PYTHON_CLIENTS']).read_text())['agents'])
+        await isolation(keys)
+        print('ISOLATED', flush=True)
     if role:
         Path('/tmp/ready').touch()
         time.sleep(300)

@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from . import operations
 from .config import document
 from .errors import SetupError
-from .management import register
+from .management import register, resolve
 from .runtime import connection
 from .state import locked, save
 
@@ -49,6 +49,8 @@ def preview(config, action):
         raise SetupError('action incompatible with MAS mode')
     proxy = config.data['proxy']
     steps = ['register'] if new and action in ('up', 'register') else []
+    if config.data['mas']['mode'] == 'resolve' and action in ('up', 'proxy-up'):
+        steps.append('resolve')
     if action != 'register':
         steps.append('stop-owned-gateway' if action.endswith('down') else 'start-local-gateway')
     if 'target' in proxy:
@@ -230,7 +232,8 @@ def lifecycle(setup, action, *, dry_run=False, **options):
     if action == 'status' and not path.exists():
         return {'phase': 'Stopped'}
     with locked(config.state / 'lifecycle'):
-        setup._ownership(action, record=action in ('up', 'proxy-up', 'register'))
+        lookup = config.data['mas']['mode'] == 'resolve' and action in ('up', 'proxy-up')
+        setup._ownership(action, record=not lookup and action in ('up', 'proxy-up', 'register'))
         receipt = document(path) if path.exists() else None
         if action in ('down', 'proxy-down'):
             if receipt:
@@ -248,12 +251,19 @@ def lifecycle(setup, action, *, dry_run=False, **options):
             return register(config, recover_id=options.get('recover_mas_id'))
         fingerprint = hashlib.sha256(json.dumps([config.data, config.inline_members, config.inline_environment],
                                                 sort_keys=True).encode()).hexdigest()
-        if receipt:
-            if receipt['fingerprint'] != fingerprint:
-                raise SetupError('gateway inputs changed; run down before replacing the gateway')
-            if action in ('up', 'proxy-up') and 'id' not in receipt:
-                stop(config, receipt)
-                receipt = None
+        if receipt and receipt['fingerprint'] != fingerprint:
+            raise SetupError('gateway inputs changed; run down before replacing the gateway')
+        if lookup:
+            if options.get('recover_mas_id'):
+                raise SetupError('recovery requires explicit registration')
+            if (config.state / 'installation.json').exists() and not config.identity_path.is_file():
+                raise SetupError('missing pinned identities; recover the original installation')
+            # A failed first lookup must leave the user free to supply explicit IDs.
+            resolve(config)
+            setup._ownership(action, record=True)
+        if receipt and action in ('up', 'proxy-up') and 'id' not in receipt:
+            stop(config, receipt)
+            receipt = None
         if receipt:
             manifest = config.state / ('gateway-' + receipt['owner']) / 'clients.json'
             if not owned(config, receipt) or not ready(manifest, receipt['port']):
