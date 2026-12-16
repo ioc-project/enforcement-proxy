@@ -1623,6 +1623,21 @@ The demos check the installed lifecycle contract before mutation. An older packa
 is rejected even when its distribution version exists; reinstall the package from
 this checkout before using the updated demo launchers.
 
+Lifecycle contract 4 lets a launcher maintain one private `ioc.yaml` with
+`version: 2` and `runtime.lifecycle: staged` across its native operations. The
+launcher records its Compose project or Kubernetes context, the current fabric
+connection, MAS identity path, adapter and native inputs. During registration
+it declares the agents, MCP servers and providers in that document. After
+registration the proxy uses the saved identity. Forwarded management ports
+can change without replacing the registered MAS.
+
+Use the application's launcher for the complete startup sequence. A direct
+`up` on a staged document is rejected because the launcher must prepare the
+CE, check stopped workloads and control their activation. To preview one step,
+use `ioc-proxy-cli --config /path/to/ioc.yaml plan --action register` during
+registration or run `compatibility` after the proxy inputs are available.
+The standard v2 quickstarts keep their ordinary `up` workflow.
+
 `proxy-up` enrolls existing canonical identities after the application owner has
 prepared its platform, CE and adapter prerequisites. `proxy-down` retires that
 proxy. Both commands support `--dry-run` and the public `plan --action` interface.

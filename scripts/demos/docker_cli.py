@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
-from demo_cli import DemoCLIError, invoke, operation_lock, require_installed, write_private
+from demo_cli import DemoCLIError, invoke, onboarding, operation_lock, require_installed
 from literal_dotenv import load
 
 
@@ -30,27 +30,18 @@ def configuration(owner):
     root = Path(values['RUNTIME_STATE_DIRECTORY'])
     if not root.is_absolute():
         raise ValueError('Docker demo runtime state must be absolute')
-    project = values['COMPOSE_PROJECT_NAME']
     directory = _setup_directory(root.parent)
-    path = directory / 'setup.json'
-    identity = Path(values['RUNTIME_IDENTITY_FILE'])
-    identity = identity if identity.is_absolute() else owner.parent / identity
-    data = {'schema_version': 1, 'name': project.replace('_', '-'),
-            'adapter': values['RUNTIME_ADAPTER'], 'infra': 'docker-compose',
-            'state_directory': str(directory / 'state'),
-            'platform': {'mode': 'external', 'cf_address': values.get('CF_ENFORCEMENT_ADDRESS', '')},
-            'mas': {'mode': 'existing', 'identity_file': str(identity.resolve())},
-            'ce': {'mode': 'none'},
-            'proxy': {'check_compatibility': True,
-                      'native_environment_file': str(owner), 'native_state_directory': str(root.resolve()),
-                      'env_file': str(owner), 'project': project,
-                      'compose_files': values['COMPOSE_FILE'].split(values.get('COMPOSE_PATH_SEPARATOR', os.pathsep)),
-                      'images': values.get('RUNTIME_IMAGES', 'local'),
-                      'timeout': int(values.get('RUNTIME_WAIT_TIMEOUT') or values.get('DEMO_WAIT_TIMEOUT')
-                                     or os.environ.get('RUNTIME_WAIT_TIMEOUT') or os.environ.get('DEMO_WAIT_TIMEOUT', '180'))}}
-    if not path.is_file() or json.loads(path.read_text()) != data:
-        write_private(path, data)
-    return path
+    project = values['COMPOSE_PROJECT_NAME']
+    identity = (owner.parent / values['RUNTIME_IDENTITY_FILE']).resolve()
+    files = values['COMPOSE_FILE'].split(values.get('COMPOSE_PATH_SEPARATOR', os.pathsep))
+    timeout = int(values.get('RUNTIME_WAIT_TIMEOUT') or values.get('DEMO_WAIT_TIMEOUT')
+                  or os.environ.get('RUNTIME_WAIT_TIMEOUT') or os.environ.get('DEMO_WAIT_TIMEOUT', '180'))
+    return onboarding(directory / 'ioc.yaml', project.replace('_', '-'),
+                      dict(type='docker-compose', project=project, files=files),
+                      adapter=values['RUNTIME_ADAPTER'], identity=identity,
+                      fabric=dict(enforcement_address=values.get('CF_ENFORCEMENT_ADDRESS', '')),
+                      proxy=dict(native_environment_file=str(owner), native_state_directory=str(root.resolve()),
+                                 images=values.get('RUNTIME_IMAGES', 'local'), timeout=timeout))
 
 
 def runtime(owner, action, *, environment=None):
@@ -95,36 +86,24 @@ def management(owner, action, *, bootstrap, compose_files, environment=None,
                                  'regenerate the selected canonical CE inputs and retry') from None
     timeout = int(values.get('DEMO_WAIT_TIMEOUT', environment.get('DEMO_WAIT_TIMEOUT', '180')))
     directory = _setup_directory(Path(values['RUNTIME_STATE_DIRECTORY']).parent)
-    state = directory / 'management'
-    manifest_path = directory / 'registration.json'
-    if manifest is not None:
-        if not manifest_path.is_file() or json.loads(manifest_path.read_text()) != manifest:
-            write_private(manifest_path, manifest)
-    data = {'schema_version': 1, 'name': values['COMPOSE_PROJECT_NAME'].replace('_', '-'),
-            'adapter': values['RUNTIME_ADAPTER'], 'infra': 'docker-compose', 'state_directory': str(state),
-            'platform': {'mode': 'external',
-                         'management_url': management_url or values.get('DEMO_MGMT_URL', 'http://127.0.0.1:9000'),
-                         'cfn_name': cfn_name or policy.get('CFN_NAME', '')},
-            'mas': {'mode': 'register' if manifest is not None else 'existing',
-                    'identity_file': values['RUNTIME_IDENTITY_FILE'], 'registration_file': str(manifest_path)},
-            'proxy': {'project': values['COMPOSE_PROJECT_NAME'],
-                      'timeout': timeout},
-            'ce': {'mode': 'custom', 'service': 'ioc-scale-cf-demo-ce',
-                   'address': bootstrap['ce_address'], 'type': bootstrap['ce_type'],
-                   'readiness_via_compose': True,
-                   'compose_files': list(map(str, compose_files)),
-                   'project_directory': str(Path(compose_files[0]).parent),
-                   'env_files': list(map(str, env_files)), 'profiles': ['demo-ce']}}
+    project = values['COMPOSE_PROJECT_NAME']
+    platform = None
     if platform_files is not None:
-        data['platform'].update(mode='managed', compose_files=list(map(str, platform_files)),
-            project_directory=str(Path(platform_files[0]).parent), env_files=list(map(str, env_files)),
-            services=list(dict.fromkeys(service for stage in platform_stages for service in stage['services'])),
-            stages=platform_stages, oxp_url=policy.get('DEMO_OXP_URL', 'http://127.0.0.1:8081'),
-            restart_services=['ioc-scale-cfn-svc'],
-            timeout=timeout)
-    path = directory / 'management.json'
-    if not path.is_file() or json.loads(path.read_text()) != data:
-        write_private(path, data)
+        platform = dict(compose_files=list(map(str, platform_files)),
+                        project_directory=str(Path(platform_files[0]).parent), env_files=list(map(str, env_files)),
+                        services=list(dict.fromkeys(service for stage in platform_stages for service in stage['services'])),
+                        stages=platform_stages, oxp_url=policy.get('DEMO_OXP_URL', 'http://127.0.0.1:8081'),
+                        restart_services=['ioc-scale-cfn-svc'], timeout=timeout)
+    path = onboarding(directory / 'ioc.yaml', project.replace('_', '-'),
+                      dict(type='docker-compose', project=project), adapter=values['RUNTIME_ADAPTER'],
+                      identity=(owner.parent / values['RUNTIME_IDENTITY_FILE']).resolve(), registration=manifest,
+                      fabric=dict(management_url=management_url or values.get('DEMO_MGMT_URL', 'http://127.0.0.1:9000'),
+                                  cfn_name=cfn_name or policy.get('CFN_NAME', '')),
+                      ce=dict(service='ioc-scale-cf-demo-ce', address=bootstrap['ce_address'], type=bootstrap['ce_type'],
+                              readiness_via_compose=True, compose_files=list(map(str, compose_files)),
+                              project_directory=str(Path(compose_files[0]).parent),
+                              env_files=list(map(str, env_files)), profiles=['demo-ce']),
+                      platform=platform)
     options = ('--recover-mas-id', recover_id) if recover_id else ()
     return invoke(path, action, options=options, environment=environment)
 

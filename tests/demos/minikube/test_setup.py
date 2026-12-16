@@ -58,15 +58,15 @@ class SetupOwnershipTest(unittest.TestCase):
                     patch.object(onboarding.cli_runtime.demo_cli, 'invoke', return_value={'results': [{'mas_id': 'canonical'}]}) as invoke:
                 output = Path(directory) / 'artifacts'
                 self.assertEqual(onboarding.prepare(cluster, 'ioc-noa-demo', output, adapter, {}), 'canonical')
-                config = json.loads(invoke.call_args.args[0].read_text())
+                config = yaml.safe_load(invoke.call_args.args[0].read_text())
                 self.assertEqual(invoke.call_args.args[1], 'register')
-                self.assertEqual(config['adapter'], adapter)
-                self.assertEqual(config['platform']['management_origin'],
+                self.assertEqual(config['proxy']['adapter'], adapter)
+                self.assertEqual(config['fabric']['management_origin'],
                     'kubernetes:ioc-noa-fixture/namespace:ioc-noa-demo/service:ioc-scale-cf-mgmt-svc:9000')
                 self.assertEqual(config['mas']['identity_file'], str((output / 'identities.json').resolve()))
-                manifest = json.loads(Path(config['mas']['registration_file']).read_text())
-                self.assertEqual(len(manifest['agents']), 5)
-                self.assertTrue(all(member['workload_ref'].startswith('kubernetes:ioc-noa-demo/') for member in manifest['agents']))
+                self.assertEqual(len(config['agents']), 5)
+                self.assertEqual(config['runtime']['namespace'], 'ioc-noa-demo')
+                self.assertTrue(all(member['deployment'] for member in config['agents']))
 
     def test_blank_owner_recovery_setting_means_fresh_provisioning(self):
         onboarding = module('onboarding')

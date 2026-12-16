@@ -5,6 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA on Minikube
 
+The [demo launcher](../../README.md#single-file-onboarding) generates one private
+`.local/ioc-proxy-cli/<profile>/ioc.yaml` (version 2) for both adapters.
+Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
+Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+
 The native Helm chart deploys the published NOA application, execution receipts,
 Observe SDK integration, demo CE, CFN, management UI and SCOPE platform. One shared
 operator generates the selected adapter from protected canonical identities and
@@ -14,7 +19,7 @@ Docker and Minikube consume the same [NOA application wrappers](../../applicatio
 The CLI checks the demo's rendered workload snapshot before proxy enrollment;
 known blockers stop enrollment, while evidence, TLS and runtime qualification
 remain explicit. Inspect the saved report with
-`ioc-proxy-cli --config demos/mini-kube/noa/.local/ioc-proxy-cli/<context>/setup.json compatibility`
+`ioc-proxy-cli --config demos/mini-kube/noa/.local/ioc-proxy-cli/<context>/ioc.yaml compatibility`
 after the native inputs have been prepared.
 
 ```sh

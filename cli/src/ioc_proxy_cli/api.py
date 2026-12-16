@@ -87,6 +87,9 @@ class Setup:
                 raise SetupError('platform.env_file or platform.env_files input is missing')
 
     def plan(self, action='up'):
+        if self.config.stages:
+            from .staged import select
+            return Setup(select(self.config, action), progress=self.progress).plan(action)
         if self.config.data['infra'] == 'python':
             from .local import preview
             return preview(self.config, action)
@@ -388,6 +391,11 @@ class Setup:
         return {'operation': operation, 'completed': True}
 
     def run(self, action, *, dry_run=False, **options):
+        if self.config.stages:
+            from .staged import select
+            target = options.get('plan_action', 'up') if action == 'plan' else action
+            step = Setup(select(self.config, target), progress=self.progress)
+            return step.run(action, dry_run=dry_run, **options)
         if action == 'doctor' and options.get('live'):
             return self.doctor(live=True)
         if self.config.data['infra'] == 'python':

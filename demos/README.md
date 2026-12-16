@@ -18,6 +18,35 @@ registration, workspace binding, platform/CE operations and proxy enrollment.
 application builds, gateway prerequisites and scenario verification remain
 demo-owned. The CLI has no built-in NOA or Example MAS profile.
 
+## Single-file onboarding
+
+Install this checkout's lifecycle contract 4 in the Python environment used by
+`make demo`. The published 0.6.0 CLI predates staged activation.
+
+```sh
+python -m pip install -e ./cli
+# After preparing the selected demo's prerequisites and owner environment
+make demo name=noa infra=docker adapter=envoy action=up
+make demo name=noa infra=docker adapter=envoy action=verify
+ioc-proxy-cli --config demos/docker-compose/noa/.local/ioc-proxy-cli/ioc.yaml compatibility
+```
+
+Use `name=example-mas`, `infra=mini-kube` or `adapter=openshell` with the
+corresponding guide below. The launcher generates one version 2 document for
+each installation. Docker stores it at `.local/ioc-proxy-cli/ioc.yaml` inside
+the demo. Minikube inserts the selected profile before `ioc.yaml`. Registration,
+CE setup, enrollment, status and retirement use that same path as the launcher
+discovers the required inputs. A platform-only start can populate it incrementally.
+
+Keep editing the protected owner environment. The launcher refreshes the YAML
+from those settings and native inputs. It references the canonical identity,
+Compose files, Helm values and guarded patches by path. It preserves separate
+operation receipts for recovery. Never commit the generated directory or copy it
+between profiles. Use the [staged lifecycle](../cli/README.md#application-owned-setup-sequencing)
+through the launcher so application readiness and activation checks run in order.
+
+## Demo layout
+
 Each application has one source and test directory under
 [`applications/`](applications/README.md), consumed by Docker and Minikube.
 Infrastructure directories retain their manifests, onboarding inputs and

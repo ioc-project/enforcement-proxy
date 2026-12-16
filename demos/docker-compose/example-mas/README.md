@@ -5,6 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS: integrate your application with the proxy
 
+The [demo launcher](../../README.md#single-file-onboarding) generates one private
+`.local/ioc-proxy-cli/ioc.yaml` (version 2) for both adapters.
+Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
+Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+
 This developer example runs a complete CFN/SCOPE stack, the published `demo-ce`, and
 an independent MAS: coordinator → worker → MCP `normalize_text`. The application
 collapses whitespace, needs no LLM, and uses the genuine `ioa-observe-sdk==1.1.1`,

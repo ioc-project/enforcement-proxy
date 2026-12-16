@@ -11,6 +11,8 @@ import sys
 import tempfile
 from unittest.mock import Mock, patch
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa/runtime'))
@@ -87,7 +89,7 @@ class HelmPreflightTest(unittest.TestCase):
             helm.install(cluster, command)
             config, action = invoke.call_args.args
             self.assertEqual(action, 'apply-platform')
-            self.assertFalse(json.loads(config.read_text())['platform']['server_side'])
+            self.assertFalse(yaml.safe_load(config.read_text())['platform']['server_side'])
 
     def test_install_resolves_once_and_uses_the_same_configuration_for_both_helm_calls(self):
         resolved = {'workloads': {}, 'fixture': 'one configuration'}
@@ -104,7 +106,7 @@ class HelmPreflightTest(unittest.TestCase):
         cluster = Mock(context='ioc-istio-qualification')
         def invoke(path, action):
             self.assertEqual(action, 'apply-platform')
-            config = json.loads(path.read_text())
+            config = yaml.safe_load(path.read_text())
             observed['installed'] = json.loads(Path(config['platform']['values_files'][0]).read_text())
             return {'phase': 'Applied'}
         with tempfile.TemporaryDirectory() as directory, \

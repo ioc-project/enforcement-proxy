@@ -121,6 +121,8 @@ def bind_workspace(config, client=None):
 
 
 def registration_manifest(config):
+    if config.staged_registration is not None:
+        return validate_registration(config, config.staged_registration)
     if config.inline_members is not None:
         return validate_registration(config, config.inline_members)
     return validate_registration(config, document(config.resolve(config.data['mas']['registration_file'])))

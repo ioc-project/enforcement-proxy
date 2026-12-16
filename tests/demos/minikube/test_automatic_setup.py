@@ -170,7 +170,7 @@ class CanonicalSetupTest(unittest.TestCase):
         captured = {}
         def invoke(config, action):
             self.assertEqual(action, 'enroll')
-            setup = json.loads(Path(config).read_text())
+            setup = yaml.safe_load(Path(config).read_text())
             captured.update(json.loads(Path(setup['proxy']['values_file']).read_text()))
             return {'phase': 'Enrolled', 'activation_pending': True}
         def command(*args, **kwargs):

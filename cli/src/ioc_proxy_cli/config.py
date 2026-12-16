@@ -55,6 +55,8 @@ class Config:
     data: dict
     inline_members: dict | None = None
     inline_environment: dict | None = None
+    stages: dict | None = None
+    staged_registration: dict | None = None
 
     @property
     def shared_agents(self):

@@ -71,6 +71,11 @@ credentials, binaries or chain changes. The guard supports `0.4.0`, `1.0.0` and
 `1.1.0`; this native profile uses `1.0.0`. The launcher does not rewrite the CNI
 chain or weaken Pod UID validation.
 
+On the dedicated profile, compare `/usr/sbin/iptables --version` and
+`/usr/sbin/ip6tables --version` on the node with the same binaries in the
+selected node guard image. Prepare a matching backend for each family before
+enrollment. A mismatch between `legacy` and `nf_tables` stops the launcher.
+
 The demo-owned Istiod revision sets `env.ENABLE_100_CONTINUE_HEADERS: "false"`
 in its Helm values. [Istio 1.30.2 declares this flag with a true default](https://github.com/istio/istio/blob/1.30.2/pilot/pkg/features/experimental.go#L163-L164).
 Disabling it during generation prevents upstream `100 Continue` forwarding;

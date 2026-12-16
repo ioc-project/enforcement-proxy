@@ -238,7 +238,7 @@ class IdentitySelectionTest(unittest.TestCase):
                 patch.object(current.cli_runtime, 'ce_patches', return_value=[]):
             current.lifecycle(cluster, 'register-ce')
             path = current.cli_runtime.demo_cli.invoke.call_args.args[0]
-            config = json.loads(path.read_text())
+            config = yaml.safe_load(path.read_text())
             self.assertEqual(current.cli_runtime.demo_cli.invoke.call_args.args[1], 'ce-up')
             self.assertEqual(config['ce']['workloads'], ['deployment/ioc-cf-demo-ce'])
             self.assertEqual(config['ce']['release'], 'noa-demo')
