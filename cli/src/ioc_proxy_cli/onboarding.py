@@ -287,6 +287,9 @@ def compact_python(source):
 
 
 def onboarding(path, source):
+    if isinstance(source.get('runtime'), dict) and source['runtime'].get('lifecycle') == 'staged':
+        from .staged import staged
+        return staged(path, source)
     fields(source, {'version', 'name', 'fabric', 'runtime', 'mas', 'agents', 'mcp_servers',
                     'providers', 'proxy', 'workloads'}, 'onboarding')
     name = text(source.get('name'), 'name')

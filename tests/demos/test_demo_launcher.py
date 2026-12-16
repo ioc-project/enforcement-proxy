@@ -125,41 +125,28 @@ sys.exit(int(os.getenv('RUNTIME_EXIT', '0')))
 ''')
         # Replace only the installed-package transport. The real demo bridge
         # still generates and validates the declarative native owner inputs.
-        (self.repo / 'scripts/lib/demo_cli.py').write_text('''import json, os, subprocess, fcntl
-from contextlib import contextmanager
-from pathlib import Path
-class DemoCLIError(RuntimeError):
-    code = 'native_command'
+        bridge = self.repo / 'scripts/lib/demo_cli.py'
+        bridge.write_text(bridge.read_text() + '''
 def require_installed():
     if os.getenv('TEST_CLI_MISSING'):
-        raise DemoCLIError('Install the ioc-proxy-cli package before running the demo')
-@contextmanager
-def operation_lock(directory):
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    with (directory / '.demo-operation.lock').open('a+b') as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
-def write_private(path, value):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value))
+        raise DemoCLIError('cli_not_installed', 'Install the ioc-proxy-cli package before running the demo')
 def invoke(config_path, action, **options):
-    config = json.loads(Path(config_path).read_text())
+    from ioc_proxy_cli.config import Config, document
+    config = document(config_path)
+    assert config_path.name == 'ioc.yaml' and config['version'] == 2
     if action not in ('proxy-up', 'proxy-down', 'status', 'logs'):
         from ioc_proxy_cli.api import Setup
-        from ioc_proxy_cli.config import Config, document
         from ioc_proxy_cli import operations
         operations.docker_engine_id = lambda config: 'fixture-engine'
         Setup._wait_platform = lambda self: None
         if action == 'associate-ce' and document(config['mas']['identity_file'])['mas_id'] != 'fresh-mas-id':
             return {'associated': True}
-        return Setup(Config(Path(config_path), config)).run(action)
+        return Setup(Config.load(config_path)).run(action)
     environment = dict(os.environ, RUNTIME_ENV=config['proxy']['native_environment_file'], DEV_BUILD='false')
     selected = {'proxy-up': 'up', 'proxy-down': 'down'}.get(action, action)
     result = subprocess.run([os.environ['TEST_PYTHON'], os.environ['TEST_RUNTIME_RECORDER'], selected], env=environment)
     if result.returncode:
-        raise DemoCLIError('native runtime failed')
+        raise DemoCLIError('native_command', 'native runtime failed')
     return {}
 ''')
         self.env = {key: value for key, value in os.environ.items()

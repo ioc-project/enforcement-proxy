@@ -88,7 +88,7 @@ class APIServerEgressTest(unittest.TestCase):
         values = {'protectedLocal': True, 'stack': {'enabled': True}, 'workloads': {}}
         def invoke(path, action):
             self.assertEqual(action, 'apply-platform')
-            config = json.loads(path.read_text())
+            config = yaml.safe_load(path.read_text())
             captured['upgrade'] = json.loads(Path(config['platform']['values_files'][0]).read_text())
             return {'phase': 'Applied'}
         with tempfile.TemporaryDirectory() as directory, \

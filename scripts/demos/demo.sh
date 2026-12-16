@@ -18,7 +18,7 @@ advanced: execution-containers, cf-stop, cf-start, reset, test, register-ce, att
 bootstrap=yes explicitly provisions canonical CFN records once and captures their IDs.
 bootstrap=no starts the platform; attach identity=/absolute/identities.yaml adopts an existing MAS.
 recover_mas_id=<exact-id> recovers only an owned pending provisioning receipt.
-Docker owner policy: demos/docker-compose/noa/.env; no setup JSON or route tables.
+Docker owner policy: demos/docker-compose/noa/.env. Launchers generate one private ioc.yaml v2 per installation.
 up/attach persist images=local|pull there. build=false reuses acquired images.
 OpenShell: Docker and native Minikube lifecycle; see the selected NOA run guide.
 HELP

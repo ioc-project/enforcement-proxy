@@ -112,6 +112,39 @@ class DockerCLIMigrationTest(unittest.TestCase):
             'CFN_NAME=fixture\nAPI_KEY=owner-secret\nCE_IMAGE=owner:ce\n')
         self.enterContext(patch.object(docker_cli, 'require_installed', return_value='test'))
 
+    def test_one_document_keeps_registration_and_ce_across_adapter_switch(self):
+        bootstrap = dict(ce_address='ce:18001', ce_type='CASA')
+        manifest = dict(name='demo', agents=[dict(name='worker', key='a',
+                        workload_ref='compose:demo/service:worker')])
+        self.ce_inputs()
+        with patch.object(docker_cli, 'invoke', return_value={}) as invoke:
+            docker_cli.management(self.owner, 'register', bootstrap=bootstrap,
+                                  compose_files=[self.compose], manifest=manifest)
+            docker_cli.management(self.owner, 'ce-up', bootstrap=bootstrap, compose_files=[self.compose])
+            docker_cli.runtime(self.owner, 'up')
+            self.owner.write_text(self.owner.read_text().replace('ADAPTER=envoy', 'ADAPTER=openshell'))
+            docker_cli.runtime(self.owner, 'status')
+        path = self.root / 'ioc-proxy-cli/ioc.yaml'
+        self.assertEqual([call.args[0] for call in invoke.call_args_list], [path] * 4)
+        self.assertEqual(list(path.parent.iterdir()), [path])
+        self.assertNotIn('owner-secret', path.read_text())
+        data = yaml.safe_load(path.read_text())
+        self.assertEqual(data['version'], 2)
+        self.assertEqual(data['mas']['mode'], 'register')
+        self.assertEqual(data['agents'], [dict(name='worker', key='a', service='worker')])
+        self.assertEqual(data['ce']['address'], 'ce:18001')
+        self.assertEqual(data['proxy']['adapter'], 'openshell')
+
+    def test_invalid_or_foreign_document_is_never_rewritten(self):
+        path = docker_cli.configuration(self.owner)
+        original = path.read_text()
+        for invalid in ['[]', '', original + 'version: 2\n', original.replace('project: demo', 'project: other'),
+                        original.replace('version: 2', 'version: 1')]:
+            path.write_text(invalid)
+            with self.assertRaises(ValueError):
+                docker_cli.configuration(self.owner)
+            self.assertEqual(path.read_text(), invalid)
+
     def test_runtime_preserves_native_owner_and_stable_private_config(self):
         original = self.owner.read_bytes()
         with patch.object(docker_cli, 'invoke', return_value={'completed': True}) as invoke:
@@ -121,7 +154,7 @@ class DockerCLIMigrationTest(unittest.TestCase):
             docker_cli.runtime(self.owner, 'down')
         self.assertEqual(invoke.call_args.args[1], 'proxy-down')
         self.assertEqual(path.stat().st_mtime_ns, before)
-        config = json.loads(path.read_text())
+        config = yaml.safe_load(path.read_text())
         self.assertEqual(config['proxy']['native_environment_file'], str(self.owner))
         self.assertEqual(config['proxy']['native_state_directory'], str(self.root / 'runtime'))
         self.assertEqual(self.owner.read_bytes(), original)
@@ -133,7 +166,7 @@ class DockerCLIMigrationTest(unittest.TestCase):
         with patch.object(docker_cli, 'invoke', return_value={}) as invoke:
             docker_cli.management(self.owner, 'ce-up', bootstrap=bootstrap, compose_files=[self.compose],
                 environment={'API_KEY': 'stale-secret', 'CE_IMAGE': 'foreign:ce'})
-        config = json.loads(invoke.call_args.args[0].read_text())
+        config = yaml.safe_load(invoke.call_args.args[0].read_text())
         self.assertEqual(config['ce']['profiles'], ['demo-ce'])
         self.assertEqual(config['ce']['service'], 'ioc-scale-cf-demo-ce')
         self.assertTrue(config['ce']['readiness_via_compose'])

@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+import yaml
+
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'demos/mini-kube/noa/runtime'))
 import chart_values
@@ -88,7 +90,7 @@ class NativeServiceRoutingTests(unittest.TestCase):
         values=chart_values.values(env={'DEMO_ADAPTER':'openshell'})
         def invoke(path, action):
             self.assertEqual(action, 'apply-platform')
-            config = json.loads(path.read_text())
+            config = yaml.safe_load(path.read_text())
             captured['upgrade'] = json.loads(Path(config['platform']['values_files'][0]).read_text())
             return {'phase': 'Applied'}
         with tempfile.TemporaryDirectory() as directory, \

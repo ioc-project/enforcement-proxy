@@ -26,7 +26,31 @@ class KubernetesDemoCLI:
         if previous.exists() or previous.is_symlink():
             raise ValueError('Previous CLI state exists for this Kubernetes demo profile. Verify its ownership '
                              'before starting another installation.')
-        return self.DEMO / '.local/ioc-proxy-cli' / cluster.context / 'setup.json'
+        return self.DEMO / '.local/ioc-proxy-cli' / cluster.context / 'ioc.yaml'
+
+    def onboarding(self, cluster, **inputs):
+        runtime = dict(type='kubernetes', context=cluster.context, namespace=self.NAMESPACE,
+                       operator_namespace=self.OPERATOR_NAMESPACE, release=self.RELEASE,
+                       identity_source=self.SOURCE)
+        path = self.config_path(cluster)
+        # An upgrade can retire the old adapter before it prepares the next
+        # proxy. Preserve that enrollment even if platform discovery runs first.
+        legacy = path.with_name('setup.json')
+        if not path.exists() and legacy.is_file() and (path.parent / 'state/installation.json').is_file():
+            self.check_ownership(cluster)
+            if legacy.is_symlink():
+                raise ValueError('Legacy proxy configuration must not be a symlink')
+            old = json.loads(legacy.read_text())
+            kube = old.get('kubernetes', {})
+            if (old.get('schema_version') != 1 or old.get('name') != self.NAME
+                    or old.get('infra') != runtime['type']
+                    or old.get('state_directory') != str(path.parent / 'state')
+                    or any(kube.get(k) != v for k, v in runtime.items() if k != 'type')):
+                raise ValueError('Legacy proxy configuration belongs to a different installation')
+            demo_cli.onboarding(path, self.NAME, runtime, adapter=old['adapter'], proxy=old['proxy'],
+                                identity=old['mas']['identity_file'],
+                                fabric=dict(enforcement_address=old['platform']['cf_address']))
+        return demo_cli.onboarding(path, self.NAME, runtime, **inputs)
 
     def check_ownership(self, cluster):
         """Existing releases require a CLI receipt; never infer adoption from names."""
@@ -52,7 +76,7 @@ class KubernetesDemoCLI:
                 'and bootstrap=no, or complete owner-verified receipt migration before updating this release. '
                 'Do not delete the platform, PVCs or identity source to bypass this check.')
 
-    def configure(self, cluster, values, identity_path, supplied, *, server_side=None):
+    def configure(self, cluster, values, identity_path, supplied, *, server_side=None, application_objects=None):
         self.check_ownership(cluster)
         path = self.config_path(cluster)
         entry = values['operator']['identities'][self.SOURCE]
@@ -63,37 +87,31 @@ class KubernetesDemoCLI:
             demo_cli.write_private(selected_path, selected)
         values_path = path.parent / 'proxy-values.json'
         demo_cli.write_private(values_path, values)
-        config = {'schema_version': 1, 'name': self.NAME, 'infra': 'kubernetes',
-            'adapter': entry['adapter'], 'state_directory': str(path.parent / 'state'),
-            'platform': {'mode': 'external',
-                         'cf_address': values['operator']['runtime']['CF_ENFORCEMENT_ADDRESS']},
-            'mas': {'mode': 'existing', 'identity_file': str(selected_path)},
-            'ce': {'mode': 'none'},
-            'proxy': {'values_file': str(values_path), 'timeout': 300},
-            'kubernetes': {'provider': 'existing', 'context': cluster.context,
-                           'namespace': self.NAMESPACE, 'operator_namespace': self.OPERATOR_NAMESPACE,
-                           'release': self.RELEASE, 'identity_source': self.SOURCE}}
+        proxy = dict(values_file=str(values_path), timeout=300)
+        if selected != supplied:
+            proxy['identity_file'] = str(selected_path)
         if server_side is not None:
-            config['proxy']['server_side'] = server_side
-        demo_cli.write_private(path, config)
-        return path
+            proxy['server_side'] = server_side
+        if application_objects is not None:
+            application = path.parent / 'application.json'
+            demo_cli.write_private(application, {'apiVersion': 'v1', 'kind': 'List', 'items': application_objects})
+            proxy['application_files'] = [str(application)]
+        return self.onboarding(cluster, adapter=entry['adapter'], proxy=proxy, identity=Path(identity_path).resolve(),
+                               fabric=dict(enforcement_address=values['operator']['runtime']['CF_ENFORCEMENT_ADDRESS']))
 
     def enroll(self, cluster, values, identity_path, supplied, *, server_side=None, application_objects=None):
         demo_cli.require_installed()
         if not supplied['workloads']:
             return self.down(cluster)
-        path = self.configure(cluster, values, identity_path, supplied, server_side=server_side)
-        if application_objects is not None:
-            application = path.parent / 'application.json'
-            demo_cli.write_private(application, {'apiVersion': 'v1', 'kind': 'List', 'items': application_objects})
-            config = json.loads(path.read_text())
-            config['proxy']['application_files'] = [str(application)]
-            demo_cli.write_private(path, config)
+        path = self.configure(cluster, values, identity_path, supplied, server_side=server_side,
+                              application_objects=application_objects)
         return demo_cli.invoke(path, 'enroll')
 
     def _retirement(self, cluster, action, *, source=None):
         path = self.config_path(cluster)
         state = path.parent / 'state'
+        if not path.exists() and path.with_name('setup.json').is_file() and (state / 'installation.json').is_file():
+            path = self.onboarding(cluster)
         if (not path.is_file() or not (state / 'installation.json').is_file()
                 or not any((state / name).is_file() for name in ('selected-identity.json', 'pending-identity.json'))):
             raise ValueError('Proxy retirement requires the profile CLI enrollment receipt and saved identity. '
@@ -106,8 +124,12 @@ class KubernetesDemoCLI:
 
     def status(self, cluster):
         path = self.config_path(cluster)
-        if not path.is_file() and (path.parent / 'platform.json').is_file():
-            path = path.parent / 'platform.json'
+        if not path.exists():
+            for legacy in ('setup.json', 'platform.json'):
+                candidate = path.with_name(legacy)
+                if candidate.is_file() and not candidate.is_symlink():
+                    path = candidate
+                    break
         return demo_cli.invoke(path, 'status')
 
     def retire(self, cluster, *, source=None):
@@ -122,28 +144,13 @@ class KubernetesDemoCLI:
 
     def management_config(self, cluster, base, env, *, identity_path=None, registration=None, readiness_url=None):
         """Keep registration receipts stable while loopback transport ports change."""
-        path = self.config_path(cluster).parent / 'management.json'
-        selected = Path(identity_path or self.DEMO / '.local/provisioning' / cluster.context / 'identities.json').resolve()
-        mas = {'mode': 'existing', 'identity_file': str(selected)}
-        if registration is not None:
-            manifest = path.parent / 'registration.json'
-            demo_cli.write_private(manifest, registration)
-            mas.update(mode='register', registration_file=str(manifest))
-        config = {'schema_version': 1, 'name': self.NAME, 'infra': 'kubernetes',
-            'adapter': env.get('DEMO_ADAPTER', 'envoy'),
-            'state_directory': str(path.parent / 'management-state'),
-            'platform': {'mode': 'external', 'management_url': base,
-                         'management_origin': self.management_origin(cluster),
-                         'cfn_name': env.get('CFN_NAME') or self.NAME},
-            'mas': mas,
-            'ce': {'mode': 'existing', 'type': 'CASA', 'address': 'ioc-cf-demo-ce:18001',
-                   'readiness_url': readiness_url or ''},
-            'proxy': {'timeout': 120},
-            'kubernetes': {'provider': 'existing', 'context': cluster.context,
-                           'namespace': self.NAMESPACE, 'operator_namespace': self.OPERATOR_NAMESPACE,
-                           'release': self.RELEASE, 'identity_source': self.SOURCE}}
-        demo_cli.write_private(path, config)
-        return path
+        selected = Path(identity_path or self.DEMO / '.local/provisioning' / cluster.context / 'identities.json')
+        # Workspace binding has no identity input and must not clear a previous registration.
+        identity = selected.resolve() if identity_path or registration is not None else None
+        return self.onboarding(cluster, adapter=env.get('DEMO_ADAPTER'), identity=identity, registration=registration,
+            fabric=dict(management_url=base, management_origin=self.management_origin(cluster),
+                        cfn_name=env.get('CFN_NAME') or self.NAME),
+            ce=dict(type='CASA', address='ioc-cf-demo-ce:18001', readiness_url=readiness_url or ''))
 
     def registered_identity(self, cluster, path):
         """Validate completed CLI output when recovering a pre-selection interruption."""
@@ -158,23 +165,15 @@ class KubernetesDemoCLI:
         """Apply the owner-verified shared native chart without splitting its release."""
         demo_cli.require_installed()
         namespace = namespace or self.NAMESPACE
-        path = self.config_path(cluster).parent / 'platform.json'
+        path = self.config_path(cluster)
         values_path = path.parent / 'platform-values.json'
         demo_cli.write_private(values_path, values)
-        platform = {'mode': 'managed', 'namespace': namespace, 'release': release,
+        platform = {'namespace': namespace, 'release': release,
                     'chart': str(Path(chart).resolve()), 'values_files': [str(values_path)],
                     'mutable_values': True, 'timeout': 300}
         if server_side is not None:
             platform['server_side'] = server_side
-        config = {'schema_version': 1, 'name': self.NAME, 'infra': 'kubernetes',
-            'adapter': values.get('adapter', 'envoy'),
-            'state_directory': str(path.parent / 'platform-state'),
-            'platform': platform, 'mas': {'mode': 'existing'}, 'ce': {'mode': 'none'},
-            'proxy': {},
-            'kubernetes': {'provider': 'existing', 'context': cluster.context,
-                           'namespace': namespace, 'operator_namespace': self.OPERATOR_NAMESPACE,
-                           'release': self.RELEASE, 'identity_source': self.SOURCE}}
-        demo_cli.write_private(path, config)
+        self.onboarding(cluster, platform=platform)
         return demo_cli.invoke(path, 'apply-platform')
 
     def ce_patches(self, cluster, objects):
@@ -234,16 +233,8 @@ class KubernetesDemoCLI:
     def start_ce(self, cluster, objects):
         """Prepare exact CE policy, then start only its existing Helm-owned Deployment."""
         demo_cli.require_installed()
-        path = self.config_path(cluster).parent / 'ce.json'
-        config = {'schema_version': 1, 'name': self.NAME, 'infra': 'kubernetes',
-            'adapter': 'envoy', 'state_directory': str(path.parent / 'ce-state'),
-            'platform': {'mode': 'external'}, 'mas': {'mode': 'existing'}, 'proxy': {},
-            'ce': {'mode': 'custom', 'namespace': self.NAMESPACE, 'release': self.RELEASE + '-demo',
-                   'workloads': ['deployment/ioc-cf-demo-ce'], 'patches': self.ce_patches(cluster, objects)},
-            'kubernetes': {'provider': 'existing', 'context': cluster.context,
-                           'namespace': self.NAMESPACE, 'operator_namespace': self.OPERATOR_NAMESPACE,
-                           'release': self.RELEASE, 'identity_source': self.SOURCE}}
-        demo_cli.write_private(path, config)
+        path = self.onboarding(cluster, ce=dict(namespace=self.NAMESPACE, release=self.RELEASE + '-demo',
+                        workloads=['deployment/ioc-cf-demo-ce'], patches=self.ce_patches(cluster, objects)))
         return demo_cli.invoke(path, 'ce-up')
 
     def recovery_options(self, env):

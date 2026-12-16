@@ -5,6 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS on Minikube
 
+The [demo launcher](../../README.md#single-file-onboarding) generates one private
+`.local/ioc-proxy-cli/<profile>/ioc.yaml` (version 2) for both adapters.
+Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
+Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+
 A native Kubernetes developer guide with a coordinator, worker and real MCP
 `normalize_text` tool. It starts CFN, management, the SCOPE API, event exporter and normalization worker,
 collector/event exporter and the published `demo-ce`. The application uses the
@@ -102,7 +107,7 @@ remain neutral repository components.
 
 Proxy enrollment uses the CLI compatibility check with a rendered application
 snapshot. Inspect saved inputs with
-`ioc-proxy-cli --config demos/mini-kube/example-mas/.local/ioc-proxy-cli/<context>/setup.json compatibility`
+`ioc-proxy-cli --config demos/mini-kube/example-mas/.local/ioc-proxy-cli/<context>/ioc.yaml compatibility`
 after preparation. Blockers must be fixed before enrollment; unknowns still
 require live qualification.
 
@@ -263,6 +268,21 @@ Image recipes and selectors follow the shared [image catalogue](../../../deploym
 Envoy prepares `node-guard` and `envoy-runtime` with its filter/Wasm/operator images;
 OpenShell retains its middleware and native sandbox
 images. The native guard is not installed in Docker Compose.
+
+On a new dedicated profile, wait for Calico to become ready and check the
+[versioned CNI chain](../noa/docs/configuration.md) before installing the guard.
+The node and guard image must use matching IPv4 and IPv6 iptables backends.
+If you create the operator namespace to provision its signing Secret before
+the first `up`, label that **new** namespace for this demo on creation:
+
+```sh
+kubectl --context "$EXAMPLE_K8S_PROFILE" create namespace ioc-example-mas-operator
+kubectl --context "$EXAMPLE_K8S_PROFILE" label namespace ioc-example-mas-operator ioc.cisco.com/demo=example-mas-minikube
+```
+
+Never relabel a namespace belonging to another installation. Follow the
+[node guard guide](../../../deployments/node-guard/README.md#installation-inputs)
+to provision the signing Secret in that namespace.
 
 For Envoy, fill the node guard public key, existing signing Secret, exact CNI
 conflist and DNS IPs in [the environment sample](config/.env.sample). No signing keys

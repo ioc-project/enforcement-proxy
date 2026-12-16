@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-16T14:38:08Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-16T16:25:26Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -107,6 +107,7 @@ This is local exported work state, not live remote state or runtime verification
 | `jfb9` | Prevent PostgreSQL probe timeouts from restarting a healthy local deployment | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `ky1` | Preserve final audit evidence after local veto, cancellation or teardown | closed | P2 | — | — |
 | `n6yr` | NOA demo bootstrap registers the MAS agents in the CFN | closed | P2 | — | — |
+| `napb` | Stabilize the Docker Compose adapter profile test on slow runners | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `nqbn` | Investigate live polling on dashboard and audit lists | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `p6g` | DISAGREEMENT: is the interceptor SDK a data path or a product? | closed | P2 | — | — |
 | `qljy` | Investigate intermittent native Envoy activation rejection during live Minikube qualification | closed | P2 | Rafael Silva (rafaelsi) | — |

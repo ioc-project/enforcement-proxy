@@ -5,6 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA A2A MAS
 
+The [demo launcher](../../README.md#single-file-onboarding) generates one private
+`.local/ioc-proxy-cli/ioc.yaml` (version 2) for both adapters.
+Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
+Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+
 This is the proxy's **developer qualification harness**. For first-time platform
 setup and a mediated request, start with the
 [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).

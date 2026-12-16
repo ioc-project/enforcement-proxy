@@ -447,7 +447,13 @@ func TestDockerModelSelectsItsAdapterProfileWithoutExternalComposeFlags(t *testi
 	}
 	for _, adapter := range []string{"envoy", "openshell"} {
 		runtime := dockerruntime.DockerRuntime{Setup: configuration.DockerSetup{Adapter: adapter, Project: "profile-check", ProjectDirectory: directory, Files: []string{file}, Environment: map[string]string{"COMPOSE_PROFILES": ""}}}
-		model, _, err := runtime.Model(context.Background())
+		model, _, err := runtime.Model(t.Context())
+		// A cold Compose CLI can exceed the production read deadline on shared runners.
+		// Retry the read-only profile check once, leaving all other failures visible.
+		if errors.Is(err, context.DeadlineExceeded) && t.Context().Err() == nil {
+			t.Logf("retrying %s Compose profile after timeout: %v", adapter, err)
+			model, _, err = runtime.Model(t.Context())
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

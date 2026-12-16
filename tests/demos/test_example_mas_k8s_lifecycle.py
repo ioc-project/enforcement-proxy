@@ -14,6 +14,8 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'demos/mini-kube/example-mas/scripts'
 
@@ -71,9 +73,9 @@ class NativeLifecycleTest(unittest.TestCase):
         config = self.driver.cli_runtime.config_path(self.cluster)
         state = config.parent / 'state'
         state.mkdir(parents=True)
-        for path in (config, state / 'installation.json', state / 'selected-identity.json'):
-            path.write_text('{}')
+        (state / 'selected-identity.json').write_text('{}')
         cli = self.driver.cli_runtime
+        cli.onboarding(self.cluster, adapter='envoy', fabric={'management_url': 'http://127.0.0.1:9000'})
         (state / 'installation.json').write_text(json.dumps({
             'name': cli.NAME, 'infra': 'kubernetes', 'context': self.cluster.context,
             'root': str(config.parent.resolve()), 'namespace': cli.NAMESPACE,
@@ -214,7 +216,7 @@ class NativeLifecycleTest(unittest.TestCase):
             driver.dispatch(SimpleNamespace(action='register-ce', adapter=None), cluster, env)
         path, action = invoke.call_args.args
         self.assertEqual(action, 'ce-up')
-        self.assertEqual(json.loads(path.read_text())['ce']['workloads'], ['deployment/ioc-cf-demo-ce'])
+        self.assertEqual(yaml.safe_load(path.read_text())['ce']['workloads'], ['deployment/ioc-cf-demo-ce'])
         associate.assert_called_once()
         provision.assert_not_called(); install.assert_not_called(); prepare.assert_not_called()
         cluster.kubectl.assert_not_called()
@@ -239,7 +241,7 @@ class NativeLifecycleTest(unittest.TestCase):
             return '', []
         def invoke(path, action):
             self.assertEqual(action, 'apply-platform')
-            config = json.loads(path.read_text())
+            config = yaml.safe_load(path.read_text())
             values_path = Path(config['platform']['values_files'][0])
             self.assertEqual(json.loads(values_path.read_text()), rendered[0])
             return {'phase': 'Applied', 'readiness_pending': True}

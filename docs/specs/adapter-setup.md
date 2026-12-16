@@ -50,7 +50,11 @@ Image-based enrollment requires no source checkout. Owners still supply native a
 Compose files or existing Kubernetes workloads and adapter prerequisites; the CLI ships no
 built-in demo profiles and does not own application runtimes or scenario verification.
 
-NOA and Example MAS supply those inputs and invoke the installed CLI for Envoy and OpenShell on Docker Compose and Minikube. Native Kubernetes owners stage enrollment
+NOA and Example MAS supply those inputs and invoke the installed CLI for Envoy and OpenShell on Docker Compose and Minikube. Each installation has one launcher-generated `ioc.yaml` with `version: 2` and
+`runtime.lifecycle: staged`. It retains the native environment, identity and chart
+inputs as file references. Operations select their original receipt directories
+and locks. The launcher owns activation and requires lifecycle contract 4.
+Native Kubernetes owners stage enrollment
 before application activation and use conditional identity-source retirement before
 draining workloads. CE-only updates must preserve application replicas and bind
 canonical policy, MAS state and callback configuration to the selected identities.

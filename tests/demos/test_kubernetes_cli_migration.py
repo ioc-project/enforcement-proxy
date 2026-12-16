@@ -159,6 +159,36 @@ class KubernetesCLIContractTest(unittest.TestCase):
                     driver.status(cluster)
                     invoke.assert_called_once_with(path, 'status')
 
+    def test_upgrade_preserves_receipted_proxy_when_platform_is_prepared_first(self):
+        from ioc_proxy_cli.config import Config
+        from ioc_proxy_cli.staged import select
+        for demo in ('noa', 'example-mas'):
+            driver = runtime(demo)
+            with self.subTest(demo=demo), tempfile.TemporaryDirectory() as folder, patch.object(driver, 'DEMO', Path(folder)):
+                cluster = Mock(context='ioc-test')
+                path = driver.config_path(cluster)
+                state = path.parent / 'state'
+                state.mkdir(parents=True)
+                kube = dict(context=cluster.context, namespace=driver.NAMESPACE, release=driver.RELEASE,
+                            operator_namespace=driver.OPERATOR_NAMESPACE, identity_source=driver.SOURCE)
+                receipt = dict(name=driver.NAME, infra='kubernetes', root=str(path.parent.resolve()), **kube)
+                (state / 'installation.json').write_text(json.dumps(receipt))
+                (state / 'selected-identity.json').write_text('{}')
+                old = dict(schema_version=1, name=driver.NAME, infra='kubernetes', kubernetes=kube,
+                           state_directory=str(state), adapter='envoy', platform=dict(cf_address='cf:8000'),
+                           proxy=dict(values_file='proxy-values.json'), mas=dict(identity_file='canonical.json'))
+                legacy = path.with_name('setup.json')
+                legacy.write_text(json.dumps(dict(old, name='other')))
+                with self.assertRaisesRegex(ValueError, 'different installation'):
+                    driver.onboarding(cluster)
+                self.assertFalse(path.exists())
+                legacy.write_text(json.dumps(old))
+                driver.onboarding(cluster, platform={'chart': 'chart', 'namespace': driver.NAMESPACE})
+                self.assertEqual(select(Config.load(path), 'retire').state, state.resolve())
+                with patch.object(driver.demo_cli, 'invoke') as invoke:
+                    driver.retire(cluster)
+                    invoke.assert_called_once_with(path, 'retire')
+
     def test_retirement_requires_receipt_and_retained_identity(self):
         driver = runtime('noa')
         with tempfile.TemporaryDirectory() as folder, patch.object(driver, 'DEMO', Path(folder)):
@@ -202,7 +232,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
             cluster = Mock(context='ioc-test')
             cluster.kubectl.return_value = ''
             path = driver.configure(cluster, values, original, supplied)
-            selected = Path(json.loads(path.read_text())['mas']['identity_file'])
+            selected = Path(yaml.safe_load(path.read_text())['proxy']['identity_file'])
             self.assertNotEqual(selected, original)
             self.assertEqual(json.loads(selected.read_text()), projected)
             self.assertEqual(selected.stat().st_mode & 0o777, 0o600)
@@ -285,6 +315,13 @@ class KubernetesCLIContractTest(unittest.TestCase):
                     selected = Path(folder) / 'identities.json'
                     config = Config.load(driver.management_config(cluster, 'http://127.0.0.1:19000', {},
                         identity_path=selected, registration=owner.registration_manifest()))
+                    self.assertEqual(config.path.name, 'ioc.yaml')
+                    raw = yaml.safe_load(config.path.read_text())
+                    self.assertEqual(raw['version'], 2)
+                    self.assertEqual(raw['runtime']['context'], cluster.context)
+                    self.assertTrue(all('deployment' in member for member in raw['agents']))
+                    self.assertFalse(any(config.root.glob('*.json')))
+                    self.assertEqual(registration_manifest(config), owner.registration_manifest())
                     manifest = registration_manifest(config)
                     ids = {entry['key']: 'owned-' + entry['key'] for group in ('agents', 'mcp_servers', 'providers')
                            for entry in manifest.get(group, [])}
@@ -333,7 +370,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
                     driver.start_ce(cluster, desired)
                     config_path, action = invoke.call_args.args
                     self.assertEqual(action, 'ce-up')
-                    config = json.loads(config_path.read_text())
+                    config = yaml.safe_load(config_path.read_text())
                     patches = config['ce']['patches']
                     self.assertEqual(len(patches), 4)
                     expected_ce = 'ioc-cf-demo-ce'
@@ -383,7 +420,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
                                       chart, demo + '-demo', server_side=False)
                 config, action = invoke.call_args.args
                 self.assertEqual(action, 'apply-platform')
-                value = json.loads(config.read_text())
+                value = yaml.safe_load(config.read_text())
                 self.assertEqual(value['platform']['release'], demo + '-demo')
                 self.assertEqual(value['platform']['chart'], str(chart))
                 self.assertTrue(value['platform']['mutable_values'])
