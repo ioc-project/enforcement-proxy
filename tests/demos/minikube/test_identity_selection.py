@@ -222,7 +222,7 @@ class IdentitySelectionTest(unittest.TestCase):
                 patch.object(current, 'attached_images', return_value={}), \
                 patch.object(__import__('onboarding'), 'prepare') as provision, \
                 patch.object(current.helm_deploy, 'install') as install:
-            with self.assertRaisesRegex(ValueError, 'bootstrap=no requires identity'):
+            with self.assertRaisesRegex(ValueError, 'mas.mode existing requires DEMO_IDENTITY_FILE'):
                 current.lifecycle(cluster, 'register-ce')
         provision.assert_not_called()
         install.assert_not_called()

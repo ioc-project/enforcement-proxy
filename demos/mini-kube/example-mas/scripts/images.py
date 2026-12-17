@@ -46,7 +46,7 @@ def prepare(images, env):
         elif build == "true":
             if "@" in images[key]:
                 raise ValueError(
-                    "Cannot build a digest-pinned image; use images=pull or build=false"
+                    "Cannot build a digest-pinned image; use DEMO_IMAGES=pull or DEMO_BUILD=false"
                 )
             args = [
                 "docker",

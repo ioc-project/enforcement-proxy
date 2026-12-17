@@ -5,10 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS on Minikube
 
-The [demo launcher](../../README.md#single-file-onboarding) generates one private
-`.local/ioc-proxy-cli/<profile>/ioc.yaml` (version 2) for both adapters.
-Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
-Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+Use the [application YAML](ioc.yaml) with the [CLI and editable launcher](../../README.md#single-file-onboarding).
+After preparing this demo's environment and prerequisites, run
+`ioc-proxy-cli up -f demos/mini-kube/example-mas/ioc.yaml` from the repository root.
+Use the same file with `plan`, `doctor`, `status` and `down`. Keep private
+state and receipts under `.local/`. Use `ioc-proxy-cli app verify` with the same file for scenario verification.
 
 A native Kubernetes developer guide with a coordinator, worker and real MCP
 `normalize_text` tool. It starts CFN, management, the SCOPE API, event exporter and normalization worker,
@@ -42,7 +43,7 @@ running the demo. From the repository root, the development workflow is:
 python3 -m venv .venv
 . .venv/bin/activate
 export PYTHON="$PWD/.venv/bin/python"
-"$PYTHON" -m pip install -r demos/mini-kube/example-mas/requirements.txt -e ./cli
+"$PYTHON" -m pip install -r demos/mini-kube/example-mas/requirements.txt -e ./cli -e ./demos
 ```
 
 Install a built wheel instead for package qualification. The launcher invokes
@@ -61,13 +62,13 @@ current grants. CLI receipts are scoped to `.local/ioc-proxy-cli/<profile>/`.
 CE policy and MAS file through scoped CLI updates, checks the existing Helm
 ownership and resource versions, then starts and associates the CE. Application
 replicas and templates remain under their existing lifecycle; no MAS is created
-by this action. This also supports a platform first started with `bootstrap=no`.
+by this action. This also supports a platform first started with `mas.mode: existing`.
 
 Existing proxy releases without CLI installation receipts require an explicit
 migration. Preserve their `identities.json`, provisioning receipts, platform and
 PVCs; do not fabricate a receipt or delete the protected source to bypass ownership.
 A fresh isolated `EXAMPLE_K8S_PROFILE=ioc-example-mas-<name>` can attach the same
-owner identity using `bootstrap=no identity=/absolute/identities.json` when it is
+owner identity using `mas.mode: existing DEMO_IDENTITY_FILE=/absolute/identities.json` when it is
 connected to the registered platform. Platform attachment remains an owner task.
 Updating an existing profile requires owner-verified receipt migration, which is
 not yet automated. Recover incomplete legacy registration using the original
@@ -86,10 +87,8 @@ Minikube, kubectl, Helm, crane, registry access, and the dependencies in
 ```sh
 cp demos/mini-kube/example-mas/config/.env.sample demos/mini-kube/example-mas/config/.env
 chmod 600 demos/mini-kube/example-mas/config/.env
-make demo name=example-mas adapter=envoy infra=mini-kube action=doctor \
-  PYTHON=/absolute/path/to/venv/bin/python
-make demo name=example-mas adapter=envoy infra=mini-kube bootstrap=yes action=up \
-  PYTHON=/absolute/path/to/venv/bin/python
+ioc-proxy-cli doctor -f demos/mini-kube/example-mas/ioc.yaml
+ioc-proxy-cli up -f demos/mini-kube/example-mas/ioc.yaml
 ```
 
 The isolated default profile is `ioc-example-mas`, with Calico, namespace
@@ -111,19 +110,19 @@ snapshot. Inspect saved inputs with
 after preparation. Blockers must be fixed before enrollment; unknowns still
 require live qualification.
 
-`bootstrap=yes` explicitly creates one MAS, two agents and a separate MCP server,
+`mas.mode: register` explicitly creates one MAS, two agents and a separate MCP server,
 verifies the stored IDs, and saves canonical inputs under
 `.local/provisioning/<profile>`. Its durable CLI ownership receipt lives in
 `.local/ioc-proxy-cli/<profile>/management-state/registration.json`. It associates the actual demo CE,
 which allows the two intended edges and blocks credential-bearing delegation from
 real Observe A2A evidence. An ambiguous creation requires
-`recover_mas_id=<exact-owned-id>`; retries never select a MAS by name.
+`DEMO_RECOVER_MAS_ID=<exact-owned-id>`; retries never select a MAS by name.
 
 Adapter/service image tags default to `latest`; the CF database uses the published
 `0.2.0` release required by the CF deployment (its registry has no `latest` tag).
 Native image references are resolved to immutable digests
-before admission. `build=true` builds this application; `build=false` reuses it.
-`images=local` selects the public local-development image policy. Envoy measures
+before admission. `DEMO_BUILD=true` builds this application; `DEMO_BUILD=false` reuses it.
+`DEMO_IMAGES=local` selects the public local-development image policy. Envoy measures
 its exact filter/Wasm/proxy ABI in a separate qualification phase, using the
 pinned Go test container and cached public CF modules (`EXAMPLE_K8S_GO_MODULE_CACHE`
 or `~/go/pkg/mod`). Qualification binaries never enter application images.
@@ -132,14 +131,14 @@ Kubernetes admission separately checks each actual Pod, generation and lease.
 ## Existing canonical identities
 
 ```sh
-make demo name=example-mas adapter=envoy infra=mini-kube bootstrap=no action=up
+# Set mas.mode to existing in the YAML first.
+ioc-proxy-cli up -f demos/mini-kube/example-mas/ioc.yaml
 cp demos/mini-kube/example-mas/config/identities.yaml demos/mini-kube/example-mas/config/identities.test.yaml
 # Onboard the actual MAS/two agents/MCP in CFN and fill all returned IDs.
-make demo name=example-mas adapter=envoy infra=mini-kube bootstrap=no action=attach \
-  identity="$(pwd)/demos/mini-kube/example-mas/config/identities.test.yaml"
+DEMO_IDENTITY_FILE="$(pwd)/demos/mini-kube/example-mas/config/identities.test.yaml" ioc-proxy-cli app attach -f demos/mini-kube/example-mas/ioc.yaml
 ```
 
-`bootstrap=no` starts the platform without creating records. `attach` accepts
+`mas.mode: existing` starts the platform without creating records. `attach` accepts
 only the complete default-workspace identity artifact, verifies typed membership
 for those exact supplied IDs during explicit CE association, and publishes the
 protected identity ConfigMap. The runtime never resolves identities through CFN
@@ -149,16 +148,22 @@ values, canonical IDs, console output or committed examples.
 Both adapters retain the same MAS and exact workload references. Switch with:
 
 ```sh
-make demo name=example-mas infra=mini-kube action=verify
-make demo name=example-mas adapter=envoy infra=mini-kube action=up
-make demo name=example-mas adapter=openshell infra=mini-kube action=up
+ioc-proxy-cli up -f demos/mini-kube/example-mas/ioc.yaml
+ioc-proxy-cli app verify -f demos/mini-kube/example-mas/ioc.yaml
+# Set proxy.adapter to openshell in the YAML while Envoy is still active.
+ioc-proxy-cli up -f demos/mini-kube/example-mas/ioc.yaml
+ioc-proxy-cli app verify -f demos/mini-kube/example-mas/ioc.yaml
 ```
+
+Keep Envoy active until the switch. The transition compares the complete
+workload identities before retiring the previous adapter. If you already ran
+`down`, first run `up` again with `proxy.adapter: envoy` on the same profile.
 
 Both adapters require containerd inside Minikube so the CNI receives the protected
 Pod UID; the Minikube driver remains Docker. New profiles use Kubernetes v1.35.1. An existing Docker-runtime
 profile is rejected before startup rather than converted or deleted; select a
 separate `EXAMPLE_K8S_PROFILE=ioc-example-mas-containerd` in the protected owner
-environment and run `make demo name=example-mas infra=mini-kube action=cluster-up`.
+environment and run `ioc-proxy-cli app cluster-up -f demos/mini-kube/example-mas/ioc.yaml`.
 Use this profile from the start when exercising both adapters.
 
 OpenShell additionally requires node `supplementalGroupsPolicy: Strict` support
@@ -195,7 +200,7 @@ Kubernetes adds ReplicaSet and Pod suffixes automatically. ServiceAccounts and
 Pod selector labels keep their logical roles. Istio proxies are native sidecars;
 their generated bindings remain operator-owned, as in NOA.
 OpenShell uses separate native workload/supervisor Pods with upstream UUID names;
-`action=execution-containers` reports their actual Pod names and immutable UIDs.
+`app execution-containers` reports their actual Pod names and immutable UIDs.
 Their canonical identity is still the same declared source Deployment reference.
 
 Envoy uses dedicated ServiceAccounts, Istio CNI, application UID/GID10001,
@@ -205,8 +210,8 @@ adapter route table. These declared paths do not imply
 universal containment or mediation of arbitrary protocols.
 
 ```sh
-make demo name=example-mas infra=mini-kube action=verify
-make demo name=example-mas infra=mini-kube action=port-forward
+ioc-proxy-cli app verify -f demos/mini-kube/example-mas/ioc.yaml
+ioc-proxy-cli app port-forward -f demos/mini-kube/example-mas/ioc.yaml
 # Coordinator: http://127.0.0.1:18110/ask
 # Management API/UI: http://127.0.0.1:19000 and http://127.0.0.1:19001
 ```
@@ -237,9 +242,9 @@ protected ConfigMap revision; the operator watches that configuration and native
 Kubernetes lifecycle changes. It does not watch CFN registry deletions.
 
 ```sh
-make demo name=example-mas infra=mini-kube action=status
-make demo name=example-mas infra=mini-kube action=logs
-make demo name=example-mas infra=mini-kube action=down
+ioc-proxy-cli status -f demos/mini-kube/example-mas/ioc.yaml
+ioc-proxy-cli app logs -f demos/mini-kube/example-mas/ioc.yaml
+ioc-proxy-cli down -f demos/mini-kube/example-mas/ioc.yaml
 ```
 
 `down` retires application bindings and stops the three workloads while retaining
@@ -259,7 +264,7 @@ identity/registry checks, Service routing, adapter transitions and CFN verificat
 The [2026-11-13 live campaign](validation.md) passed both adapters with automatic
 and external identities, plus watcher invalidation/recovery and real Observe/OXP
 readback. Build the current operator locally when its image is not yet published;
-use `images=local` for that campaign. Docker keeps its independent setup and
+use `DEMO_IMAGES=local` for that campaign. Docker keeps its independent setup and
 validation record.
 
 ## Native image preparation
@@ -271,7 +276,7 @@ images. The native guard is not installed in Docker Compose.
 
 On a new dedicated profile, wait for Calico to become ready and check the
 [versioned CNI chain](../noa/docs/configuration.md) before installing the guard.
-The node and guard image must use matching IPv4 and IPv6 iptables backends.
+[Check the IPv4 and IPv6 iptables backends](../README.md#envoy-node-guard-prerequisites).
 If you create the operator namespace to provision its signing Secret before
 the first `up`, label that **new** namespace for this demo on creation:
 

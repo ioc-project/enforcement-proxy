@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'demos/mini-kube/noa/runtime'))
@@ -21,6 +21,17 @@ def driver():
 
 
 class NativeStartupTest(unittest.TestCase):
+    def test_up_prepares_images_then_starts_profile_before_installation(self):
+        current = driver()
+        calls = Mock()
+        args = Mock(action='up', linux_dir=Path('build'), llm_env=Path('env'))
+        cluster = Mock()
+        with patch.multiple(current, prepare_images=calls.prepare, cluster_up=calls.start,
+                            up=calls.install, resolve_identity=calls.resolve):
+            current.dispatch(args, cluster)
+        self.assertEqual(calls.mock_calls, [call.prepare(args.linux_dir), call.start(cluster),
+                                            call.install(cluster, args.linux_dir, args.llm_env)])
+
     def test_guard_and_node_must_share_each_ip_family_backend(self):
         check = driver().node_guard_transition.check_backends
         cluster = Mock(context='ioc-noa-test')

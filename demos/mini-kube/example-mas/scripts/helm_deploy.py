@@ -11,13 +11,14 @@ import tempfile
 import re
 from pathlib import Path
 from cli_runtime import runtime as cli_runtime
+import istio_charts
 
 ROOT = Path(__file__).resolve().parents[4]
 CHART = Path(__file__).resolve().parents[1] / "helm"
 RELEASE = "example-mas-demo"
 NAMESPACE = "ioc-example-mas-demo"
 OPERATOR_NAMESPACE = "ioc-example-mas-operator"
-ISTIO_VERSION = "1.30.2"
+ISTIO_VERSION = istio_charts.VERSION
 
 
 def operator_crd_create(cluster):
@@ -357,10 +358,9 @@ def install_resolved(cluster, command, resolved):
 
 def install_istio(cluster, command, env=None):
     """Use official pinned charts; preserve shared CRDs from an existing mesh."""
-    chart_base = (
-        f"oci://gcr.io/istio-release/charts/base:{ISTIO_VERSION}"
-    )
-    chart_pilot = f"oci://gcr.io/istio-release/charts/istiod:{ISTIO_VERSION}"
+    charts = istio_charts.sources()
+    chart_base = charts["base"]
+    hub = ("--set", "global.hub=docker.io/istio") if isinstance(chart_base, Path) else ()
     if not cluster.kubectl(
         "get",
         "crd",
@@ -418,12 +418,12 @@ def install_istio(cluster, command, env=None):
             }
         },
     }
+    if hub:
+        values["global"]["hub"] = "docker.io/istio"
     with tempfile.TemporaryDirectory(prefix="ioc-example-istio-") as temporary:
         path = Path(temporary) / "values.json"
         path.write_text(json.dumps(values))
-        # Render the downloaded archive so OCI pull metadata cannot enter the manifest stream.
-        command("helm", "pull", chart_pilot, "--destination", temporary)
-        chart_pilot = Path(temporary) / f"istiod-{ISTIO_VERSION}.tgz"
+        chart_pilot = istio_charts.pilot(charts["istiod"], command, temporary)
         # These official templates are YAML; let kubectl convert each object to
         # JSON locally. The conversion is read-only and does not print Secrets.
         raw = command(
@@ -529,7 +529,7 @@ def install_istio(cluster, command, env=None):
         "upgrade",
         "--install",
         "istio-cni",
-        f"oci://gcr.io/istio-release/charts/cni:{ISTIO_VERSION}",
+        charts["cni"], *hub,
         "--kube-context",
         cluster.context,
         "--namespace",

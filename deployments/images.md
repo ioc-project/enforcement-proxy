@@ -15,11 +15,11 @@ The NOA demo, local runtime Compose and Minikube use the same image-selection po
 protected installation env's `RUNTIME_IMAGES=local|pull`:
 
 ```sh
-make demo name=noa images=local
+DEMO_IMAGES=local ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
 make dev action=up # RUNTIME_IMAGES=local in the installation env
 make minikube-run images=local KUBERNETES_VALUES=/absolute/path/installation.yaml
 
-make demo name=noa images=pull
+DEMO_IMAGES=pull ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
 make dev action=up # RUNTIME_IMAGES=pull in the installation env
 make minikube-run images=pull KUBERNETES_VALUES=/absolute/path/installation.yaml
 ```
@@ -80,9 +80,8 @@ Changing `ENFORCEMENT_REGISTRY` does not migrate those external services or work
 
 ### Published repository migration
 
-All 11 proxy-owned images use `ghcr.io/ioc-project/ioc-<component>`, replacing
-`ghcr.io/ioc-project/ioc-scaling-enforcement-proxy-<component>`. The table above
-is the complete catalogue. CI publication, immutable release promotion, Helm,
+The eight proxy images use `ghcr.io/ioc-project/ioc-<component>`. The table
+above is the complete catalogue. CI publication, immutable release promotion, Helm,
 the CLI and demo/runtime pull defaults use these same repositories. Local build
 names remain those in the table; component IDs and environment selectors are unchanged.
 CF, SCOPE, NVIDIA, Istio and other external image repositories are unchanged.
@@ -100,7 +99,7 @@ The digest-pinned Helm chart was published at
 `sha256:f636953c0ad67f8d1a31fc7f5893787cc43a45085d80de9e1198601dee7a8012`.
 The chart's release manifest and applicable image digests matched the published images.
 
-After that verification, all 11 old `ioc-scaling-enforcement-proxy-*` packages
+After that verification, all 11 packages under the former naming scheme
 were deleted and their absence verified. Historical tags were not copied to the
 new repositories; old remote references are no longer available. As verified on
 2026-11-27, the new proxy image packages and Helm chart remain private and require
@@ -202,8 +201,8 @@ Local `minikube-deploy` without an image preparation step retains Helm's normal 
 ## Production Helm and releases
 
 Public-module CI runs Go, image, ABI and integration checks on trusted branches.
-Publication requires all qualification jobs to succeed. Main pushes publish all 11
-images for AMD64 and ARM64 to `ghcr.io/ioc-project` and advance `latest`; an explicitly
+Publication requires all qualification jobs to succeed. Main pushes publish all eight
+images for AMD64 and ARM64 to `ghcr.io/ioc-project` and advance `latest`. An explicitly
 opted-in manual run publishes commit/date tags without changing `latest`.
 See [CI availability](../scripts/README.md#ci-availability).
 

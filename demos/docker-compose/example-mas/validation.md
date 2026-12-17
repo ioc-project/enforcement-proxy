@@ -104,15 +104,18 @@ deleted for this campaign.
 Configure [the guide](README.md), then run the same identity file with each adapter:
 
 ```sh
-make demo name=example-mas infra=docker adapter=envoy bootstrap=yes action=up
-make demo name=example-mas infra=docker action=verify
-make demo name=example-mas infra=docker adapter=openshell bootstrap=no action=attach \
-  identity="$(pwd)/demos/docker-compose/example-mas/identities.test.yaml"
-make demo name=example-mas infra=docker action=verify
+config=demos/docker-compose/example-mas/ioc.yaml
+ioc-proxy-cli up -f "$config"
+ioc-proxy-cli app verify -f "$config"
+# Set proxy.adapter to openshell and mas.mode to existing in the same file.
+DEMO_IDENTITY_FILE="$(pwd)/demos/docker-compose/example-mas/identities.test.yaml" \
+  ioc-proxy-cli app attach -f "$config"
+ioc-proxy-cli app verify -f "$config"
 ```
 
-Use `images=local` for current-checkout product builds; public CF modules need no
-build token. `build=false` reuses the application image.
+Use `DEMO_IMAGES=local` for current-checkout product builds. Set `DEMO_BUILD=false`
+to reuse the application image.
+
 ## Envoy request and JSON response gates — 2026-11-27
 
 The November run used the historical ADR 0052 profile. The [response qualification record](../../../docs/validation/noa-sdk-agent-output.md#historical-campaigns) identifies the artifact and scope.

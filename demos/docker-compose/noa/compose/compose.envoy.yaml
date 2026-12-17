@@ -62,7 +62,7 @@ services:
       dockerfile: Dockerfile
       target: envoy
       args:
-        MAS_IMAGE: ${DEMO_MAS_IMAGE:?set by demo.sh}
+        MAS_IMAGE: ${DEMO_MAS_IMAGE:?set by run-noa-docker.sh}
     command: [/app/bin/python, -m, noa_demo.ingress]
     environment:
       NOA_MODERATOR_URL: http://noa-moderator:8000

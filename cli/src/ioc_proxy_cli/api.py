@@ -31,6 +31,8 @@ class Setup:
         self.progress = progress
 
     def identity(self):
+        if self.config.launcher:
+            raise SetupError('use the prepared installation for identity checks')
         return validate_identity(self.config, self.config.identity_document())
 
     def _validate_inputs(self, action):
@@ -87,6 +89,8 @@ class Setup:
                 raise SetupError('platform.env_file or platform.env_files input is missing')
 
     def plan(self, action='up'):
+        if self.config.launcher:
+            return self.run('plan', plan_action=action)
         if self.config.stages:
             from .staged import select
             return Setup(select(self.config, action), progress=self.progress).plan(action)
@@ -158,6 +162,8 @@ class Setup:
         return native.proxy_steps(self.config, retire=retire)
 
     def compatibility(self, *, input_files=None):
+        if self.config.launcher:
+            raise SetupError('use the prepared installation for compatibility checks')
         if self.config.data['infra'] == 'python':
             return self.run('compatibility', input_files=input_files)
         from .compatibility import assess
@@ -174,6 +180,8 @@ class Setup:
                 and data['adapter'] == 'openshell')
 
     def doctor(self, *, live=False):
+        if self.config.launcher:
+            return self.run('doctor', live=live)
         checks = []
         try:
             verify()
@@ -391,6 +399,9 @@ class Setup:
         return {'operation': operation, 'completed': True}
 
     def run(self, action, *, dry_run=False, **options):
+        if self.config.launcher:
+            from .application import run
+            return run(self.config, action, dry_run=dry_run, **options)
         if self.config.stages:
             from .staged import select
             target = options.get('plan_action', 'up') if action == 'plan' else action
@@ -551,6 +562,8 @@ class Setup:
         return self.run('down', **options)
 
     def status(self):
+        if self.config.launcher:
+            return self.run('status')
         if self.config.data['infra'] == 'python':
             return self.run('status')
         config = self.config
@@ -574,6 +587,8 @@ class Setup:
         return data[component].get('namespace') or data['kubernetes']['namespace']
 
     def logs(self, *, component='proxy', service=None, tail=100, **options):
+        if self.config.launcher:
+            raise SetupError('use the prepared installation for logs')
         if self.config.data['infra'] == 'python':
             return self.run('logs', component=component, service=service, tail=tail)
         if type(tail) is not int or not 1 <= tail <= 10000:
@@ -594,6 +609,8 @@ class Setup:
         return {'component': component, 'logs': output}
 
     def images(self):
+        if self.config.launcher:
+            raise SetupError('use the prepared installation for images')
         if self.config.data['infra'] == 'python':
             return self.run('images')
         config = self.config

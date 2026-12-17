@@ -12,30 +12,11 @@ KUBERNETES_RELEASE ?= ep
 KUBERNETES_VALUES ?=
 KUBERNETES_PURGE ?= false
 
-# Public demo interface.
-name ?=
-adapter ?=
+# Development runtime and image defaults.
 infra ?= docker
 action ?= up
 build ?= true
-images ?=
-bootstrap ?= yes
-identity ?=
-recover_mas_id ?=
-demo: export name := $(name)
-demo: export adapter := $(adapter)
-demo: export infra := $(infra)
-demo: export action := $(action)
-demo: export DEMO_BUILD := $(build)
-demo: export DEMO_IMAGES := $(if $(images),$(images),$(DEMO_IMAGES))
-demo: export DEMO_BOOTSTRAP := $(bootstrap)
-demo: export DEMO_IDENTITY_FILE := $(identity)
-demo: export DEMO_RECOVER_MAS_ID := $(recover_mas_id)
-.PHONY: demo demo-help help
-demo:
-	bash scripts/demos/demo.sh "$$name" "$$action" "$$adapter" "$$infra"
-demo-help:
-	bash scripts/demos/demo.sh --help
+.PHONY: help
 dev: build = false
 dev: export DEV_INFRA := $(infra)
 dev: export DEV_BUILD := $(build)
@@ -47,7 +28,8 @@ dev:
 	bash scripts/runtime/run-enforcement-proxy-runtime.sh "$$action"
 dev-help:
 	bash scripts/runtime/run-enforcement-proxy-runtime.sh --help
-help: demo-help
+help:
+	@echo "Demos: ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml (see demos/README.md)"
 	@echo "Runtime: make dev action=up|doctor|config|build|status|logs|down build=true|false"
 	@echo "Minikube: make minikube-run images=local|pull build=true|false | make minikube-image-refs"
 	@echo "Development: make check | make build | make test | make docs-beads-check"

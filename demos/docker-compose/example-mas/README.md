@@ -5,10 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Example MAS: integrate your application with the proxy
 
-The [demo launcher](../../README.md#single-file-onboarding) generates one private
-`.local/ioc-proxy-cli/ioc.yaml` (version 2) for both adapters.
-Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
-Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+Use the [application YAML](ioc.yaml) with the [CLI and editable launcher](../../README.md#single-file-onboarding).
+After preparing this demo's environment and prerequisites, run
+`ioc-proxy-cli up -f demos/docker-compose/example-mas/ioc.yaml` from the repository root.
+Use the same file with `plan`, `doctor`, `status` and `down`. Keep private
+state and receipts under `.local/`. Use `ioc-proxy-cli app verify` with the same file for scenario verification.
 
 This developer example runs a complete CFN/SCOPE stack, the published `demo-ce`, and
 an independent MAS: coordinator → worker → MCP `normalize_text`. The application
@@ -49,8 +50,6 @@ the other adapter can then bind the same port. Foreign ingress resources are ref
 ```sh
 cp demos/docker-compose/example-mas/.env.example demos/docker-compose/example-mas/.env
 chmod 600 demos/docker-compose/example-mas/.env
-# Optional: create a venv, install tests/requirements.txt, then pass its interpreter:
-# make demo ... PYTHON=/absolute/path/to/venv/bin/python
 ```
 
 The example owns its Compose overlays, CE rules, telemetry configuration and
@@ -88,7 +87,7 @@ below only against an explicitly selected, provisioned installation.
 Install the setup package in the Python environment used by the demo:
 
 ```sh
-python3 -m pip install -e ./cli
+python3 -m pip install -e ./cli -e ./demos
 ```
 
 The launcher invokes the installed `ioc-proxy-cli` CLI for platform startup,
@@ -99,21 +98,21 @@ live under `.local/ioc-proxy-cli`; existing owner `.env` and `.local/runtime` co
 state remain authoritative and retain their native enrollment identity.
 
 ```sh
-make demo name=example-mas adapter=envoy action=doctor
-make demo name=example-mas adapter=envoy bootstrap=yes action=up
+ioc-proxy-cli doctor -f demos/docker-compose/example-mas/ioc.yaml
+ioc-proxy-cli up -f demos/docker-compose/example-mas/ioc.yaml
 curl --fail-with-body http://127.0.0.1:18100/ask \
   -H 'Content-Type: application/json' \
   -d '{"question":"Please   normalize   this demonstration text."}'
-make demo name=example-mas action=status
-make demo name=example-mas action=verify
+ioc-proxy-cli status -f demos/docker-compose/example-mas/ioc.yaml
+ioc-proxy-cli app verify -f demos/docker-compose/example-mas/ioc.yaml
 ```
 
-`bootstrap=yes` is the default, as in NOA. It starts the CF databases, CFN,
+`mas.mode: register` is the default, as in NOA. It starts the CF databases, CFN,
 management UI, SCOPE API and normalization worker, collector and event exporter; explicitly
 registers two agents and one MCP server in a new MAS; and associates the real
 `demo-ce`. Registration captures the actual stored IDs in
 `.local/automatic/identities.json`. The receipt prevents duplicate creation on
-rerun; an ambiguous creation requires `recover_mas_id=<exact-owned-id>`.
+rerun; an ambiguous creation requires `DEMO_RECOVER_MAS_ID=<exact-owned-id>`.
 Runtime reconciliation never resolves identities by names or URLs.
 New CLI registration receipts live at `.local/ioc-proxy-cli/management/registration.json`.
 Completed legacy `provisioning-receipt.json` files are verified before attaching
@@ -128,7 +127,7 @@ Called directly without enforcement, the application normalizes that text normal
 
 `doctor` renders and validates inputs without starting services; it can run before
 onboarding. `up` builds the application and acquires the published adapter images.
-`build=false` reuses the acquired application and runtime images. `images=local`
+`DEMO_BUILD=false` reuses the acquired application and runtime images. `DEMO_IMAGES=local`
 builds the selected adapter's runtime images from this checkout when builds are enabled.
 Private product source builds are not
 required by the default published-image flow.
@@ -141,15 +140,15 @@ and allows the next attempt to reuse completed image layers.
 ## Complete stack with identities you supply
 
 ```sh
-make demo name=example-mas adapter=envoy bootstrap=no action=up
+# Set mas.mode to existing in the YAML first.
+ioc-proxy-cli up -f demos/docker-compose/example-mas/ioc.yaml
 cp demos/docker-compose/example-mas/identities.yaml.sample demos/docker-compose/example-mas/identities.test.yaml
 chmod 600 demos/docker-compose/example-mas/identities.test.yaml
 # Onboard the MAS, two agents and an MCP server in the CFN UI. Fill every returned ID.
-make demo name=example-mas adapter=envoy bootstrap=no action=attach \
-  identity="$(pwd)/demos/docker-compose/example-mas/identities.test.yaml"
+DEMO_IDENTITY_FILE="$(pwd)/demos/docker-compose/example-mas/identities.test.yaml" ioc-proxy-cli app attach -f demos/docker-compose/example-mas/ioc.yaml
 ```
 
-Without existing identities, `bootstrap=no action=up` starts the platform and stops
+Without existing identities, `up` with `mas.mode: existing` starts the platform and stops
 before application enrollment. `attach` validates your complete canonical YAML,
 prepares and associates the actual CE using those exact IDs, and enrolls the MAS.
 External CE artifacts stay under `.local/external`; they never overwrite automatic
@@ -177,11 +176,13 @@ remain external. The default `managed` mode above starts the whole stack.
 ## Use the two adapters
 
 ```sh
-make demo name=example-mas action=verify
-make demo name=example-mas adapter=openshell action=up
+ioc-proxy-cli app verify -f demos/docker-compose/example-mas/ioc.yaml
+# Set proxy.adapter to openshell in the YAML.
+ioc-proxy-cli up -f demos/docker-compose/example-mas/ioc.yaml
 curl --fail-with-body http://127.0.0.1:18100/ask \
   -H 'Content-Type: application/json' -d '{"question":"Normalize   these   words."}'
-make demo name=example-mas adapter=envoy action=up
+# Set proxy.adapter to envoy in the YAML.
+ioc-proxy-cli up -f demos/docker-compose/example-mas/ioc.yaml
 ```
 
 Retain the same owner `.env` and canonical identity file. Switching retires the
@@ -236,7 +237,7 @@ qualified against real CFN/OXP; see [dated validation](validation.md).
 The separate native enforcement smoke check remains available:
 
 ```sh
-make demo name=example-mas adapter=openshell action=smoke
+ioc-proxy-cli app smoke -f demos/docker-compose/example-mas/ioc.yaml
 ```
 
 The smoke checks native sandbox/identity bindings, isolation and leases, real CF
@@ -247,7 +248,7 @@ There is no local persistence fallback. SDK telemetry and enforcement audit deli
 are separate.
 
 ```sh
-make demo name=example-mas action=runtime-test
+ioc-proxy-cli app runtime-test -f demos/docker-compose/example-mas/ioc.yaml
 /absolute/path/to/venv/bin/python -m unittest discover \
   -s tests/demos -p 'test_example_mas_*.py'
 ```
@@ -268,7 +269,7 @@ changed, rerun `attach` to prepare and associate the corresponding CE. The proxy
 never watches CFN registry deletions or joins identities by names/URLs.
 
 ```sh
-make demo name=example-mas action=down
+ioc-proxy-cli down -f demos/docker-compose/example-mas/ioc.yaml
 ```
 
 `down` retires the example application/adapters and its owned OpenShell gateway.

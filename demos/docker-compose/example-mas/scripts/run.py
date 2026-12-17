@@ -702,7 +702,7 @@ def _main():
             if ids is None or bootstrap == "yes" and owned:
                 if ids is None and bootstrap == "no":
                     print(
-                        "CFN/SCOPE platform ready. Supply all canonical identities with action=attach identity=/absolute/identities.yaml"
+                        "CFN/SCOPE platform ready. Supply all canonical identities with DEMO_IDENTITY_FILE=/absolute/identities.yaml and app attach"
                     )
                     return
                 identity = installation_platform.provision()

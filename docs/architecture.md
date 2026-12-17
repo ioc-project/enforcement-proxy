@@ -158,7 +158,7 @@ does not requalify the historical live runs recorded below.
 The [2026-11-13 native NOA campaign](../demos/mini-kube/noa/docs/validation.md) records historical real CF/OXP bootstrap, existing-ID attachment and identity replacement for the adapters present at that revision, with adapter-specific coverage limits. Its retired SHADi results are not current support.
 
 The [public NOA Minikube launcher](../demos/mini-kube/noa/README.md) now implements
-`make demo name=noa adapter=openshell infra=mini-kube` for `up`, `attach`, `verify`,
+`ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml` for `up`, `attach`, `verify`,
 focused `mcp-verify` and `down`. It retains the six-role canonical owner artifact,
 projects the moderator, three specialists and MCP server into five native sandboxes,
 and leaves the `noa` caller as routing-only ingress. It requires a compatible
@@ -200,6 +200,12 @@ The CLI owns installation configuration and lifecycle orchestration. The Go cont
 own generated enforcement resources and reconciliation. MAS application deployment,
 NOA/Example MAS launchers and application-specific verification remain separate. Local
 package tests and offline manifest rendering are not live enforcement qualification.
+
+The optional [demo launcher extension](../demos/README.md#single-file-onboarding)
+lets the same CLI start NOA and Example MAS from a public application YAML.
+The CLI resolves an installed launcher by name. The demo extension prepares
+native inputs and owns application activation. Its private staged configuration
+preserves the receipts and activation barriers used by the demo launcher.
 
 The NOA and Example MAS launchers invoke the installed CLI for managed platform
 setup, canonical registration, workspace binding, CE association and proxy lifecycle

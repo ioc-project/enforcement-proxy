@@ -5,7 +5,7 @@
 import importlib.util
 import os
 from pathlib import Path
-import subprocess
+import tempfile
 import sys
 import unittest
 from unittest.mock import patch
@@ -17,17 +17,16 @@ ROOT = Path(__file__).resolve().parents[2]
 class RetiredAdapterTest(unittest.TestCase):
     def test_public_demo_launchers_reject_shadi_before_loading_owner(self):
         for name in ('noa', 'example-mas'):
-            for infra in ('docker', 'mini-kube'):
+            for infra in ('docker-compose', 'mini-kube'):
                 with self.subTest(name=name, infra=infra):
-                    result = subprocess.run(
-                        ['bash', str(ROOT / 'scripts/demos/demo.sh'), name, 'up', 'shadi', infra],
-                        cwd=ROOT, env=os.environ | {'PYTHON': sys.executable,
-                            'DEMO_ENV_FILE': '/missing/owner.env', 'EXAMPLE_ENV_FILE': '/missing/owner.env'},
-                        text=True, capture_output=True, timeout=20)
-                    self.assertEqual(result.returncode, 2, result.stderr)
-                    self.assertIn('envoy', result.stderr)
-                    self.assertIn('openshell', result.stderr)
-                    self.assertNotIn('Copy ', result.stderr)
+                    from ioc_proxy_cli import Setup
+                    from ioc_proxy_cli.errors import SetupError
+                    with tempfile.TemporaryDirectory() as directory:
+                        source = ROOT / 'demos' / infra / name / 'ioc.yaml'
+                        path = Path(directory) / 'ioc.yaml'
+                        path.write_text(source.read_text().replace('adapter: envoy', 'adapter: shadi'))
+                        with self.assertRaisesRegex(SetupError, 'envoy.*openshell'):
+                            Setup(path).up()
 
     def test_envoy_verifier_rejects_retired_and_unpublished_baseline_before_output(self):
         path = ROOT / 'demos/docker-compose/noa/verification/verify.py'

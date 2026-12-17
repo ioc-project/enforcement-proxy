@@ -287,6 +287,9 @@ def compact_python(source):
 
 
 def onboarding(path, source):
+    if isinstance(source.get('runtime'), dict) and source['runtime'].get('lifecycle') == 'application':
+        from .application import application
+        return application(path, source)
     if isinstance(source.get('runtime'), dict) and source['runtime'].get('lifecycle') == 'staged':
         from .staged import staged
         return staged(path, source)

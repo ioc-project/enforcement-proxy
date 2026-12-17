@@ -24,31 +24,6 @@ from tests.demos.test_deployment_identity_provision import ManagementFixture
 ROOT = Path(__file__).resolve().parents[2]
 
 
-class MinikubeLauncherTest(unittest.TestCase):
-    def test_public_make_delegates_all_native_adapters_and_preserves_inputs(self):
-        with tempfile.TemporaryDirectory() as directory:
-            repo = Path(directory)
-            subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-            shutil.copy(ROOT / 'Makefile', repo / 'Makefile')
-            scripts = repo / 'scripts/demos'
-            scripts.mkdir(parents=True)
-            shutil.copy(ROOT / 'scripts/demos/demo.sh', scripts / 'demo.sh')
-            entry = scripts / 'run-noa-mini-kube.sh'
-            entry.write_text('#!/usr/bin/env bash\nset -eu\n' +
-                'printf "%s|%s|%s|%s|%s" "$1" "$DEMO_ADAPTER" "$DEMO_BOOTSTRAP" "$DEMO_BUILD" "$DEMO_IDENTITY_FILE"\n')
-            for adapter in ('envoy', 'openshell'):
-                for action in ('doctor', 'config', 'up', 'verify', 'mcp-verify', 'down', 'attach', 'images', 'build'):
-                    with self.subTest(adapter=adapter, action=action):
-                        env = dict(os.environ, DEMO_IDENTITY_FILE='/owner/existing.json')
-                        result = subprocess.run(['make', '--no-print-directory', 'demo', 'name=noa',
-                            'adapter=' + adapter, 'infra=mini-kube', 'action=' + action,
-                            'bootstrap=no', 'build=false', 'identity=/owner/existing.json'], cwd=repo, env=env,
-                            capture_output=True, text=True, timeout=15)
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        expected = 'template' if action == 'config' else action
-                        self.assertIn(expected + '|' + adapter + '|no|false|/owner/existing.json', result.stdout)
-
-
 class DemoLauncherTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -57,7 +32,6 @@ class DemoLauncherTest(unittest.TestCase):
         self.repo = self.fixture / "repo"
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        shutil.copy(ROOT / "Makefile", self.repo / "Makefile")
         shutil.copytree(ROOT / "scripts", self.repo / "scripts")
         self.demo = self.repo / "demos/docker-compose/noa"
         self.demo.mkdir(parents=True)
@@ -158,11 +132,10 @@ def invoke(config_path, action, **options):
                         TEST_CF_CONTRACT=str(self.demo / 'cf-contract.json'), TEST_PYTHON=sys.executable,
                         TEST_RUNTIME_RECORDER=str(recorder), TEST_RUNTIME_LOG=str(self.runtime_log),
                         TEST_LITERAL_LIBRARY=str(self.repo / 'scripts/lib'))
-        self.script = self.repo / "scripts/demos/demo.sh"
+        self.script = self.repo / "scripts/demos/run-noa-docker.sh"
 
-    def run_demo(self, action='config', adapter='envoy', make=False, timeout=30, **env):
-        command = (["make", "--no-print-directory", "demo", "name=noa", f"action={action}", f"adapter={adapter}", "infra=docker"]
-                   if make else ["/bin/bash", str(self.script), "noa", action, adapter, "docker"])
+    def run_demo(self, action='config', adapter='envoy', timeout=30, **env):
+        command = ["/bin/bash", str(self.script), action, adapter]
         return subprocess.run(command, cwd=self.repo, env=self.env | env, text=True, capture_output=True, timeout=timeout)
 
     def test_monorepo_deployment_uses_root_env_and_deploy_compose(self):
@@ -316,7 +289,7 @@ def invoke(config_path, action, **options):
         for adapter in ('envoy',):
             with self.subTest(adapter=adapter):
                 self.log.unlink(missing_ok=True)
-                result = self.run_demo(adapter=adapter, make=True)
+                result = self.run_demo(adapter=adapter)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 recipe = str(self.repo / 'deployments/compose/enforcement-proxy-runtime/compose.yaml')
                 for call in self.calls():
@@ -594,14 +567,6 @@ def invoke(config_path, action, **options):
             result = self.run_demo('up', adapter, **options)
             self.assertEqual(result.returncode, 2)
         self.assertEqual(self.calls(), [])
-
-    def test_help_requires_no_owner_environment(self):
-        self.owner.unlink()
-        result = subprocess.run(['/bin/bash', str(self.script), '--help'], env=self.env, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('identity=', result.stdout)
-        self.assertEqual(self.calls(), [])
-
 
 class SharedBackendFlavorsTest(unittest.TestCase):
     def setUp(self):

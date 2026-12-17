@@ -10,13 +10,14 @@ import tempfile
 import re
 from pathlib import Path
 from cli_runtime import runtime as cli_runtime
+import istio_charts
 
 ROOT = Path(__file__).resolve().parents[4]
 CHART = Path(__file__).resolve().parents[1] / "helm"
 RELEASE = "noa-demo"
 NAMESPACE = "ioc-noa-demo"
 OPERATOR_NAMESPACE = "ioc-noa-operator"
-ISTIO_VERSION = "1.30.2"
+ISTIO_VERSION = istio_charts.VERSION
 
 
 def operator_crd_create(cluster):
@@ -210,8 +211,9 @@ def install(cluster, command, images=None, mas_id="", stack=True, activate=True,
 
 def install_istio(cluster, command):
     """Use official pinned charts; preserve shared CRDs from an existing mesh."""
-    chart_base = f"oci://gcr.io/istio-release/charts/base:{ISTIO_VERSION}"
-    chart_pilot = f"oci://gcr.io/istio-release/charts/istiod:{ISTIO_VERSION}"
+    charts = istio_charts.sources()
+    chart_base = charts["base"]
+    hub = ("--set", "global.hub=docker.io/istio") if isinstance(chart_base, Path) else ()
     if not cluster.kubectl("get", "crd", "proxyconfigs.networking.istio.io", "-o", "name", "--ignore-not-found").strip():
         command("helm", "upgrade", "--install", "istio-base", chart_base, "--kube-context", cluster.context,
                 "--namespace", "istio-system", "--create-namespace", "--set", "defaultRevision=noa", "--wait", "--timeout=5m", *upgrade_flags(command))
@@ -226,12 +228,12 @@ def install_istio(cluster, command):
                   "service": f"ioc-otel-collector.{NAMESPACE}.svc.cluster.local", "port": 4317}}]},
               "cni": {"enabled": local},
               "global": {"proxy": {"resources": {"requests": {"cpu": "100m", "memory": "128Mi"}, "limits": {"cpu": "2", "memory": "1Gi"}}}}}
+    if hub:
+        values["global"]["hub"] = "docker.io/istio"
     with tempfile.TemporaryDirectory(prefix="ioc-noa-istio-") as temporary:
         path = Path(temporary) / "values.json"
         path.write_text(json.dumps(values))
-        # Render the downloaded archive so OCI pull metadata cannot enter the manifest stream.
-        command("helm", "pull", chart_pilot, "--destination", temporary)
-        chart_pilot = Path(temporary) / f"istiod-{ISTIO_VERSION}.tgz"
+        chart_pilot = istio_charts.pilot(charts["istiod"], command, temporary)
         # These official templates are YAML; let kubectl convert each object to
         # JSON locally. The conversion is read-only and does not print Secrets.
         raw = command("helm", "template", "istio-noa", chart_pilot, "--namespace", "istio-system", "-f", path)
@@ -267,7 +269,7 @@ def install_istio(cluster, command):
         return
     # CNI owns Pod redirection; application Pods never receive NET_ADMIN.
     command("helm", "upgrade", "--install", "istio-cni",
-            f"oci://gcr.io/istio-release/charts/cni:{ISTIO_VERSION}",
+            charts["cni"], *hub,
             "--kube-context", cluster.context, "--namespace", "istio-system",
             "--set", "cni.cniBinDir=/opt/cni/bin", "--set", "cni.cniConfDir=/etc/cni/net.d",
             "--wait", "--timeout=5m", *upgrade_flags(command))

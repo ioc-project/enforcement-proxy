@@ -303,6 +303,40 @@ class OperatorCRDOwnershipTest(unittest.TestCase):
                 self.assertEqual(helm.operator_crd_create(Mock(kubectl=Mock(return_value=raw))), expected)
 
 
+class IstioChartSourceTest(unittest.TestCase):
+    def test_default_uses_pinned_oci_charts_and_pulls_pilot_before_rendering(self):
+        with patch.dict('os.environ', DEMO_ISTIO_CHARTS=''):
+            charts = helm.istio_charts.sources()
+        command = Mock()
+        for name in ('base', 'istiod', 'cni'):
+            self.assertEqual(charts[name], f'oci://gcr.io/istio-release/charts/{name}:{helm.ISTIO_VERSION}')
+        archive = helm.istio_charts.pilot(charts['istiod'], command, '/tmp/charts')
+        command.assert_called_once_with('helm', 'pull', charts['istiod'], '--destination', '/tmp/charts')
+        self.assertEqual(archive.name, f'istiod-{helm.ISTIO_VERSION}.tgz')
+
+    def test_local_release_requires_all_three_matching_charts_before_use(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict('os.environ', DEMO_ISTIO_CHARTS=tmp):
+            with self.assertRaisesRegex(ValueError, 'Cannot read Istio base'):
+                helm.istio_charts.sources()
+            for name, folder in helm.istio_charts.DIRECTORIES.items():
+                chart = Path(tmp) / folder / 'Chart.yaml'
+                chart.parent.mkdir(parents=True)
+                chart.write_text(yaml.safe_dump(dict(name=name, version=helm.ISTIO_VERSION,
+                                                     appVersion=helm.ISTIO_VERSION)))
+            charts = helm.istio_charts.sources()
+            command = Mock()
+            self.assertEqual(helm.istio_charts.pilot(charts['istiod'], command, tmp),
+                             Path(tmp).resolve() / 'istio-control/istio-discovery')
+            command.assert_not_called()
+            for field in ('name', 'version', 'appVersion'):
+                chart = charts['cni'] / 'Chart.yaml'
+                original = chart.read_text()
+                chart.write_text(yaml.safe_dump(yaml.safe_load(original) | {field: 'wrong'}))
+                with self.assertRaisesRegex(ValueError, 'Expected Istio cni'):
+                    helm.istio_charts.sources()
+                chart.write_text(original)
+
+
 class IstioOwnershipTest(unittest.TestCase):
     def run_install(self, annotations, captured_values=None):
         desired = {'apiVersion': 'v1', 'kind': 'ServiceAccount',

@@ -55,3 +55,7 @@ deployments/local/minikube/.certs/
 /cli/docs/reference/
 /portal/site/
 /portal/.cache/
+
+# Editable demo launcher integration
+/demos/*.egg-info/
+/demos/build/

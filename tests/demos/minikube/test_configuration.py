@@ -463,9 +463,9 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                         DEMO_CFN_DEPLOYMENT_ROOT=str(ROOT / 'tests/nonexistent-cf-fixture'))
 
     def render(self, adapter, mode='local', **environment):
-        result = subprocess.run(['make', '--silent', 'demo', 'name=noa', 'adapter=' + adapter,
-                                 'infra=mini-kube', 'images=' + mode, 'action=config'],
-                                cwd=ROOT, capture_output=True, text=True, env=self.env | environment)
+        result = subprocess.run([sys.executable, str(ROOT / 'demos/mini-kube/noa/runtime/run.py'), 'template'],
+                                cwd=ROOT, capture_output=True, text=True,
+                                env=self.env | environment | dict(DEMO_ADAPTER=adapter, DEMO_IMAGES=mode))
         self.assertEqual(result.returncode, 0, result.stderr)
         manifest = json.loads(result.stdout)
         self.assertEqual(manifest['kind'], 'List')

@@ -40,7 +40,7 @@ uses the Envoy enforcement runtime. No proxy checkout is required for that sampl
 
 Then [continue with proxy configuration and qualification](portal/docs/quickstart/noa.md).
 This repository retains the generic setup CLI, Docker/Kubernetes deployment guides
-and stronger adapter-specific demo tests. Its `make demo` harness is a separate
+and stronger adapter-specific demo tests. Its demo launcher is a separate
 workflow, not the next command to run against CF's sample; follow the
 [developer demo guide](demos/docker-compose/noa/README.md) before switching.
 

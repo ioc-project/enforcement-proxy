@@ -57,6 +57,7 @@ class Config:
     inline_environment: dict | None = None
     stages: dict | None = None
     staged_registration: dict | None = None
+    launcher: str | None = None
 
     @property
     def shared_agents(self):
@@ -124,6 +125,9 @@ class Config:
             raise SetupError('select adapter envoy|openshell and infra docker-compose|kubernetes')
         if not re.fullmatch(r'[a-z][a-z0-9-]{0,39}', value.get('name', '')):
             raise SetupError('name must contain 1–40 lowercase letters, digits or hyphens and start with a letter')
+        if self.launcher is not None:
+            from .application import validate
+            return validate(self)
         self._check_legacy_state()
         for section, allowed in (
             ('platform', ('external', 'managed')), ('mas', ('existing', 'register', 'resolve') if local_python else ('existing', 'register')),

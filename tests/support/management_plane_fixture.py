@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""A fake CFN management plane for the tests that run demo.sh.
+"""A fake CFN management plane for the tests that run run-noa-docker.sh.
 
 The launcher binds the workspace and creates the MAS from the host (demos/docker-compose/noa/bootstrap/bootstrap.py) against
 DEMO_MGMT_URL, which is http://localhost:9000, the real management plane of a running CF stack, unless a test says
-otherwise. Every test that runs demo.sh must therefore point DEMO_MGMT_URL at one of these."""
+otherwise. Every test that runs run-noa-docker.sh must therefore point DEMO_MGMT_URL at one of these."""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer

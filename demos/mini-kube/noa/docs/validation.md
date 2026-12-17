@@ -21,7 +21,7 @@ of the generic setup CLI. Current commands and prerequisites are in the run guid
 
 ## Public OpenShell Make launcher (2026-11-13)
 
-The public `make demo name=noa adapter=openshell infra=mini-kube` path now owns
+The then-current Make launcher for OpenShell on Minikube managed
 native application images, bootstrap, attachment, readiness, inspection,
 verification and retirement. This is separate from the earlier generic backend
 campaign below. It used the same isolated containerd/Calico profile, pinned
@@ -157,8 +157,8 @@ Published enforcement-image acquisition remains outside this local-image pass. E
 ## Preflight checks
 
 ```sh
-make demo name=noa adapter=envoy infra=mini-kube action=config
-make demo name=noa adapter=envoy infra=mini-kube action=doctor
+ioc-proxy-cli app template -f demos/mini-kube/noa/ioc.yaml
+ioc-proxy-cli doctor -f demos/mini-kube/noa/ioc.yaml
 ```
 
 Rendering does not apply manifests or expose credential values. Envoy startup checks
@@ -173,11 +173,11 @@ instances and keeps the five source Deployments stopped.
 After startup, with the matching adapter:
 
 ```sh
-make demo name=noa adapter=envoy infra=mini-kube action=verify
-# Requires the independent model receiver configured in the run guide:
-NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true make demo name=noa adapter=openshell infra=mini-kube action=verify
+ioc-proxy-cli app verify -f demos/mini-kube/noa/ioc.yaml
+# For OpenShell, set proxy.adapter to openshell and configure the independent model receiver.
+NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true ioc-proxy-cli app verify -f demos/mini-kube/noa/ioc.yaml
 # Focused MCP and CFN readback without model/outage checks:
-make demo name=noa adapter=openshell infra=mini-kube action=mcp-verify
+ioc-proxy-cli app mcp-verify -f demos/mini-kube/noa/ioc.yaml
 ```
 
 | Adapter | Required evidence |
@@ -210,7 +210,7 @@ CFN restoration runs in `finally`.
 
 The native Envoy profile defaults to `A2A_RESPONSE_ENABLED=false`. To qualify
 a compatible Demo CE and migrated policies, enable both physical gates and run
-`make demo name=noa infra=mini-kube adapter=envoy action=response-verify`.
+`ioc-proxy-cli app response-verify -f demos/mini-kube/noa/ioc.yaml`.
 The verifier compares the Moderator’s HTTP result, specialist execution counters
 and CFN audits for request and response ALLOW, separate request and delivery
 BLOCKs, and recovery. Each delivery audit links to the corresponding request

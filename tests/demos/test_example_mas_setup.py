@@ -251,6 +251,11 @@ class ExampleMasSetupTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
+        # Exercise the real lock without competing with a running demo.
+        lock = setup.operation_lock
+        isolated = patch.object(setup, "operation_lock", lambda directory: lock(self.root / directory.name))
+        isolated.start()
+        self.addCleanup(isolated.stop)
         self.identity = self.root / "identities.yaml"
         self.identity.write_text(yaml.safe_dump(canonical()))
         self.owner = self.root / ".env"
@@ -781,63 +786,17 @@ class ExampleMasSetupTest(unittest.TestCase):
             )
         )
 
-    def test_public_dispatch_uses_selected_python_without_reading_noa_owner(self):
-        recorder = self.root / "selected-python"
-        output = self.root / "dispatch.json"
-        recorder.write_text(
-            "#!"
-            + sys.executable
-            + "\nimport json,sys\nfrom pathlib import Path\nPath("
-            + repr(str(output))
-            + ").write_text(json.dumps(sys.argv[1:]))\n"
-        )
-        recorder.chmod(0o755)
-        result = subprocess.run(
-            [
-                "bash",
-                str(ROOT / "scripts/demos/demo.sh"),
-                "example-mas",
-                "config",
-                "envoy",
-                "docker",
-            ],
-            env={
-                "PATH": os.environ["PATH"],
-                "PYTHON": str(recorder),
-                "DEMO_ENV_FILE": "/missing/noa/.env",
-            },
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        arguments = json.loads(output.read_text())
-        self.assertEqual(
-            arguments[:2],
-            [str(ROOT / "demos/docker-compose/example-mas/scripts/run.py"), "config"],
-        )
-        self.assertEqual(
-            dict(zip(arguments[2::2], arguments[3::2])),
-            {"--adapter": "envoy", "--infra": "docker"},
-        )
-
     @unittest.skipUnless(
         shutil.which("docker"), "Docker Compose CLI required for offline rendering"
     )
-    def test_actual_script_and_make_doctor_render_without_image_override_or_mutation(
+    def test_actual_script_and_doctor_render_without_image_override_or_mutation(
         self,
     ):
         original = self.owner.read_bytes(), self.identity.read_bytes()
         entrypoint = ROOT / "demos/docker-compose/example-mas/scripts/run.py"
         commands = (
             [sys.executable, str(entrypoint), "config", "--adapter", "envoy"],
-            [
-                "make",
-                "demo",
-                "name=example-mas",
-                "adapter=envoy",
-                "action=doctor",
-                "PYTHON=" + sys.executable,
-            ],
+            [sys.executable, str(entrypoint), "doctor", "--adapter", "envoy"],
         )
         for command in commands:
             with self.subTest(command=command):

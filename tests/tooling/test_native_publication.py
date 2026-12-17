@@ -7,10 +7,13 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import shlex
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SHA = 'a' * 40
@@ -48,6 +51,22 @@ class NativePublicationTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('native_publish', ROOT / 'scripts/ci/publish-native-image.py')
         cls.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.module)
+
+    def test_each_native_archive_publishes_to_its_own_canonical_repository(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+        action = yaml.safe_load((ROOT / '.github/actions/ci/publish/action.yml').read_text())
+        destinations = []
+        for step in action['runs']['steps']:
+            args = shlex.split(step.get('run', ''))
+            if 'scripts/ci/publish-native-image.py' not in args or '--check' in args:
+                continue
+            name = args[args.index('--name') + 1]
+            image = args[args.index('--image') + 1]
+            self.assertRegex(image, r'^\$\{[A-Z_]+_IMAGE\}$')
+            destinations.append((name, workflow['env'][image[2:-1]]))
+        self.assertCountEqual(destinations, [
+            (name, f'ghcr.io/ioc-project/ioc-{name}') for name in self.module.IMAGES
+        ])
 
     def test_missing_architecture_fails_before_registry_writes(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(self.module.subprocess, 'run') as run:
