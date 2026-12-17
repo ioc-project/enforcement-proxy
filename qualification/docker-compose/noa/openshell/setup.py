@@ -76,7 +76,8 @@ def installation_settings(env, state):
 
 
 class Installation:
-    def __init__(self, state, env, images):
+    def __init__(self, state, env, images, *, network=None, project='ioc-noa-openshell-installation'):
+        self.network, self.project = network or CF_NETWORK, project
         self.state, self.env, self.images = state, env, images
 
     def run(self, *command, **kwargs):
@@ -88,7 +89,7 @@ class Installation:
         return subprocess.run([str(item) for item in command], env=environment, cwd=ROOT, check=True, **kwargs)
 
     def compose(self, *command):
-        return self.run('docker', 'compose', '-p', 'ioc-noa-openshell-installation',
+        return self.run('docker', 'compose', '-p', self.project,
                         '-f', self.state / 'gateway.compose.json', *command)
 
     def crypto(self, script, *arguments, root=False):
@@ -170,7 +171,7 @@ fi
                     'OPENSHELL_DB_URL': f'sqlite:{state}/gateway.db?mode=rwc',
                     'OPENSHELL_LOCAL_TLS_DIR': str(certs), 'XDG_DATA_HOME': str(state / 'gateway-data'), 'HOME': str(state)}}}
         store(state / 'gateway.compose.json', json.dumps({'services': services,
-            'networks': {'cf': {'external': True, 'name': CF_NETWORK}}}))
+            'networks': {'cf': {'external': True, 'name': self.network}}}))
         bootstrap = state / 'bootstrap'
         bootstrap.mkdir(exist_ok=True, mode=0o700)
         (state / 'inactive-control').mkdir(exist_ok=True, mode=0o700)
@@ -189,7 +190,7 @@ fi
         metadata = state / 'cli/openshell/gateways' / GATEWAY / 'metadata.json'
         if not metadata.exists():
             self.run('docker', 'run', '--rm', '--user', f'{os.getuid()}:{os.getgid()}',
-                     '--network', CF_NETWORK,
+                     '--network', self.network,
                      '--add-host', 'host.docker.internal:host-gateway', '-v', f'{state / "cli"}:/run/openshell-cli',
                      '-e', 'XDG_CONFIG_HOME=/run/openshell-cli', '--entrypoint', 'openshell',
                      self.images['OPERATOR_DOCKER_IMAGE'], 'gateway', 'add', ENDPOINT, '--local', '--name', GATEWAY)

@@ -101,7 +101,10 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/component: ioc-node-guard, app.kubernetes.io/instance: {{ .Release.Name | quote }}}
-      annotations: {sidecar.istio.io/inject: "false", ioc.cisco.com/node-guard-ownership: cluster-v1}
+      annotations:
+        sidecar.istio.io/inject: "false"
+        ioc.cisco.com/node-guard-ownership: cluster-v1
+        ioc.cisco.com/node-guard-revision: {{ include "nodeGuard.revision" . | quote }}
     spec:
       # Recover copied CNI credentials without invoking that CNI for the installer.
       hostNetwork: true

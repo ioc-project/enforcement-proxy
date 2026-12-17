@@ -118,6 +118,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	ctx := ctrl.SetupSignalHandler()
+	if err := waitForNodeGuard(ctx, kubeClient.AppsV1().DaemonSets(cfg.Namespace), os.Getenv("NODE_GUARD_DAEMONSET"), os.Getenv("NODE_GUARD_REVISION")); err != nil {
+		return err
+	}
 	reconciler := &operator.Reconciler{Client: manager.GetClient(), Config: cfg, Probe: operator.PodProbe{Config: restConfig, Client: kubeClient}, Recorder: manager.GetEventRecorderFor("ioc-operator")}
 	if err := reconciler.SetupWithManager(manager); err != nil {
 		return err
@@ -128,7 +132,7 @@ func run() error {
 	if err := manager.AddReadyzCheck("readyz", healthz.Ping); err != nil {
 		return err
 	}
-	return manager.Start(ctrl.SetupSignalHandler())
+	return manager.Start(ctx)
 }
 
 func leaderElectionID(installation string) string {

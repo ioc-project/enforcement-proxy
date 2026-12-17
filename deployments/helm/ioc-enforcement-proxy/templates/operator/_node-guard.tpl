@@ -8,3 +8,7 @@
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{- define "nodeGuard.revision" -}}
+{{- list .Release.Namespace .Release.Name .Values.nodeGuard .Values.operator.workloadNamespaces | toJson | sha256sum -}}
+{{- end -}}

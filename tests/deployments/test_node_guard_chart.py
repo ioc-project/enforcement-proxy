@@ -51,6 +51,29 @@ class NodeGuardChartTests(unittest.TestCase):
                 owners.add(owner)
             self.assertEqual(len(owners), 3)
 
+    def test_operator_waits_for_exact_node_guard_revision_with_get_only_access(self):
+        for chart in CHARTS:
+            with self.subTest(chart=chart):
+                docs = self.render(chart)
+                guard = next(obj for obj in docs if obj['kind'] == 'DaemonSet')
+                name = guard['metadata']['name']
+                key = 'ioc.cisco.com/node-guard-revision'
+                revision = guard['spec']['template']['metadata']['annotations'][key]
+                self.assertRegex(revision, r'^[0-9a-f]{64}$')
+                operator = next(c for obj in docs if obj['kind'] == 'Deployment'
+                                for c in obj['spec']['template']['spec']['containers'] if c['name'] == 'operator')
+                env = {item['name']: item.get('value') for item in operator['env']}
+                self.assertEqual(env['NODE_GUARD_DAEMONSET'], name)
+                self.assertEqual(env['NODE_GUARD_REVISION'], revision)
+                role = next(obj for obj in docs if obj['kind'] == 'Role'
+                            and obj['metadata']['name'].endswith('-catalog-reader'))
+                grants = [r for r in role['rules'] if 'daemonsets' in r['resources']]
+                self.assertEqual(grants, [{'apiGroups': ['apps'], 'resources': ['daemonsets'],
+                                           'resourceNames': [name], 'verbs': ['get']}])
+                changed = next(obj for obj in self.render(chart, conflist='20-test.conflist')
+                               if obj['kind'] == 'DaemonSet')
+                self.assertNotEqual(changed['spec']['template']['metadata']['annotations'][key], revision)
+
     def test_installer_can_bootstrap_inside_a_guarded_namespace(self):
         for chart in CHARTS:
             with self.subTest(chart=chart):

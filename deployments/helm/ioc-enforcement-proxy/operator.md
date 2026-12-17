@@ -130,6 +130,15 @@ access uses a dedicated, nondefault, exclusive workload ServiceAccount and a
 get-only Role selecting the exact binding resource name. The projected API token
 mount belongs only to the protected adapter, never the application container.
 
+When the chart manages the node guard, the operator waits for its DaemonSet
+before starting reconciliation. A namespaced Role allows only a GET on the named
+installer. The Pod template revision must match the intended guard settings and
+workload namespaces. The rollout must be current, ready and available on every
+eligible node. A four-minute wait bounds each startup attempt. Check the installer
+if the operator stays unready. CNI runs on Pod creation, so restarting a waiting
+init container cannot install a missing receipt. Existing Pods still need their
+own valid signed receipts.
+
 The controller stages a generation, coordinates workload recreation, checks actual
 Pod/owner/endpoint and adapter receipts, and publishes matching activation state.
 For Envoy outbound identities, the operator first qualifies the transport

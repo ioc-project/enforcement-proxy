@@ -47,12 +47,12 @@
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/_helpers.tpl": "d8fcc505f2e988b34375b4a8a6b95cdc3772f3c3d11fa5b0477fb8080697c3f2",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_helpers.tpl": "ab8776b207a15120523ce6785b9ab3deaa4e3d411d7e68b0a79eb3effd1faae3",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/config.yaml": "ce7dce28fc97c4095c1cfa746ade9c096de3b836e569e825139db90f43eafac2",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/deployment.yaml": "23dcc10ef80c63152dd4bdb8e091f8042bdb0abcf3ff5dc9a72a52ad91777ba0",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/deployment.yaml": "9af193696270ee69efcc2b6f3928b00e51093700efc2352341c1b50c31274d6b",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/identities.yaml": "bd50d3a3049904e9d4661fd431ea06f4d5b530dac1a3d4dcbb1ff0a4f211f14c",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/mediationbindings-crd.yaml": "330e9e94fdaacbd7edb3b0dd8e99550ee716580c0a29bc1b68a040f12000759c",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml": "712dc37b64e7aaaaf01048b27f8a4c0a64635b4cd634346c16583417920f49c1",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/node-guard.yaml": "ac04f975a2bd379a11bd0a376c37d776b3bbd82eddce54806d7ea8fb227d273b",
     "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/openshell-rbac.yaml": "25ee1cd421ea379073543dd0baedc77f3771a25115e931e674379879678d8c3a",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "e25a542c7d2ca0f0bc749119703f5b02de106feba8c4845e12a414368bb7bca5",
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/rbac.yaml": "db9c3af5f432c9d43dc5ff3f249628af1ce44585d9ab00c481363a0c7ef3842b",
     "proxy/deployments/helm/ioc-enforcement-proxy/tests/operator-values.yaml": "8737ca87564ba520c68ac8e8b82ecdef8561e3b45d42093722feb1c5cf4f8b82",
     "proxy/deployments/helm/ioc-enforcement-proxy/values.yaml": "a4df192aec4a3d9bff9f68e8cacd2b8e1291b75e8efc970fadb5c1aa202bb03b",
     "proxy/deployments/node-guard/README.md": "bd183d352bf7811a43b898278c9dab40b523d037d02982e8a3f0248f56241d16",
@@ -63,7 +63,7 @@
     "proxy/scripts/runtime/native_storage.py": "a90c7a007b9c107f77ab6d5b09f2823102251381470068a9997e87f075bb76a3",
     "proxy/scripts/runtime/openshell_tunnels.py": "de1d36d7c7108ea537303e841c0a01502a6b62b14aa1e7f3aedde0cdc957fd18",
     "proxy/scripts/runtime/run-enforcement-proxy-runtime.sh": "b1a5ef5a053f84fed08ce66a690d5e3d5e2a6ad66c00efc7d9d83e6d8c735ce1",
-    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_node-guard.tpl": "944e59d0eac7d5479b07952737b92161ebe187fca0f1320f29ff6d7fe4b601d1"
+    "proxy/deployments/helm/ioc-enforcement-proxy/templates/operator/_node-guard.tpl": "823d81c9d5b29a1ac2de0af875c1a523694d3808998c0dccbc08d9508d8ea27c"
   },
   "monorepo_adaptations": {
     "files": [

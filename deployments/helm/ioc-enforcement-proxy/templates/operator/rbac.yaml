@@ -14,6 +14,12 @@ kind: Role
 metadata:
   name: {{ include "operator.name" . }}-catalog-reader
 rules:
+  {{- if .Values.nodeGuard.enabled }}
+  - apiGroups: ["apps"]
+    resources: [daemonsets]
+    resourceNames: [{{ printf "%s-node-guard" (include "ep.fullname" .) | quote }}]
+    verbs: [get]
+  {{- end }}
   - apiGroups: [""]
     resources: [configmaps]
     # The controller reports setup state on the protected identity metadata.

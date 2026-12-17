@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes/fake"
@@ -86,5 +87,44 @@ func TestInstallationLeadersAndReplicaShareExpectedLeases(t *testing.T) {
 	}
 	if len(leases.Items) != 2 {
 		t.Fatalf("expected two installation leases, got %d", len(leases.Items))
+	}
+}
+
+func TestNodeGuardStartupRequiresCurrentRolloutOnEveryNode(t *testing.T) {
+	ds := &appsv1.DaemonSet{ObjectMeta: metav1.ObjectMeta{Name: "guard", Namespace: "system", Generation: 2},
+		Status: appsv1.DaemonSetStatus{ObservedGeneration: 2, DesiredNumberScheduled: 2, CurrentNumberScheduled: 2, UpdatedNumberScheduled: 2, NumberReady: 2, NumberAvailable: 2}}
+	ds.Spec.Template.Annotations = map[string]string{"ioc.cisco.com/node-guard-revision": "wanted"}
+	for name, change := range map[string]func(*appsv1.DaemonSet){
+		"previous release": func(d *appsv1.DaemonSet) { d.Spec.Template.Annotations = nil },
+		"old status":       func(d *appsv1.DaemonSet) { d.Status.ObservedGeneration-- },
+		"empty":            func(d *appsv1.DaemonSet) { d.Status = appsv1.DaemonSetStatus{ObservedGeneration: 2} },
+		"rolling":          func(d *appsv1.DaemonSet) { d.Status.UpdatedNumberScheduled-- },
+		"waiting for CNI":  func(d *appsv1.DaemonSet) { d.Status.NumberReady-- },
+		"not available":    func(d *appsv1.DaemonSet) { d.Status.NumberAvailable-- },
+		"deleting":         func(d *appsv1.DaemonSet) { now := metav1.Now(); d.DeletionTimestamp = &now },
+	} {
+		t.Run(name, func(t *testing.T) {
+			copy := ds.DeepCopy()
+			change(copy)
+			if guardInstalled(copy, "wanted") {
+				t.Fatal("admitted unqualified installer")
+			}
+		})
+	}
+	client := fake.NewSimpleClientset(ds)
+	sets := client.AppsV1().DaemonSets("system")
+	if err := waitForNodeGuard(context.Background(), sets, "", ""); err != nil || len(client.Actions()) != 0 {
+		t.Fatal("disabled guard accessed Kubernetes")
+	}
+	if err := waitForNodeGuard(context.Background(), sets, "guard", "wanted"); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitForNodeGuard(context.Background(), sets, "guard", ""); err == nil {
+		t.Fatal("accepted incomplete settings")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := waitForNodeGuard(ctx, sets, "missing", "wanted"); err == nil {
+		t.Fatal("cancelled wait succeeded")
 	}
 }

@@ -87,6 +87,11 @@ an earlier application deployment.
 
 ## Other targets
 
+For an isolated development environment, see [automatic gateway and Minikube
+preparation](../qualification/README.md#portable-applications-on-docker-desktop).
+The helper keeps cluster administration and private signing keys outside the
+application onboarding file.
+
 Pass the same `-f` file to each command. Choose one profile per directory.
 When both default names exist, `setup.yaml` takes precedence over `ioc.yaml`.
 
