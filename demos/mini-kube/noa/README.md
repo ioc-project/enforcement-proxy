@@ -5,10 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA on Minikube
 
-The [demo launcher](../../README.md#single-file-onboarding) generates one private
-`.local/ioc-proxy-cli/<profile>/ioc.yaml` (version 2) for both adapters.
-Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
-Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+Use the [application YAML](ioc.yaml) with the [CLI and editable launcher](../../README.md#single-file-onboarding).
+After preparing this demo's environment and prerequisites, run
+`ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml` from the repository root.
+Use the same file with `plan`, `doctor`, `status` and `down`. Keep private
+state and receipts under `.local/`. Use `ioc-proxy-cli app verify` with the same file for scenario verification.
 
 The native Helm chart deploys the published NOA application, execution receipts,
 Observe SDK integration, demo CE, CFN, management UI and SCOPE platform. One shared
@@ -23,13 +24,13 @@ remain explicit. Inspect the saved report with
 after the native inputs have been prepared.
 
 ```sh
-make demo name=noa adapter=envoy infra=mini-kube action=doctor
-make demo name=noa adapter=envoy infra=mini-kube action=up
-make demo name=noa adapter=envoy infra=mini-kube action=verify
+ioc-proxy-cli doctor -f demos/mini-kube/noa/ioc.yaml
+ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml
+ioc-proxy-cli app verify -f demos/mini-kube/noa/ioc.yaml
 ```
 
-Use `adapter=openshell` for the other native integrations. `images=local|pull` selects
-current-checkout or published enforcement images; `build=false` reuses application
+Use `proxy.adapter: openshell` for the other native integrations. `DEMO_IMAGES=local|pull` selects
+current-checkout or published enforcement images; `DEMO_BUILD=false` reuses application
 helpers while pull mode still acquires the selected enforcement images. Install
 Python dependencies in the environment selected by `PYTHON`:
 
@@ -38,7 +39,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 export PYTHON="$PWD/.venv/bin/python"
 "$PYTHON" -m pip install -r demos/mini-kube/noa/requirements.txt
-"$PYTHON" -m pip install -e ./cli
+"$PYTHON" -m pip install -e ./cli -e ./demos
 # Go 1.26.11: prepare the cache before the offline Linux build/ABI qualification.
 (cd backend && go mod download)
 ```
@@ -64,12 +65,12 @@ canonical owner identity, including the routing caller.
 CE policy and MAS file through scoped CLI updates, checks the existing Helm
 ownership and resource versions, then starts and associates the CE. Application
 replicas and templates remain under their existing lifecycle; no MAS is created
-by this action. This also supports a platform first started with `bootstrap=no`.
+by this action. This also supports a platform first started with `mas.mode: existing`.
 
 An existing proxy release without a CLI installation receipt is refused. Keep its
 canonical `identities.json`, provisioning receipt, platform and PVCs. For an isolated
 migration, select a fresh `NOA_K8S_PROFILE=ioc-noa-<name>` and attach the existing
-identity using `bootstrap=no identity=/absolute/identities.json` against the same
+identity using `mas.mode: existing DEMO_IDENTITY_FILE=/absolute/identities.json` against the same
 registered platform; configuring that platform remains an owner task. Do not copy
 or fabricate `installation.json` or remove the protected identity source. Updating
 the original profile requires owner-verified receipt migration, which is not yet
@@ -113,7 +114,7 @@ these inputs or prove physical containment. OpenShell does not use this guard.
    mkdir -p .local
    export NOA_K8S_PROFILE=ioc-noa-demo
    export KUBECONFIG="$PWD/.local/noa.kubeconfig"
-   DEMO_ADAPTER=envoy bash scripts/demos/run-noa-mini-kube.sh cluster-up
+   ioc-proxy-cli app cluster-up -f demos/mini-kube/noa/ioc.yaml
    kubectl --context "$NOA_K8S_PROFILE" create namespace ioc-noa-operator
    ```
 
@@ -152,14 +153,15 @@ these inputs or prove physical containment. OpenShell does not use this guard.
    Include every approved DNS Service and endpoint IP: filtering occurs after
    DNAT. DNS endpoint changes can require configuration updates and workload
    rollout. Node-local DNS is unsupported by this profile.
-4. Run `up`, then `verify`. Local image mode builds the guard and derivative
+4. [Check the node and guard iptables backends](../README.md#envoy-node-guard-prerequisites).
+   Run `up`, then `verify`. Local image mode builds the guard and derivative
    Envoy runtime; pull mode needs matching immutable published artifacts. The
    qualification bundle binds those artifacts and the public signing authority.
    Missing inputs must fail startup; do not disable containment to bypass them.
 
 ## Identity and platform lifecycle
 
-Default `bootstrap=yes` explicitly provisions canonical agent records, a separate
+Default `mas.mode: register` explicitly provisions canonical agent records, a separate
 MCP server and provider record, and binds the real CE policy to the returned IDs.
 It writes `identities.json` and `mas-id` under `.local/provisioning/<profile>`;
 the durable CLI registration receipt lives in
@@ -168,13 +170,15 @@ inputs derive the CE policy from the canonical identity. The receipt enables
 exact creation recovery; setup
 never selects an existing MAS by name or URL. `DEMO_IDENTITY_DIRECTORY` selects
 an absolute artifact directory. An ambiguous creation requires
-`recover_mas_id=<exact-id>` against that profile's pending owned receipt.
+`DEMO_RECOVER_MAS_ID=<exact-id>` against that profile's pending owned receipt.
 The controller itself never reads CFN registrations.
 
 The profile owns one registration receipt and one saved identity selection.
 Completed legacy v2 provisioning receipts remain valid for their existing artifacts.
 Switching adapters preserves the MAS, all six workload IDs and the logical CE
-policy. Completed bootstrap artifacts remain byte-identical. Envoy keeps the
+policy. To switch from Envoy, change `proxy.adapter` while Envoy is active and
+run `up` on the same profile. The transition checks the active identities before
+retirement. Running `down` first clears those active workloads. Completed bootstrap artifacts remain byte-identical. Envoy keeps the
 caller’s HTTP `/ask` forwarding unmediated while retaining its native proxy and
 physical admission; a policy rule alone does not add ingress coverage.
 
@@ -186,10 +190,12 @@ artifact and CE policy, selecting only the moderator, three specialists and MCP 
 as five native sandboxes. Its `noa` caller remains routing-only ingress.
 
 ```sh
-make demo name=noa adapter=envoy infra=mini-kube bootstrap=no action=up
+# Set mas.mode to existing in the YAML first.
+# Set proxy.adapter to envoy in the YAML.
+ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml
 # Create/associate the real MAS, members, MCP server, provider and CE in CFN.
-make demo name=noa adapter=envoy infra=mini-kube action=register-ce identity=/absolute/path/identities.json
-make demo name=noa adapter=envoy infra=mini-kube bootstrap=no action=attach identity=/absolute/path/identities.json
+DEMO_IDENTITY_FILE=/absolute/path/identities.json ioc-proxy-cli app register-ce -f demos/mini-kube/noa/ioc.yaml
+DEMO_IDENTITY_FILE=/absolute/path/identities.json ioc-proxy-cli app attach -f demos/mini-kube/noa/ioc.yaml
 ```
 
 Attach derives the MAS from the complete artifact. A MAS ID alone cannot identify
@@ -217,9 +223,10 @@ It supports `up`, `attach`, `images`, `config`, `doctor`, `verify`, `mcp-verify`
 ```sh
 export NOA_K8S_PROFILE=ioc-noa-openshell
 export KUBECONFIG=/absolute/path/noa-openshell.kubeconfig
-make demo name=noa adapter=openshell infra=mini-kube action=doctor
-make demo name=noa adapter=openshell infra=mini-kube action=up
-make demo name=noa adapter=openshell infra=mini-kube action=mcp-verify
+# Set proxy.adapter to openshell in the YAML.
+ioc-proxy-cli doctor -f demos/mini-kube/noa/ioc.yaml
+ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml
+ioc-proxy-cli app mcp-verify -f demos/mini-kube/noa/ioc.yaml
 ```
 
 Full OpenShell qualification additionally requires an independently observed model
@@ -252,7 +259,7 @@ Tests must execute against the actual application images and dependency versions
 Inspect discovered, mediated, unsupported and blocked coverage on bindings. A rendered chart or ready Deployment is not proof
 of live enforcement, CE interpretation or network isolation.
 
-`action=config` renders public native manifests; it does not apply them.
+`app config` renders public native manifests; it does not apply them.
 `status`, `logs`, `execution-containers`, `cf-stop`, `cf-start`, `reset`, `down`,
 `test`, `register-ce` and `attach` are also available. `down` stops NOA execution
 and retains platform/data; `reset` explains CFN audit ownership without deleting data.
@@ -264,21 +271,20 @@ have zero desired replicas, retire and reactivate them with the same owner
 configuration. This retains the MAS identity, CF platform and audit data.
 
 ```sh
-make demo name=noa adapter=openshell infra=mini-kube action=down
-make demo name=noa adapter=openshell infra=mini-kube action=up images=pull build=false
+ioc-proxy-cli down -f demos/mini-kube/noa/ioc.yaml
+# Set proxy.adapter to openshell in the YAML.
+DEMO_IMAGES=pull DEMO_BUILD=false ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml
 ```
 
 `up` neither verifies the demo nor opens local UI ports. In another terminal with
 the same profile, kubeconfig and Python environment, run:
 
 ```sh
-make demo name=noa adapter=envoy infra=mini-kube action=port-forward
+ioc-proxy-cli app port-forward -f demos/mini-kube/noa/ioc.yaml
 ```
 
 Select the currently running adapter. This serves planner 18090, management API
-9000 and management UI 9001 until Ctrl-C; it does not stop workloads. The equivalent
-launcher command is `bash scripts/demos/run-noa-mini-kube.sh port-forward`.
-Its `run` action combines startup, verification and these port-forwards.
+9000 and management UI 9001 until Ctrl-C; it does not stop workloads.
 
 [Validation](docs/validation.md) separates current native CFN audit campaigns from
 historical measurements. Rafael confirmed validation; the two Envoy CF-timeout

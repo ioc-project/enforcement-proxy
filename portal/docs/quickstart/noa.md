@@ -52,12 +52,12 @@ application topology, identities and CE configuration.
 | | CF quickstart | Proxy qualification harness |
 |---|---|---|
 | Run from | `cognition-fabric` | `enforcement-proxy` |
-| Launcher | `task run:full-mas` | `make demo name=noa ...` |
+| Launcher | `task run:full-mas` | `ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml` |
 | Default client | HTTP API on `8125` | Trip-planner UI on `18090`, API on `18095` |
 | Policy | Template CE; allow by default | Demo CE with harness-owned rules and exact identity bindings |
 | Purpose | Onboard a MAS and follow a mediated interaction | Verify adapter effects, evidence, isolation and failure behavior |
 
-Do not point `make demo ... action=verify` at the CF quickstart or copy its
+Do not point `ioc-proxy-cli app verify` at the CF quickstart or copy its
 `.local/` state into the proxy harness. The proxy demo includes a separate `noa`
 caller and its own provisioning receipt. Its default bootstrap creates its own MAS;
 adopting an existing MAS requires the full matching topology and identity artifact.
@@ -73,9 +73,10 @@ bootstrap and verification commands. It does not replace CF's platform documenta
 From the configured proxy checkout, the Envoy sequence is:
 
 ```sh
-make demo name=noa adapter=envoy infra=docker action=doctor
-make demo name=noa adapter=envoy infra=docker
-make demo name=noa adapter=envoy infra=docker action=verify
+python -m pip install -e ./cli -e ./demos
+ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
 ```
 
 Envoy verification checks real A2A/MCP/model calls, persisted CFN audit records,

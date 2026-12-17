@@ -10,40 +10,56 @@ For your first CF/NOA run, use the
 The runtimes below are the proxy's **developer qualification harnesses**, not a
 duplicate introductory setup. Read the
 [workflow handoff](docker-compose/noa/README.md#switch-demo-workflows)
-before moving between CF's `task` workflow and this repository's `make demo` workflow.
+before moving between CF's `task` workflow and the proxy demo workflow.
 
 These developer runtimes use the installed [setup CLI](../cli/README.md) for
 registration, workspace binding, platform/CE operations and proxy enrollment.
-`make demo` prepares native inputs and delegates those operations to the CLI;
-application builds, gateway prerequisites and scenario verification remain
+The installed launcher prepares native inputs and delegates those operations to the CLI.
+Application builds, gateway prerequisites and scenario verification remain
 demo-owned. The CLI has no built-in NOA or Example MAS profile.
 
 ## Single-file onboarding
 
-Install this checkout's lifecycle contract 4 in the Python environment used by
-`make demo`. The published 0.6.0 CLI predates staged activation.
+From the repository root, install the CLI and this checkout's editable launcher
+in the same virtual environment. Complete the selected demo's prerequisites,
+including its protected environment and CF settings. The published CLI 0.7.0
+predates the application launcher integration.
 
 ```sh
-python -m pip install -e ./cli
-# After preparing the selected demo's prerequisites and owner environment
-make demo name=noa infra=docker adapter=envoy action=up
-make demo name=noa infra=docker adapter=envoy action=verify
-ioc-proxy-cli --config demos/docker-compose/noa/.local/ioc-proxy-cli/ioc.yaml compatibility
+python -m pip install -e ./cli -e ./demos
+ioc-proxy-cli plan -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli status -f demos/docker-compose/noa/ioc.yaml
+# When finished
+ioc-proxy-cli down -f demos/docker-compose/noa/ioc.yaml
 ```
 
-Use `name=example-mas`, `infra=mini-kube` or `adapter=openshell` with the
-corresponding guide below. The launcher generates one version 2 document for
-each installation. Docker stores it at `.local/ioc-proxy-cli/ioc.yaml` inside
-the demo. Minikube inserts the selected profile before `ioc.yaml`. Registration,
-CE setup, enrollment, status and retirement use that same path as the launcher
-discovers the required inputs. A platform-only start can populate it incrementally.
+Use the same commands with one of these files.
 
-Keep editing the protected owner environment. The launcher refreshes the YAML
-from those settings and native inputs. It references the canonical identity,
-Compose files, Helm values and guarded patches by path. It preserves separate
-operation receipts for recovery. Never commit the generated directory or copy it
-between profiles. Use the [staged lifecycle](../cli/README.md#application-owned-setup-sequencing)
-through the launcher so application readiness and activation checks run in order.
+| Application | Docker Compose | Minikube |
+| --- | --- | --- |
+| NOA | [Docker YAML](docker-compose/noa/ioc.yaml) | [Minikube YAML](mini-kube/noa/ioc.yaml) |
+| Example MAS | [Docker YAML](docker-compose/example-mas/ioc.yaml) | [Minikube YAML](mini-kube/example-mas/ioc.yaml) |
+
+Each file selects Envoy by default. For OpenShell, complete its prerequisites
+and set `proxy.adapter` to `openshell` before startup. Keep the same adapter
+for status and shutdown. Use a private copy beside the original file if needed.
+The launcher checks that the file belongs to its installed checkout and demo
+directory. Reinstall the editable launcher when switching checkouts.
+
+`plan` and `up --dry-run` preview the lifecycle offline. With `mas.mode: register`,
+`up` can create CF records on first use and reuses the installation's receipts.
+It runs native preparation, registration, CE setup and activation checks
+in order. No prior launcher invocation is needed. Keep credentials in the
+protected environment. For verification, use the existing scenario command,
+for example `ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml`.
+
+The tracked `ioc.yaml` is the only onboarding file you edit. The launcher
+maintains private state under `.local/ioc-proxy-cli/`, scoped by profile on
+Minikube. Its generated `ioc.yaml` uses staged activation and references
+canonical identities and native inputs. Keep it with the operation receipts.
+Never commit or copy the private directory between installations.
 
 ## Demo layout
 
@@ -61,8 +77,7 @@ proxy changes; unresolved application/runtime obligations still require `verify`
 
 ## Single entry point
 
-OpenShell is available through both `infra=docker` and `infra=mini-kube`:
-`make demo name=noa adapter=openshell infra=mini-kube action=up|attach|verify|mcp-verify|down`.
+OpenShell works with Docker and Minikube. Select `openshell` in the YAML before running any operation.
 The [Docker profile](docker-compose/noa/openshell/README.md) and
 [native Minikube guide](mini-kube/noa/README.md) own their onboarding and prerequisites.
 Both use an authenticated v0.1.6 gateway and the existing CF/SCOPE services. OpenShell
@@ -78,19 +93,19 @@ checks, then exercised `down` → `attach` and focused MCP verification. The val
 record also preserves the earlier generic Kubernetes backend campaign. Each result
 qualifies its recorded revision and local environment, not production use.
 
+Use `ioc-proxy-cli app <operation> -f <file>` for application-specific tasks.
+Each launcher accepts only its supported operations. For example, after startup:
+
 ```sh
-make demo name=noa adapter=envoy infra=docker action=doctor
-make demo name=noa adapter=envoy infra=docker
-make demo name=noa adapter=envoy infra=docker action=verify
-make demo name=noa adapter=envoy infra=docker action=down
-make demo-help
+ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli app logs -f demos/docker-compose/noa/ioc.yaml
 ```
 
-Use `adapter=openshell` or `infra=mini-kube` for the other profiles. Defaults are
-`adapter=envoy`, `infra=docker`, `action=up` and `build=true`. NOA defaults to
-`images=local`; Example MAS defaults to published images. Existing protected
-installation selections can override defaults; consult the selected demo guide.
-`build=false` reuses acquired images. Published image mode uses `images=pull`.
+The CLI passes the active Python interpreter to the driver. Set `DEMO_BUILD=false`
+to reuse images, or set `DEMO_IMAGES=local` or `DEMO_IMAGES=pull` to override
+the installation's image policy. Keep the adapter in `proxy.adapter` and choose
+the infrastructure by file path. For a platform-only start, select
+`mas.mode: existing` and follow the demo's guide to supply canonical identities.
 
 [ADR0044](../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md)
 owns adapter setup: the controller combines native application connections with
@@ -100,9 +115,7 @@ and operator values. Each demo owns its application, onboarding, verification an
 UI files; there are no cross-demo imports, build contexts or symlinks.
 There is no legacy setup flow or runtime CFN identity resolution.
 
-`bootstrap=yes` explicitly provisions CFN demo records and captures IDs once.
-`bootstrap=no` starts the platform; adopt an existing MAS with
-`action=attach identity=/absolute/identities.yaml`. The artifact supplies every
+Use `DEMO_IDENTITY_FILE=/absolute/identities.yaml ioc-proxy-cli app attach -f <file>` to adopt an existing MAS. The artifact supplies every
 agent, MCP and provider identity plus MAS_ID and the fixed `default` workspace.
 The runtime does not choose records by names or URLs.
 

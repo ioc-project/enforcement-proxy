@@ -1619,6 +1619,39 @@ separate state before redeploying. There is no automatic legacy adoption command
 
 ## Application-owned setup sequencing
 
+### Start a demo with the CLI
+
+Install the CLI and the demo launcher in one virtual environment from the
+repository root. Prepare the demo's [native prerequisites and environment](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#single-file-onboarding).
+
+```sh
+python -m pip install -e ./cli -e ./demos
+ioc-proxy-cli plan -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli status -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli down -f demos/docker-compose/noa/ioc.yaml
+```
+
+Change the path to select `example-mas` or `mini-kube`. Use
+`ioc-proxy-cli app <operation> -f <file>` for application-specific operations.
+The demo launcher checks each operation against a fixed list for that target.
+For example, `app verify` runs the demo scenarios against the live installation.
+This can interrupt services during outage tests. Use an isolated installation.
+
+Only install launchers
+from trusted sources. A version 2 document with `runtime.lifecycle: application`
+selects an installed Python entry point in the `ioc_proxy_cli.launchers` group by
+`runtime.launcher`. The CLI requires exactly one match. It accepts no shell
+commands in these documents. The launcher receives the validated configuration,
+the action and a `dry_run` keyword. It returns a dictionary, keeps diagnostic
+output on stderr and must leave the installation untouched for previews.
+The demo package stays local to the checkout. Other applications and the
+standard Python onboarding flow do not require it.
+
+### Private staged operations
+
 The demos check the installed lifecycle contract before mutation. An older package
 is rejected even when its distribution version exists; reinstall the package from
 this checkout before using the updated demo launchers.
@@ -1631,8 +1664,8 @@ it declares the agents, MCP servers and providers in that document. After
 registration the proxy uses the saved identity. Forwarded management ports
 can change without replacing the registered MAS.
 
-Use the application's launcher for the complete startup sequence. A direct
-`up` on a staged document is rejected because the launcher must prepare the
+Use the public application YAML above for the complete startup sequence. A direct
+`up` on the private staged document is rejected because the launcher must prepare the
 CE, check stopped workloads and control their activation. To preview one step,
 use `ioc-proxy-cli --config /path/to/ioc.yaml plan --action register` during
 registration or run `compatibility` after the proxy inputs are available.

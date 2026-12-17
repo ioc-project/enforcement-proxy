@@ -324,7 +324,7 @@ def prepare_images(directory, force=False):
     elif should_build:
         for key in (*enforcement_keys(), "chat", *(("openshell-mas",) if ADAPTER == "openshell" else ())):
             if "@" in IMAGE_SOURCES[key]:
-                raise ValueError("cannot build a digest-pinned image; use images=pull or build=false")
+                raise ValueError("cannot build a digest-pinned image; use DEMO_IMAGES=pull or DEMO_BUILD=false")
         build_local(directory)
 
 
@@ -539,7 +539,7 @@ def configure(cluster, directory, images=None):
     if ENV.get("DEMO_BOOTSTRAP", "yes") == "no":
         import onboarding
         onboarding.bind(cluster, NAMESPACE)
-        print("Platform ready (bootstrap=no). Supply ADAPTER_IDENTITY_CONFIG with canonical MAS/member IDs, then action=attach.", flush=True)
+        print("Platform ready (mas.mode existing). Supply ADAPTER_IDENTITY_CONFIG with canonical MAS/member IDs, then app attach.", flush=True)
     else:
         adopt(cluster, images)
 
@@ -698,7 +698,7 @@ def adopt(cluster, images=None):
     resolve_identity(cluster)
     if not ENV.get("ADAPTER_IDENTITY_CONFIG") and not require_fresh_installation(cluster):
         if ENV.get('DEMO_BOOTSTRAP', 'yes') == 'no':
-            raise ValueError('bootstrap=no requires identity=/absolute/identities.yaml before CE association or attachment; no MAS was registered')
+            raise ValueError('mas.mode existing requires DEMO_IDENTITY_FILE=/absolute/identities.yaml before CE association or attachment; no MAS was registered')
         output = provisioning_output(cluster)
         onboarding.prepare(cluster, NAMESPACE, output, ADAPTER, ENV)
         select_artifacts(output)
@@ -927,7 +927,7 @@ def lifecycle(cluster, action):
         import onboarding
         resolve_identity(cluster)
         if not ENV.get('ADAPTER_IDENTITY_CONFIG') and not require_fresh_installation(cluster):
-            raise ValueError('bootstrap=no requires identity=/absolute/identities.yaml before CE association; register-ce never creates a MAS')
+            raise ValueError('mas.mode existing requires DEMO_IDENTITY_FILE=/absolute/identities.yaml before CE association; register-ce never creates a MAS')
         supplied = identity.demo_config(env=ENV)
         import chart_values
         values = chart_values.values(mas_id=supplied['mas_id'], env=ENV, activate=False, ce_active=True)
@@ -985,10 +985,12 @@ def lifecycle(cluster, action):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("build", "prepare", "cluster-up", "up", "refresh", "configure", "adopt", "status", "logs", "template", "verify", "serve", "doctor", "images", "register-ce", "attach", "down", "cf-stop", "cf-start", "reset", "execution-containers", "test", "mcp-verify", "response-verify"))
+    parser.add_argument("action", choices=("build", "cluster-up", "up", "refresh", "configure", "adopt", "status", "logs", "template", "verify", "serve", "doctor", "images", "register-ce", "attach", "down", "cf-stop", "cf-start", "reset", "execution-containers", "test", "mcp-verify", "response-verify"))
     parser.add_argument("--context", default=ENV.get("NOA_K8S_PROFILE") or "ioc-istio-qualification")
-    parser.add_argument("--linux-dir", type=Path)
-    parser.add_argument("--llm-env", type=Path)
+    parser.add_argument("--linux-dir", type=Path,
+                        default=Path(os.environ.get("NOA_K8S_LINUX_DIR") or ROOT / "integration-results/noa-mini-kube-build"))
+    parser.add_argument("--llm-env", type=Path,
+                        default=Path(os.environ.get("NOA_K8S_LLM_ENV") or DEMO_ROOT / "config/.env"))
     args = parser.parse_args()
     names.prefix(ENV)
     cluster = Cluster(args.context)
@@ -996,12 +998,12 @@ def main():
         cli_runtime.demo_cli.require_installed()
     if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'register-ce', 'down', 'cluster-up'):
         with cli_runtime.demo_cli.operation_lock(cli_runtime.config_path(cluster).parent):
-            return dispatch(args, cluster, parser)
-    return dispatch(args, cluster, parser)
+            return dispatch(args, cluster)
+    return dispatch(args, cluster)
 
 
-def dispatch(args, cluster, parser):
-    if args.action in ('up', 'configure', 'adopt', 'attach', 'refresh', 'verify', 'mcp-verify', 'response-verify'):
+def dispatch(args, cluster):
+    if args.action in ('configure', 'adopt', 'attach', 'refresh', 'verify', 'mcp-verify', 'response-verify'):
         resolve_identity(cluster)
     if args.action in ("attach", "refresh"):
         import identity
@@ -1015,26 +1017,18 @@ def dispatch(args, cluster, parser):
         infrastructure(IMAGE_SOURCES)
         print("Tools, LLM settings and Helm rendering checked; cluster and ABI not qualified.")
     elif args.action == "build":
-        if not args.linux_dir:
-            parser.error("build requires --linux-dir")
         build(args.linux_dir)
-    elif args.action == "prepare":
-        if not args.linux_dir:
-            parser.error("prepare requires --linux-dir")
-        prepare_images(args.linux_dir)
     elif args.action == "cluster-up":
         cluster_up(cluster)
     elif args.action == "up":
-        if not args.linux_dir:
-            parser.error("up requires --linux-dir for local artifact staging")
+        prepare_images(args.linux_dir)
+        cluster_up(cluster)
         up(cluster, args.linux_dir, args.llm_env)
     elif args.action == "adopt":
         adopt(cluster)
     elif args.action == "refresh":
         refresh(cluster)
     elif args.action == "configure":
-        if not args.linux_dir:
-            parser.error("configure requires --linux-dir")
         configure(cluster, args.linux_dir)
     elif args.action == "status":
         print(json.dumps(cli_runtime.status(cluster), sort_keys=True))

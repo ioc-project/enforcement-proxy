@@ -453,7 +453,7 @@ def up(cluster, env, ids, path, ce_only=False):
         ids = identity.load(path)
     if ids is None:
         print(
-            "CFN/SCOPE platform ready. Supply complete identities with bootstrap=no action=attach identity=/absolute/identities.yaml"
+            "CFN/SCOPE platform ready. Supply complete identities with DEMO_IDENTITY_FILE=/absolute/identities.yaml and app attach"
         )
         return
     env["ADAPTER_IDENTITY_CONFIG"] = str(path)
@@ -704,7 +704,7 @@ def dispatch(args, cluster, env):
     if path:
         env["ADAPTER_IDENTITY_CONFIG"] = str(path)
     if args.action == "attach" and not env.get("DEMO_IDENTITY_FILE"):
-        raise ValueError("attach requires identity=/absolute/complete-identities.yaml")
+        raise ValueError("attach requires DEMO_IDENTITY_FILE=/absolute/complete-identities.yaml")
     if args.action in ("doctor", "config", "template"):
         for tool in ("docker", "kubectl", "helm", "minikube", "crane"):
             if not shutil.which(tool):
@@ -729,7 +729,7 @@ def dispatch(args, cluster, env):
         cluster.start(env["DEMO_ADAPTER"])
     elif args.action == "register-ce":
         if ids is None:
-            raise ValueError('register-ce requires identity=/absolute/identities.yaml and never creates a MAS')
+            raise ValueError('register-ce requires DEMO_IDENTITY_FILE=/absolute/identities.yaml and never creates a MAS')
         values = chart_values.values(mas_id=ids['mas_id'], env=env, activate=False, ce_active=True)
         _, objects = helm_deploy.render(command, resolved=values)
         cli_runtime.start_ce(cluster, objects)

@@ -35,13 +35,11 @@ the runtime command, deployment image and chart regression suites.
 
 ## Demo launcher
 
-`make demo name=noa adapter=envoy infra=docker action=up`
-dispatches through `demos/demo.sh`. Use `make demo-help` for available actions,
-or read the [demo launcher guide](../demos/README.md).
-The script validates supported combinations and provides `doctor`, `status`,
-bounded `logs`, readiness waits and `build=false` image reuse. NOA Kubernetes
-uses [demos/run-noa-mini-kube.sh](demos/run-noa-mini-kube.sh) through `infra=mini-kube adapter=envoy|openshell`; see
-the [runbook](../demos/mini-kube/noa/README.md). Unsupported combinations fail without a Docker fallback.
+The [demo CLI extension](../demos/README.md) routes each public application
+YAML to the matching native driver. NOA uses [Docker](demos/run-noa-docker.sh)
+or [Minikube](../demos/mini-kube/noa/runtime/run.py). Example MAS uses its own Python
+driver for each target. Use `ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml`
+to launch NOA with Docker.
 
 Application build contexts and tests are shared per demo under
 [`demos/applications/`](../demos/applications/README.md). The installed CLI checks
@@ -54,7 +52,7 @@ the standalone Helm package; `--check` validates those assets without writing.
 
 Set `LOG_FORMAT=json` or `LOG_FORMAT=console`, `LOG_LEVEL` (default `info`), and
 nonempty `NO_COLOR` to disable console colors in the selected Compose environment.
-Use `make demo name=noa adapter=envoy action=logs` for the existing demo stack.
+Use `ioc-proxy-cli app logs -f demos/docker-compose/noa/ioc.yaml` for the existing demo stack.
 `make dev action=logs` follows the automatic setup controller; generated adapter containers
 retain their per-request Docker logs. The [workflow guide](../docs/specs/proxy-workflows.md)
 connects Envoy's `headers.received`, CFN request/response and final application/cancellation

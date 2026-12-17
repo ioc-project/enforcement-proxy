@@ -54,7 +54,7 @@ generated authenticated gateway setup, native HTTP A2A/MCP/model clients and exp
 CF/OXP verification requirements. Both Docker adapters share the CF/SCOPE platform,
 owner environment, canonical provisioning and controller state rather than per-adapter platform stacks. The
 [LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
-The public `make demo name=noa adapter=openshell infra=mini-kube` launcher supports
+The public `ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml` launcher supports
 `up`, `attach`, `verify`, focused `mcp-verify` and `down`. Its complete six-role
 owner artifact projects to five native sandboxes: moderator, three specialists and
 MCP server. The `noa` caller remains routing-only ingress. The

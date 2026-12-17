@@ -22,10 +22,12 @@ or close production/release acceptance (`hck.2`).
 There is no proxy database or local audit fallback.
 
 ```sh
-make demo name=noa adapter=openshell infra=docker action=doctor
-make demo name=noa adapter=openshell infra=docker action=up
-make demo name=noa adapter=openshell infra=docker action=status
-make demo name=noa adapter=envoy infra=docker action=up
+# Set proxy.adapter to openshell in the YAML.
+ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli status -f demos/docker-compose/noa/ioc.yaml
+# Set proxy.adapter to envoy in the YAML.
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
 ```
 
 Use the currently selected adapter for `down`. Switching profiles retains shared CF/OXP
@@ -34,7 +36,7 @@ untouched. Switching adapters does not guarantee zero downtime.
 
 The normal ports remain: Chat UI `18090` (`NOA_UI_PORT` override), CF management/UI
 `9000`/`9001`.
-Use `images=local|pull` and `build=false` exactly as with the other flavors. Local public-module
+Use `DEMO_IMAGES=local|pull` and `DEMO_BUILD=false` exactly as with the other flavors. Local public-module
 builds require no token; published private application images still require registry access.
 
 ## Shared Boundary
@@ -46,30 +48,33 @@ projection and binds the five actual native sandbox UUIDs. The canonical `noa` c
 omitted; the canonical `noa-moderator` workload maps to native service `noa`. MAS/member/provider
 IDs never change. No sandbox is invented for browser ingress.
 
-`bootstrap=yes` provisions once into `.local/automatic` and retains its complete ownership receipt.
+`mas.mode: register` provisions once into `.local/automatic` and retains its complete ownership receipt.
 The controller verifies its identity and MAS hashes before planning and again before activation.
-`bootstrap=no` starts the platform without creating MAS/member records. Supply the same complete
+`mas.mode: existing` starts the platform without creating MAS/member records. Supply the same complete
 canonical artifact used by Envoy, including the caller, moderator, three specialists, MCP
 server and provider. IDs are opaque strings, not required to be UUIDs. The owner supplies their
 CFN existence and membership; attachment never queries CFN to resolve them.
 
 ```sh
-make demo name=noa adapter=openshell bootstrap=no
-make demo name=noa adapter=openshell action=register-ce identity=/absolute/identities.yaml
+# Set mas.mode to existing in the YAML first.
+# Set proxy.adapter to openshell in the YAML.
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+DEMO_IDENTITY_FILE=/absolute/identities.yaml ioc-proxy-cli app register-ce -f demos/docker-compose/noa/ioc.yaml
 # Associate this CE with the exact existing MAS in the CFN UI.
-make demo name=noa adapter=openshell action=attach identity=/absolute/identities.yaml
-make demo name=noa adapter=envoy action=up
+DEMO_IDENTITY_FILE=/absolute/identities.yaml ioc-proxy-cli app attach -f demos/docker-compose/noa/ioc.yaml
+# Set proxy.adapter to envoy in the YAML.
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
 ```
 
 External attachment renders CE inputs into `.local/external`; it neither requires nor edits a
 bootstrap receipt. Owned `.local/automatic` artifacts remain protected, including when attaching
 to another MAS. Invalid/incomplete input fails before image, platform, credential or owner-file
-mutation. `register-ce identity=...` can prepare the CE before sandbox attachment.
+mutation. `DEMO_IDENTITY_FILE=... ioc-proxy-cli app register-ce -f demos/docker-compose/noa/ioc.yaml` can prepare the CE before sandbox attachment.
 
 Replace external YAML atomically. The controller revokes the active grant, creates a fresh
 physical generation and qualifies its UUIDs/policies before activation. Missing/invalid input,
 unexpected UUIDs or incomplete observations keep admission closed. Update CE inputs with
-`action=register-ce` (or `up`/`attach`) when changing canonical IDs; the demo CE loads its policy
+`app register-ce` (or `up`/`attach`) when changing canonical IDs; the demo CE loads its policy
 once and is recreated using its input digest. This step does not create registry identities or
 infer a CFN association. CFN-only changes are not watched; reflect them in the owner artifact.
 
@@ -111,7 +116,7 @@ installation environment. This leaves time inside the 3-second middleware and
 4-second supervisor deadlines. The two A2A calls overlapped for 3.24 seconds.
 
 ```sh
-NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true make demo name=noa adapter=openshell infra=docker action=verify
+NOA_OPENSHELL_ALLOW_OUTAGE_TESTS=true ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
 ```
 
 Coordinate this explicitly: verification briefly interrupts the **shared** CF and the owned

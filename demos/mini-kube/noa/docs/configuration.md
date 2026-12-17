@@ -50,7 +50,7 @@ immutable digests. Local operator builds retain the cached, network-isolated Go 
 
 `NOA_K8S_PROFILE` selects an isolated `ioc-noa-*` profile; it never follows the
 current kubectl context. `KUBECONFIG` is inherited by the Kubernetes CLI processes;
-export an independent absolute path in the shell before invoking `make demo`.
+export an independent absolute path in the shell before invoking the CLI.
 Putting `KUBECONFIG` in the parsed native `.env` does not export it to those
 processes. New profiles use containerd, Kubernetes 1.35.1, Calico, eight CPUs and ten GiB
 inside the Docker-backed Minikube node. Envoy requires the runtime's
@@ -94,7 +94,7 @@ addressed; workload init containers wait for their database/schema prerequisites
 
 The Envoy demo profile defaults to `A2A_RESPONSE_ENABLED=false`. To verify
 response blocking, enable it in the owner environment, run `up`, then run
-`make demo name=noa infra=mini-kube adapter=envoy action=response-verify`.
+`ioc-proxy-cli app response-verify -f demos/mini-kube/noa/ioc.yaml`.
 The response rule selects SDK `agent.output` for the original delegation from
 moderator to specialist. The response gate checks the specialist execution count,
 the caller's result and both mesh observations before restoring the CE policy.
@@ -194,6 +194,14 @@ execution counter. Focused `mcp-verify` needs neither setting.
 `AI_GATEWAY_BASE_URL`; this keeps an application-specific upstream receiver
 independent from optional on-demand SCOPE API metric calls during qualification.
 Normalization requires no LLM provider credentials.
+
+For a local HTTP test receiver, expose its port as an HTTP Service in the test
+cluster and set the application URL to that Service's fully qualified DNS name,
+for example `http://model-test.ioc-noa-demo.svc.cluster.local:19444/v1`. Envoy
+must resolve the request to the same upstream cluster declared for the provider.
+Reachability from the Minikube node alone does not establish that binding.
+Use the independent receiver counter for OpenShell verification. A local HTTP
+test exercises mediation without qualifying an external provider's TLS.
 
 ### Envoy inspected provider TLS
 

@@ -15,11 +15,11 @@ The NOA demo, local runtime Compose and Minikube use the same image-selection po
 protected installation env's `RUNTIME_IMAGES=local|pull`:
 
 ```sh
-make demo name=noa images=local
+DEMO_IMAGES=local ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
 make dev action=up # RUNTIME_IMAGES=local in the installation env
 make minikube-run images=local KUBERNETES_VALUES=/absolute/path/installation.yaml
 
-make demo name=noa images=pull
+DEMO_IMAGES=pull ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
 make dev action=up # RUNTIME_IMAGES=pull in the installation env
 make minikube-run images=pull KUBERNETES_VALUES=/absolute/path/installation.yaml
 ```

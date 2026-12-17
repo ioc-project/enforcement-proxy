@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-16T16:25:26Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-17T11:14:38Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-37 active, 11 blocked, 9 deferred and 483 closed records.
+37 active, 11 blocked, 9 deferred and 485 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests) and OpenShell middleware, including AgentBridge A2A/MCP over HTTP/1.x on OpenShell. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi and its native MCP/SLIM integration from OSS instead of postponing it; only Envoy and OpenShell are supported, and `shadi` is rejected without fallback. [ADR 0050](decisions/0050-retire-envoy-boundary-activity-publication.md) separately retires Envoy boundary activity publication; Envoy uses existing references and rejects `activity_profile: boundary`. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -32,13 +32,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `qgjt` | Retire duplicate Make demo dispatch and qualify the application CLI | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `b3nz` | Start the repository demos through ioc-proxy-cli | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `napb` | Stabilize the Docker Compose adapter profile test on slow runners | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `n7d5` | Migrate demo launchers to one v2 onboarding file | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `styh` | Simplify Python onboarding and qualify the live acceptance matrix | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `sbee` | Support native OpenShell with the v2 onboarding YAML | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `nu9h` | Document the single-file Python onboarding path in the portal and CLI | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `axo6` | Harden shared client identities, MCP validation and Docker ownership recovery | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `90h3` | Consolidate cooperative Envoy lifecycle and requalify the single YAML onboarding | closed | P1 | Rafael Silva (rafaelsi) | — |
-| `k3kq` | Finish Python onboarding quickstart, runnable examples and diagnostics | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).

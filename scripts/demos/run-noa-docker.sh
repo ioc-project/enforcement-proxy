@@ -8,46 +8,15 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 common_dir="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)"
 primary_root="$(dirname "$common_dir")"
 cfn_deployment_root="${DEMO_CFN_DEPLOYMENT_ROOT:-$(dirname "$primary_root")/cognition-fabric}"
-usage() {
-  cat <<'HELP'
-usage: make demo name=noa|example-mas adapter=envoy|openshell infra=docker|mini-kube action=<action>
-actions: up, doctor, config, images, build, verify, mcp-verify, status, logs, down
-NOA Minikube also supports response-verify for the Envoy JSON response profile.
-example-mas: full CFN/OXP developer guide; Envoy or OpenShell on Docker/Minikube, bootstrap=yes|no.
-advanced: execution-containers, cf-stop, cf-start, reset, test, register-ce, attach
-bootstrap=yes explicitly provisions canonical CFN records once and captures their IDs.
-bootstrap=no starts the platform; attach identity=/absolute/identities.yaml adopts an existing MAS.
-recover_mas_id=<exact-id> recovers only an owned pending provisioning receipt.
-Docker owner policy: demos/docker-compose/noa/.env. Launchers generate one private ioc.yaml v2 per installation.
-up/attach persist images=local|pull there. build=false reuses acquired images.
-OpenShell: Docker and native Minikube lifecycle; see the selected NOA run guide.
-HELP
-}
-case "${1:-}" in --help|help) usage; exit 0;; esac
 python="${PYTHON:-python3}"
 export PYTHON="$python"
-demo="${1:-}"; action="${2:-up}"; adapter="${3:-}"; infra="${4:-docker}"
-if [[ "$demo" == example-mas ]]; then
-  example_args=("$action" --infra "$infra")
-  [[ -z "$adapter" ]] || example_args+=(--adapter "$adapter")
-  if [[ "$infra" == mini-kube ]]; then
-    exec "$python" "$repo_root/demos/mini-kube/example-mas/scripts/run.py" "${example_args[@]}"
-  fi
-  exec "$python" "$repo_root/demos/docker-compose/example-mas/scripts/run.py" "${example_args[@]}"
-fi
-[[ "$demo" == noa ]] || { usage >&2; exit 2; }
+action="${1:?missing NOA Docker action}"
+adapter="${2:-}"
 case "$adapter" in ''|envoy|openshell) ;; *) echo 'adapter must be envoy or openshell' >&2; exit 2;; esac
-case "$infra" in docker|mini-kube) ;; *) echo 'infra must be docker or mini-kube' >&2; exit 2;; esac
 demo_build="${DEMO_BUILD:-true}"; demo_bootstrap="${DEMO_BOOTSTRAP:-yes}"
 case "$demo_build" in true|false) ;; *) echo 'build must be true or false' >&2; exit 2;; esac
 case "$demo_bootstrap" in yes|no) ;; *) echo 'bootstrap must be yes or no' >&2; exit 2;; esac
-if [[ "$infra" == mini-kube ]]; then
-  adapter="${adapter:-envoy}"
-  [[ "$action" != config ]] || action=template
-  export DEMO_BUILD="$demo_build" DEMO_ADAPTER="$adapter" DEMO_BOOTSTRAP="$demo_bootstrap"
-  exec bash "$repo_root/scripts/demos/run-noa-mini-kube.sh" "$action"
-fi
-case "$action" in up|doctor|config|images|build|verify|mcp-verify|status|logs|down|execution-containers|cf-stop|cf-start|reset|test|register-ce|attach) ;; *) usage >&2; exit 2;; esac
+case "$action" in up|doctor|config|images|build|verify|status|logs|down|execution-containers|cf-stop|cf-start|test|register-ce|attach) ;; *) echo 'unsupported NOA Docker action' >&2; exit 2;; esac
 case "$action" in
   up|attach|register-ce|status|down|doctor)
     "$python" "$repo_root/scripts/demos/docker_cli.py" check;;
@@ -65,14 +34,14 @@ explicit_adapter="$adapter"
 adapter="${adapter:-${owner_adapter:-envoy}}"
 case "$adapter" in envoy|openshell) ;; *) echo 'owner RUNTIME_ADAPTER must be envoy or openshell' >&2; exit 2;; esac
 case "$action" in
-  status|logs|verify|mcp-verify|down|execution-containers|register-ce)
+  status|logs|verify|down|execution-containers|register-ce)
     if [[ -n "$explicit_adapter" && -n "$owner_adapter" && "$adapter" != "$owner_adapter" ]]; then
-      echo "Requested adapter differs from the protected installation; use adapter=$owner_adapter for $action." >&2
+      echo "Requested adapter differs from the protected installation; set proxy.adapter to $owner_adapter for $action." >&2
       exit 2
     fi;;
 esac
 case "$action" in
-  doctor|up|attach|register-ce|verify|mcp-verify)
+  doctor|up|attach|register-ce|verify)
     "$python" -c 'import yaml' >/dev/null 2>&1 || { echo "Install demo Python dependencies: python3 -m pip install -r $demo_root/requirements.txt" >&2; exit 2; };;
 esac
 # Preview is nonsecret and does not change the protected desired installation.
@@ -80,7 +49,7 @@ configuration=(--owner "$demo_env_file" --repo "$repo_root" --cf "$cfn_deploymen
 [[ -z "${DEMO_IMAGES:-}" ]] || configuration+=(--images "$DEMO_IMAGES")
 [[ -z "${DEMO_IDENTITY_FILE:-}" ]] || configuration+=(--identity "$DEMO_IDENTITY_FILE")
 if [[ "$action" == attach && -z "${DEMO_IDENTITY_FILE:-}" ]]; then
-  echo 'attach requires identity=/absolute/identities.yaml with all canonical IDs' >&2
+  echo 'attach requires DEMO_IDENTITY_FILE=/absolute/identities.yaml with all canonical IDs' >&2
   exit 2
 fi
 configuration_context="$("$python" "$repo_root/scripts/demos/configure_noa.py" "${configuration[@]}" --preview)"
@@ -265,7 +234,7 @@ case "$action" in
     if [[ "${IOC_DEMO_LOCK_PARENT:-}" != "$PPID" ]]; then
       exec "$python" "$repo_root/scripts/demos/docker_cli.py" dispatch \
         --directory "$(dirname "$(context_key RUNTIME_STATE_DIRECTORY)")" \
-        --command bash "$repo_root/scripts/demos/demo.sh" "$@"
+        --command bash "${BASH_SOURCE[0]}" "$@"
     fi;;
 esac
 case "$action" in
@@ -290,7 +259,7 @@ case "$action" in
     [[ "$adapter" != openshell ]] || openshell prepare
     up_platform
     if [[ "$demo_bootstrap" == no ]]; then
-      echo 'Platform ready. Supply complete canonical identities with action=attach identity=/absolute/identities.yaml; register and associate the CE explicitly.'
+      echo 'Platform ready. Supply complete canonical identities with DEMO_IDENTITY_FILE=/absolute/identities.yaml and app attach; register and associate the CE explicitly.'
     else
       if [[ "$external_identity" == true ]]; then
         "$python" "$repo_root/scripts/demos/attach_noa.py" --adapter "$adapter" --identity "$canonical_identity_file" --project "$cf_project" --output "$identity_directory"
@@ -302,7 +271,6 @@ case "$action" in
       start_workload
     fi;;
   attach)
-    [[ -n "${DEMO_IDENTITY_FILE:-}" ]] || { echo 'attach requires identity=/absolute/identities.yaml with all canonical IDs' >&2; exit 2; }
     preflight
     validate_identity
     if [[ "$demo_build" == true ]]; then build_runtime_images; fi
@@ -321,7 +289,6 @@ case "$action" in
   down) stop_workload;;
   cf-stop) compose stop ioc-scale-cfn-svc;;
   cf-start) compose up -d --wait --no-deps ioc-scale-cfn-svc;;
-  reset) echo 'Audit records are owned by CFN; use its administrative lifecycle.';;
   execution-containers)
     services=(noa-moderator noa-schedule-agent noa-itinerary-agent noa-concierge-agent noa-mcp)
     compose ps -q "${services[@]}";;
@@ -338,8 +305,6 @@ case "$action" in
       qualify_audits "$audit_since" || qualification_status=$?
     fi
     exit "$qualification_status";;
-  mcp-verify)
-    echo 'Docker MCP qualification is included in action=verify' >&2; exit 2;;
   test)
     mas="$(setting DEMO_MAS_IMAGE)"; mas="${mas:-ghcr.io/ioc-project/noa-trip-planner-a2a:latest}"
     docker build --pull --platform "$demo_platform" --target "test-$adapter" --build-arg "MAS_IMAGE=$mas" "$repo_root/demos/applications/noa"

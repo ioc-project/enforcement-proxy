@@ -26,6 +26,8 @@ def parser():
     result = Parser(prog='ioc-proxy-cli', parents=[common], description='Set up a MAS with IoC Enforcement Proxy.')
     result.add_argument('--version', action='version', version=__version__)
     commands = result.add_subparsers(dest='command', required=True, parser_class=Parser)
+    app = commands.add_parser('app', parents=[common], help='Run a named operation of an installed application launcher')
+    app.add_argument('operation', help='Application operation, for example verify')
     init = commands.add_parser('init', parents=[common], help='Write starter installation configuration')
     init.add_argument('--profile', help='Optional declarative file selecting the MAS native deployment inputs')
     init.add_argument('--env-file', help='Import native application environment without modifying it')
@@ -173,7 +175,12 @@ def main(argv=None):
                 data = initialize(config_path, **options)
         else:
             config = Config.load(config_path)
-            if command == 'config':
+            if command == 'app' and not config.launcher:
+                raise SetupError('app requires runtime.lifecycle: application', 'arguments')
+            if command == 'config' and config.launcher:
+                from .application import describe
+                data = {'config': str(config.path), **describe(config)}
+            elif command == 'config':
                 data = {'config': str(config.path), 'name': config.data['name'],
                         'adapter': config.data['adapter'],
                         'infra': config.data['proxy'].get('target', {}).get('type', config.data['infra'])

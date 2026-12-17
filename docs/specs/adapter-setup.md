@@ -50,6 +50,13 @@ Image-based enrollment requires no source checkout. Owners still supply native a
 Compose files or existing Kubernetes workloads and adapter prerequisites; the CLI ships no
 built-in demo profiles and does not own application runtimes or scenario verification.
 
+The public v2 `runtime.lifecycle: application` path selects one installed
+`ioc_proxy_cli.launchers` entry point by name. It allows application-owned
+preparation and activation through `up`, with `plan`, `doctor`, `status` and
+`down` on the same file. The editable demo extension binds each public
+document to its own trusted checkout. It does not run a YAML-supplied command.
+The private staged document still rejects direct activation.
+
 NOA and Example MAS supply those inputs and invoke the installed CLI for Envoy and OpenShell on Docker Compose and Minikube. Each installation has one launcher-generated `ioc.yaml` with `version: 2` and
 `runtime.lifecycle: staged`. It retains the native environment, identity and chart
 inputs as file references. Operations select their original receipt directories

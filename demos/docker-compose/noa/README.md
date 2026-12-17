@@ -5,10 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # NOA A2A MAS
 
-The [demo launcher](../../README.md#single-file-onboarding) generates one private
-`.local/ioc-proxy-cli/ioc.yaml` (version 2) for both adapters.
-Install the CLI from this checkout with `python -m pip install -e ./cli` at the repository root.
-Use `make demo` for startup, verification and shutdown. Keep the file and its receipts together.
+Use the [application YAML](ioc.yaml) with the [CLI and editable launcher](../../README.md#single-file-onboarding).
+After preparing this demo's environment and prerequisites, run
+`ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml` from the repository root.
+Use the same file with `plan`, `doctor`, `status` and `down`. Keep private
+state and receipts under `.local/`. Use `ioc-proxy-cli app verify` with the same file for scenario verification.
 
 This is the proxy's **developer qualification harness**. For first-time platform
 setup and a mediated request, start with the
@@ -36,14 +37,14 @@ CF_ENFORCEMENT_TIMEOUT=15s
 CE_CONTEXT_WAIT=12s
 ```
 
-Run `make demo name=noa adapter=envoy action=verify` for the live campaign. With the
+Run `ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml` for the live campaign. With the
 gate enabled it checks request denial before execution, response denial after execution
 and recovery after restoring the temporary CE policy. Reserve the demo for this run
 because it restarts the CE. The independent `make integration-response` target checks
 downstream bytes with a controlled decision. See the [response profile and limits](../../../docs/specs/enforcement-contract.md)
 and [qualification results](../../../docs/validation/noa-sdk-agent-output.md).
 
-The [OpenShell Docker profile](openshell/README.md) adds `adapter=openshell` with
+The [OpenShell Docker profile](openshell/README.md) adds `proxy.adapter: openshell` with
 native NOA HTTP clients/UI, real sandboxes and an authenticated NVIDIA gateway.
 Both adapters use the same running CF/SCOPE services and their external storage,
 the same protected `.env`, canonical IDs and controller state. Only the adapter and
@@ -57,7 +58,7 @@ gateway prerequisites, UI lifecycle and scenario verification remain demo-owned.
 The backend generates adapter routes, clusters, sidecar specifications, credentials and workload steering from native application connections
 and a complete canonical identity artifact. See [ADR0044](../../../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).
 
-Install the development package in the Python environment used by `make demo`.
+Install the development package in the Python environment used by the demo launcher.
 The [run instructions](#run) install both the demo dependencies and the CLI
 in that environment.
 
@@ -123,22 +124,22 @@ Retired adapters are rejected explicitly; there is no transport fallback.
 python3 -m venv .venv
 . .venv/bin/activate
 export PYTHON="$PWD/.venv/bin/python"
-"$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt -e ./cli
+"$PYTHON" -m pip install -r demos/docker-compose/noa/requirements.txt -e ./cli -e ./demos
 cp demos/docker-compose/noa/.env.example demos/docker-compose/noa/.env
 chmod 600 demos/docker-compose/noa/.env
 # Configure AI_GATEWAY_BASE_URL and AI_GATEWAY_API_KEY in the demo or CF env.
 # Public CF modules require no build token; private application images need registry access.
-make demo name=noa adapter=envoy action=doctor
-make demo name=noa adapter=envoy images=local
-make demo name=noa adapter=envoy action=verify
-make demo name=noa adapter=envoy action=status
-make demo name=noa adapter=envoy action=down
+ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli status -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli down -f demos/docker-compose/noa/ioc.yaml
 ```
 
 Run from the repository root and re-activate the environment in new terminals;
 system Python installations may reject global `pip install` as externally managed.
 
-Use `adapter=openshell` for the other adapter. `images=pull` acquires published
+Set `proxy.adapter: openshell` in the application YAML. `DEMO_IMAGES=pull` acquires published
 enforcement components; application wrappers and the UI still build locally.
 The application base defaults to `ghcr.io/ioc-project/noa-trip-planner-a2a:latest`,
 built from the [Cognition Fabric NOA sample](https://github.com/ioc-project/cognition-fabric/tree/main/samples/noa-trip-planner-a2a).
@@ -148,11 +149,11 @@ Set `DEMO_MAS_IMAGE` to select another tag or digest from that repository.
 Application wrapper builds use `--pull` and require the base image's `noa` user/group;
 existing demo `.env` files must also update their `DEMO_MAS_IMAGE` value.
 
-`build=false` reuses acquired images. `action=build` builds images without creating
+`DEMO_BUILD=false` reuses acquired images. `app build` builds images without creating
 a MAS. `doctor` and `config` validate inputs without printing interpolated secrets;
 they do not qualify live enforcement.
 
-With `bootstrap=yes` and no supplied identity artifact, `up` explicitly creates
+With `mas.mode: register` and no supplied identity artifact, `up` explicitly creates
 CFN records once and captures the canonical IDs in
 `.local/automatic/identities.json`. The agents have
 owner-generated UUIDs verified against the exact created MAS; the MCP ID comes
@@ -164,7 +165,7 @@ does public runtime enrollment qualify and start the governed workloads.
 
 A provisioning receipt makes retries resume the same creation. An ambiguous
 creation response stops rather than posting again or selecting by name. Recover
-only that owned operation using `recover_mas_id=<exact-created-id>` with the same
+only that owned operation using `DEMO_RECOVER_MAS_ID=<exact-created-id>` with the same
 env, adapter and output directory. Changing onboarding input requires an explicit
 new operation; the launcher never silently adopts another MAS.
 
@@ -173,7 +174,7 @@ owner identities, native connections or installation policy flow through its
 reconciliation loop. CFN record deletion alone is not a watched runtime input:
 the deployment owner must remove or replace its canonical identity configuration.
 
-### Onboarding from the CFN UI (`bootstrap=no`)
+### Onboarding from the CFN UI (`mas.mode: existing`)
 
 For an existing MAS, export its complete canonical identity artifact using the
 [identity schema](../../../deployments/compose/enforcement-proxy-runtime/identities.yaml.sample).
@@ -184,15 +185,17 @@ URLs are never identity joins. Both adapters accept `noa` as canonical caller an
 moderator, specialists and MCP onto native sandboxes; browser ingress has no sandbox.
 
 ```sh
-make demo name=noa adapter=envoy bootstrap=no
-make demo name=noa adapter=envoy action=register-ce identity=/absolute/noa-identities.yaml
+# Set mas.mode to existing in the YAML first.
+# Set proxy.adapter to envoy in the YAML.
+ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+DEMO_IDENTITY_FILE=/absolute/noa-identities.yaml ioc-proxy-cli app register-ce -f demos/docker-compose/noa/ioc.yaml
 # Associate the demo CE with this exact MAS in the CFN UI.
-make demo name=noa adapter=envoy action=attach identity=/absolute/noa-identities.yaml
+DEMO_IDENTITY_FILE=/absolute/noa-identities.yaml ioc-proxy-cli app attach -f demos/docker-compose/noa/ioc.yaml
 ```
 
 For local validation, `identities.test.yaml` in this directory is ignored by Git.
 It contains one MAS and its real owner-supplied identities; pass its absolute path
-to `action=attach` for any adapter. Switching adapters keeps that selected file.
+to `app attach` for any adapter. Switching adapters keeps that selected file.
 
 `attach` validates every required identity and renders CE inputs locally. It does
 not infer missing IDs or select a MAS from the registry. Runtime calls fail closed
@@ -211,8 +214,10 @@ browser ingress unmediated.
 After building both application/adapter image sets, select the other adapter:
 
 ```sh
-make demo name=noa adapter=openshell build=false
-make demo name=noa adapter=envoy build=false
+# Set proxy.adapter to openshell in the YAML.
+DEMO_BUILD=false ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+# Set proxy.adapter to envoy in the YAML.
+DEMO_BUILD=false ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
 ```
 
 The launcher retains a supplied identity path across selections. With the default
@@ -286,10 +291,10 @@ itself.
 From the **proxy checkout that owns the active demo**:
 
 ```sh
-make demo name=noa adapter=envoy infra=docker action=down
+ioc-proxy-cli down -f demos/docker-compose/noa/ioc.yaml
 ```
 
-Use `adapter=openshell` instead if that is the active installation. This retires
+Use `proxy.adapter: openshell` instead if that is the active installation. This retires
 the proxy enrollment and stops its NOA workloads; it **leaves CF/SCOPE running**.
 Then, from the **configured CF checkout used by that harness**:
 
@@ -317,7 +322,7 @@ including image builds and the selected adapter's verification prerequisites.
 ### Enrollment wait expires
 
 `runtime_not_ready` means the controller has not confirmed Active within the CLI's
-wait window. Inspect `action=status` and the selected controller's logs; it can
+wait window. Inspect `status` and the selected controller's logs; it can
 continue reconciling after the CLI exits. Keep the owner file, canonical identities
 and registration receipt, then repeat the same `up` after resolving readiness.
 For a slow cold start, set a longer `RUNTIME_WAIT_TIMEOUT` in the owner file;
@@ -343,7 +348,7 @@ stack. Do not delete database volumes to solve address-pool exhaustion. Retry
 
 ### Acceptance
 
-Run `action=verify` after startup; native telemetry, real CF/CE decisions and
+Run `app verify` after startup; native telemetry, real CF/CE decisions and
 independent execution counters remain part of acceptance. Audit assertions read
 the canonical identity artifact and compare MAS, source and destination IDs.
 Live validation must record its exact images, IDs and results separately. Docker
@@ -383,7 +388,7 @@ including its `noa-trip-planner-mas_` prefix, for topology queries.
 
 ## What `verify` proves
 
-`action=verify` runs the drivers below and writes their evidence under
+`app verify` runs the drivers below and writes their evidence under
 `integration-results/noa/<run>/evidence.json`. These descriptions state the current
 assertions; a successful run requires checking each driver's result and any reported skips.
 
