@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-17T13:51:13Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-17T13:56:52Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Open
@@ -85,6 +85,7 @@ This is local exported work state, not live remote state or runtime verification
 | `x3h` | DISAGREEMENT: should the proxy ever decide, or only apply? | closed | P1 | jdiaconu | 2026-09-04 |
 | `xu8` | Remove static passwords from disposable integration databases | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `yb4e` | Fix PR 365 integration runner disk exhaustion | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `ymel` | Patch Vite in the NOA qualification UI for Dependabot alert 445 | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `z1vz` | Stabilize native OpenShell readiness qualification under CI load | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `z5or` | Fix Envoy PR 396 offline review regressions | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `076a` | Generate development CA certificates accepted by strict X.509 clients | closed | P2 | Rafael Silva (rafaelsi) | — |
