@@ -15,11 +15,11 @@ The NOA demo, local runtime Compose and Minikube use the same image-selection po
 protected installation env's `RUNTIME_IMAGES=local|pull`:
 
 ```sh
-DEMO_IMAGES=local ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+DEMO_IMAGES=local bash scripts/qualification/run-noa-docker.sh up envoy
 make dev action=up # RUNTIME_IMAGES=local in the installation env
 make minikube-run images=local KUBERNETES_VALUES=/absolute/path/installation.yaml
 
-DEMO_IMAGES=pull ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
+DEMO_IMAGES=pull bash scripts/qualification/run-noa-docker.sh up envoy
 make dev action=up # RUNTIME_IMAGES=pull in the installation env
 make minikube-run images=pull KUBERNETES_VALUES=/absolute/path/installation.yaml
 ```
@@ -146,7 +146,7 @@ The last assignment wins; an empty file assignment clears an earlier file's valu
 | Launcher | Persistent mode | Settings files, lowest to highest precedence |
 |---|---|---|
 | NOA | `DEMO_IMAGES` | CF deployment `.env`, then demo `.env` |
-| NOA Minikube demo | `DEMO_IMAGES` | Native `demos/mini-kube/noa/config/.env`, or the file selected by `NOA_K8S_LLM_ENV`; explicit shell settings take precedence |
+| NOA Minikube demo | `DEMO_IMAGES` | Native `qualification/mini-kube/noa/config/.env`, or the file selected by `NOA_K8S_LLM_ENV`; explicit shell settings take precedence |
 | Runtime Compose | `RUNTIME_IMAGES` | `RUNTIME_ENV` (default `deployments/compose/enforcement-proxy-runtime/integration.env`) |
 | Minikube | `KUBERNETES_IMAGES` | `KUBERNETES_ENV` (default optional `deployments/local/minikube/.env`) |
 

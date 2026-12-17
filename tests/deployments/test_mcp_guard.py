@@ -16,7 +16,7 @@ import os
 
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNTIME = ROOT / "demos/mini-kube/noa/runtime"
+RUNTIME = ROOT / "qualification/mini-kube/noa/runtime"
 sys.path.insert(0, str(RUNTIME))
 COMPOSE_RUNTIME = ROOT / 'deployments/compose/enforcement-proxy-runtime'
 
@@ -99,7 +99,7 @@ class McpBoundaryTest(unittest.TestCase):
 
     def test_docker_envoy_keeps_backend_and_receiver_in_single_guarded_namespace(self):
         import yaml
-        base=ROOT/'demos/docker-compose/noa/compose'
+        base=ROOT/'qualification/docker-compose/noa/compose'
         common=yaml.safe_load((base/'compose.yaml').read_text())['services']
         self.assertEqual(common['mcp-network']['cap_drop'],['ALL'])
         guard=common['mcp-ingress-guard']

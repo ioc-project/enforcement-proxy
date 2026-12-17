@@ -15,7 +15,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / 'demos/mini-kube/example-mas'
+DEMO = ROOT / 'qualification/mini-kube/example-mas'
 SPEC = importlib.util.spec_from_file_location('native_example_workloads', DEMO / 'scripts/workloads.py')
 workloads = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(workloads)
@@ -76,7 +76,7 @@ class NativeWorkloads(unittest.TestCase):
         app = types.ModuleType('example_mas.app')
         app.create_app = mock.Mock(return_value='real-app-factory')
         modules = {'uvicorn': uvicorn, 'example_mas': types.ModuleType('example_mas'), 'example_mas.app': app}
-        source = ROOT / 'demos/applications/example-mas/example_mas/__main__.py'
+        source = ROOT / 'demos/example-mas/example_mas/__main__.py'
         for role, host, port, listener in (
                 ('mcp', '127.0.0.1', 8001, {'MCP_SERVER_HOST': '127.0.0.1', 'MCP_SERVER_PORT': '8001'}),
                 ('mcp', '0.0.0.0', 8000, {}),
@@ -87,7 +87,7 @@ class NativeWorkloads(unittest.TestCase):
             uvicorn.run.assert_called_with('real-app-factory', host=host, port=port)
 
     def test_application_uses_canonical_sources_and_real_pinned_sdk(self):
-        app = ROOT / 'demos/applications/example-mas'
+        app = ROOT / 'demos/example-mas'
         self.assertIn('ioa-observe-sdk==1.1.1', (app / 'requirements.txt').read_text())
         self.assertFalse(any(p.is_symlink() for p in app.rglob('*')))
         self.assertNotIn('docker-compose', (app / 'Dockerfile').read_text())

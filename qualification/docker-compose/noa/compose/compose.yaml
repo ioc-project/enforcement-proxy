@@ -1,0 +1,163 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+# ---------------------------------------------------------------------------
+# NOA common overlay (adapter=envoy and adapter=openshell)
+# Overlay on cognition-fabric/deploy/docker-compose.yml, layered before the adapter overlay
+# (compose.envoy.yaml or compose.openshell.yaml). It adds shared services to the CF
+# analytics stack: the CE settings and realtime events (the MAS exports OTLP
+# logs to the OTel collector, which also forwards them to the event exporter; the exporter normalizes
+# them into client events and POSTs the ones matching config/telemetry/event-rules.yaml to the CE).
+# Audit is delivered directly to CFN using its enforcement endpoint.
+# The MAS and its bootstrap are not here:
+# the launcher binds the workspace and creates the MAS on the host (qualification/docker-compose/noa/bootstrap/bootstrap.py).
+# ---------------------------------------------------------------------------
+services:
+  # Keep the upstream service keys and aliases used by CF and SCOPE.
+  ioc-scale-db:
+    container_name: ioc-db
+  ioc-scale-db-init:
+    container_name: ioc-db-init
+  ioc-scale-cf-mgmt-plane-ui:
+    container_name: ioc-cf-mgmt-plane-ui
+  ioc-scale-cf-mgmt-svc:
+    container_name: ioc-cf-mgmt-svc
+  ioc-scale-cfn-svc:
+    container_name: ioc-cfn-svc
+  rabbitmq:
+    container_name: ioc-rabbitmq
+  neo4j:
+    container_name: ioc-neo4j
+  clickhouse-server:
+    container_name: ioc-clickhouse
+  scope-clickhouse-init:
+    container_name: ioc-scope-clickhouse-init
+  scope-rabbitmq-init:
+    container_name: ioc-scope-rabbitmq-init
+  norm:
+    container_name: ioc-norm
+  ioc-analytics-api:
+    container_name: ioc-scope-api
+    image: ${SCOPE_API_IMAGE:-${SCOPE_ANALYTICS_API_IMAGE:-${OXP_API_IMAGE:-${SCOPE_REGISTRY:-ghcr.io/ioc-project/container-images}/scope-cognition-fabric-ioc-analytics-api:${SCOPE_API_IMG_TAG:-latest}}}}
+    platform: ${SCOPE_ANALYTICS_API_PLATFORM:-${SCOPE_WORKER_PLATFORM:-linux/amd64}}
+    environment:
+      OXP_API_RELOAD: "false"
+      SCOPE_API_RELOAD: "false"
+      SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS: "true"
+
+  # Unprivileged namespace anchor. Only the one-shot loader receives BPF and
+  # NET_ADMIN; backend/receiver start after it succeeds and retain no caps.
+  mcp-network:
+    image: ${MCP_GUARD_IMAGE:-ioc-mcp-ingress-guard:dev}
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-mcp-network
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [/bin/sh, -c, "sleep infinity"]
+
+  mcp-ingress-guard:
+    image: ${MCP_GUARD_IMAGE:-ioc-mcp-ingress-guard:dev}
+    pull_policy: never
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-mcp-ingress-guard
+    network_mode: service:mcp-network
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, BPF]
+    security_opt: [no-new-privileges:true, seccomp:unconfined, apparmor:unconfined]
+    depends_on:
+      mcp-network:
+        condition: service_started
+
+  # SCOPE exporter preserves the demo-specific CE callbacks.
+  # Port Mapping: none published (OTLP gRPC 4417 on the demo network)
+  event-exporter:
+    image: ${SCOPE_EVENT_EXPORTER_IMAGE:-${DEMO_EVENT_EXPORTER_IMAGE:-${SCOPE_REGISTRY:-ghcr.io/ioc-project/container-images}/scope-cognition-fabric-event-exporter:${SCOPE_EVENT_EXPORTER_IMG_TAG:-latest}}}
+    platform: ${DEMO_EVENT_EXPORTER_PLATFORM:-linux/amd64}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-event-exporter
+    # This version also stores the normalized events in ClickHouse and creates its table at startup, so it needs the
+    # CF stack's ClickHouse. Same variables and demo defaults as the CF Compose.
+    environment:
+      CONFIG_FILE: /config.yaml
+      GRPC_PORT: "4417"
+      CLICKHOUSE_HOST: ${CLICKHOUSE_HOST:-clickhouse-server}
+      CLICKHOUSE_PORT: ${CLICKHOUSE_PORT:-8123}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-default}
+      CLICKHOUSE_USERNAME: ${CLICKHOUSE_USERNAME:-admin}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-admin} # legit:ignore
+    depends_on:
+      clickhouse-server:
+        condition: service_healthy
+    command:
+      - -port
+      - "4417"
+      - -config
+      - /config.yaml
+    volumes:
+      - ${DEMO_ROOT}/config/telemetry/event-rules.yaml:/config.yaml:ro
+
+  # OTel collector - overlay on the CF service: the demo's collector configuration
+  # forwards logs to the event exporter as well as to ClickHouse
+  otel-collector:
+    container_name: ioc-otel-collector
+    networks: [default, noa-moderator, noa-schedule, noa-itinerary, noa-concierge, noa-mcp]
+    # Native OpenShell sandboxes reach this common telemetry endpoint via the host.
+    ports:
+      - "0.0.0.0:19318:4318"
+    volumes:
+      - ${DEMO_ROOT}/config/telemetry/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
+    depends_on:
+      event-exporter:
+        condition: service_started
+
+  # Demo CE - overlay on the CF service ioc-scale-cf-demo-ce. The CF
+  # Compose defines the image, ports, health check and registration with CFN. This overlay adds the profile
+  # run-noa-docker.sh selects; the launcher supplies CF_DEMO_CE_TAG, DEMO_CE_NAME and DEMO_CE_CONFIG_FILE. Here only what is
+  # specific to this demo: the MAS ID in the protected identity directory and the
+  # service whose events it accepts.
+  ioc-scale-cf-demo-ce:
+    container_name: ioc-cf-demo-ce
+    # Keep manual onboarding (bootstrap=no) from starting the CE before register-ce.
+    profiles: ["demo-ce"]
+    # Recreate only when the policy or MAS loaded at CE startup changes.
+    labels:
+      ioc.cisco.com/demo-ce-input-digest: ${DEMO_CE_INPUT_DIGEST:-unconfigured}
+    environment:
+      SCOPE_API_URL: &ce-scope-url ${SCOPE_API_URL-${OXP_API_URL:-http://ioc-analytics-api:8000}}
+      # Images before CF #179 read only the legacy name.
+      OXP_API_URL: *ce-scope-url
+      CE_CONTEXT_WAIT: ${CE_CONTEXT_WAIT:-1s}
+      CE_MAS_FILE: /demo-state/mas-id
+      CE_EVENT_SERVICE: noa-trip-planner-mas
+    volumes:
+      - type: bind
+        source: ${DEMO_IDENTITY_DIRECTORY:?set the canonical identity directory}/mas-id
+        target: /demo-state/mas-id
+        read_only: true
+        bind:
+          create_host_path: false
+
+  # The public installation recipe supplies these services. Keep the existing
+  # demo ports while using its canonical component names.
+  # CF's DOCKER_DEFAULT_PLATFORM remains valid for its published images; the
+  # local adapter artifacts use the platform selected for this installation.
+  sidecar-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-enforcement-sidecar-init
+  traceparent-wasm-installer:
+    platform: ${DEMO_PLATFORM}
+    container_name: ${DEMO_CONTAINER_PREFIX:-ioc-noa}-enforcement-traceparent-init
+  envoy:
+    user: "${NOA_RUNTIME_UID:-65532}:${NOA_RUNTIME_GID:-65532}"
+# Keep the shared collector's network attachments stable across adapter switches.
+networks:
+  noa-moderator:
+    internal: true
+  noa-schedule:
+    internal: true
+  noa-itinerary:
+    internal: true
+  noa-concierge:
+    internal: true
+  noa-mcp:
+    internal: true

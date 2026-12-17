@@ -15,7 +15,7 @@ from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'scripts/demos'))
+sys.path.insert(0, str(ROOT / 'scripts/qualification'))
 import docker_cli
 import noa_cli
 
@@ -58,7 +58,7 @@ class DockerCLIMigrationTest(unittest.TestCase):
         for relative in ('noa/compose/compose.yaml', 'noa/compose/compose.ce.yaml',
                          'example-mas/compose/compose.platform.yaml'):
             with self.subTest(compose=relative):
-                data = yaml.safe_load((ROOT / 'demos/docker-compose' / relative).read_text())
+                data = yaml.safe_load((ROOT / 'qualification/docker-compose' / relative).read_text())
                 ce = data['services']['ioc-scale-cf-demo-ce']
                 mounts = ce['volumes']
                 selected = [v for v in mounts if v['target'] == ce['environment']['CE_MAS_FILE']]
@@ -70,7 +70,7 @@ class DockerCLIMigrationTest(unittest.TestCase):
 
     def test_telemetry_job_uses_native_infrastructure_platform_with_amd64_cf_default(self):
         for demo in ('noa', 'example-mas'):
-            root = ROOT / 'demos/docker-compose' / demo
+            root = ROOT / 'qualification/docker-compose' / demo
             for platform in ('linux/arm64', 'linux/amd64'):
                 with self.subTest(demo=demo, platform=platform):
                     env = {'PATH': os.environ['PATH'], 'HOME': os.environ['HOME'],
@@ -84,7 +84,7 @@ class DockerCLIMigrationTest(unittest.TestCase):
 
     def test_cold_platform_waits_for_broker_before_clickhouse_bridge_job(self):
         spec = importlib.util.spec_from_file_location('example_cold_platform',
-            ROOT / 'demos/docker-compose/example-mas/scripts/stack.py')
+            ROOT / 'qualification/docker-compose/example-mas/scripts/stack.py')
         example = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(example)
         for demo, stages in [('noa', noa_cli.PLATFORM_STAGES), ('example-mas', example.PLATFORM_STAGES)]:
@@ -271,13 +271,13 @@ class DockerCLIMigrationTest(unittest.TestCase):
         self.assertEqual(self.identity.read_bytes(), before)
 
     def test_ce_scoped_overlay_matches_application_ce_contract(self):
-        directory = ROOT / 'demos/docker-compose/noa/compose'
+        directory = ROOT / 'qualification/docker-compose/noa/compose'
         shared = yaml.safe_load((directory / 'compose.yaml').read_text())['services']['ioc-scale-cf-demo-ce']
         scoped = yaml.safe_load((directory / 'compose.ce.yaml').read_text())['services']['ioc-scale-cf-demo-ce']
         self.assertEqual(scoped, shared)
 
     def test_example_event_input_digest_recreates_exporter_before_ce(self):
-        model = yaml.safe_load((ROOT / 'demos/docker-compose/example-mas/compose/compose.platform.yaml').read_text())
+        model = yaml.safe_load((ROOT / 'qualification/docker-compose/example-mas/compose/compose.platform.yaml').read_text())
         self.assertEqual(model['services']['event-exporter']['labels']['ioc.cisco.com/demo-event-input-digest'],
                          '${DEMO_CE_INPUT_DIGEST:-unconfigured}')
 

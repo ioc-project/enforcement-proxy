@@ -23,8 +23,8 @@ PLATFORM_CONFIG_DIGEST = "sha256:" + hashlib.sha256(PLATFORM_CONFIG).hexdigest()
 
 @contextmanager
 def native_demo(name):
-    directory = ROOT / ("demos/mini-kube/noa/runtime" if name == "noa" else
-                        "demos/mini-kube/example-mas/scripts")
+    directory = ROOT / ("qualification/mini-kube/noa/runtime" if name == "noa" else
+                        "qualification/mini-kube/example-mas/scripts")
     with mock.patch.dict(sys.modules), mock.patch.object(sys, "path", list(sys.path)):
         for source in directory.glob("*.py"):
             sys.modules.pop(source.stem, None)

@@ -16,7 +16,7 @@ Beads `lqyw` tracks the runtime acceptance matrix.
 the same identity input, protected native Compose context and generation/lease ownership. The
 controller provisions actual v0.1.6 sandboxes through the pinned CLI and binds authenticated
 gateway UUIDs, rather than leaving selected original containers running. Gateway installation
-trust is a prerequisite for generic adoption; the [NOA demo](../../demos/docker-compose/noa/openshell/README.md)
+trust is a prerequisite for generic adoption; the [NOA demo](../../qualification/docker-compose/noa/openshell/README.md)
 generates its own scoped gateway, TLS/JWT trust and registration from existing demo inputs.
 No owner-maintained adapter routes or additional CFN registry queries are added. Its
 [middleware contract](openshell-middleware.md) is separately pinned and records scoped local real
@@ -24,9 +24,9 @@ CF/OXP evidence. The experimental Kubernetes path now implements native v0.1.6 d
 provisioning, physical qualification, activation and retirement through the Kubernetes compute
 driver. The [dated native qualification](../../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10)
 covers the upstream gateway/driver, sandbox exec, physical resource contract and CNI enforcement.
-The [NOA Minikube campaign](../../demos/mini-kube/noa/docs/validation.md) and independent
-[example-mas Docker](../../demos/docker-compose/example-mas/validation.md) and
-[Minikube](../../demos/mini-kube/example-mas/validation.md) campaigns record native CFN
+The [NOA Minikube campaign](../../qualification/mini-kube/noa/docs/validation.md) and independent
+[example-mas Docker](../../qualification/docker-compose/example-mas/validation.md) and
+[Minikube](../../qualification/mini-kube/example-mas/validation.md) campaigns record native CFN
 flows, external identity attachment and scoped lifecycle evidence. Their named local
 results do not establish production qualification or accept the Proposed LLM release amendment.
 
@@ -50,17 +50,27 @@ Image-based enrollment requires no source checkout. Owners still supply native a
 Compose files or existing Kubernetes workloads and adapter prerequisites; the CLI ships no
 built-in demo profiles and does not own application runtimes or scenario verification.
 
-The public v2 `runtime.lifecycle: application` path selects one installed
-`ioc_proxy_cli.launchers` entry point by name. It allows application-owned
-preparation and activation through `up`, with `plan`, `doctor`, `status` and
-`down` on the same file. The editable demo extension binds each public
-document to its own trusted checkout. It does not run a YAML-supplied command.
-The private staged document still rejects direct activation.
+The [standalone examples](../../demos/README.md) use the native version 2
+configuration. The installed CLI resolves `ioc.yaml` in an application directory
+without `setup.yaml`. Explicit file selection takes precedence. The CLI supports
+existing identities or registration against an existing bound workspace. Native
+registration can associate a selected existing CE after checking membership,
+the selected CFN and readiness. The controller receives canonical identities.
 
-NOA and Example MAS supply those inputs and invoke the installed CLI for Envoy and OpenShell on Docker Compose and Minikube. Each installation has one launcher-generated `ioc.yaml` with `version: 2` and
-`runtime.lifecycle: staged`. It retains the native environment, identity and chart
-inputs as file references. Operations select their original receipt directories
-and locks. The launcher owns activation and requires lifecycle contract 4.
+Compose owners may explicitly request `runtime.build` before registration.
+Envoy's optional `runtime.ingress` maps agent services to dedicated trusted
+ingress peers. Startup rejects existing peers without a matching local receipt.
+Shutdown retires enforcement and stops the recorded container IDs after checking
+the engine, installation, project, service and working directory. Other application
+services and volumes are outside this cleanup. Kubernetes owners supply existing
+Deployments and cluster prerequisites. Native Envoy uses qualified administrator
+values. The OpenShell profile requires explicit sandbox and CNI evidence.
+
+Third-party applications can separately select an installed `ioc_proxy_cli.launchers`
+entry point with `runtime.lifecycle: application`. YAML cannot supply executable
+commands. The [integration fixtures](../../qualification/README.md) keep their
+own staged documents, activation barriers, receipt directories and locks.
+Their private `runtime.lifecycle: staged` documents reject direct activation.
 Native Kubernetes owners stage enrollment
 before application activation and use conditional identity-source retirement before
 draining workloads. CE-only updates must preserve application replicas and bind

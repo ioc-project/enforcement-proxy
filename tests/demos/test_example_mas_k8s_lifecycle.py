@@ -17,7 +17,7 @@ from unittest import mock
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = ROOT / 'demos/mini-kube/example-mas/scripts'
+SCRIPTS = ROOT / 'qualification/mini-kube/example-mas/scripts'
 
 
 @contextmanager

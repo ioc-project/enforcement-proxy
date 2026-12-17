@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("configure_noa_test", ROOT / "scripts/demos/configure_noa.py")
+SPEC = importlib.util.spec_from_file_location("configure_noa_test", ROOT / "scripts/qualification/configure_noa.py")
 configure = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(configure)
 
@@ -31,7 +31,7 @@ class ConfigureNoaTest(unittest.TestCase):
         self.root = Path(self.directory.name).resolve()
         self.repo = self.root / "repo with ' quote"
         self.cf = self.root / "native fabric"
-        self.demo = self.repo / "demos/docker-compose/noa"
+        self.demo = self.repo / "qualification/docker-compose/noa"
         (self.demo / "compose").mkdir(parents=True)
         self.cf.mkdir()
         (self.demo / "cf-contract.json").write_text(json.dumps({"project": "owned-noa-project"}))
@@ -121,7 +121,7 @@ class ConfigureNoaTest(unittest.TestCase):
         environment = configure.execution_environment(self.owner, self.cf, context("envoy"),
                                                         {"DEMO_CE_INPUT_DIGEST": "stale-process-export"})
         self.assertEqual(environment["DEMO_CE_INPUT_DIGEST"], changed_identity)
-        compose = (ROOT / "demos/docker-compose/noa/compose/compose.yaml").read_text()
+        compose = (ROOT / "qualification/docker-compose/noa/compose/compose.yaml").read_text()
         self.assertIn("ioc.cisco.com/demo-ce-input-digest: ${DEMO_CE_INPUT_DIGEST:-unconfigured}", compose)
 
     def test_literal_multiline_secrets_and_unrelated_owner_bytes_are_preserved(self):

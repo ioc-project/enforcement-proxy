@@ -13,7 +13,7 @@ import uuid
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / 'demos/mini-kube/example-mas'
+DEMO = ROOT / 'qualification/mini-kube/example-mas'
 
 
 def module(name, path):

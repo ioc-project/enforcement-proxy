@@ -13,7 +13,7 @@ import unittest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / 'demos/mini-kube/example-mas'
+DEMO = ROOT / 'qualification/mini-kube/example-mas'
 SPEC = importlib.util.spec_from_file_location('example_mas_k8s_cf_platform', DEMO / 'scripts/cf_platform.py')
 platform = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(platform)

@@ -31,34 +31,34 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 The harnesses use the installed CLI for shared setup operations and pre-enrollment
 compatibility checks. Docker and Minikube consume one source tree per application
-under [`demos/applications/`](../../demos/applications/README.md). Rendered manifests,
+under [`demos/`](../../demos/README.md). Rendered manifests,
 runtime prerequisites and dated live evidence retain their documented owners.
 
-- [Example MAS Docker](../../demos/docker-compose/example-mas/README.md) and
-  [Minikube](../../demos/mini-kube/example-mas/README.md): small A2A/MCP application
+- [Example MAS Docker](../../qualification/docker-compose/example-mas/README.md) and
+  [Minikube](../../qualification/mini-kube/example-mas/README.md): small A2A/MCP application
   with Envoy and OpenShell profiles, independent destination counters and
   CFN readback. Each directory owns its dated validation evidence.
 
-- [NOA Minikube](../../demos/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy or OpenShell setup, as amended by ADR 0051; see its validation guide for measured evidence.
+- [NOA Minikube](../../qualification/mini-kube/noa/README.md): native Kubernetes MAS, demo-ce and platform with ADR0044 automatic Envoy or OpenShell setup, as amended by ADR 0051; see its validation guide for measured evidence.
 
-- [NOA MAS](../../demos/docker-compose/noa/README.md): upstream moderator and three
+- [NOA MAS](../../qualification/docker-compose/noa/README.md): upstream moderator and three
   specialists with the demo UI and native Observe OTLP. The UI calls the MAS directly.
   Envoy governs configured A2A/MCP/LLM routes emitted by the MAS through a controller-generated outbound
   gateway. See
-  [current requirements and evidence](../../demos/docker-compose/noa/README.md).
+  [current requirements and evidence](../../qualification/docker-compose/noa/README.md).
 
 The December release moves AgentBridge enforcement to OpenShell (ADR 0045). Main includes
-the [Docker NOA OpenShell harness](../../demos/docker-compose/noa/openshell/README.md) and
-the [native Minikube profile](../../demos/mini-kube/noa/README.md), with
+the [Docker NOA OpenShell harness](../../qualification/docker-compose/noa/openshell/README.md) and
+the [native Minikube profile](../../qualification/mini-kube/noa/README.md), with
 generated authenticated gateway setup, native HTTP A2A/MCP/model clients and explicit real
 CF/OXP verification requirements. Both Docker adapters share the CF/SCOPE platform,
 owner environment, canonical provisioning and controller state rather than per-adapter platform stacks. The
 [LLM release amendment](../decisions/0046-proposed-december-llm-http-coverage.md) remains Proposed.
-The public `ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml` launcher supports
+The qualification `python3 qualification/mini-kube/noa/runtime/run.py up` launcher supports
 `up`, `attach`, `verify`, focused `mcp-verify` and `down`. Its complete six-role
 owner artifact projects to five native sandboxes: moderator, three specialists and
 MCP server. The `noa` caller remains routing-only ingress. The
-[2026-11-13 public launcher campaign](../../demos/mini-kube/noa/docs/validation.md)
+[2026-11-13 public launcher campaign](../../qualification/mini-kube/noa/docs/validation.md)
 passed 14 real CF/OXP cases twice and a subsequent `down` → `attach`/MCP check.
 The earlier generic Kubernetes campaign remains separately recorded. These are local
 results for their named revisions; production and release qualification remain separate.
@@ -66,7 +66,7 @@ The NOA Envoy profile uses authenticated HTTP routes; OpenShell uses authenticat
 supervisor middleware for selected HTTP/1.x requests. Both cover configured A2A/MCP/model
 HTTP paths within their documented visibility limits, not native SLIM transport. Their
 local model-call evidence does not adopt the Proposed LLM release amendment.
-See the [dated local-image CF/OXP qualification](../../demos/mini-kube/noa/docs/validation.md)
+See the [dated local-image CF/OXP qualification](../../qualification/mini-kube/noa/docs/validation.md)
 for Compose and Minikube evidence and remaining limits. It is separate from unit
 tests and does not establish production semantic CE qualification.
 
@@ -74,7 +74,7 @@ The Envoy/OpenShell profiles use CFN as the sole audit persistence destination. 
 verifiers independently read the run's records from CFN; there is no local debug
 store, proxy UI/database or destination mode. The NOA application UI is separate. See the
 [audit persistence spec](../specs/audit-persistence-settings.md#implementation-and-acceptance)
-for receipt and loss semantics. The [dated native campaign results](../../demos/mini-kube/noa/docs/validation.md)
+for receipt and loss semantics. The [dated native campaign results](../../qualification/mini-kube/noa/docs/validation.md)
 retain the evidence for their historical topology, including independent `cfn_audit`
 readback. Rafael accepted the Minikube Envoy timeout observations as local machine
 performance limitations (`goak.24`); those runs do not qualify the later removal.
@@ -82,7 +82,7 @@ OpenShell uses the published
 [CFN middleware extension](../specs/openshell-middleware.md#cfn-audit-compatibility)
 for direct delivery. Its native opt-in verifier checks independent receiver counters,
 actual OXP references, linked middleware records and exact persisted CFN readback.
-The [2026-11-13 generic Kubernetes campaign](../../demos/mini-kube/noa/docs/validation.md)
+The [2026-11-13 generic Kubernetes campaign](../../qualification/mini-kube/noa/docs/validation.md)
 records native compatible-host execution; `hck.2` retains its remaining release
 qualification scope. No local persistence fallback exists.
 

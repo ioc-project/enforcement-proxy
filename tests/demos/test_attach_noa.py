@@ -13,7 +13,7 @@ from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("attach_noa_test", ROOT / "scripts/demos/attach_noa.py")
+SPEC = importlib.util.spec_from_file_location("attach_noa_test", ROOT / "scripts/qualification/attach_noa.py")
 attach = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(attach)
 
@@ -37,7 +37,7 @@ class AttachNoaTest(unittest.TestCase):
         self.output = self.root / "generated"
 
     def test_owner_yaml_renders_exact_ce_ids_without_network_or_changing_owner_artifact(self):
-        original_policy = json.loads((ROOT / "demos/docker-compose/noa/config/config.json").read_text())
+        original_policy = json.loads((ROOT / "qualification/docker-compose/noa/config/config.json").read_text())
         output_rule, = [rule for rule in original_policy['content_rules'] if rule['evidence'] == 'a2a_response_output']
         self.assertEqual(output_rule['sources'], ['noa-moderator'])
         self.assertCountEqual(output_rule['destinations'], ['noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'])

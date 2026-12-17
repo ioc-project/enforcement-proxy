@@ -11,19 +11,19 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import copy
-from scripts.demos import check_cf_contract
+from scripts.qualification import check_cf_contract
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "demos/docker-compose/noa/bootstrap/bootstrap.py"
-NOA_CONFIG = ROOT / "demos/docker-compose/noa/config/bootstrap.json"
+SCRIPT = ROOT / "qualification/docker-compose/noa/bootstrap/bootstrap.py"
+NOA_CONFIG = ROOT / "qualification/docker-compose/noa/config/bootstrap.json"
 CONFIG = {
     "workspace": "default", "mas_name": "demo", "mas_description": "fixture",
     "ce_type": "CASA", "ce_address": "selected-ce:18001",
 }
-CONTRACT = ROOT / "demos/docker-compose/noa/cf-contract.json"
-CHECKER = ROOT / "scripts/demos/check_cf_contract.py"
-sys.path.insert(0, str(ROOT / "scripts/demos"))
+CONTRACT = ROOT / "qualification/docker-compose/noa/cf-contract.json"
+CHECKER = ROOT / "scripts/qualification/check_cf_contract.py"
+sys.path.insert(0, str(ROOT / "scripts/qualification"))
 
 
 class Plane:

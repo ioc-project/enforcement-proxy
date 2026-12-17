@@ -10,7 +10,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa/runtime'))
+sys.path.insert(0, str(ROOT / 'qualification/mini-kube/noa/runtime'))
 import chart_values
 
 
@@ -28,7 +28,7 @@ class NativeBoundaryTest(unittest.TestCase):
             self.assertNotIn(1337, (security['runAsUser'],security['runAsGroup']))
 
     def test_native_admission_refuses_docker_runtime_before_cni_checks(self):
-        spec = importlib.util.spec_from_file_location('native_noa_runtime_driver', ROOT / 'demos/mini-kube/noa/runtime/run.py')
+        spec = importlib.util.spec_from_file_location('native_noa_runtime_driver', ROOT / 'qualification/mini-kube/noa/runtime/run.py')
         driver = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(driver)
         cluster = Mock(kubectl=Mock(return_value=json.dumps({'items': [
@@ -38,7 +38,7 @@ class NativeBoundaryTest(unittest.TestCase):
         self.assertEqual(cluster.kubectl.call_count, 1)
 
     def test_native_admission_rejects_missing_or_unready_network_policy_substrate(self):
-        spec=importlib.util.spec_from_file_location('native_noa_policy_driver',ROOT/'demos/mini-kube/noa/runtime/run.py')
+        spec=importlib.util.spec_from_file_location('native_noa_policy_driver',ROOT/'qualification/mini-kube/noa/runtime/run.py')
         driver=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(driver)
         runtime_patch = patch.object(driver.native_images, 'node_runtime', return_value='containerd')

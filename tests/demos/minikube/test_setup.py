@@ -17,7 +17,7 @@ from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
-DEMO = ROOT / 'demos/mini-kube/noa'
+DEMO = ROOT / 'qualification/mini-kube/noa'
 sys.path.insert(0, str(DEMO / 'runtime'))
 
 
@@ -85,13 +85,13 @@ class SetupOwnershipTest(unittest.TestCase):
     def test_native_demo_renders_when_docker_demo_is_absent(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            native = root / 'demos/mini-kube/noa'
+            native = root / 'qualification/mini-kube/noa'
             shutil.copytree(DEMO, native, ignore=shutil.ignore_patterns(
                 '.local', '__pycache__', 'node_modules', '.env', 'dist'))
-            shutil.copytree(ROOT / 'demos/applications/noa', root / 'demos/applications/noa',
+            shutil.copytree(ROOT / 'demos/noa', root / 'demos/noa',
                             ignore=shutil.ignore_patterns('__pycache__'))
             shutil.copytree(ROOT / 'scripts/lib', root / 'scripts/lib')
-            self.assertFalse((root / 'demos/docker-compose').exists())
+            self.assertFalse((root / 'qualification/docker-compose').exists())
             self.assertFalse(any(path.is_symlink() for path in native.rglob('*')))
             for adapter in ('envoy',):
                 env = {'PATH': os.environ['PATH'], 'DEMO_ADAPTER': adapter,
@@ -113,7 +113,7 @@ assert Path(onboarding.provisioner.__file__).is_relative_to(Path(sys.argv[1]).re
 
     def test_both_adapters_render_without_docker_setup_files(self):
         original_read = Path.read_text
-        docker_demo = ROOT / 'demos/docker-compose/noa'
+        docker_demo = ROOT / 'qualification/docker-compose/noa'
 
         def read(path, *args, **kwargs):
             if path.is_relative_to(docker_demo):

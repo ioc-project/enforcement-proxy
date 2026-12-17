@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+x-noa: &noa
+  image: ${NOA_OPENSHELL_MAS_IMAGE:-ioc-noa-mas-openshell:dev}
+  command: [/app/bin/python, -m, noa_demo.openshell]
+  environment: &environment
+    A2A_TRANSPORT: http
+    A2A_HTTP_URLS: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+    AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure the real model gateway}
+    AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure model credentials}
+    HTTP_CA_FILE: /run/openshell-supervisor-ca/material/ca-bundle.crt
+    NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
+    NOA_ENABLE_SIMULATED_DELAY: "false"
+    AGENT_REQUEST_TIMEOUT_SECONDS: "240"
+    # Explicit telemetry connection, never an A2A/MCP/LLM destination alias.
+    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set the sandbox OTLP URL in .env}
+  healthcheck:
+    test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+    interval: 3s
+    timeout: 3s
+    retries: 60
+    start_period: 15s
+
+services:
+  noa-moderator:
+    build: {context: ., target: openshell}
+    <<: *noa
+    ports:
+      - target: 8000
+        published: "18830"
+        host_ip: 127.0.0.1
+        protocol: tcp
+        mode: ingress
+    environment:
+      <<: *environment
+      AGENT_ROLE: moderator
+  noa-schedule-agent:
+    <<: *noa
+    depends_on:
+      noa-mcp: {condition: service_healthy}
+    environment:
+      <<: *environment
+      AGENT_ROLE: schedule_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+      MCP_CONTROL_URL: http://noa-mcp:8001/mcp
+  noa-itinerary-agent:
+    <<: *noa
+    depends_on:
+      noa-mcp: {condition: service_healthy}
+    environment:
+      <<: *environment
+      AGENT_ROLE: itinerary_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+      MCP_CONTROL_URL: http://noa-mcp:8001/mcp
+  noa-concierge-agent:
+    <<: *noa
+    depends_on:
+      noa-mcp: {condition: service_healthy}
+    environment:
+      <<: *environment
+      AGENT_ROLE: concierge_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+      MCP_CONTROL_URL: http://noa-mcp:8001/mcp
+  noa-mcp:
+    <<: *noa
+    environment:
+      AGENT_ROLE: mcp
+      MCP_SERVER_HOST: 0.0.0.0
+      MCP_SERVER_PORT: "8001"
+      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set the sandbox OTLP URL in .env}
+    healthcheck:
+      test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30

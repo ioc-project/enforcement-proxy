@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa/runtime'))
+sys.path.insert(0, str(ROOT / 'qualification/mini-kube/noa/runtime'))
 import chart_values
 import helm_deploy as helm
 import run as driver

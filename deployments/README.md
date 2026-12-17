@@ -179,7 +179,7 @@ repeatable public demo command. The operator no-header request returned 200, but
 trace continuity between its upstream echo and audit reference was not established.
 AMD64 execution, live release migration and CRD retention after uninstall were
 not tested. Registry metadata checks do not qualify published-image execution.
-Use the [NOA validation guide](../demos/mini-kube/noa/docs/validation.md)
+Use the [NOA validation guide](../qualification/mini-kube/noa/docs/validation.md)
 for real-platform evidence and remaining demo checks.
 
 ### Historical persistence follow-up (2026-10-26)
@@ -200,7 +200,7 @@ The follow-up Python suite passed 358 tests (357 passed, one skip).
 
 ## Historical secure Kubernetes journal lifecycle (2026-10-29)
 
-The [secure-journal qualification](../demos/mini-kube/noa/docs/validation.md)
+The [secure-journal qualification](../qualification/mini-kube/noa/docs/validation.md)
 recorded real CF/CE/OXP NOA with mTLS journal credentials, all four writers,
 leaf rotation, application/proxy/journal restarts and bounded outage recovery.
 Deliberate capacity-2 saturation and a rollout with pending records demonstrate

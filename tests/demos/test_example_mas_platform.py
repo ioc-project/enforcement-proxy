@@ -12,7 +12,7 @@ import uuid
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / 'demos/docker-compose/example-mas'
+DEMO = ROOT / 'qualification/docker-compose/example-mas'
 SPEC = importlib.util.spec_from_file_location('example_platform_test', DEMO / 'scripts/stack.py')
 platform = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(platform)

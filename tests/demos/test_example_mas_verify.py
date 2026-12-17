@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "example_mas_verify_under_test",
-    ROOT / "demos/docker-compose/example-mas/scripts/verify.py",
+    ROOT / "qualification/docker-compose/example-mas/scripts/verify.py",
 )
 verify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verify)

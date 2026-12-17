@@ -12,7 +12,7 @@ The shared controller generates Envoy/sidecar or OpenShell configuration, scoped
 workload settings on Docker/Compose and Kubernetes. Physical qualification and bounded runtime
 gates control activation; live acceptance of rebuilt images remains separately tracked. These
 diagrams describe per-request behavior. The [deployment guide](../../deployments/README.md)
-owns setup; the [NOA guide](../../demos/docker-compose/noa/README.md) retains its dated demo
+owns setup; the [NOA guide](../../qualification/docker-compose/noa/README.md) retains its dated demo
 evidence. The generic [setup CLI](../../cli/README.md) wraps the installation paths; native demos
 retain their application runtimes and scenario checks. The [specification index](README.md)
 links the separate contracts.

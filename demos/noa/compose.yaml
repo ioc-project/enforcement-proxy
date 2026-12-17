@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+x-noa-common: &noa_common
+  image: ioc-noa-mas-envoy:dev
+  extra_hosts: [host.docker.internal:host-gateway]
+  pull_policy: never
+  command: [/app/bin/python, /demo-runtime/noa_demo/execution.py]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs: [/tmp]
+  environment: &noa_env
+    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set an OTLP URL reachable from the proxy in .env}
+    AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
+    AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
+    NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
+    NOA_ENABLE_SIMULATED_DELAY: "false"
+    A2A_TRANSPORT: http
+    A2A_HTTP_URLS: '{"schedule_agent":"http://noa-schedule-agent:8000","itinerary_agent":"http://noa-itinerary-agent:8000","concierge_agent":"http://noa-concierge-agent:8000"}'
+    AGENT_REQUEST_TIMEOUT_SECONDS: "240"
+  healthcheck:
+    test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+    interval: 3s
+    timeout: 3s
+    retries: 60
+    start_period: 15s
+
+services:
+  noa-moderator:
+    build: {context: ., target: envoy}
+    <<: *noa_common
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: moderator
+
+  noa-schedule-agent:
+    <<: *noa_common
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: schedule_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+
+  noa-itinerary-agent:
+    <<: *noa_common
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: itinerary_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+
+  noa-concierge-agent:
+    <<: *noa_common
+    environment:
+      <<: *noa_env
+      AGENT_ROLE: concierge_agent
+      MCP_SERVER_URL: http://noa-mcp:8001/mcp
+
+  noa-mcp:
+    <<: *noa_common
+    command: [/app/bin/mcp-server]
+    environment:
+      MCP_SERVER_HOST: 0.0.0.0
+      MCP_SERVER_PORT: "8001"
+      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set an OTLP URL reachable from the proxy in .env}
+    healthcheck:
+      test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ingress:
+    <<: *noa_common
+    command: [/app/bin/python, -m, noa_demo.ingress]
+    environment:
+      NOA_MODERATOR_URL: http://noa-moderator:8000
+    ports: ["127.0.0.1:18830:8000"]

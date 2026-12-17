@@ -18,7 +18,7 @@ class NativeRegistryTest(unittest.TestCase):
     def render(self, demo, *arguments):
         result = subprocess.run([
             'helm', 'template', 'registry-test',
-            str(ROOT / 'demos/mini-kube' / demo / 'helm'),
+            str(ROOT / 'qualification/mini-kube' / demo / 'helm'),
             '--set', 'stack.enabled=false', *arguments,
         ], check=True, capture_output=True, text=True)
         return {item['kind']: item for item in yaml.safe_load_all(result.stdout)

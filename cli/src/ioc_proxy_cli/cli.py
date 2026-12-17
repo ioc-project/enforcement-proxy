@@ -5,6 +5,7 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from . import __version__
 from .config import ADAPTERS, INFRASTRUCTURES, Config, initialize
@@ -19,7 +20,7 @@ class Parser(argparse.ArgumentParser):
 
 def parser():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument('--config', '-f', default=argparse.SUPPRESS, help='Installation YAML (default: setup.yaml)')
+    common.add_argument('--config', '-f', default=argparse.SUPPRESS, help='Installation YAML (default: setup.yaml, or ioc.yaml when setup.yaml is absent)')
     common.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='Emit a JSON success/error envelope')
     common.add_argument('--non-interactive', action='store_true', default=argparse.SUPPRESS, help='Never prompt; require explicit choices')
     common.add_argument('--no-color', action='store_true', default=argparse.SUPPRESS, help='Disable terminal colors')
@@ -119,7 +120,11 @@ def main(argv=None):
     try:
         args = parser().parse_args(argv)
         options = vars(args)
-        config_path = options.pop('config', 'setup.yaml')
+        config_path = options.pop('config', None)
+        if config_path is None:
+            config_path = 'setup.yaml'
+            if options['command'] != 'init' and not Path(config_path).exists() and Path('ioc.yaml').is_file():
+                config_path = 'ioc.yaml'
         options.pop('json', None)
         non_interactive = options.pop('non_interactive', False)
         no_color = options.pop('no_color', False)

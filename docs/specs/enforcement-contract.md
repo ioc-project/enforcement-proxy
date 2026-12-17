@@ -615,7 +615,7 @@ plaintext journal were contract fixtures. This closes the scoped `9xf.2.2`
 identity/transport gate, not real CF/production-CE compatibility, secure journal
 lifecycle (`9xf.2.1`), production CFN audit delivery or universal bypass resistance.
 
-The subsequent [protected NOA and secure-journal qualification](../../demos/mini-kube/noa/docs/validation.md),
+The subsequent [protected NOA and secure-journal qualification](../../qualification/mini-kube/noa/docs/validation.md),
 integrated through PR #361 on 2026-10-29, completes the bounded `9xf.2.1` and
 `goak.23` follow-up with real CFN/Demo CE/OXP, strict mesh identity, credential
 rotation and journal outage/recovery evidence. This is separate from the fixture

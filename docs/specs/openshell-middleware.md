@@ -20,7 +20,7 @@ The locally acquired official sandbox reports
 `ghcr.io/nvidia/openshell/sandbox@sha256:1038eb5c1f191fa3c34684fd7041b891c78ec570979d487f36e06e08f91bfb63`.
 The official supervisor index is pinned at
 `sha256:ce859a7d77ee515d3fe0b3c7dc61286516f402eb1d25c761d806d9ae5ed96c0b`;
-the complete references are in the demo's [pin file](../../demos/docker-compose/noa/openshell/upstream.json).
+the complete references are in the demo's [pin file](../../qualification/docker-compose/noa/openshell/upstream.json).
 Acquisition pins artifacts; it does not qualify their live isolation or middleware behavior.
 
 The current [v0.1.6 extension contract](https://docs.nvidia.com/openshell/v0.1.6/extensibility/overview)
@@ -95,8 +95,8 @@ Middleware records are never relabeled as another adapter or proof of completed 
 Codec tests cover authorization, local rejection and linked responses. The runtime TLS/JWT test
 uses the real append client and queue with a CF contract receiver. The opt-in NOA verifier now
 reads CFN-owned persisted evidence by native trace. Controlled live CFN ingestion/readback passed on 2026-11-10; see the
-[named evidence](../../demos/docker-compose/noa/openshell/README.md).
-The [2026-11-13 native Kubernetes campaign](../../demos/mini-kube/noa/docs/validation.md)
+[named evidence](../../qualification/docker-compose/noa/openshell/README.md).
+The [2026-11-13 native Kubernetes campaign](../../qualification/mini-kube/noa/docs/validation.md)
 separately exercised real NOA A2A/MCP/model allow/block, independent execution counts,
 dependency outages and CFN readback on containerd. Its local scope does not establish
 production or release qualification (`hck.2`).
@@ -187,9 +187,9 @@ kinds do not collide in a raw-ID role dictionary.
 The [migration contract](adapter-setup.md#contract-for-the-demos-reorganization-migration) lists
 the required changes for the separate demos repository. External-identity adoption has offline
 regression coverage and named live evidence in the
-[NOA Minikube](../../demos/mini-kube/noa/docs/validation.md),
-[example-mas Docker](../../demos/docker-compose/example-mas/validation.md) and
-[example-mas Minikube](../../demos/mini-kube/example-mas/validation.md) campaigns. Docker
+[NOA Minikube](../../qualification/mini-kube/noa/docs/validation.md),
+[example-mas Docker](../../qualification/docker-compose/example-mas/validation.md) and
+[example-mas Minikube](../../qualification/mini-kube/example-mas/validation.md) campaigns. Docker
 example-mas also exercised adapter switching and native retirement/re-enrollment. These bounded
 results do not complete the full ADR 0044 acceptance matrix or production/release qualification.
 
@@ -202,7 +202,7 @@ The [automatic setup contract](adapter-setup.md) remains canonical: supplied exi
 IDs, native deployment context and protected installation policy, never CFN name/URL lookup or an
 owner-maintained adapter route table. The controller owns native CLI provisioning, middleware
 configuration, credentials, forwards, physical bindings and scoped retirement. The
-[NOA guide](../../demos/docker-compose/noa/openshell/README.md) describes its development input.
+[NOA guide](../../qualification/docker-compose/noa/openshell/README.md) describes its development input.
 Before retirement, a stopped recorded administrative client is restarted only after ownership
 and recorded trust checks. A deleted client is recreated from the saved generation's pinned image
 and verified trust, without application services or ingress ports. A matching recovery client can
@@ -244,7 +244,7 @@ not inherited shell exports.
 
 Before shared-stack consolidation, the 2026-11-05 local NOA qualification passed the complete controlled suite against real CF/OXP,
 including independent effects, exact references, focused concurrent A2A, selected bypass probes
-and both outage/recovery cases. The [development guide](../../demos/docker-compose/noa/openshell/README.md)
+and both outage/recovery cases. The [development guide](../../qualification/docker-compose/noa/openshell/README.md)
 records the evidence and separate direct-provider HTTPS positive flow. This is not production,
 performance/SLO or release acceptance. An earlier two-full-fan-out burst hit the unchanged CF
 deadline and failed closed; that stress profile is not qualified. The research-preview dependency,

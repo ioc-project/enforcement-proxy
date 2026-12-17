@@ -22,7 +22,7 @@ adapter-specific qualification tests.
 | Understand CF decisions and inspect a first mediated interaction | [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/) |
 | Configure the proxy for your own MAS | [Onboard your agent](agent.md): prerequisites and configuration |
 | Compare Envoy and OpenShell with controlled allow/block/outage tests | [Proxy qualification](#qualify-an-adapter) |
-| Deploy on Kubernetes | [Helm guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) and [native NOA qualification](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/README.md) |
+| Deploy on Kubernetes | [Helm guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) and [native NOA qualification](https://github.com/ioc-project/enforcement-proxy/blob/main/qualification/mini-kube/noa/README.md) |
 
 ## Configure the proxy
 
@@ -37,66 +37,40 @@ and [Kubernetes guide](https://github.com/ioc-project/enforcement-proxy/blob/mai
 own the deployment details. CF owns CE registration, association and selection;
 see its [enforcement behavior](https://ioc-project.github.io/cognition-fabric/enforcement/#ask-for-a-disposition).
 
+## Run the standalone NOA application
+
+Use the [NOA example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
+with your existing platform. Install the CLI from the same revision and prepare
+NOA's private `.env` with its model gateway and OTLP settings. Select the CFN and
+engine for the bound workspace in `ioc.yaml`. For Docker Desktop with local CF:
+
+```sh
+cd demos/noa
+export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
+export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
+ioc-proxy-cli doctor
+ioc-proxy-cli plan
+ioc-proxy-cli up
+ioc-proxy-cli status
+# Send a request to /ask on port 18830 and inspect the CF decisions.
+ioc-proxy-cli down
+```
+
 ## Qualify an adapter
-
-This repository retains a **developer qualification harness**, separate from CF's
-introductory sample. Both use NOA business logic, but they have different launchers,
-application topology, identities and CE configuration.
-
-!!! warning "Do not run both workflows simultaneously"
-    The proxy qualification harness is intended for development and testing. It
-    shares containers and ports with CF's quickstart. See the
-    [developer guide](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/docker-compose/noa/README.md#switch-demo-workflows)
-    for switching instructions.
-
-| | CF quickstart | Proxy qualification harness |
-|---|---|---|
-| Run from | `cognition-fabric` | `enforcement-proxy` |
-| Launcher | `task run:full-mas` | `ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml` |
-| Default client | HTTP API on `8125` | Trip-planner UI on `18090`, API on `18095` |
-| Policy | Template CE; allow by default | Demo CE with harness-owned rules and exact identity bindings |
-| Purpose | Onboard a MAS and follow a mediated interaction | Verify adapter effects, evidence, isolation and failure behavior |
-
-Do not point `ioc-proxy-cli app verify` at the CF quickstart or copy its
-`.local/` state into the proxy harness. The proxy demo includes a separate `noa`
-caller and its own provisioning receipt. Its default bootstrap creates its own MAS;
-adopting an existing MAS requires the full matching topology and identity artifact.
 
 ### Docker qualification
 
-Follow the
-[Docker NOA guide](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/docker-compose/noa/README.md)
-for prerequisites, the sibling CF checkout, protected environment and image setup.
-It owns the proxy-specific overlay, `CACHE_ENABLED=false` requirement, identity
-bootstrap and verification commands. It does not replace CF's platform documentation.
-
-From the configured proxy checkout, the Envoy sequence is:
-
-```sh
-python -m pip install -e ./cli -e ./demos
-ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
-```
-
-Envoy verification checks real A2A/MCP/model calls, persisted CFN audit records,
-sensitive-data denial and controlled outages, with independent execution evidence
-where the driver provides it. Inspect reported skips: a model refusing to delegate
-a sensitive prompt is not evidence of a proxy block. Results are written under
-`integration-results/noa/`.
-
-For OpenShell, follow the [OpenShell profile](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/docker-compose/noa/openshell/README.md#verification).
-It requires a compatible sandbox kernel; full verification additionally requires
-an independent model receiver counter and explicit outage-test consent. Replacing
-`adapter=envoy` with `adapter=openshell` does not satisfy those prerequisites.
+The [isolated test harness](https://github.com/ioc-project/enforcement-proxy/blob/main/qualification/docker-compose/noa/README.md)
+exercises platform bootstrap, audit evidence and outages. Its platform containers
+and ports can overlap with the CF quickstart. Use a separate environment.
 
 ### Kubernetes qualification
 
-Use the [native NOA guide](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/README.md)
+Use the [native NOA guide](https://github.com/ioc-project/enforcement-proxy/blob/main/qualification/mini-kube/noa/README.md)
 for cluster preparation, signing inputs, image/ABI qualification and port forwarding.
 Keep `infra=mini-kube` explicit. Envoy's node guard and OpenShell's sandbox admission
 have different prerequisites; a Docker pass does not qualify either native profile.
 
-Keep the [dated validation evidence](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/mini-kube/noa/docs/validation.md)
+Keep the [dated validation evidence](https://github.com/ioc-project/enforcement-proxy/blob/main/qualification/mini-kube/noa/docs/validation.md)
 with its tested revision and platform. Neither a demo nor a readiness check establishes
 production qualification or universal bypass resistance.

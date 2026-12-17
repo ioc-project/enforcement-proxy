@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+name: noa
+runtime:
+  type: docker-compose
+  file: compose.yaml
+  build: true
+  ingress: {noa-moderator: ingress}
+fabric: {cfn_name: demo-cfn}
+ce:
+  address: ioc-scale-cf-deploy-template-ce:50051
+  readiness_url: http://127.0.0.1:8082/healthz
+mas: {mode: register}
+agents:
+  - {name: moderator, service: noa-moderator}
+  - {name: schedule, service: noa-schedule-agent}
+  - {name: itinerary, service: noa-itinerary-agent}
+  - {name: concierge, service: noa-concierge-agent}
+providers:
+  - {name: noa-llm, setting: AI_GATEWAY_BASE_URL}
+mcp_servers:
+  - name: tools
+    service: noa-mcp
+    transport: streamable-http
+    config: {url: "http://noa-mcp:8001/mcp"}
+proxy:
+  adapter: envoy
+  environment:
+    CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"

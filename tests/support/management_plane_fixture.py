@@ -3,7 +3,7 @@
 
 """A fake CFN management plane for the tests that run run-noa-docker.sh.
 
-The launcher binds the workspace and creates the MAS from the host (demos/docker-compose/noa/bootstrap/bootstrap.py) against
+The launcher binds the workspace and creates the MAS from the host (qualification/docker-compose/noa/bootstrap/bootstrap.py) against
 DEMO_MGMT_URL, which is http://localhost:9000, the real management plane of a running CF stack, unless a test says
 otherwise. Every test that runs run-noa-docker.sh must therefore point DEMO_MGMT_URL at one of these."""
 import json

@@ -17,7 +17,7 @@ middle relay with sender authorization; 0051 retires that implementation.
 
 The [pre-retirement scenario](https://github.com/ioc-project/enforcement-proxy/blob/caec868fb16b832076411910b7ecdc899d301c65/docs/demos/scenario_oct_20.md)
 preserves the original narration, diagram and runbook references. The
-[historical SRE runbook](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/blob/6716e73/demos/docker-compose/agentbridge-sre/README.md)
+[historical SRE runbook](https://github.com/cisco-eti/ioc-scaling-enforcement-proxy/blob/6716e73/qualification/docker-compose/agentbridge-sre/README.md)
 records the earlier implementation. Neither is an installation guide for this checkout.
 
 ## Delivery ownership

@@ -133,5 +133,5 @@ class NativeOpenShellEvidenceTest(unittest.TestCase):
     def test_protocol_pins_match_the_qualified_demo_release(self):
         import json
         native = json.loads((ROOT / 'scripts/integration/openshell/upstream.json').read_text())
-        demo = json.loads((ROOT / 'demos/docker-compose/noa/openshell/upstream.json').read_text())
+        demo = json.loads((ROOT / 'qualification/docker-compose/noa/openshell/upstream.json').read_text())
         self.assertEqual(native, demo)

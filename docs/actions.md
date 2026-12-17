@@ -2,7 +2,7 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-17T11:25:47Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-17T12:51:59Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Ready Work
@@ -32,6 +32,7 @@ This is local exported work state, not live remote state or runtime verification
 | `18wi` | Complete remaining supported deployment-matrix qualification | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `myg2` | Complete remaining OSS repository protections and release checks | in_progress | P1 | Rafael Silva (rafaelsi) | — |
 | `3g4f` | Enable Sample Envoy response authorization by default on Compose and Minikube | in_progress | P2 | Rafael Silva (rafaelsi) | — |
+| `u7il` | Qualify portable CLI profiles against live CF and fix native startup gaps | in_progress | P2 | Rafael Silva (rafaelsi) | — |
 
 ## Blocked Work
 

@@ -126,7 +126,7 @@ def helm(config, action, *, component='proxy'):
 
 
 def proxy_values(config, identity, *, retire=False):
-    if config.inline_members is not None:
+    if config.inline_members is not None and config.data['adapter'] == 'openshell':
         from .openshell import helm_values
         value = helm_values(config)
     else:
@@ -217,7 +217,13 @@ def prepare_ce(config, identity):
 def compose(config, component):
     options = config.data[component]
     project = options.get('project', config.data.get('proxy', {}).get('project', config.data['name']))
-    if component == 'platform':
+    if component == 'proxy':
+        # Compose stamps its project and service on the built image. Sandboxes
+        # inherit those labels and must never look like unconfined originals.
+        if config.data['adapter'] == 'openshell':
+            project += '-build'
+        files = [config.resolve(p) for p in options['compose_files']]
+    elif component == 'platform':
         files = options.get('compose_files')
         files = [config.resolve(p) for p in files] if files else [config.state / 'platform/docker-compose.yml']
     else:
@@ -240,6 +246,36 @@ def compose(config, component):
     for path in files:
         result += ['-f', str(path)]
     return result
+
+
+def compose_ingress(config, operation):
+    """Only retire explicit trusted ingress containers created by this installation."""
+    proxy = config.data['proxy']
+    receipt = config.state / 'ingress.json'
+    prior = document(receipt) if receipt.exists() else {}
+    directory = config.resolve(proxy['compose_files'][0]).parent
+    current = {}
+    for service in proxy['ingress']:
+        args = ['docker', 'container', 'ls', '--all', '--no-trunc', '--format', '{{.ID}}']
+        for label, value in [('project', proxy['project']), ('service', service), ('oneoff', 'False')]:
+            args += ['--filter', 'label=com.docker.compose.' + label + '=' + value]
+        ids = execute(args, timeout=15, cwd=config.root).split()
+        if not ids:
+            if operation == 'record-ingress':
+                raise SetupError('trusted ingress was not started', 'ownership_conflict')
+            continue
+        if len(ids) != 1 or not re.fullmatch('[0-9a-f]{64}', ids[0]):
+            raise SetupError('ambiguous trusted ingress ownership', 'ownership_conflict')
+        owner = execute(['docker', 'inspect', '--format',
+                         '{{index .Config.Labels "com.docker.compose.project.working_dir"}}', ids[0]],
+                        timeout=15, cwd=config.root).strip()
+        if owner != str(directory) or (operation != 'record-ingress' and prior.get(service) != ids[0]):
+            raise SetupError('trusted ingress belongs to another installation', 'ownership_conflict')
+        current[service] = ids[0]
+    if operation == 'record-ingress':
+        save(receipt, current)
+    elif operation == 'stop-ingress' and current:
+        execute(['docker', 'container', 'stop', *current.values()], timeout=60, cwd=config.root)
 
 
 def compose_names(values, field):

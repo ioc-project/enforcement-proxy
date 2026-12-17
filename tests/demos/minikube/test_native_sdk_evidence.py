@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[3]
-VERIFICATION = ROOT / 'demos/mini-kube/noa/verification'
+VERIFICATION = ROOT / 'qualification/mini-kube/noa/verification'
 
 
 def module(name):

@@ -1,0 +1,52 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+x-app: &app
+  image: ioc-example-mas:dev
+  pull_policy: never
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  extra_hosts: [host.docker.internal:host-gateway]
+  environment: &env
+    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set an OTLP URL reachable from the proxy in .env}
+    EXAMPLE_TRANSPORT: http
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+    start_period: 15s
+
+services:
+  coordinator:
+    build: .
+    <<: *app
+    environment:
+      <<: *env
+      EXAMPLE_ROLE: coordinator
+      A2A_HTTP_URLS: '{"worker":"http://worker:8000"}'
+    depends_on:
+      worker: {condition: service_healthy}
+  worker:
+    <<: *app
+    environment:
+      <<: *env
+      EXAMPLE_ROLE: worker
+      MCP_SERVER_URL: http://mcp:8000/mcp
+    depends_on:
+      mcp: {condition: service_healthy}
+  mcp:
+    <<: *app
+    environment:
+      <<: *env
+      EXAMPLE_ROLE: mcp
+  ingress:
+    image: ioc-example-mas:dev
+    pull_policy: never
+    entrypoint: [python, -m, example_mas.ingress]
+    ports: ["127.0.0.1:18100:8080"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

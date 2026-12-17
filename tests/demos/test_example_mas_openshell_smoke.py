@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "example_openshell_smoke",
-    ROOT / "demos/docker-compose/example-mas/scripts/openshell_smoke.py",
+    ROOT / "qualification/docker-compose/example-mas/scripts/openshell_smoke.py",
 )
 smoke = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(smoke)

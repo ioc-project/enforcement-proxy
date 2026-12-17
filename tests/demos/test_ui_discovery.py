@@ -45,7 +45,7 @@ class UiDiscoveryTest(unittest.TestCase):
             return cid
         first = backend('first', '--network-alias', 'noa')
         ui = self.docker('run', '-d', '--network', network, '-p', '127.0.0.1::80', '--mount',
-                         'type=bind,source='+str(ROOT/'demos/docker-compose/noa/ui/default.conf')+',target=/etc/nginx/conf.d/default.conf,readonly',
+                         'type=bind,source='+str(ROOT/'qualification/docker-compose/noa/ui/default.conf')+',target=/etc/nginx/conf.d/default.conf,readonly',
                          os.getenv('NOA_DNS_UI_IMAGE', 'ioc-noa-demo-ui:dev'))
         containers.append(ui)
         port = self.docker('port', ui, '80/tcp').split(':')[-1]

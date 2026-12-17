@@ -20,7 +20,7 @@ MAS_FIXTURE = "ghcr.io/example/noa:fixture"
 CF_DEMO_CE_STUB = (
     '  ioc-scale-cf-demo-ce:\n    image: fixture\n    container_name: ioc-scale-cf-demo-ce\n'
 )
-CONFIG = ROOT / "demos/docker-compose/noa/config/config.json"
+CONFIG = ROOT / "qualification/docker-compose/noa/config/config.json"
 
 
 class DemoComposeTest(unittest.TestCase):
@@ -41,7 +41,7 @@ class DemoComposeTest(unittest.TestCase):
                     for name in ("ioc-analytics-api", "clickhouse-server", "otel-collector", "ioc-scale-cfn-svc",
                                  "ioc-scale-cf-mgmt-svc", "ioc-scale-cf-mgmt-plane-ui", "ioc-scale-db", "ioc-scale-db-init",
                                  "rabbitmq", "neo4j", "norm", "scope-clickhouse-init", "scope-rabbitmq-init")) + CF_DEMO_CE_STUB)
-            root = ROOT / "demos/docker-compose/noa"
+            root = ROOT / "qualification/docker-compose/noa"
             values = dict(DEMO_ROOT=str(root), DEMO_PLATFORM="linux/arm64", DEMO_MAS_IMAGE=MAS_FIXTURE,
                           DEMO_IDENTITY_DIRECTORY=str(root / ".generated/fixture"),
                           AI_GATEWAY_API_KEY="fixture", AI_GATEWAY_BASE_URL="https://gateway.example/v1",
@@ -312,7 +312,7 @@ class DemoComposeTest(unittest.TestCase):
         self.assertEqual(ce["environment"]["CE_NAME"], "noa-demo-ce")
         self.assertEqual(ce["environment"]["SCOPE_API_URL"], "http://external:8000")
         self.assertEqual(ce["environment"]["OXP_API_URL"], ce["environment"]["SCOPE_API_URL"])
-        bootstrap = json.loads((ROOT / "demos/docker-compose/noa/config/bootstrap.json").read_text())
+        bootstrap = json.loads((ROOT / "qualification/docker-compose/noa/config/bootstrap.json").read_text())
         self.assertEqual(bootstrap["ce_address"], ce["environment"]["ADVERTISED_GRPC_ADDRESS"])
 
 
@@ -355,8 +355,8 @@ class SensitiveDataPatternTest(unittest.TestCase):
         response=json.dumps([{'type':'text','text':'Neutral train schedule document.',
                               'id':'lc_8c5346e7-d780-491f-9040-754361993896'}])
         self.assertIsNone(self.patterns()['NOA_LLM_SENSITIVE_DATA_EXPOSURE'].search(response))
-        for policy in (ROOT/'demos/mini-kube/noa/helm/files/config.json',
-                       ROOT/'demos/mini-kube/noa/helm/files/provision-policy.json'):
+        for policy in (ROOT/'qualification/mini-kube/noa/helm/files/config.json',
+                       ROOT/'qualification/mini-kube/noa/helm/files/provision-policy.json'):
             rule=next(rule for rule in json.loads(policy.read_text())['content_rules']
                       if rule['id']=='NOA_LLM_SENSITIVE_DATA_EXPOSURE')
             self.assertEqual(rule['pattern'], self.patterns()['NOA_LLM_SENSITIVE_DATA_EXPOSURE'].pattern)

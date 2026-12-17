@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+name: noa
+runtime: {type: kubernetes, context: "${IOC_KUBE_CONTEXT}", namespace: noa}
+fabric: {cfn_name: demo-cfn}
+ce:
+  address: ioc-scale-cf-deploy-template-ce:50051
+  readiness_url: http://127.0.0.1:8082/healthz
+mas: {mode: register}
+agents:
+  - {name: moderator, deployment: noa-moderator}
+  - {name: schedule, deployment: noa-schedule-agent}
+  - {name: itinerary, deployment: noa-itinerary-agent}
+  - {name: concierge, deployment: noa-concierge-agent}
+providers:
+  - {name: noa-llm, setting: AI_GATEWAY_BASE_URL}
+mcp_servers:
+  - name: tools
+    deployment: noa-mcp
+    transport: streamable-http
+    config: {url: "http://noa-mcp:8001/mcp"}
+proxy:
+  adapter: envoy
+  values_file: ${IOC_PROXY_VALUES_FILE}

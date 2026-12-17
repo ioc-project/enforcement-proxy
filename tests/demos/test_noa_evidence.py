@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-VERIFY = ROOT / 'demos/docker-compose/noa/verification'
+VERIFY = ROOT / 'qualification/docker-compose/noa/verification'
 sys.path.insert(0, str(VERIFY))
 SPEC = importlib.util.spec_from_file_location('noa_evidence_owner_test', VERIFY / 'evidence.py')
 evidence = importlib.util.module_from_spec(SPEC)

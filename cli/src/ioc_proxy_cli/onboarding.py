@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """Single-file onboarding for application workloads and external CF."""
+import json
 import os
 import re
 
@@ -67,6 +68,9 @@ def membership(source, project, register, *, openshell=False):
             member = dict(fields(item, allowed, group))
             if group != 'providers':
                 owner = text(member.pop(selector, None), selector)
+                if namespace and not openshell:
+                    if owner in services or len(owner) > 253 or not all(dns_label(part) for part in owner.split('.')):
+                        raise SetupError('each native identity requires a distinct valid Deployment name')
                 if openshell:
                     if owner in services:
                         raise SetupError('OpenShell requires a distinct owner for each agent or MCP server')
@@ -286,6 +290,28 @@ def compact_python(source):
     return result
 
 
+def cluster_target(runtime):
+    fields(runtime, {'type', 'context', 'namespace', 'operator_namespace', 'release', 'manifests'}, 'runtime')
+    kube = {'context': endpoint(runtime.get('context'), 'runtime.context'),
+            'namespace': text(runtime.get('namespace'), 'runtime.namespace')}
+    for key in ('namespace', 'operator_namespace', 'release'):
+        if key in runtime:
+            if not dns_label(runtime[key]) or (key == 'release' and len(runtime[key]) > 53):
+                raise SetupError('invalid runtime.' + key)
+            kube[key] = runtime[key]
+    if kube['context'].startswith('-'):
+        raise SetupError('invalid runtime.context')
+    return kube
+
+
+def compose_defaults(env):
+    env.setdefault('CF_ENFORCEMENT_ALLOW_PLAINTEXT', 'false')
+    env.setdefault('MAX_MEDIATED_BODY_BYTES', '1048576')
+    env.setdefault('AUDIT_CAPTURE_MAX_BYTES', '65536')
+    env['AUDIT_REDACT_PATTERNS'] = r'["(?i)token=[^&\\s]+","(?i)\"token\"\\s*:\\s*\"[^\"]+\""]'
+    env['ENFORCEMENT_FAILURE_POSTURE'] = 'fail_closed'
+
+
 def onboarding(path, source):
     if isinstance(source.get('runtime'), dict) and source['runtime'].get('lifecycle') == 'application':
         from .application import application
@@ -294,24 +320,28 @@ def onboarding(path, source):
         from .staged import staged
         return staged(path, source)
     fields(source, {'version', 'name', 'fabric', 'runtime', 'mas', 'agents', 'mcp_servers',
-                    'providers', 'proxy', 'workloads'}, 'onboarding')
+                    'providers', 'proxy', 'workloads', 'ce'}, 'onboarding')
     name = text(source.get('name'), 'name')
     runtime = source.get('runtime')
     if not isinstance(runtime, dict) or runtime.get('type') not in ('docker-compose', 'python', 'kubernetes'):
         raise SetupError('version 2 requires docker-compose, kubernetes or python')
-    proxy = fields(source.get('proxy', {}), {'adapter', 'images', 'environment', 'openshell'}, 'proxy')
+    proxy = fields(source.get('proxy', {}), {'adapter', 'images', 'environment', 'openshell', 'values_file'}, 'proxy')
     adapter = proxy.get('adapter', 'envoy')
     if adapter not in ('envoy', 'openshell') or proxy.get('images', 'pull') not in ('local', 'pull'):
         raise SetupError('version 2 requires adapter envoy or openshell and images pull or local')
     openshell = adapter == 'openshell'
     if openshell and (runtime['type'] == 'python' or 'workloads' in source):
         raise SetupError('OpenShell requires native services or Deployments, one identity per sandbox')
-    kube = openshell and runtime['type'] == 'kubernetes'
-    if 'openshell' in proxy and not kube:
+    kube = runtime['type'] == 'kubernetes' and 'workloads' not in source
+    if 'values_file' in proxy and (not kube or openshell):
+        raise SetupError('proxy.values_file requires native Envoy Kubernetes')
+    if 'openshell' in proxy and not (kube and openshell):
         raise SetupError('proxy.openshell qualification flags require native OpenShell Kubernetes')
-    cooperative = not openshell and (runtime['type'] != 'docker-compose' or 'workloads' in source)
+    cooperative = runtime['type'] == 'python' or 'workloads' in source
     if not cooperative and not kube:
-        fields(runtime, {'type', 'file', 'project'}, 'runtime')
+        fields(runtime, {'type', 'file', 'project', 'build', 'ingress'}, 'runtime')
+        if type(runtime.get('build', False)) is not bool:
+            raise SetupError('runtime.build requires a boolean')
     project = text(runtime.get('project', name), 'runtime.project')
     if not re.fullmatch('[a-z0-9][a-z0-9_-]*', project):
         raise SetupError('invalid Compose project')
@@ -347,13 +377,56 @@ def onboarding(path, source):
         if 'CF_ENFORCEMENT_ALLOW_PLAINTEXT' in overrides and overrides['CF_ENFORCEMENT_ALLOW_PLAINTEXT'] not in ('true', 'false'):
             raise SetupError('CF_ENFORCEMENT_ALLOW_PLAINTEXT requires true or false as a string')
     else:
-        if not openshell:
+        if kube and not openshell:
+            kubernetes = cluster_target(runtime)
+            if 'images' in proxy or 'environment' in proxy:
+                raise SetupError('configure Envoy Kubernetes images and runtime in proxy.values_file')
+            options = {'values_file': endpoint(proxy.get('values_file'), 'proxy.values_file'),
+                       'check_compatibility': True}
+            if 'manifests' in runtime:
+                options['application_files'] = runtime['manifests']
+        elif not openshell:
+            overrides = dict(overrides)
+            compose_defaults(overrides)
             options = {'compose_files': [text(runtime.get('file'), 'runtime.file')], 'project': project,
                        'images': proxy.get('images', 'pull'), 'check_compatibility': True}
         members = membership(source, project, register, openshell=openshell)
+        if 'ingress' in runtime:
+            peers = runtime['ingress']
+            key = 'RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS'
+            if openshell or key in overrides or not isinstance(peers, dict) or not peers:
+                raise SetupError('runtime.ingress requires an Envoy Compose mapping without a separate peer override')
+            owners = {a.get('service') for a in source.get('agents', []) if isinstance(a, dict)}
+            protected = owners | {member['service'] for member in source.get('mcp_servers', [])}
+            if any(owner not in owners or not isinstance(peer, str) or
+                   not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', peer) or peer in protected
+                   for owner, peer in peers.items()):
+                raise SetupError('runtime.ingress maps an agent service to a separate trusted ingress service')
+            options['ingress'] = sorted(set(peers.values()))
+            overrides[key] = json.dumps({owner: [peer] for owner, peer in peers.items()}, sort_keys=True)
+        if runtime.get('build'):
+            options['build'] = True
+    ce = {'mode': 'none'}
+    if 'ce' in source:
+        selection = fields(source['ce'], {'address', 'readiness_url'}, 'ce')
+        if mode != 'register' or cooperative:
+            raise SetupError('ce association requires native onboarding with mas.mode register')
+        ce = {'mode': 'existing', 'address': endpoint(selection.get('address'), 'ce.address')}
+        if 'readiness_url' in selection:
+            from urllib.parse import urlsplit
+            url = endpoint(selection['readiness_url'], 'ce.readiness_url')
+            try:
+                target = urlsplit(url)
+                valid = (target.scheme in ('http', 'https') and target.hostname and target.username is None
+                         and not target.query and not target.fragment and target.port != 0)
+            except ValueError:
+                valid = False
+            if not valid:
+                raise SetupError('ce.readiness_url requires an HTTP(S) URL without credentials, query or fragment')
+            ce['readiness_url'] = url
     data = {'schema_version': 1, 'name': name, 'infra': 'python' if cooperative else runtime['type'], 'adapter': adapter,
             'platform': external(source.get('fabric', {}), register), 'mas': {'mode': mode},
-            'ce': {'mode': 'none'}, 'proxy': options}
+            'ce': ce, 'proxy': options}
     if kube:
         data['kubernetes'] = kubernetes
     config = Config(path, data, members, overrides)

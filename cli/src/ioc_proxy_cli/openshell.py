@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from .config import text
 from .errors import SetupError
-from .onboarding import dns_label, endpoint, fields
+from .onboarding import cluster_target, compose_defaults, endpoint, fields, dns_label
 
 
 COMMON = {'CF_ENFORCEMENT_TIMEOUT', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT',
@@ -87,18 +87,13 @@ def compose_inputs(runtime, proxy, project, env):
     port = env.get('OPENSHELL_MIDDLEWARE_PORT', '15091')
     if not re.fullmatch('[0-9]{1,5}', port) or not 1 <= int(port) <= 65535:
         raise SetupError('invalid OPENSHELL_MIDDLEWARE_PORT')
-    env.setdefault('CF_ENFORCEMENT_ALLOW_PLAINTEXT', 'false')
-    env.setdefault('MAX_MEDIATED_BODY_BYTES', '1048576')
-    env.setdefault('AUDIT_CAPTURE_MAX_BYTES', '65536')
-    env['AUDIT_REDACT_PATTERNS'] = r'["(?i)token=[^&\\s]+","(?i)\"token\"\\s*:\\s*\"[^\"]+\""]'
-    env['ENFORCEMENT_FAILURE_POSTURE'] = 'fail_closed'
+    compose_defaults(env)
     options = {'compose_files': [text(runtime.get('file'), 'runtime.file')], 'project': project,
                'images': proxy.get('images', 'pull'), 'check_compatibility': True}
     return options, env, None
 
 
 def cluster_inputs(runtime, proxy, env):
-    fields(runtime, {'type', 'context', 'namespace', 'operator_namespace', 'release', 'manifests'}, 'runtime')
     if 'images' in proxy:
         raise SetupError('OpenShell Kubernetes uses digest-pinned images instead of proxy.images')
     flags = fields(proxy.get('openshell', {}), {'cni_qualified', 'agent_sandbox_installed'}, 'proxy.openshell')
@@ -112,13 +107,7 @@ def cluster_inputs(runtime, proxy, env):
         raise SetupError('invalid OPENSHELL_CF_TLS_SECRET')
     if env.get('CF_ENFORCEMENT_ALLOW_PLAINTEXT') == 'true' and 'OPENSHELL_CF_TLS_SECRET' in env:
         raise SetupError('cannot combine a CF TLS Secret with plaintext')
-    kube = {'context': text(runtime.get('context'), 'runtime.context'),
-            'namespace': text(runtime.get('namespace'), 'runtime.namespace')}
-    for key in ('namespace', 'operator_namespace', 'release'):
-        if key in runtime:
-            if not dns_label(runtime[key]) or (key == 'release' and len(runtime[key]) > 53):
-                raise SetupError('invalid runtime.' + key)
-            kube[key] = runtime[key]
+    kube = cluster_target(runtime)
     options = {'check_compatibility': True, 'openshell': dict(flags)}
     if 'manifests' in runtime:
         options['application_files'] = runtime['manifests']

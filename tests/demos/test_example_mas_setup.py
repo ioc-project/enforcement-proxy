@@ -19,10 +19,10 @@ from unittest.mock import Mock, patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / "demos/docker-compose/example-mas"
+DEMO = ROOT / "qualification/docker-compose/example-mas"
 SPEC = importlib.util.spec_from_file_location(
     "example_mas_setup_under_test",
-    ROOT / "demos/docker-compose/example-mas/scripts/run.py",
+    ROOT / "qualification/docker-compose/example-mas/scripts/run.py",
 )
 setup = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(setup)
@@ -428,7 +428,7 @@ class ExampleMasSetupTest(unittest.TestCase):
         runtime = [
             call
             for call in run.call_args_list
-            if str(ROOT / "scripts/demos/docker_cli.py")
+            if str(ROOT / "scripts/qualification/docker_cli.py")
             in map(str, call.args) and "check" not in call.args
         ]
         self.assertEqual(len(runtime), 1)
@@ -450,7 +450,7 @@ class ExampleMasSetupTest(unittest.TestCase):
                 runtime = [
                     call
                     for call in run.call_args_list
-                    if str(ROOT / "scripts/demos/docker_cli.py")
+                    if str(ROOT / "scripts/qualification/docker_cli.py")
                     in map(str, call.args) and "check" not in call.args
                 ]
                 self.assertEqual(len(runtime), 1)
@@ -658,7 +658,7 @@ class ExampleMasSetupTest(unittest.TestCase):
         ) as commands:
             setup.main()
         runtime_calls = [c for c in commands.call_args_list
-                         if str(ROOT / "scripts/demos/docker_cli.py") in map(str, c.args)
+                         if str(ROOT / "scripts/qualification/docker_cli.py") in map(str, c.args)
                          and "check" not in c.args]
         self.assertTrue(runtime_calls)
         for call in runtime_calls:
@@ -793,7 +793,7 @@ class ExampleMasSetupTest(unittest.TestCase):
         self,
     ):
         original = self.owner.read_bytes(), self.identity.read_bytes()
-        entrypoint = ROOT / "demos/docker-compose/example-mas/scripts/run.py"
+        entrypoint = ROOT / "qualification/docker-compose/example-mas/scripts/run.py"
         commands = (
             [sys.executable, str(entrypoint), "config", "--adapter", "envoy"],
             [sys.executable, str(entrypoint), "doctor", "--adapter", "envoy"],

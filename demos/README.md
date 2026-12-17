@@ -3,129 +3,130 @@ Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# IoC Enforcement Proxy demos
+# Add enforcement to an instrumented MAS
 
-For your first CF/NOA run, use the
-[CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
-The runtimes below are the proxy's **developer qualification harnesses**, not a
-duplicate introductory setup. Read the
-[workflow handoff](docker-compose/noa/README.md#switch-demo-workflows)
-before moving between CF's `task` workflow and the proxy demo workflow.
+Choose [Example MAS](example-mas/) for two agents and an MCP tool, or
+[NOA](noa/) for a moderator, three specialists, MCP and a model gateway.
+Each directory can be copied outside this checkout. The application owns its
+Compose file, image and settings. The CLI reads one v2 onboarding document per run.
 
-These developer runtimes use the installed [setup CLI](../cli/README.md) for
-registration, workspace binding, platform/CE operations and proxy enrollment.
-The installed launcher prepares native inputs and delegates those operations to the CLI.
-Application builds, gateway prerequisites and scenario verification remain
-demo-owned. The CLI has no built-in NOA or Example MAS profile.
+## Prerequisites
+
+- Install the CLI from this revision with `python -m pip install ./cli` in an
+  active virtual environment. After installation only the application directory
+  is required. Use Docker Compose v2, Bash and access to the application and
+  proxy images. NOA uses the published trip planner image as its base.
+- Use an existing CF with its default workspace bound to an online CFN.
+  The samples select `demo-cfn` and an online Template CE. Adjust `fabric.cfn_name`,
+  `ce.address` (the CE's registered enforcing address) and `ce.readiness_url`
+  (reachable from the CLI) for your installation. Omit the `ce` section if your
+  platform manages associations. The CLI does not provision or stop CF.
+- The examples use plaintext CF on an isolated development network. Keep
+  credentials in the application's private environment. Use separate projects
+  and state for each installation. An existing registered MAS should use
+  `mas.mode: existing` with its canonical IDs and no `ce` section. See the
+  [CLI guide](../cli/README.md) before enrolling a running deployment.
+  Enrollment can recreate selected workloads.
 
 ## Single-file onboarding
 
-From the repository root, install the CLI and this checkout's editable launcher
-in the same virtual environment. Complete the selected demo's prerequisites,
-including its protected environment and CF settings. The published CLI 0.7.0
-predates the application launcher integration.
+From the chosen application directory, copy `.env.example` to `.env` and edit it.
+Set `OTLP_HTTP_ENDPOINT` to the collector's HTTP origin reachable from the proxy.
+Use a reachable IPv4 address if the Docker host alias resolves to an unreachable
+IPv6 address. NOA also needs `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY`.
+Use the file so that Compose can still resolve settings after the shell exits.
+Keep it private and outside version control.
+
+For a local CF on Docker Desktop, export these two variables for the CLI.
+Management runs from the terminal. Enforcement runs from the proxy.
 
 ```sh
-python -m pip install -e ./cli -e ./demos
-ioc-proxy-cli plan -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli status -f demos/docker-compose/noa/ioc.yaml
-# When finished
-ioc-proxy-cli down -f demos/docker-compose/noa/ioc.yaml
+export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
+export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
+ioc-proxy-cli doctor
+ioc-proxy-cli plan
+ioc-proxy-cli up
+ioc-proxy-cli status
 ```
 
-Use the same commands with one of these files.
+The default [Example MAS](example-mas/ioc.yaml) and [NOA](noa/ioc.yaml)
+configurations opt into building the application image before registration.
+The controller injects identities and mediates application traffic. The only
+published HTTP port belongs to the local ingress. Send a request to the selected app.
 
-| Application | Docker Compose | Minikube |
+```sh
+# Example MAS
+curl -fsS http://127.0.0.1:18100/ask -H 'Content-Type: application/json' \
+  -d '{"question":"Hello"}'
+
+# NOA
+curl -fsS http://127.0.0.1:18830/ask -H 'Content-Type: application/json' \
+  -d '{"question":"Plan a trip from Celestia to Luminos.","thread_id":"trip-1","debugging":false}'
+```
+
+Check CF decisions for this MAS. A successful HTTP response alone does not prove
+that every call was mediated. Run `ioc-proxy-cli down` to retire the installation
+and stop its managed ingress. Keep `.ioc-proxy-cli/` for safe reuse. The CLI leaves
+CF registrations, application data and unrelated services in place.
+
+## Use your own MAS
+
+Keep your application code, Compose file and images. Start from the
+[existing-identity example](../cli/examples/ioc.yaml) when CF already knows the MAS.
+Match `runtime.file`, `runtime.project` and the service names to the actual
+deployment. Supply canonical IDs for the MAS, agents, MCP servers and any
+external destinations. Omit `runtime.build` for prebuilt images. Only declare
+`runtime.ingress` for a new ingress service that the installation may manage.
+For application-owned ingress, review the trusted peer settings in the
+[adapter contract](../docs/specs/adapter-setup.md).
+
+Use `ioc-proxy-cli compatibility` and `ioc-proxy-cli plan` before `up`.
+Schedule a maintenance window for running workloads. The controller can
+recreate services while applying enforcement. Retirement does not restore
+an earlier application deployment.
+
+## Other targets
+
+Pass the same `-f` file to each command. Choose one profile per directory.
+When both default names exist, `setup.yaml` takes precedence over `ioc.yaml`.
+
+| Target | File | Application and administrator prerequisites |
 | --- | --- | --- |
-| NOA | [Docker YAML](docker-compose/noa/ioc.yaml) | [Minikube YAML](mini-kube/noa/ioc.yaml) |
-| Example MAS | [Docker YAML](docker-compose/example-mas/ioc.yaml) | [Minikube YAML](mini-kube/example-mas/ioc.yaml) |
+| Compose with Envoy | `ioc.yaml` | Local application sources, Docker and settings above |
+| Compose with OpenShell | `ioc.openshell.yaml` | Authenticated gateway, trusted middleware, sandbox-reachable endpoints and the six `OPENSHELL_*` inputs listed in the file |
+| Kubernetes with Envoy | `ioc.kubernetes.yaml` | Existing Deployments and Services, `IOC_KUBE_CONTEXT` and `IOC_PROXY_VALUES_FILE` pointing to administrator-qualified values including the node guard and signed release |
+| Kubernetes with OpenShell | `ioc.kubernetes.openshell.yaml` | Existing supported Deployments, `IOC_KUBE_CONTEXT`, digest-pinned client and middleware, Agent Sandbox and qualified CNI |
 
-Each file selects Envoy by default. For OpenShell, complete its prerequisites
-and set `proxy.adapter` to `openshell` before startup. Keep the same adapter
-for status and shutdown. Use a private copy beside the original file if needed.
-The launcher checks that the file belongs to its installed checkout and demo
-directory. Reinstall the editable launcher when switching checkouts.
+On Kubernetes, match the namespace and Deployment names to your MAS. Set
+`IOC_CF_ENFORCEMENT_ADDRESS` to a cluster-reachable endpoint. Configure trust
+and runtime settings for your cluster. The application owner installs the MAS
+and controls its lifecycle. Supply `runtime.manifests` for offline compatibility
+checks against rendered workloads. See [operator requirements](../deployments/helm/ioc-enforcement-proxy/operator.md).
 
-`plan` and `up --dry-run` preview the lifecycle offline. With `mas.mode: register`,
-`up` can create CF records on first use and reuses the installation's receipts.
-It runs native preparation, registration, CE setup and activation checks
-in order. No prior launcher invocation is needed. Keep credentials in the
-protected environment. For verification, use the existing scenario command,
-for example `ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml`.
+For the Kubernetes Envoy profiles, use a loopback MCP server on
+`127.0.0.1:8001` with the qualified MCP ingress guard on port `8002`.
+The Service exposes `8001` with `targetPort: 8002`. Configure the Example MAS
+worker with `MCP_SERVER_URL=http://mcp:8001/mcp`. Its Compose and OpenShell
+profiles use port `8000`.
 
-The tracked `ioc.yaml` is the only onboarding file you edit. The launcher
-maintains private state under `.local/ioc-proxy-cli/`, scoped by profile on
-Minikube. Its generated `ioc.yaml` uses staged activation and references
-canonical identities and native inputs. Keep it with the operation receipts.
-Never commit or copy the private directory between installations.
+Use a dedicated ServiceAccount per workload. In the isolated test cluster,
+we used `Recreate` to avoid overlapping generations, HTTP readiness probes on
+`/ready` for the agents and a process-owned listener check for the loopback
+MCP server. The node guard can block a probe that opens a local connection
+from an application container.
 
-## Demo layout
+Send requests through the application's ingress. If the coordinator or moderator
+accepts a public `POST /ask`, declare that exact endpoint using the
+`ioc.cisco.com/public-ingress` pod template annotation and restrict access at
+the ingress. Wait for Kubernetes to project the current workload identities
+into the sidecars. A binding can show `Active` before the mounted file updates.
+Confirm a successful request and the corresponding CE decisions before sending
+traffic.
 
-Each application has one source and test directory under
-[`applications/`](applications/README.md), consumed by Docker and Minikube.
-Infrastructure directories retain their manifests, onboarding inputs and
-qualification. Demo enrollment uses the CLI's compatibility check before native
-proxy changes; unresolved application/runtime obligations still require `verify`.
-
-- [Example MAS developer guide](docker-compose/example-mas/README.md): independent agents, MCP and real Observe SDK.
-- [Docker Compose](docker-compose/README.md): NOA Envoy and OpenShell deployments.
-- [Example MAS on Minikube](mini-kube/example-mas/README.md): native full stack with Envoy or OpenShell.
-- [Minikube](mini-kube/README.md): independent Kubernetes application and installation values.
-- [NOA guide](docker-compose/noa/README.md): onboarding, canonical identities and verification.
-
-## Single entry point
-
-OpenShell works with Docker and Minikube. Select `openshell` in the YAML before running any operation.
-The [Docker profile](docker-compose/noa/openshell/README.md) and
-[native Minikube guide](mini-kube/noa/README.md) own their onboarding and prerequisites.
-Both use an authenticated v0.1.6 gateway and the existing CF/SCOPE services. OpenShell
-keeps the complete six-role owner identity artifact and selects the moderator,
-three specialists and MCP server as five native sandboxes; `noa` remains routing-only
-ingress. Full verification requires an independent model receiver counter and explicit
-outage opt-in; focused `mcp-verify` needs neither. Audit goes directly to CFN with no
-local fallback.
-
-The [2026-11-13 public launcher campaign](mini-kube/noa/docs/validation.md#public-openshell-make-launcher-2026-11-13)
-passed 14 real CF/OXP cases twice, including independent execution and persisted audit
-checks, then exercised `down` → `attach` and focused MCP verification. The validation
-record also preserves the earlier generic Kubernetes backend campaign. Each result
-qualifies its recorded revision and local environment, not production use.
-
-Use `ioc-proxy-cli app <operation> -f <file>` for application-specific tasks.
-Each launcher accepts only its supported operations. For example, after startup:
-
-```sh
-ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli app logs -f demos/docker-compose/noa/ioc.yaml
-```
-
-The CLI passes the active Python interpreter to the driver. Set `DEMO_BUILD=false`
-to reuse images, or set `DEMO_IMAGES=local` or `DEMO_IMAGES=pull` to override
-the installation's image policy. Keep the adapter in `proxy.adapter` and choose
-the infrastructure by file path. For a platform-only start, select
-`mas.mode: existing` and follow the demo's guide to supply canonical identities.
-
-[ADR0044](../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md)
-owns adapter setup: the controller combines native application connections with
-complete canonical IDs and generates adapter configuration and credentials.
-Docker uses the public runtime Compose recipe. Kubernetes uses native workload
-and operator values. Each demo owns its application, onboarding, verification and
-UI files; there are no cross-demo imports, build contexts or symlinks.
-There is no legacy setup flow or runtime CFN identity resolution.
-
-Use `DEMO_IDENTITY_FILE=/absolute/identities.yaml ioc-proxy-cli app attach -f <file>` to adopt an existing MAS. The artifact supplies every
-agent, MCP and provider identity plus MAS_ID and the fixed `default` workspace.
-The runtime does not choose records by names or URLs.
-
-`doctor` and `config` validate inputs without printing secrets; they are not live
-enforcement qualification. `verify` retains native Observe/CE checks and compares
-canonical MAS/member IDs in audit records. Envoy governs outbound A2A/MCP/LLM;
-OpenShell selects configured inspected HTTP/1.x A2A, MCP `tools/call` and
-model requests; browser ingress and opaque TLS remain outside that scope. See each
-guide for dated evidence and explicit coverage limits.
-
-`down` retires the selected installation and stops demo workloads while retaining
-platform services, databases and volumes. Fixed CF ports are shared: manage
-competing stacks explicitly. No cleanup command prunes unrelated Docker objects.
+OpenShell is experimental. Complete the [trust prerequisites](../cli/README.md#openshell-with-one-yaml)
+before enabling the Kubernetes evidence flags. Keep the OTLP collector on a
+different host from the model provider and verify both are reachable from the
+sandbox. For Compose builds, keep the explicit image tags in the examples.
+Both Compose examples request a loopback-only host binding.
+For fault injection, a separate test platform or historical campaigns see
+[qualification](../qualification/README.md).

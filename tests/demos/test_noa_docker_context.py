@@ -10,7 +10,7 @@ import sys
 import unittest
 from unittest import mock
 
-DIRECTORY = Path(__file__).resolve().parents[2] / "demos/docker-compose/noa/verification"
+DIRECTORY = Path(__file__).resolve().parents[2] / "qualification/docker-compose/noa/verification"
 sys.path.insert(0, str(DIRECTORY))
 SPEC = importlib.util.spec_from_file_location("noa_docker_context", DIRECTORY / "docker_context.py")
 context = importlib.util.module_from_spec(SPEC)

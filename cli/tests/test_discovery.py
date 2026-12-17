@@ -218,7 +218,7 @@ class ComposeDiscoveryTest(unittest.TestCase):
     def test_native_example_and_noa_adapters_without_a_daemon(self):
         if subprocess.run(['docker', 'compose', 'version'], capture_output=True).returncode:
             self.skipTest('Docker Compose is not installed')
-        demos = Path(__file__).resolve().parents[2] / 'demos/docker-compose'
+        demos = Path(__file__).resolve().parents[2] / 'qualification/docker-compose'
         for demo in ('example-mas', 'noa'):
             for adapter in ('envoy', 'openshell'):
                 with self.subTest(demo=demo, adapter=adapter), tempfile.TemporaryDirectory() as tmp:

@@ -20,9 +20,9 @@ from unittest.mock import Mock
 
 
 ROOT = Path(__file__).resolve().parents[3]
-DEMO = ROOT / 'demos/mini-kube/noa'
+DEMO = ROOT / 'qualification/mini-kube/noa'
 SPECIALISTS = {'noa-schedule-agent', 'noa-itinerary-agent', 'noa-concierge-agent'}
-spec = importlib.util.spec_from_file_location('noa_settings', ROOT / 'demos/mini-kube/noa/runtime/settings.py')
+spec = importlib.util.spec_from_file_location('noa_settings', ROOT / 'qualification/mini-kube/noa/runtime/settings.py')
 settings = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(settings)
 spec = importlib.util.spec_from_file_location('cf_platform', DEMO / 'runtime/cf_platform.py')
@@ -137,7 +137,7 @@ class NoaKubernetesTest(unittest.TestCase):
             archive = next(Path(directory).glob('*.tgz'))
             with tarfile.open(archive) as chart:
                 packaged = chart.extractfile('ioc-noa-demo/files/execution.py').read()
-            self.assertEqual(packaged, (ROOT / 'demos/applications/noa/noa_demo/execution.py').read_bytes())
+            self.assertEqual(packaged, (ROOT / 'demos/noa/noa_demo/execution.py').read_bytes())
 
     def test_fixed_workloads_are_chart_templates_with_explicit_dependency_gates(self):
         values = yaml.safe_load((DEMO / 'helm/values.yaml').read_text())
@@ -155,7 +155,7 @@ class NoaKubernetesTest(unittest.TestCase):
     def test_native_chart_packages_its_execution_wrapper_and_secret_selectors(self):
         objects = self.render('--set', 'credentialsSecret=custom')
         script = next(o for o in objects if o['kind'] == 'ConfigMap' and o['metadata']['name'] == 'demo-runtime')
-        canonical = ROOT / 'demos/applications/noa/noa_demo/execution.py'
+        canonical = ROOT / 'demos/noa/noa_demo/execution.py'
         self.assertEqual(script['data']['execution.py'], canonical.read_text())
         for workload in (o for o in objects if o['kind'] in ('Deployment', 'Job')):
             pod = workload['spec']['template']['spec']
@@ -410,7 +410,7 @@ class NoaSettingsTest(unittest.TestCase):
             self.assertEqual(settings.images({}, env)['noa'], 'repo/mas:latest')
 
     def test_shared_pins_and_explicit_kubernetes_image_precedence(self):
-        base = yaml.safe_load((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())['images']
+        base = yaml.safe_load((ROOT / 'qualification/mini-kube/noa/helm/values.yaml').read_text())['images']
         refs = settings.images(base, {'CF_DEMO_CE_TAG': 'latest', 'NOA_K8S_IMAGE_NOA': 'repo/mas@sha256:' + 'a' * 64})
         self.assertTrue(refs['demo-ce'].endswith(':latest'))
         self.assertEqual(refs['noa'], 'repo/mas@sha256:' + 'a' * 64)
@@ -429,7 +429,7 @@ class NoaSettingsTest(unittest.TestCase):
             settings.expand('${REQUIRED:?configure it}', {})
 
     def test_cf_event_exporter_selectors_and_full_image_precedence(self):
-        base = yaml.safe_load((ROOT / 'demos/mini-kube/noa/helm/values.yaml').read_text())['images']
+        base = yaml.safe_load((ROOT / 'qualification/mini-kube/noa/helm/values.yaml').read_text())['images']
         env = {'SCOPE_REGISTRY': 'registry.example/scope', 'SCOPE_EVENT_EXPORTER_IMG_TAG': 'latest'}
         self.assertEqual(settings.images(base, env)['event-exporter'], 'registry.example/scope/scope-cognition-fabric-event-exporter:latest')
         env['DEMO_EVENT_EXPORTER_IMAGE'] = 'private.example/exporter@sha256:' + 'a' * 64
@@ -444,7 +444,7 @@ class NoaSettingsTest(unittest.TestCase):
 
     def test_native_helm_override_keeps_standard_image_tag_shape(self):
         import subprocess
-        result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT / 'demos/mini-kube/noa/helm'), '--namespace', 'ioc-noa-demo', '--set-string', 'images.demo-ce.tag=custom-tag', '--set-string', 'environment.CE_CONTEXT_WAIT=2s'], text=True, capture_output=True)
+        result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT / 'qualification/mini-kube/noa/helm'), '--namespace', 'ioc-noa-demo', '--set-string', 'images.demo-ce.tag=custom-tag', '--set-string', 'environment.CE_CONTEXT_WAIT=2s'], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         objects = [o for o in yaml.safe_load_all(result.stdout) if o]
         ce = next(o for o in objects if o['kind'] == 'Deployment' and o['spec']['template']['metadata']['labels']['app'] == 'ioc-scale-cf-demo-ce')['spec']['template']['spec']['containers'][0]
@@ -463,7 +463,7 @@ class MinikubeDemoDispatchTest(unittest.TestCase):
                         DEMO_CFN_DEPLOYMENT_ROOT=str(ROOT / 'tests/nonexistent-cf-fixture'))
 
     def render(self, adapter, mode='local', **environment):
-        result = subprocess.run([sys.executable, str(ROOT / 'demos/mini-kube/noa/runtime/run.py'), 'template'],
+        result = subprocess.run([sys.executable, str(ROOT / 'qualification/mini-kube/noa/runtime/run.py'), 'template'],
                                 cwd=ROOT, capture_output=True, text=True,
                                 env=self.env | environment | dict(DEMO_ADAPTER=adapter, DEMO_IMAGES=mode))
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -620,7 +620,7 @@ class PlatformTest(unittest.TestCase):
                 path.chmod(0o755)
             env = dict(os.environ, PATH=directory + os.pathsep + os.environ['PATH'],
                        PGHOST='ioc-scale-db', PGUSER='demo')
-            for chart in (DEMO / 'helm', ROOT / 'demos/mini-kube/example-mas/helm',
+            for chart in (DEMO / 'helm', ROOT / 'qualification/mini-kube/example-mas/helm',
                           ROOT / 'cli/src/ioc_proxy_cli/assets/platform/helm'):
                 for existing_store in (False, True):
                     with self.subTest(chart=chart, existing_store=existing_store):

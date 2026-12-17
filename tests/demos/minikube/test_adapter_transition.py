@@ -5,7 +5,7 @@
 import copy,json,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-ROOT=Path(__file__).resolve().parents[3];sys.path.insert(0,str(ROOT/'demos/mini-kube/noa/runtime'))
+ROOT=Path(__file__).resolve().parents[3];sys.path.insert(0,str(ROOT/'qualification/mini-kube/noa/runtime'))
 import adapter_transition as transition
 
 class Cluster:
@@ -155,7 +155,7 @@ class AdapterTransitionTest(unittest.TestCase):
 class TransitionEntryPointTest(unittest.TestCase):
     def driver(self):
         import importlib.util
-        spec=importlib.util.spec_from_file_location('transition_entry_driver',ROOT/'demos/mini-kube/noa/runtime/run.py')
+        spec=importlib.util.spec_from_file_location('transition_entry_driver',ROOT/'qualification/mini-kube/noa/runtime/run.py')
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
     def test_adopt_cannot_update_target_helm_before_transition_finishes(self):

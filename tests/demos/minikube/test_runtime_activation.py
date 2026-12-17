@@ -12,7 +12,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'demos/mini-kube/noa/runtime'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'qualification/mini-kube/noa/runtime'))
 import activation
 
 
@@ -83,7 +83,7 @@ class RuntimeGrantTest(unittest.TestCase):
         source, objects, supplied, now = self.snapshot()
         delivered = self.projections(objects, supplied)
         self.assertTrue(activation.grants_ready(source, objects, supplied, 'envoy', now))
-        runtime = Path(__file__).resolve().parents[3] / 'demos/mini-kube/noa/runtime/run.py'
+        runtime = Path(__file__).resolve().parents[3] / 'qualification/mini-kube/noa/runtime/run.py'
         spec = importlib.util.spec_from_file_location('projection_wait_driver', runtime)
         driver = importlib.util.module_from_spec(spec); spec.loader.exec_module(driver)
         def kubectl(*args):

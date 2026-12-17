@@ -237,7 +237,7 @@ class ManifestDiscoveryTest(unittest.TestCase):
 @unittest.skipUnless(shutil.which('helm'), 'Helm is not installed')
 class RenderedManifestTest(unittest.TestCase):
     def test_demo_registrations_match_native_workloads_without_cluster(self):
-        demos = Path(__file__).resolve().parents[2] / 'demos/mini-kube'
+        demos = Path(__file__).resolve().parents[2] / 'qualification/mini-kube'
         for demo in ('example-mas', 'noa'):
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as tmp:
                 root = demos / demo

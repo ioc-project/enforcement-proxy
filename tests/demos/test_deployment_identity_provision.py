@@ -20,11 +20,11 @@ from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "demos/docker-compose/noa/bootstrap/provision.py"
+SCRIPT = ROOT / "qualification/docker-compose/noa/bootstrap/provision.py"
 SPEC = importlib.util.spec_from_file_location("noa_identity_provision", SCRIPT)
 provision = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(provision)
-CONFIG = json.loads((ROOT / "demos/docker-compose/noa/config/bootstrap.json").read_text())
+CONFIG = json.loads((ROOT / "qualification/docker-compose/noa/config/bootstrap.json").read_text())
 
 
 class ManagementFixture:
@@ -113,7 +113,7 @@ class ProvisionHTTPTest(unittest.TestCase):
 
 class DeploymentArtifactTest(unittest.TestCase):
     def test_complete_owned_artifact_uses_exact_references_and_keeps_mcp_kind(self):
-        sys.path.insert(0, str(ROOT / "demos/docker-compose/noa/verification"))
+        sys.path.insert(0, str(ROOT / "qualification/docker-compose/noa/verification"))
         import deployment_identity
         with tempfile.TemporaryDirectory() as directory:
             api = ManagementFixture()
@@ -127,7 +127,7 @@ class DeploymentArtifactTest(unittest.TestCase):
                 deployment_identity.load_deployment_identity("envoy", Path(directory) / "identities.json", project="another")
 
     def test_canonical_yaml_is_accepted_but_duplicate_fields_are_rejected(self):
-        sys.path.insert(0, str(ROOT / "demos/docker-compose/noa/verification"))
+        sys.path.insert(0, str(ROOT / "qualification/docker-compose/noa/verification"))
         import deployment_identity
         import yaml
         with tempfile.TemporaryDirectory() as directory:
@@ -145,7 +145,7 @@ class DeploymentArtifactTest(unittest.TestCase):
                     deployment_identity.load_deployment_identity("envoy", path, project="fresh-noa")
 
     def test_incomplete_malformed_or_conflicting_artifact_is_never_inferred(self):
-        sys.path.insert(0, str(ROOT / "demos/docker-compose/noa/verification"))
+        sys.path.insert(0, str(ROOT / "qualification/docker-compose/noa/verification"))
         import deployment_identity
         with tempfile.TemporaryDirectory() as directory:
             provision.provision(ManagementFixture(), CONFIG, "fresh-noa", directory, timeout=0)
@@ -349,7 +349,7 @@ class DeploymentIdentityProvisionTest(unittest.TestCase):
 
     def test_ce_rewrites_exact_identity_values_and_keeps_other_rule_semantics(self):
         self.run_provision()
-        old = json.loads((ROOT / "demos/docker-compose/noa/config/config.json").read_text())
+        old = json.loads((ROOT / "qualification/docker-compose/noa/config/config.json").read_text())
         new = self.read("ce-config.json")
         mapping = self.read("provisioning-receipt.json")["identity_map"]
         mapping["noa-planner"] = mapping["noa-moderator"]

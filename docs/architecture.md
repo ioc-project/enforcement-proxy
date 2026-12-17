@@ -140,7 +140,7 @@ preserve mode for operator-managed Istio chains.
 | `cmd/ioc-proxy-entrypoint`, `internal/reconciler/cooperative`, `internal/adapters/handoff` | Shared Envoy entrypoint, per-agent credentials and [cooperative internal mediation](specs/adapter-setup.md#local-python-gateway-cooperative) |
 | `backend/pkg/cfenforcement` | Published CF client and registered-key allow-list |
 | `backend/internal/runtimeconfig`, `internal/auditdelivery`, `internal/auditcodec` | Shared configuration, bounded volatile queue/direct CFN delivery and canonical protobuf mapping |
-| `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
+| `backend/internal/reconciler`, `backend/internal/operator`, `cmd/ioc-operator` | Shared Docker/Kubernetes identity propagation, generated adapter setup and fenced reconciliation; dated [NOA Minikube evidence](../qualification/mini-kube/noa/docs/validation.md) qualifies its earlier demo profile |
 | `deployments/docker/Dockerfile.ioc-envoy-runtime` | Native Envoy runtime image based on Istio, with supervised startup and node-guard integration; published as `ioc-envoy-runtime` |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
@@ -155,10 +155,10 @@ storage identities and the RabbitMQ `claris` contract are preserved. The
 selectors, compatibility aliases and migration steps. This configuration update
 does not requalify the historical live runs recorded below.
 
-The [2026-11-13 native NOA campaign](../demos/mini-kube/noa/docs/validation.md) records historical real CF/OXP bootstrap, existing-ID attachment and identity replacement for the adapters present at that revision, with adapter-specific coverage limits. Its retired SHADi results are not current support.
+The [2026-11-13 native NOA campaign](../qualification/mini-kube/noa/docs/validation.md) records historical real CF/OXP bootstrap, existing-ID attachment and identity replacement for the adapters present at that revision, with adapter-specific coverage limits. Its retired SHADi results are not current support.
 
-The [public NOA Minikube launcher](../demos/mini-kube/noa/README.md) now implements
-`ioc-proxy-cli up -f demos/mini-kube/noa/ioc.yaml` for `up`, `attach`, `verify`,
+The [NOA Minikube qualification driver](../qualification/mini-kube/noa/README.md) now implements
+`python3 qualification/mini-kube/noa/runtime/run.py up` for `up`, `attach`, `verify`,
 focused `mcp-verify` and `down`. It retains the six-role canonical owner artifact,
 projects the moderator, three specialists and MCP server into five native sandboxes,
 and leaves the `noa` caller as routing-only ingress. It requires a compatible
@@ -201,19 +201,12 @@ own generated enforcement resources and reconciliation. MAS application deployme
 NOA/Example MAS launchers and application-specific verification remain separate. Local
 package tests and offline manifest rendering are not live enforcement qualification.
 
-The optional [demo launcher extension](../demos/README.md#single-file-onboarding)
-lets the same CLI start NOA and Example MAS from a public application YAML.
-The CLI resolves an installed launcher by name. The demo extension prepares
-native inputs and owns application activation. Its private staged configuration
-preserves the receipts and activation barriers used by the demo launcher.
-
-The NOA and Example MAS launchers invoke the installed CLI for managed platform
-setup, canonical registration, workspace binding, CE association and proxy lifecycle
-across Docker Compose and Minikube. Demo-owned inputs preserve their existing
-service topology. Kubernetes uses staged enrollment and retirement so the demo
-can verify prepared templates and grants before activating or draining applications.
-Docker retains verified native controller receipts. These migration changes require
-their own live qualification; historical campaigns do not qualify this revision.
+The [portable examples](../demos/README.md) follow generic v2 onboarding.
+The application supplies Compose or already deployed Kubernetes workloads.
+CF, workspace binding and the selected CE are external prerequisites. The CLI
+can build the application, register the MAS and associate an existing engine.
+The [qualification fixtures](../qualification/README.md) separately exercise
+managed platform setup, staged activation and controlled outages.
 
 The CLI's read-only `compatibility` check compares identity/registration inputs
 with native Compose configuration or rendered Kubernetes workload snapshots.
@@ -222,20 +215,20 @@ proxy changes; unknown metadata, evidence, client TLS and runtime prerequisites
 remain qualification obligations. The checker does not replace controller
 admission. See [onboarding compatibility](specs/adapter-setup.md#read-only-onboarding-compatibility).
 Docker and Minikube consume each demo's canonical sources under
-[`demos/applications/`](../demos/applications/README.md); infrastructure manifests
+[`demos/`](../demos/README.md); infrastructure manifests
 and live scenario verification remain demo-owned.
 
 ## Operating models: white-box and black-box
 
 White-box applications supply instrumentation; black-box deployments do not require that
-instrumentation. The [local OXP demos](../demos/docker-compose/noa/README.md) use reference-only
+instrumentation. The [local OXP demos](../qualification/docker-compose/noa/README.md) use reference-only
 CF submissions (including the registered `ioc.observe.session_id` key, ADR 0042). The single Demo CE
 resolves content-rule evidence from realtime events, its Observe inbox and eligible SCOPE session/span
 context. Evidence kinds are selected per rule in the JSON configuration. The session ID is
 sender-asserted at the proxy boundary; the proxy does not validate it through SCOPE reads.
 Rafael confirmed pre-decision evidence and exact call/session binding as proven on 2026-10-28
 (`2my.4`, `3aam` closed); this is owner-confirmed qualification, not a new run in this review.
-The [Docker NOA demo](../demos/docker-compose/noa/README.md) retains `noa` as caller
+The [Docker NOA demo](../qualification/docker-compose/noa/README.md) retains `noa` as caller
 and `noa-moderator` as moderator, with one canonical MAS, owner identity artifact and
 logical CE policy across supported adapter switches. The Envoy caller forwards HTTP
 ingress without mediation; the controller derives outbound routes and identities from
@@ -273,7 +266,7 @@ The isolated Docker kernel run is recorded in
 access failed after attachment, loopback and receiver access remained available, an
 unprivileged detach failed, and application restart retained the guard. This is not
 live NOA/CF qualification. The later guard/trace-bridge and 2026-10-28 review-fix runs are separately recorded in
-the [NOA validation guide](../demos/mini-kube/noa/docs/validation.md); earlier runs do not qualify later changes.
+the [NOA validation guide](../qualification/mini-kube/noa/docs/validation.md); earlier runs do not qualify later changes.
 The guard does not inspect MCP content or apply CF dispositions. Node administrators,
 compromise of the trusted receiver and unrelated egress remain outside this boundary.
 
@@ -373,7 +366,7 @@ mTLS-client support or overlapping signing-key rotation. The separate PRE_RETURN
 provides best-effort observations, not receiver execution or guaranteed client delivery.
 See the [current pinned specification](specs/openshell-middleware.md).
 
-The [NOA OpenShell development profile](../demos/docker-compose/noa/openshell/README.md) supplies
+The [NOA OpenShell development profile](../qualification/docker-compose/noa/openshell/README.md) supplies
 native moderator/three-specialist/MCP deployment inputs and generated gateway trust. The shared controller owns real sandbox provisioning and UUID/canonical identity
 bindings; no Financial clone or additional policy engine is introduced. NVIDIA's
 native gateway metadata is distinct from the CFN audit contract. Browser ingress and distinct
@@ -385,15 +378,15 @@ accepted denominator pending [the Proposed amendment](decisions/0046-proposed-de
 On 2026-11-05, the controlled NOA suite passed against real CF/OXP after integration of main
 `afb0605`: ten business routes, exact native activity references, independent destination counts,
 A2A/MCP/LLM denial, focused concurrent A2A, selected bypass probes and middleware/CF outage/recovery.
-The [development guide](../demos/docker-compose/noa/openshell/README.md)
+The [development guide](../qualification/docker-compose/noa/openshell/README.md)
 records evidence and the separate real-provider HTTPS positive flow. A burst of two full model
 fan-outs hit the existing CF deadline and failed closed; that stress profile is not qualified.
-The [2026-11-13 generic Kubernetes campaign](../demos/mini-kube/noa/docs/validation.md)
+The [2026-11-13 generic Kubernetes campaign](../qualification/mini-kube/noa/docs/validation.md)
 subsequently passed 14 cases per run on a compatible containerd host, including
 native full flow, concurrent A2A, content denial, independent MCP/model execution
 receipts, selected bypass probes, actual middleware/CFN outages and fresh recovery.
 Its source-only identity replacement and persisted CFN readback evidence retain
-that campaign's scope. The separate [public OpenShell launcher campaign](../demos/mini-kube/noa/docs/validation.md)
+that campaign's scope. The separate [public OpenShell launcher campaign](../qualification/mini-kube/noa/docs/validation.md)
 then passed two 14-case verification runs with 136 selected CFN records and a retirement/
 reattachment cycle. These native demo runs do not qualify the generic setup CLI or production.
 OpenShell placing a hook is not a universal non-bypassability rating or a guaranteed audit channel.
@@ -433,7 +426,7 @@ Controlled tests cover direct append. The dated native OpenShell campaign indepe
 verified persisted CFN records and receiver effects; `hck.2` retains remaining release
 qualification, while `hck.1` and `vpf.2` retain production transport/package qualification work. See the
 [audit spec](specs/audit-persistence-settings.md#implementation-and-acceptance) and
-[demo validation guide](../demos/mini-kube/noa/docs/validation.md).
+[demo validation guide](../qualification/mini-kube/noa/docs/validation.md).
 
 The final record describes the observed item, submitted references, returned disposition, applied
 outcome and upstream state. Capture can redact or omit bytes. CF currently provides neither a
@@ -499,7 +492,7 @@ they do not store interaction history. The
 [2026-10-26 local deployment run](../deployments/README.md#local-deployment-validation-2026-10-26)
 is historical evidence for the earlier topology and does not qualify this removal.
 
-The [2026-10-29 secure-journal run](../demos/mini-kube/noa/docs/validation.md)
+The [2026-10-29 secure-journal run](../qualification/mini-kube/noa/docs/validation.md)
 used actual NOA/CFN/Demo CE/OXP services and separate mTLS journal credentials.
 It records writer/server leaf rotation, application/proxy/journal restarts,
 all-writer outage/requalification, bounded overflow and observed volatile loss
@@ -545,7 +538,7 @@ The SHADi flavor is removed from OSS. No full trace export is added.
 ADR 0030 also requires Envoy traceparent composition. The proxy-owned supervisor is replaced by OpenShell.
 OpenShell middleware is a pinned research-preview, HTTP/1.x-only contract. Main authenticates
 sandbox identity and denies missing activity references; upstream compatibility/change-notice,
-complete live lifecycle and production qualification remain release risks. Scoped automated injection is implemented on main after PR #347 merged on 2026-10-28, with bounded [NOA Minikube evidence](../demos/mini-kube/noa/docs/validation.md);
+complete live lifecycle and production qualification remain release risks. Scoped automated injection is implemented on main after PR #347 merged on 2026-10-28, with bounded [NOA Minikube evidence](../qualification/mini-kube/noa/docs/validation.md);
 production qualification remains pending. October's integration demo remains a distinct milestone.
 
 ## Repository map

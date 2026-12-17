@@ -8,8 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 Developer, documentation and runtime helpers, grouped by responsibility. Run commands
 from the repository root; the Make targets are the development entry points.
 Generic image-based MAS installation uses the [setup CLI](../cli/README.md);
-its Python package and bundled resources live in `cli/`. Demo launchers below
-retain their application-specific native runtimes.
+its Python package and bundled resources live in `cli/`. The public examples use native
+onboarding. Test platform tooling lives under `scripts/qualification/`.
 
 Envoy and OpenShell are the supported adapters. [ADR 0051](../docs/decisions/0051-retire-shadi-flavor-for-oss.md)
 retires SHADi and its native MCP/SLIM tooling; removed adapter selections fail explicitly
@@ -23,7 +23,7 @@ tests transport correlation and native tracing, not proxy-owned activity evidenc
 |---|---|
 | [docs/](docs/) | Generate/check Beads and ADR views; publish Markdown to Confluence |
 | [beads/](beads/) | Install the shared hook chain and synchronize curated GitHub issues |
-| [demos/](demos/) | Dispatch demo commands and run the NOA Kubernetes lifecycle |
+| [qualification/](qualification/) | Support isolated integration fixtures |
 | [runtime/](runtime/) | Launch the enforcement controller and adapters with direct audit delivery to external CFN |
 | [deploy/](deploy/) | Minikube qualification commands and Helm release staging |
 | [proto/](proto/) | Generate external OpenShell bindings through pinned tooling containers |
@@ -33,18 +33,16 @@ tests transport correlation and native tracing, not proxy-owned activity evidenc
 Tests for these helpers live in [`tests/`](../tests/), including
 the runtime command, deployment image and chart regression suites.
 
-## Demo launcher
+## Qualification
 
-The [demo CLI extension](../demos/README.md) routes each public application
-YAML to the matching native driver. NOA uses [Docker](demos/run-noa-docker.sh)
-or [Minikube](../demos/mini-kube/noa/runtime/run.py). Example MAS uses its own Python
-driver for each target. Use `ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml`
-to launch NOA with Docker.
+The [public demos](../demos/README.md) run directly through the CLI.
+The [integration fixtures](../qualification/README.md) retain platform setup
+and fault-injection tools for isolated tests.
 
 Application build contexts and tests are shared per demo under
-[`demos/applications/`](../demos/applications/README.md). The installed CLI checks
+[`demos/`](../demos/README.md). The installed CLI checks
 native application compatibility before proxy enrollment. After changing NOA
-wrapper sources, run `python3 scripts/demos/sync_application_assets.py` to update
+wrapper sources, run `python3 scripts/qualification/sync_application_assets.py` to update
 the standalone Helm package; `--check` validates those assets without writing.
 `make demo-unit-test` checks the packaged assets before running demo tests.
 
@@ -52,7 +50,7 @@ the standalone Helm package; `--check` validates those assets without writing.
 
 Set `LOG_FORMAT=json` or `LOG_FORMAT=console`, `LOG_LEVEL` (default `info`), and
 nonempty `NO_COLOR` to disable console colors in the selected Compose environment.
-Use `ioc-proxy-cli app logs -f demos/docker-compose/noa/ioc.yaml` for the existing demo stack.
+Use `bash scripts/qualification/run-noa-docker.sh logs envoy` for the existing demo stack.
 `make dev action=logs` follows the automatic setup controller; generated adapter containers
 retain their per-request Docker logs. The [workflow guide](../docs/specs/proxy-workflows.md)
 connects Envoy's `headers.received`, CFN request/response and final application/cancellation

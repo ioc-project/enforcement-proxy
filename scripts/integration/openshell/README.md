@@ -29,7 +29,7 @@ proxy authorization by MAS, source, destination, trace and span.
    enrollment and retirement instead of the fixture's direct launcher.
 2. On a disposable Minikube profile, use Kubernetes 1.35.1 with containerd,
    Calico and Agent Sandbox v0.1.1. Verify Strict supplemental groups and
-   [test ingress and egress](../../../demos/mini-kube/example-mas/scripts/openshell_runtime.py)
+   [test ingress and egress](../../../qualification/mini-kube/example-mas/scripts/openshell_runtime.py)
    before acknowledging the prerequisites. Use the
    [Kubernetes example](../../../cli/examples/openshell-kubernetes.yaml) with
    three stateless HTTP Deployments and matching Services. Stage each with

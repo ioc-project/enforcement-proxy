@@ -33,12 +33,12 @@ class DemoLauncherTest(unittest.TestCase):
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         shutil.copytree(ROOT / "scripts", self.repo / "scripts")
-        self.demo = self.repo / "demos/docker-compose/noa"
+        self.demo = self.repo / "qualification/docker-compose/noa"
         self.demo.mkdir(parents=True)
         for name in ("bootstrap", "config", "compose", "verification", "openshell"):
-            shutil.copytree(ROOT / "demos/docker-compose/noa" / name, self.demo / name,
+            shutil.copytree(ROOT / "qualification/docker-compose/noa" / name, self.demo / name,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-        shutil.copy(ROOT / "demos/docker-compose/noa/cf-contract.json", self.demo / "cf-contract.json")
+        shutil.copy(ROOT / "qualification/docker-compose/noa/cf-contract.json", self.demo / "cf-contract.json")
         self.cf = self.fixture / "cf"
         self.cf.mkdir()
         (self.cf / ".env").write_text("CFN_NAME=fixture\n")
@@ -132,7 +132,7 @@ def invoke(config_path, action, **options):
                         TEST_CF_CONTRACT=str(self.demo / 'cf-contract.json'), TEST_PYTHON=sys.executable,
                         TEST_RUNTIME_RECORDER=str(recorder), TEST_RUNTIME_LOG=str(self.runtime_log),
                         TEST_LITERAL_LIBRARY=str(self.repo / 'scripts/lib'))
-        self.script = self.repo / "scripts/demos/run-noa-docker.sh"
+        self.script = self.repo / "scripts/qualification/run-noa-docker.sh"
 
     def run_demo(self, action='config', adapter='envoy', timeout=30, **env):
         command = ["/bin/bash", str(self.script), action, adapter]
@@ -197,7 +197,7 @@ def invoke(config_path, action, **options):
         return path
 
     def capture(self, adapter='envoy'):
-        result = subprocess.run([sys.executable, str(self.repo / 'scripts/demos/configure_noa.py'),
+        result = subprocess.run([sys.executable, str(self.repo / 'scripts/qualification/configure_noa.py'),
             '--owner', str(self.owner), '--repo', str(self.repo), '--cf', str(self.cf), '--adapter', adapter],
             env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -522,7 +522,7 @@ def invoke(config_path, action, **options):
             (self.demo / 'verification' / name).write_text(
                 "import os\nfrom pathlib import Path\n"
                 "with open(os.environ['TEST_CHECK_LOG'],'a') as out: out.write(Path(__file__).name+'\\n')\n")
-        (self.repo / 'scripts/demos/check_cf_contract.py').write_text(
+        (self.repo / 'scripts/qualification/check_cf_contract.py').write_text(
             "import os,sys\nfrom pathlib import Path\n"
             "assert '--audit-since' in sys.argv\n"
             "assert sys.argv[-2:] == ['--cfn-url','http://127.0.0.1:49002']\n"
@@ -535,7 +535,7 @@ def invoke(config_path, action, **options):
             self.assertEqual(checks.read_text().splitlines()[-1], 'cfn-readback')
 
     def test_noa_owner_template_requires_explicit_response_opt_in(self):
-        template = ROOT / 'demos/docker-compose/noa/.env.example'
+        template = ROOT / 'qualification/docker-compose/noa/.env.example'
         flags = [line for line in template.read_text().splitlines()
                  if line.startswith('A2A_RESPONSE_ENABLED=')]
         self.assertEqual(flags, ['A2A_RESPONSE_ENABLED=false'])
@@ -573,12 +573,12 @@ class SharedBackendFlavorsTest(unittest.TestCase):
         self.demo = DemoLauncherTest()
         self.demo.setUp()
         self.addCleanup(self.demo.doCleanups)
-        helper = self.demo.repo / 'scripts/demos/noa_openshell.py'
+        helper = self.demo.repo / 'scripts/qualification/noa_openshell.py'
         helper.write_text('''import json,os,sys
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(root/'scripts/demos'))
-sys.path.insert(0,str(root/'demos/docker-compose/noa/verification'))
+sys.path.insert(0,str(root/'scripts/qualification'))
+sys.path.insert(0,str(root/'qualification/docker-compose/noa/verification'))
 from configure_noa import configure
 from openshell_identity import OpenShellIdentity
 context=configure(os.environ['DEMO_ENV_FILE'],root,os.environ['DEMO_CFN_DEPLOYMENT_ROOT'],'openshell',preview=True)

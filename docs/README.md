@@ -24,7 +24,7 @@ describes automatic versioning and Trusted Publishing.
 
 The maintained [compatibility guide](../cli/README.md#check-application-compatibility)
 owns the read-only onboarding workflow, snapshot inputs and diagnostic statuses.
-The [demo application guide](../demos/applications/README.md) owns shared
+The [demo application guide](../demos/README.md) owns shared
 Docker/Minikube sources, tests and generated Helm wrapper assets.
 
 ## Project naming

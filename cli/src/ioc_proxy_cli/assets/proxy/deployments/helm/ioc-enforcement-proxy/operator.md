@@ -235,7 +235,7 @@ The upstream smoke workload used `python:3.12-slim-bookworm` and the upstream su
 it does not qualify those mutable tags for installation. Its existing sandbox policy used
 Landlock `best_effort`; this smoke does not qualify the operator's `hard_requirement` policy.
 The Docker Desktop host limitation is recorded in the
-[CFN ingestion qualification](../../../demos/docker-compose/noa/openshell/README.md).
+[CFN ingestion qualification](../../../qualification/docker-compose/noa/openshell/README.md).
 The public operator configuration
 continues to require immutable image digests. This run does not establish an end-to-end
 controller migration with live CF policy decisions, audit receipt delivery or production readiness.

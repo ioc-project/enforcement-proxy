@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / 'demos/docker-compose/noa'
+DEMO = ROOT / 'qualification/docker-compose/noa'
 SCRIPT = DEMO / 'bootstrap/platform.sh'
 
 

@@ -35,7 +35,7 @@ Standalone legacy bootstraps retain their existing missing-carrier generation.
 Native Observe activity references are still application-owned; transport correlation
 alone does not establish a valid protected activity or queryable evidence. See the
 [operator configuration](../../deployments/helm/ioc-enforcement-proxy/operator.md#istio-transport-correlation)
-for composition and the [validation record](../../demos/mini-kube/noa/docs/validation.md)
+for composition and the [validation record](../../qualification/mini-kube/noa/docs/validation.md)
 for deployment qualification. Source tests do not qualify live continuity.
 
 <a id="application-oxp-evidence-path"></a>

@@ -61,7 +61,7 @@ def validate_export(errors: list[str]) -> None:
 
 def validate_docs(errors: list[str]) -> None:
     markdown = list(DOCS.rglob("*.md")) + list(ROOT.glob("*.md"))
-    for directory in ("backend", "deployments", "sdk", "wasm", "scripts", "portal", "cli", "demos", "tests"):
+    for directory in ("backend", "deployments", "sdk", "wasm", "scripts", "portal", "cli", "demos", "qualification", "tests"):
         markdown.extend((ROOT / directory).rglob("*.md"))
     # Dependency and build output can contain third-party Markdown. The CLI site
     # links to generated pages absent from clean checkouts; make cli-docs checks

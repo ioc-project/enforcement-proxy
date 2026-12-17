@@ -1621,24 +1621,48 @@ separate state before redeploying. There is no automatic legacy adoption command
 
 ### Start a demo with the CLI
 
-Install the CLI and the demo launcher in one virtual environment from the
-repository root. Prepare the demo's [native prerequisites and environment](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#single-file-onboarding).
+The [standalone examples](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
+use the same native registration and enforcement path as other applications.
+With the CLI installed, a running fabric, a bound workspace and application
+settings in place, run these commands from the application directory.
 
 ```sh
-python -m pip install -e ./cli -e ./demos
-ioc-proxy-cli plan -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli doctor -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli status -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli app verify -f demos/docker-compose/noa/ioc.yaml
-ioc-proxy-cli down -f demos/docker-compose/noa/ioc.yaml
+ioc-proxy-cli doctor
+ioc-proxy-cli plan
+ioc-proxy-cli up
+ioc-proxy-cli status
+ioc-proxy-cli down
 ```
 
-Change the path to select `example-mas` or `mini-kube`. Use
-`ioc-proxy-cli app <operation> -f <file>` for application-specific operations.
-The demo launcher checks each operation against a fixed list for that target.
-For example, `app verify` runs the demo scenarios against the live installation.
-This can interrupt services during outage tests. Use an isolated installation.
+Without `-f` the CLI uses `setup.yaml` first and otherwise `ioc.yaml`. Initialization
+still writes `setup.yaml`. Use explicit `-f` when switching configurations.
+Only run trusted Compose projects. Version 2 native Compose supports optional
+`runtime.build: true` to run `docker compose build` before registration on `up`.
+For OpenShell builds, set an explicit `image` tag on each built service. Use a
+tag independent of `COMPOSE_PROJECT_NAME`. The CLI builds under a separate
+Compose project so sandboxes inherit build labels distinct from the application's
+runtime labels. The default uses existing application images. Optional Envoy
+`runtime.ingress` maps an agent service to a trusted, dedicated ingress service.
+The CLI refuses an unowned ingress before startup and checks container IDs before
+stopping it on shutdown. Keep existing application-owned peers under their
+original owner with `RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS`. The native controller must be
+able to resolve application settings from the project's private `.env` on every
+reconciliation, including after the calling shell exits.
+
+Native `mas.mode: register` accepts an optional `ce` mapping. Set `ce.address`
+to the enforcing address of one online CASA engine on the selected CFN. Set
+`ce.readiness_url` if the registered health URL is unreachable from the CLI.
+The CLI checks the MAS membership before association. Omit `ce` for externally
+managed associations. The onboarding flow assumes a bound workspace.
+
+For native Envoy Kubernetes select `runtime.type: kubernetes`, a context and
+namespace, and use `deployment` for each member. Supply `proxy.values_file`
+with administrator-qualified Helm values (an absolute path or a full environment
+reference works). Optional `runtime.manifests` are compatibility inputs only.
+The application owner deploys the MAS. The CLI installs the proxy and retires
+its exact identity source. Python workloads still use the `workloads` form.
+
+### Third-party application launchers
 
 Only install launchers
 from trusted sources. A version 2 document with `runtime.lifecycle: application`
@@ -1647,14 +1671,12 @@ selects an installed Python entry point in the `ioc_proxy_cli.launchers` group b
 commands in these documents. The launcher receives the validated configuration,
 the action and a `dry_run` keyword. It returns a dictionary, keeps diagnostic
 output on stderr and must leave the installation untouched for previews.
-The demo package stays local to the checkout. Other applications and the
-standard Python onboarding flow do not require it.
+The standalone examples require no launcher.
 
 ### Private staged operations
 
-The demos check the installed lifecycle contract before mutation. An older package
-is rejected even when its distribution version exists; reinstall the package from
-this checkout before using the updated demo launchers.
+The isolated qualification drivers check the installed lifecycle contract before
+mutation. Install the matching CLI revision before running those tests.
 
 Lifecycle contract 4 lets a launcher maintain one private `ioc.yaml` with
 `version: 2` and `runtime.lifecycle: staged` across its native operations. The

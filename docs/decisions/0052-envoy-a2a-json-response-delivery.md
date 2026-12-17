@@ -44,8 +44,8 @@ Envoy timeouts terminate stalled peers because the Go ABI cannot send a reply wh
 waiting for data. Publication, CF failure, activation revocation and stream cancellation cannot
 release held content. Audit delivery retains the existing asynchronous volatile-queue limits.
 
-The [NOA guide](../../demos/docker-compose/noa/README.md)
-owns reproduction and measured Compose evidence; the [native validation guide](../../demos/mini-kube/noa/docs/validation.md)
+The [NOA guide](../../qualification/docker-compose/noa/README.md)
+owns reproduction and measured Compose evidence; the [native validation guide](../../qualification/mini-kube/noa/docs/validation.md)
 records the separate Minikube campaign. Tests with a controlled upstream
 qualify transport behavior separately from real NOA agent execution. This decision
 does not promote the experimental publisher to a production profile or qualify other

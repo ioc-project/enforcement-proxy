@@ -6,7 +6,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-SOURCE = Path(__file__).resolve().parents[2] / 'demos/docker-compose/noa/verification/native_execution.py'
+SOURCE = Path(__file__).resolve().parents[2] / 'qualification/docker-compose/noa/verification/native_execution.py'
 spec = importlib.util.spec_from_file_location('native_execution_contract', SOURCE)
 native = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native)

@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+name: example-mas
+runtime: {type: docker-compose, file: compose.openshell.yaml, build: true}
+fabric: {cfn_name: demo-cfn}
+ce:
+  address: ioc-scale-cf-deploy-template-ce:50051
+  readiness_url: http://127.0.0.1:8082/healthz
+mas: {mode: register}
+agents:
+  - {name: coordinator, service: coordinator}
+  - {name: worker, service: worker}
+mcp_servers:
+  - name: tools
+    service: mcp
+    transport: streamable-http
+    config: {url: "http://mcp:8000/mcp"}
+proxy:
+  adapter: openshell
+  environment:
+    OPENSHELL_GATEWAY: ${OPENSHELL_GATEWAY}
+    OPENSHELL_GATEWAY_ENDPOINT: ${OPENSHELL_GATEWAY_ENDPOINT}
+    OPENSHELL_GATEWAY_ID: ${OPENSHELL_GATEWAY_ID}
+    OPENSHELL_CLI_CONFIG_DIRECTORY: ${OPENSHELL_CLI_CONFIG_DIRECTORY}
+    OPENSHELL_GATEWAY_PUBLIC_KEY_FILE: ${OPENSHELL_GATEWAY_PUBLIC_KEY_FILE}
+    OPENSHELL_MIDDLEWARE_TLS_DIRECTORY: ${OPENSHELL_MIDDLEWARE_TLS_DIRECTORY}
+    CF_ENFORCEMENT_ALLOW_PLAINTEXT: "true"

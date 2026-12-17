@@ -25,7 +25,8 @@ defaults, configuration and migration steps.
 | [cli/](cli/README.md) | Generic `ioc-proxy-cli` setup CLI, Python API and bundled deployment resources |
 | [deployments/](deployments/README.md) | Container images, native Compose runtime and Kubernetes Helm chart |
 | [wasm/](wasm/README.md) | Envoy Proxy-Wasm traceparent extension |
-| [demos/](demos/README.md) | NOA and Example MAS applications, launchers and dated qualification evidence |
+| [demos/](demos/README.md) | Portable NOA and Example MAS applications with v2 onboarding |
+| [qualification/](qualification/README.md) | Isolated integration fixtures and dated validation evidence |
 | [tests/](tests/README.md) | Python tooling and deployment tests |
 | [scripts/](scripts/README.md) | Development, CI, integration and documentation tooling |
 | [docs/](docs/README.md) | Architecture, specifications, decisions and project guidance |
@@ -39,10 +40,10 @@ It owns CF/SCOPE startup, NOA onboarding and the audit UI walkthrough, and alrea
 uses the Envoy enforcement runtime. No proxy checkout is required for that sample.
 
 Then [continue with proxy configuration and qualification](portal/docs/quickstart/noa.md).
-This repository retains the generic setup CLI, Docker/Kubernetes deployment guides
-and stronger adapter-specific demo tests. Its demo launcher is a separate
-workflow, not the next command to run against CF's sample; follow the
-[developer demo guide](demos/docker-compose/noa/README.md) before switching.
+For an existing fabric, use the [standalone applications](demos/README.md).
+From either application directory run `ioc-proxy-cli up` after configuring the
+application and fabric endpoints. The [qualification harness](qualification/README.md)
+is reserved for isolated integration tests.
 
 ## Setup CLI
 
@@ -84,7 +85,7 @@ adapter prerequisites and lifecycle boundaries. Application deployment and demo 
 remain with their owners. Build the CLI documentation site locally with `make cli-docs`.
 
 The Docker and Minikube demos build each application's shared sources under
-[`demos/applications/`](demos/applications/README.md) and use the installed CLI
+[`demos/`](demos/README.md) and use the installed CLI
 for setup operations and compatibility checks. Their platform prerequisites and
 live qualification remain in the [demo guides](demos/README.md).
 

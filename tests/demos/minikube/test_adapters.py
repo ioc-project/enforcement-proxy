@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 
 ROOT = Path(__file__).resolve().parents[3]
-RUNTIME = ROOT / 'demos/mini-kube/noa/runtime'
+RUNTIME = ROOT / 'qualification/mini-kube/noa/runtime'
 
 
 def driver():

@@ -62,7 +62,7 @@ installation with bundled assets and published images, optional CF/SCOPE provisi
 CE management. It needs no source checkout for image-based setup. Application workloads,
 transport integration and adapter prerequisites remain owner inputs; the CLI ships no demo profiles.
 
-The [NOA demo](../../demos/docker-compose/noa/README.md) has its own
+The [NOA demo](../../qualification/docker-compose/noa/README.md) has its own
 `ADAPTER=envoy|openshell` selector, defaulting to Envoy. Unlike the standalone runtime,
 its launcher replaces the previous NOA workload path on `up`, retaining
 the shared CF/SCOPE infrastructure. CFN owns stored audit history. Envoy uses ordinary HTTP A2A agents and authenticated
@@ -91,13 +91,13 @@ native OpenShell sandboxes with authenticated middleware. Protected
 identity ConfigMaps select exact owners. The controller creates the adapter profiles, credentials
 and bindings; manual approvals and Compose-derived Kubernetes gateways are removed.
 
-The [NOA Docker](../../demos/docker-compose/noa/README.md) and
-[NOA Minikube](../../demos/mini-kube/noa/README.md) demos use this automatic workflow
+The [NOA Docker](../../qualification/docker-compose/noa/README.md) and
+[NOA Minikube](../../qualification/mini-kube/noa/README.md) demos use this automatic workflow
 with independent native topology. Explicit onboarding captures canonical IDs, while
 existing-MAS adoption requires the complete owner artifact. Historical qualification
 retains its original revision and scope, including any retired-adapter results; current Envoy/OpenShell campaigns are recorded in those guides.
-Independent [example-mas Docker](../../demos/docker-compose/example-mas/validation.md) and
-[Minikube](../../demos/mini-kube/example-mas/validation.md) runs add external-onboarding and scoped
+Independent [example-mas Docker](../../qualification/docker-compose/example-mas/validation.md) and
+[Minikube](../../qualification/mini-kube/example-mas/validation.md) runs add external-onboarding and scoped
 lifecycle evidence, including Docker adapter switching. They do not complete the full live
 acceptance matrix or qualify every adapter transition.
 

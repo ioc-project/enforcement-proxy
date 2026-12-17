@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-RUNTIME = ROOT / 'demos/mini-kube/noa/runtime'
+RUNTIME = ROOT / 'qualification/mini-kube/noa/runtime'
 sys.path.insert(0, str(RUNTIME))
 import chart_values
 import identity

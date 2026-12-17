@@ -45,16 +45,16 @@ See the [CLI development guide](../cli/README.md).
 
 The CLI suite includes compatibility checks against rendered Compose and
 Kubernetes inputs, secret-free diagnostics and pre-enrollment blockers. Shared
-application tests now live under `demos/applications/<demo>/tests`, separately
+application tests now live under `demos/<demo>/tests`, separately
 from this repository's launcher tests. With their declared dependencies installed:
 
 ```sh
-PYTHONPATH=demos/applications/example-mas python3 -m pytest demos/applications/example-mas/tests
-PYTHONPATH=demos/applications/noa python3 -m unittest discover -s demos/applications/noa/tests
-python3 scripts/demos/sync_application_assets.py --check
+PYTHONPATH=demos/example-mas python3 -m pytest demos/example-mas/tests
+PYTHONPATH=demos/noa python3 -m unittest discover -s demos/noa/tests
+python3 scripts/qualification/sync_application_assets.py --check
 ```
 
-See [application sources and dependencies](../demos/applications/README.md).
+See [application sources and dependencies](../demos/README.md).
 
 Keep `__init__.py` in each test directory so recursive discovery includes it.
 Use module invocations rather than executing test files directly. Put shared

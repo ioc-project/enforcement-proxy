@@ -26,7 +26,7 @@ CE_ENDPOINT_CASES = (
 
 class ScopeDeploymentTest(unittest.TestCase):
     def test_all_platform_charts_disable_scope_and_legacy_reload(self):
-        for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
+        for chart in ('qualification/mini-kube/noa/helm', 'qualification/mini-kube/example-mas/helm',
                       'cli/src/ioc_proxy_cli/assets/platform/helm'):
             with self.subTest(chart=chart):
                 result = subprocess.run(
@@ -45,7 +45,7 @@ class ScopeDeploymentTest(unittest.TestCase):
 
     def test_demo_charts_forward_one_scope_endpoint_to_both_ce_versions(self):
         for demo, modules in (('noa', 'runtime'), ('example-mas', 'scripts')):
-            root = ROOT / 'demos/mini-kube' / demo
+            root = ROOT / 'qualification/mini-kube' / demo
             for overrides, expected in (({}, 'http://ioc-scope-api:8000'), *CE_ENDPOINT_CASES):
                 with self.subTest(demo=demo, overrides=overrides):
                     values = subprocess.check_output([
@@ -62,7 +62,7 @@ class ScopeDeploymentTest(unittest.TestCase):
                     self.assertEqual(env['OXP_API_URL'], expected)
 
     def test_example_mas_compose_disables_scope_and_legacy_reload(self):
-        root = ROOT / 'demos/docker-compose/example-mas'
+        root = ROOT / 'qualification/docker-compose/example-mas'
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / 'compose.yaml'
             base.write_text(yaml.safe_dump({'services': {
@@ -92,7 +92,7 @@ class ScopeDeploymentTest(unittest.TestCase):
 
 class ScopeCF139ContractTest(unittest.TestCase):
     def test_retired_cache_settings_cannot_reenable_redis(self):
-        for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
+        for chart in ('qualification/mini-kube/noa/helm', 'qualification/mini-kube/example-mas/helm',
                       'cli/src/ioc_proxy_cli/assets/platform/helm'):
             with self.subTest(chart=chart):
                 rendered = subprocess.check_output([
@@ -113,7 +113,7 @@ class ScopeCF139ContractTest(unittest.TestCase):
     def test_demo_launcher_scope_db_override_is_scoped_to_analytics(self):
         for demo, modules in (('noa', 'runtime'), ('example-mas', 'scripts')):
             with self.subTest(demo=demo):
-                root = ROOT / 'demos/mini-kube' / demo
+                root = ROOT / 'qualification/mini-kube' / demo
                 # Each launcher has its own modules named settings and chart_values.
                 values = subprocess.check_output([
                     sys.executable, '-c',
@@ -134,7 +134,7 @@ class ScopeCF139ContractTest(unittest.TestCase):
                                              'ioc-analytics-api': 'custom_store'})
 
     def test_platform_charts_run_only_norm_and_export_events(self):
-        for chart in ('demos/mini-kube/noa/helm', 'demos/mini-kube/example-mas/helm',
+        for chart in ('qualification/mini-kube/noa/helm', 'qualification/mini-kube/example-mas/helm',
                       'cli/src/ioc_proxy_cli/assets/platform/helm'):
             with self.subTest(chart=chart):
                 result = subprocess.run(['helm', 'template', 'scope-test', str(ROOT / chart)],
@@ -177,7 +177,7 @@ class ScopeCF139ContractTest(unittest.TestCase):
 
     def test_example_overlay_matches_real_cf139_compose(self):
         fixture = ROOT / 'tests/deployments/fixtures/cf139'
-        demo = ROOT / 'demos/docker-compose/example-mas'
+        demo = ROOT / 'qualification/docker-compose/example-mas'
         with tempfile.TemporaryDirectory() as directory:
             checkout = Path(directory)
             (checkout / 'deploy').mkdir()

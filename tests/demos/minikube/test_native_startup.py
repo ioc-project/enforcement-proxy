@@ -11,11 +11,11 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 ROOT=Path(__file__).resolve().parents[3]
-sys.path.insert(0,str(ROOT/'demos/mini-kube/noa/runtime'))
+sys.path.insert(0,str(ROOT/'qualification/mini-kube/noa/runtime'))
 
 
 def driver():
-    spec=importlib.util.spec_from_file_location('native_startup_driver',ROOT/'demos/mini-kube/noa/runtime/run.py')
+    spec=importlib.util.spec_from_file_location('native_startup_driver',ROOT/'qualification/mini-kube/noa/runtime/run.py')
     result=importlib.util.module_from_spec(spec);spec.loader.exec_module(result)
     return result
 

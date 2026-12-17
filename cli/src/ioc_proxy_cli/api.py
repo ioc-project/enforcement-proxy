@@ -65,8 +65,9 @@ class Setup:
                     if config.inline_environment is None:
                         paths.append(proxy['env_file'])
                 else:
-                    paths = ([proxy['values_file']] if config.inline_members is None
-                             else proxy.get('application_files', []))
+                    paths = list(proxy.get('application_files', []))
+                    if config.inline_members is None or data['adapter'] != 'openshell':
+                        paths.append(proxy['values_file'])
                 for path in paths:
                     if not config.resolve(path).is_file():
                         raise SetupError('required proxy input file is missing')
@@ -103,7 +104,13 @@ class Setup:
         self._validate_inputs(action)
         config, data = self.config, self.config.data
         steps = []
+        ingress = config.inline_members is not None and data['proxy'].get('ingress')
+        if ingress and action in ('up', 'proxy-up'):
+            steps.append({'component': 'application', 'operation': 'check-ingress'})
         if action == 'up':
+            if (config.inline_members is not None and data['infra'] == 'docker-compose'
+                    and data['proxy'].get('build')):
+                steps.append({'component': 'application', 'argv': native.compose(config, 'proxy') + ['build']})
             if data['infra'] == 'kubernetes' and data['kubernetes'].get('provider') == 'minikube':
                 kube = data['kubernetes']
                 openshell = data['adapter'] == 'openshell'
@@ -146,6 +153,9 @@ class Setup:
             steps.append({'operation': action, 'component': 'mas'})
         else:
             raise SetupError('unsupported plan action', 'arguments')
+        if ingress and action in ('up', 'proxy-up', 'down', 'proxy-down'):
+            operation = 'record-ingress' if action in ('up', 'proxy-up') else 'stop-ingress'
+            steps.append({'component': 'application', 'operation': operation})
         result = {'action': action, 'name': data['name'], 'adapter': data['adapter'], 'infra': data['infra'], 'steps': steps}
         if config.shared_agents and action in ('up', 'proxy-up', 'register'):
             result['shared_agents'] = config.shared_agents
@@ -275,6 +285,9 @@ class Setup:
                 raise
             return {'component': step['component'], 'completed': True}
         operation = step['operation']
+        if operation in ('check-ingress', 'record-ingress', 'stop-ingress'):
+            native.compose_ingress(config, operation)
+            return {'operation': operation, 'completed': True}
         if operation == 'patch-ce-inputs':
             from .ce_patches import apply
             return apply(config)
@@ -506,6 +519,8 @@ class Setup:
         if config.inline_members is not None:
             expected['onboarding'] = {'mode': data['mas']['mode'],
                                       'files': [str(config.resolve(p)) for p in data['proxy'].get('compose_files', [])]}
+            if data['proxy'].get('ingress'):
+                expected['onboarding']['ingress'] = data['proxy']['ingress']
         if data['infra'] == 'python' and 'target' in data['proxy']:
             expected['target'] = data['proxy']['target']
         if config.inline_members is not None and data['adapter'] == 'openshell':
@@ -615,7 +630,7 @@ class Setup:
             return self.run('images')
         config = self.config
         if config.data['infra'] == 'kubernetes':
-            if config.inline_members is not None:
+            if config.inline_members is not None and config.data['adapter'] == 'openshell':
                 return {'adapter': config.data['adapter'], 'images': {
                     k: v for k, v in config.inline_environment.items() if k.endswith('_IMAGE')}}
             values = document(config.resolve(config.data['proxy']['values_file']))

@@ -21,7 +21,7 @@ from tests.demos import test_compose
 
 class DemoCompatibilityTest(unittest.TestCase):
     def test_example_mas_generic_profile_to_read_only_checks(self):
-        demo = test_compose.ROOT / 'demos/docker-compose/example-mas'
+        demo = test_compose.ROOT / 'qualification/docker-compose/example-mas'
         for adapter in ('envoy', 'openshell'):
             with self.subTest(adapter=adapter), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

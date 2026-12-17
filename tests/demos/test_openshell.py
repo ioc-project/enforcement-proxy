@@ -24,7 +24,7 @@ from tests.demos.test_deployment_identity_provision import ManagementFixture, pr
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-DEMO = ROOT / 'demos/docker-compose/noa'
+DEMO = ROOT / 'qualification/docker-compose/noa'
 sys.path.insert(0, str(DEMO / 'verification'))
 from openshell_identity import OpenShellIdentity, SERVICES
 
@@ -38,8 +38,8 @@ def load(name, path):
     return module
 
 
-launcher = load('noa_openshell_launcher', ROOT / 'scripts/demos/noa_openshell.py')
-configuration = load('noa_openshell_configuration', ROOT / 'scripts/demos/configure_noa.py')
+launcher = load('noa_openshell_launcher', ROOT / 'scripts/qualification/noa_openshell.py')
+configuration = load('noa_openshell_configuration', ROOT / 'scripts/qualification/configure_noa.py')
 fixture = load('noa_openshell_fixture', DEMO / 'openshell/setup.py')
 evidence = load('noa_openshell_evidence', DEMO / 'verification/openshell_evidence.py')
 verification = load('noa_openshell_verification', DEMO / 'verification/verify_openshell.py')
@@ -327,7 +327,7 @@ class OpenShellConfigurationTest(unittest.TestCase):
             self.assertNotIn('SHADI', json.dumps(env))
             if name != 'noa':
                 self.assertEqual(env['MCP_SERVER_URL'], env['MCP_CONTROL_URL'])
-        runtime = (ROOT / 'demos/applications/noa/Dockerfile').read_text()
+        runtime = (ROOT / 'demos/noa/Dockerfile').read_text()
         self.assertNotIn('shadi.py', runtime)
         self.assertIn('AS openshell', runtime)
 
@@ -522,7 +522,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
         self.repo = self.root / 'repo'
-        self.demo = self.repo / 'demos/docker-compose/noa'
+        self.demo = self.repo / 'qualification/docker-compose/noa'
         self.demo.mkdir(parents=True)
         shutil.copy(DEMO / 'cf-contract.json', self.demo / 'cf-contract.json')
         self.cf = self.root / 'cf'
@@ -727,7 +727,7 @@ class OpenShellSharedSetupTest(unittest.TestCase):
 
 class IndependentToolReceiptTest(unittest.TestCase):
     def test_native_entrypoint_observes_the_actual_upstream_mcp_server(self):
-        runtime = load('noa_openshell_runtime_entrypoint', ROOT / 'demos/applications/noa/noa_demo/openshell.py')
+        runtime = load('noa_openshell_runtime_entrypoint', ROOT / 'demos/noa/noa_demo/openshell.py')
         server = ModuleType('noa_trip_planner.tooling.mcp_server')
         server.mcp = SimpleNamespace(middleware=[])
         started = []
@@ -741,7 +741,7 @@ class IndependentToolReceiptTest(unittest.TestCase):
         self.assertEqual(started, [True])
 
     def test_receipt_counts_real_native_tool_entry_and_failure(self):
-        runtime = load('noa_openshell_runtime', ROOT / 'demos/applications/noa/noa_demo/openshell.py')
+        runtime = load('noa_openshell_runtime', ROOT / 'demos/noa/noa_demo/openshell.py')
         server = SimpleNamespace(middleware=[])
         async def call_next(context):
             if context.method == 'tools/call' and context.fail:

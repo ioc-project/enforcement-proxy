@@ -17,7 +17,7 @@ import hashlib
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VERIFICATION = ROOT / "demos/docker-compose/noa/verification"
+VERIFICATION = ROOT / "qualification/docker-compose/noa/verification"
 sys.path.insert(0, str(VERIFICATION))
 
 
@@ -60,7 +60,7 @@ class DemoEvidenceTest(unittest.TestCase):
         self.identities = test_identity()
 
     def test_cfn_readback_requires_each_exact_record_and_follows_actual_row_pagination(self):
-        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/qualification/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(contract)
         records = [{'auditRecordId': 'a', 'masId': 'mas', 'traceId': 'trace',
@@ -106,7 +106,7 @@ class DemoEvidenceTest(unittest.TestCase):
             contract.verify_proxy_audits(lambda url: (503, {}), 'http://cfn', records, timeout=0)
 
     def test_cfn_demo_verification_uses_only_independent_readback(self):
-        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/qualification/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(contract)
         record = {'auditRecordId': 'current-run', 'authorization': {}}
@@ -118,7 +118,7 @@ class DemoEvidenceTest(unittest.TestCase):
         self.assertTrue(contract.verify_demo_audits(request, 'http://cfn', [record], timeout=0)['passed'])
 
     def test_cfn_run_selection_uses_start_time_and_all_cfn_pages(self):
-        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/qualification/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(contract)
         from unittest.mock import Mock
@@ -136,7 +136,7 @@ class DemoEvidenceTest(unittest.TestCase):
                 'http://cfn', '2026-11-05T12:00:00Z')
 
     def test_cfn_audit_scan_restarts_when_appends_move_offset_pages(self):
-        from scripts.demos import check_cf_contract as contract
+        from scripts.qualification import check_cf_contract as contract
         from urllib.parse import parse_qs, urlsplit
         pages = iter([
             (0, 3, ['a', 'b']), (1, 4, ['b', 'c']),
@@ -152,7 +152,7 @@ class DemoEvidenceTest(unittest.TestCase):
                          ['new', 'a', 'b', 'c'])
 
     def test_cfn_audit_scan_still_rejects_duplicates_in_an_unchanged_listing(self):
-        from scripts.demos import check_cf_contract as contract
+        from scripts.qualification import check_cf_contract as contract
         from urllib.parse import parse_qs, urlsplit
         def request(url):
             page = int(parse_qs(urlsplit(url).query)['page'][0])
@@ -164,7 +164,7 @@ class DemoEvidenceTest(unittest.TestCase):
             contract.audit_records(request, 'http://cfn')
 
     def test_cfn_audit_scan_restarts_when_count_precedes_a_page_shifting_insert(self):
-        from scripts.demos import check_cf_contract as contract
+        from scripts.qualification import check_cf_contract as contract
         from urllib.parse import parse_qs, urlsplit
         pages = iter([
             (0, 3, ['a', 'b']), (1, 3, ['b', 'c']),
@@ -180,7 +180,7 @@ class DemoEvidenceTest(unittest.TestCase):
                          ['new', 'a', 'b', 'c'])
 
     def test_cfn_audit_scan_bounds_restarts_under_continuous_appends(self):
-        from scripts.demos import check_cf_contract as contract
+        from scripts.qualification import check_cf_contract as contract
         from urllib.parse import parse_qs, urlsplit
         clock = [0.0]
         def request(url):
@@ -194,7 +194,7 @@ class DemoEvidenceTest(unittest.TestCase):
                 contract.audit_records(request, 'http://cfn', timeout=1)
 
     def test_readback_metadata_maps_are_exact_and_keep_literal_keys(self):
-        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/qualification/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(contract)
         for field, wire in [('extra', 'extra'), ('boundaryEvidence', 'boundary_evidence')]:
@@ -207,7 +207,7 @@ class DemoEvidenceTest(unittest.TestCase):
                 contract._same_record({field: {}}, {wire: {'unexpected': 'value'}})
 
     def test_readback_stops_after_selected_records_and_honors_pagination_deadline(self):
-        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/demos/check_cf_contract.py')
+        spec = importlib.util.spec_from_file_location('demo_cf_contract', ROOT / 'scripts/qualification/check_cf_contract.py')
         contract = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(contract)
         from unittest.mock import Mock
@@ -365,7 +365,7 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
                 if row.get('unhealthy') or row.get('ambiguous') or row.get('stale_inspect'):
                     row['consumed'] = True
             else:
-                self.assertEqual(argv, [sys.executable, str(ROOT / 'scripts/demos/docker_cli.py'), 'status', '--owner', '/owner.env'])
+                self.assertEqual(argv, [sys.executable, str(ROOT / 'scripts/qualification/docker_cli.py'), 'status', '--owner', '/owner.env'])
                 self.assertEqual(options['env']['RUNTIME_ENV'], '/owner.env')
                 self.assertNotIn('RUNTIME_STATE_DIRECTORY', options['env'])
                 row = current[0]
@@ -444,7 +444,7 @@ class DeploymentRecoveryReadinessTest(unittest.TestCase):
 
 class IndependentApplicationExecutionTest(unittest.TestCase):
     def test_wrapper_counts_actual_execution_entry_including_failed_attempts(self):
-        source = ROOT / "demos/applications/noa/noa_demo/execution.py"
+        source = ROOT / "demos/noa/noa_demo/execution.py"
         spec = importlib.util.spec_from_file_location("noa_execution_wrapper", source)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

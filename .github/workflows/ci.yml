@@ -268,7 +268,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install demo UI dependencies
-        run: cd demos/docker-compose/noa/ui && npm ci
+        run: cd qualification/docker-compose/noa/ui && npm ci
       - name: Test demo applications
         run: make demo-test
 

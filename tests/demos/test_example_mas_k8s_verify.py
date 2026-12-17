@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
-    'example_mas_k8s_verify_under_test', ROOT / 'demos/mini-kube/example-mas/scripts/verify.py')
+    'example_mas_k8s_verify_under_test', ROOT / 'qualification/mini-kube/example-mas/scripts/verify.py')
 verify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verify)
 

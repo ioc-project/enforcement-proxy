@@ -1,119 +1,152 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-import importlib.util
+"""Public examples must work when copied out of the checkout."""
+from contextlib import redirect_stdout
+import io
 import json
+import os
 from pathlib import Path
 import shutil
-import subprocess
-import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import yaml
-from ioc_proxy_cli import Setup
+
+from ioc_proxy_cli.api import Setup
+from ioc_proxy_cli.cli import main
 from ioc_proxy_cli.errors import SetupError
-
-from tests.demos import test_demo_launcher
-
+from ioc_proxy_cli import operations
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('ioc_demo_launcher', ROOT / 'demos/ioc_demo_launcher.py')
-ioc_demo_launcher = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ioc_demo_launcher)
 
 
-class ApplicationEntryTest(unittest.TestCase):
+class StandaloneExamples(unittest.TestCase):
     def setUp(self):
-        lookup = patch('ioc_proxy_cli.application.metadata.entry_points')
-        self.addCleanup(lookup.stop)
-        entries = lookup.start()
-        entry = Mock()
-        entry.load.return_value = ioc_demo_launcher.launch
-        entries.return_value = [entry]
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        image = 'example.org/client@sha256:' + 'a' * 64
+        env = patch.dict(os.environ, IOC_CF_ENFORCEMENT_ADDRESS='cf:9003',
+                         IOC_CF_MANAGEMENT_URL='http://management:9000',
+                         OPENSHELL_GATEWAY='gateway', OPENSHELL_GATEWAY_ID='physical-owner',
+                         OPENSHELL_GATEWAY_ENDPOINT='https://gateway:18820',
+                         OPENSHELL_CLI_CONFIG_DIRECTORY='/trust/cli',
+                         OPENSHELL_GATEWAY_PUBLIC_KEY_FILE='/trust/key.pem',
+                         OPENSHELL_MIDDLEWARE_TLS_DIRECTORY='/trust/tls',
+                         OPENSHELL_CLIENT_IMAGE=image, OPENSHELL_MIDDLEWARE_IMAGE=image,
+                         IOC_KUBE_CONTEXT='test-context', IOC_PROXY_VALUES_FILE='values.yaml')
+        env.start()
+        self.addCleanup(env.stop)
+        Path('values.yaml').write_text('operator: {runtime: {LOG_LEVEL: warn}}')
+        self.path = self.root / 'ioc.yaml'
 
-    def test_public_configs_route_both_adapters_without_mutating_on_preview(self):
-        for directory, target in [('docker-compose', 'docker'), ('mini-kube', 'mini-kube')]:
-            for name in ('noa', 'example-mas'):
-                path = ROOT / 'demos' / directory / name / 'ioc.yaml'
-                source = yaml.safe_load(path.read_text())
-                self.assertEqual(source['runtime']['launcher'], 'ioc-demos')
-                for adapter in ('envoy', 'openshell'):
-                    with self.subTest(name=name, target=target, adapter=adapter), \
-                            patch.object(ioc_demo_launcher.subprocess, 'run') as run:
-                        run.return_value.returncode = 0
-                        setup = Setup(path)
-                        setup.config.data['adapter'] = adapter
-                        self.assertEqual(setup.plan(), setup.up(dry_run=True))
-                        self.assertTrue(setup.down(dry_run=True)['dry_run'])
-                        run.assert_not_called()
-                        for action in ('doctor', 'up', 'status', 'down'):
-                            self.assertTrue(getattr(setup, action)()['completed'])
-                            if name == 'example-mas':
-                                expected = [sys.executable, str(path.parent / 'scripts/run.py'), action,
-                                            '--adapter', adapter]
-                            elif target == 'mini-kube':
-                                expected = [sys.executable, str(path.parent / 'runtime/run.py'), action]
-                            else:
-                                expected = ['bash', str(ROOT / 'scripts/demos/run-noa-docker.sh'), action, adapter]
-                            self.assertEqual(run.call_args.args[0], expected)
-                            self.assertEqual(run.call_args.kwargs['env']['DEMO_ADAPTER'], adapter)
-                            self.assertEqual(run.call_args.kwargs['env']['DEMO_BOOTSTRAP'], 'yes')
-                            self.assertEqual(run.call_args.kwargs['env']['PYTHON'], sys.executable)
-                            self.assertEqual(run.call_args.kwargs['cwd'], ROOT)
+    def copy(self, name, filename='ioc.yaml'):
+        app = ROOT / 'demos' / name
+        for path in app.glob('compose*.yaml'):
+            shutil.copy(path, self.root)
+        shutil.copy(app / filename, self.path)
+        return yaml.safe_load(self.path.read_text())
 
-    def test_advanced_actions_are_scoped_and_preserve_explicit_owner_inputs(self):
-        setup = Setup(ROOT / 'demos/mini-kube/noa/ioc.yaml')
-        setup.config.data['mas']['mode'] = 'existing'
-        with patch.dict('os.environ', DEMO_IDENTITY_FILE='/owner/existing.json', DEMO_BUILD='false'), \
-                patch.object(ioc_demo_launcher.subprocess, 'run') as run:
-            run.return_value.returncode = 0
-            for invalid in ('--help', '../script', 'up', 'reset', 'verify; echo bad'):
+    def test_portable_plans_use_native_runtime_without_plugins(self):
+        for name in ('example-mas', 'noa'):
+            for filename in ('ioc.yaml', 'ioc.openshell.yaml', 'ioc.kubernetes.yaml', 'ioc.kubernetes.openshell.yaml'):
+                with self.subTest(name=name, filename=filename):
+                    source = self.copy(name, filename)
+                    kube = 'kubernetes' in filename
+                    if kube and 'openshell' in filename:
+                        with self.assertRaisesRegex(SetupError, 'qualification'):
+                            Setup(self.path)
+                        source['proxy']['openshell'].update(cni_qualified=True, agent_sandbox_installed=True)
+                        self.path.write_text(yaml.safe_dump(source))
+                    setup = Setup(self.path)
+                    self.assertIsNone(setup.config.launcher)
+                    with patch('subprocess.run', side_effect=AssertionError('offline preview')):
+                        steps = setup.plan()['steps']
+                    self.assertFalse(setup.config.state.exists())
+                    operations_in_order = [s['operation'] for s in steps if 'operation' in s]
+                    self.assertEqual([op for op in operations_in_order if 'ingress' not in op][:2], ['register', 'associate-ce'])
+                    if kube:
+                        self.assertIn('wait-active', operations_in_order)
+                        self.assertEqual(setup.config.data['infra'], 'kubernetes')
+                        self.assertEqual(setup.config.data['kubernetes']['context'], 'test-context')
+                        self.assertNotIn('apply', [v for step in steps for v in step.get('argv', [])])
+                    else:
+                        self.assertEqual([s['argv'][-1] for s in steps if 'argv' in s], ['build', 'up'])
+                        build = next(step['argv'] for step in steps if step.get('component') == 'application' and 'argv' in step)
+                        project = build[build.index('--project-name') + 1]
+                        self.assertEqual(project, name + ('-build' if 'openshell' in filename else ''))
+                        self.assertEqual(setup.config.data['proxy']['project'], name)
+                        services = yaml.safe_load(Path(source['runtime']['file']).read_text())['services']
+                        for member in source['agents'] + source['mcp_servers']:
+                            self.assertIn(member['service'], services)
+                        self.assertTrue(any('build' in spec for spec in services.values()))
+                        self.assertTrue(setup.config.inline_environment['AUDIT_REDACT_PATTERNS'])
+                        self.assertEqual(setup.config.inline_environment['ENFORCEMENT_FAILURE_POSTURE'], 'fail_closed')
+
+    def test_example_mcp_endpoint_matches_each_runtime(self):
+        # The protected Kubernetes Service forwards 8001 to the guard on 8002.
+        for filename in ('ioc.yaml', 'ioc.openshell.yaml', 'ioc.kubernetes.yaml', 'ioc.kubernetes.openshell.yaml'):
+            with self.subTest(filename=filename):
+                profile = self.copy('example-mas', filename)
+                port = 8001 if filename == 'ioc.kubernetes.yaml' else 8000
+                self.assertEqual(profile['mcp_servers'][0]['config']['url'], f'http://mcp:{port}/mcp')
+
+    def test_config_precedence(self):
+        self.copy('example-mas')
+        def plan(*args):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                main(['--json', 'plan', *args])
+            return json.loads(out.getvalue())['data']['name']
+        self.assertEqual(plan(), 'example-mas')
+        shutil.copy(ROOT / 'demos/noa/ioc.yaml', 'setup.yaml')
+        self.assertEqual(plan(), 'noa')
+        self.assertEqual(plan('-f', 'ioc.yaml'), 'example-mas')
+
+    def test_native_envoy_preserves_admin_values(self):
+        self.copy('example-mas', 'ioc.kubernetes.yaml')
+        setup = Setup(self.path)
+        with patch.object(operations, 'write_private'):
+            values = operations.proxy_values(setup.config, {'workloads': []})
+        self.assertEqual(values['operator']['runtime']['LOG_LEVEL'], 'warn')
+        self.assertEqual(values['operator']['runtime']['CF_ENFORCEMENT_ADDRESS'], 'cf:9003')
+        self.assertNotIn('openshell', values)
+        Path('values.yaml').unlink()
+        with self.assertRaisesRegex(SetupError, 'missing'):
+            setup.plan()
+
+    def test_reject_invalid_inputs_before_management(self):
+        for key, value in [('runtime', {'build': 'true'}), ('ce', {'readiness_url': 'http://secret@ce'}),
+                           ('ce', {'mode': 'managed'}), ('proxy', {'values_file': 'values.yaml'})]:
+            with self.subTest(key=key, value=value):
+                source = self.copy('example-mas')
+                source[key].update(value)
+                self.path.write_text(yaml.safe_dump(source))
                 with self.assertRaises(SetupError):
-                    setup.run('app', operation=invalid)
-            run.assert_not_called()
-            for action in ('attach', 'verify', 'mcp-verify', 'template', 'build'):
-                self.assertTrue(setup.run('app', operation=action)['completed'])
-                self.assertEqual(run.call_args.args[0][-1], action)
-                env = run.call_args.kwargs['env']
-                self.assertEqual(env['DEMO_BOOTSTRAP'], 'no')
-                self.assertEqual(env['DEMO_BUILD'], 'false')
-                self.assertEqual(env['DEMO_IDENTITY_FILE'], '/owner/existing.json')
+                    Setup(self.path)
 
-    def test_foreign_checkout_and_failed_activation(self):
-        path = ROOT / 'demos/docker-compose/noa/ioc.yaml'
-        with tempfile.TemporaryDirectory() as directory, patch.object(ioc_demo_launcher.subprocess, 'run') as run:
-            with self.assertRaisesRegex(SetupError, 'matching demo directory'):
-                Setup(shutil.copy(path, directory)).up()
-            run.assert_not_called()
-            run.return_value.returncode = 7
-            with self.assertRaisesRegex(SetupError, 'exit 7'):
-                Setup(path).up()
+    def test_ingress_rejects_foreign_and_replaced_containers(self):
+        self.copy('example-mas')
+        config = Setup(self.path).config
+        owned, other = 'a' * 64, 'b' * 64
+        def run(operation, results):
+            with patch.object(operations, 'execute', side_effect=results) as execute:
+                operations.compose_ingress(config, operation)
+            return [call.args[0] for call in execute.call_args_list]
 
-    def test_noa_from_fresh_checkout_to_native_runtime_and_back(self):
-        demo = test_demo_launcher.DemoLauncherTest()
-        self.addCleanup(demo.doCleanups)
-        demo.setUp()
-        _, url = demo.management()
-        config = demo.demo / 'ioc.yaml'
-        shutil.copy(ROOT / 'demos/docker-compose/noa/ioc.yaml', config)
-        original = config.read_bytes()
-        shutil.copy(ROOT / 'demos/ioc_demo_launcher.py', demo.repo / 'demos')
-        # Supply editable package metadata for this temporary checkout only.
-        dist = demo.repo / 'demos/ioc_enforcement_proxy_demos-0.1.0.dist-info'
-        dist.mkdir()
-        (dist / 'METADATA').write_text('Name: ioc-enforcement-proxy-demos\nVersion: 0.1.0\n')
-        (dist / 'entry_points.txt').write_text('[ioc_proxy_cli.launchers]\nioc-demos = ioc_demo_launcher:launch\n')
-        env = dict(demo.env, PYTHONPATH=str(demo.repo / 'demos'), DEMO_MGMT_URL=url)
-        for action in ('plan', 'doctor', 'app config', 'up', 'status', 'down'):
-            result = subprocess.run([sys.executable, '-m', 'ioc_proxy_cli', *action.split(), '-f', str(config), '--json'],
-                                    env=env, cwd=demo.fixture, capture_output=True, text=True, timeout=45)
-            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            self.assertTrue(json.loads(result.stdout)['ok'])
-            self.assertNotIn('secret-fixture', result.stdout + result.stderr)
-            self.assertEqual(config.read_bytes(), original)
-            if action == 'plan':
-                self.assertFalse(demo.calls())
-                self.assertFalse((demo.demo / '.local').exists())
-        self.assertEqual([r['action'] for r in demo.runtime_calls()], ['up', 'status', 'down'])
+        with self.assertRaisesRegex(SetupError, 'another installation'):
+            run('check-ingress', [other, str(self.root)])
+        self.assertEqual(len(run('check-ingress', [''])), 1)
+        run('record-ingress', [owned, str(self.root)])
+        run('check-ingress', [owned, str(self.root)])
+        with self.assertRaisesRegex(SetupError, 'another installation'):
+            run('stop-ingress', [owned, '/other'])
+        with self.assertRaisesRegex(SetupError, 'another installation'):
+            run('stop-ingress', [other, str(self.root)])
+        cmd = run('stop-ingress', [owned, str(self.root), ''])[-1]
+        self.assertEqual(cmd, ['docker', 'container', 'stop', owned])
+        self.assertEqual(len(run('stop-ingress', [''])), 1)

@@ -15,13 +15,13 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa/runtime'))
-spec = importlib.util.spec_from_file_location('noa_helm_ownership', ROOT / 'demos/mini-kube/noa/runtime/helm_deploy.py')
+sys.path.insert(0, str(ROOT / 'qualification/mini-kube/noa/runtime'))
+spec = importlib.util.spec_from_file_location('noa_helm_ownership', ROOT / 'qualification/mini-kube/noa/runtime/helm_deploy.py')
 helm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helm)
 import chart_values
 import onboarding
-SPEC = importlib.util.spec_from_file_location('minikube_image_driver', ROOT / 'demos/mini-kube/noa/runtime/run.py')
+SPEC = importlib.util.spec_from_file_location('minikube_image_driver', ROOT / 'qualification/mini-kube/noa/runtime/run.py')
 driver = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(driver)
 
@@ -424,7 +424,7 @@ class OnboardingTest(unittest.TestCase):
 
     def test_manual_forward_skips_stopped_ui_and_keeps_platform_forward(self):
         from unittest.mock import patch
-        spec = importlib.util.spec_from_file_location('noa_minikube_serve_test', ROOT / 'demos/mini-kube/noa/runtime/run.py')
+        spec = importlib.util.spec_from_file_location('noa_minikube_serve_test', ROOT / 'qualification/mini-kube/noa/runtime/run.py')
         driver = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(driver)
         cluster = Mock(context='ioc-istio-qualification')

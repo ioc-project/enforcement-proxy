@@ -28,7 +28,7 @@ class ResponseLimitsTest(unittest.TestCase):
             for demo in ("noa/runtime", "example-mas/scripts"):
                 with self.subTest(demo=demo):
                     module = importlib.util.spec_from_file_location(
-                        "demo_settings", ROOT / "demos/mini-kube" / demo / "settings.py"
+                        "demo_settings", ROOT / "qualification/mini-kube" / demo / "settings.py"
                     )
                     settings = importlib.util.module_from_spec(module)
                     module.loader.exec_module(settings)

@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-DEMO = ROOT / 'demos/mini-kube/noa'
+DEMO = ROOT / 'qualification/mini-kube/noa'
 sys.path.insert(0, str(DEMO / 'runtime'))
 import chart_values
 import helm_deploy

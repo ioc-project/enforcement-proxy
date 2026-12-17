@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'cli/src'))
 
 def runtime(demo):
     folder = 'runtime' if demo == 'noa' else 'scripts'
-    path = ROOT / 'demos/mini-kube' / demo / folder / 'cli_runtime.py'
+    path = ROOT / 'qualification/mini-kube' / demo / folder / 'cli_runtime.py'
     spec = importlib.util.spec_from_file_location(demo.replace('-', '_') + '_cli', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -34,7 +34,7 @@ def runtime(demo):
 
 @contextmanager
 def onboarding(demo):
-    directory = ROOT / 'demos/mini-kube' / demo / ('runtime' if demo == 'noa' else 'scripts')
+    directory = ROOT / 'qualification/mini-kube' / demo / ('runtime' if demo == 'noa' else 'scripts')
     with patch.dict(sys.modules), patch.object(sys, 'path', [str(directory), *sys.path]):
         for source in directory.glob('*.py'):
             sys.modules.pop(source.stem, None)
@@ -45,7 +45,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
     def test_clickhouse_bridge_targets_a_rendered_amqp_service(self):
         for demo in ('noa', 'example-mas'):
             with self.subTest(demo=demo):
-                chart = ROOT / 'demos/mini-kube' / demo / 'helm'
+                chart = ROOT / 'qualification/mini-kube' / demo / 'helm'
                 rendered = subprocess.check_output(['helm', 'template', 'demo', str(chart)], text=True)
                 objects = [obj for obj in yaml.safe_load_all(rendered) if obj]
                 config = next(obj for obj in objects if obj['kind'] == 'ConfigMap'
@@ -415,7 +415,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as folder, \
                     patch.object(driver, 'DEMO', Path(folder)), \
                     patch.object(driver.demo_cli, 'invoke', return_value={'phase': 'Applied'}) as invoke:
-                chart = ROOT / 'demos/mini-kube' / demo / 'helm'
+                chart = ROOT / 'qualification/mini-kube' / demo / 'helm'
                 driver.apply_platform(Mock(context='ioc-test'), {'stack': {'enabled': False}},
                                       chart, demo + '-demo', server_side=False)
                 config, action = invoke.call_args.args

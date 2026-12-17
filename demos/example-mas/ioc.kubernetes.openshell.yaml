@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
+# SPDX-License-Identifier: Apache-2.0
+
+version: 2
+name: example-mas
+runtime: {type: kubernetes, context: "${IOC_KUBE_CONTEXT}", namespace: example-mas}
+fabric: {cfn_name: demo-cfn}
+ce:
+  address: ioc-scale-cf-deploy-template-ce:50051
+  readiness_url: http://127.0.0.1:8082/healthz
+mas: {mode: register}
+agents:
+  - {name: coordinator, deployment: coordinator}
+  - {name: worker, deployment: worker}
+mcp_servers:
+  - name: tools
+    deployment: mcp
+    transport: streamable-http
+    config: {url: "http://mcp:8000/mcp"}
+proxy:
+  adapter: openshell
+  openshell:
+    # Confirm both prerequisites on this cluster before changing these to true.
+    cni_qualified: false
+    agent_sandbox_installed: false
+  environment:
+    OPENSHELL_CLIENT_IMAGE: ${OPENSHELL_CLIENT_IMAGE}
+    OPENSHELL_MIDDLEWARE_IMAGE: ${OPENSHELL_MIDDLEWARE_IMAGE}

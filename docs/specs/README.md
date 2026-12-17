@@ -30,10 +30,10 @@ The [Docker deployment launcher](../../deployments/compose/enforcement-proxy-run
 captures the native Compose context and starts the shared controller. It consumes supplied
 canonical IDs and connection settings, generates adapter/workload configuration and checks a
 bounded activation lease. Kubernetes uses the same canonical identity model through protected
-ConfigMaps. The [NOA demos](../../demos/docker-compose/noa/README.md) now use this setup workflow,
+ConfigMaps. The [NOA demos](../../qualification/docker-compose/noa/README.md) now use this setup workflow,
 with independent native Docker and Kubernetes inputs. Named
-[Docker](../../demos/docker-compose/noa/README.md) and
-[Minikube](../../demos/mini-kube/noa/docs/validation.md) campaigns retain their dates and scope.
+[Docker](../../qualification/docker-compose/noa/README.md) and
+[Minikube](../../qualification/mini-kube/noa/docs/validation.md) campaigns retain their dates and scope.
 Only the transitions and onboarding cases explicitly recorded in those campaigns are qualified;
 arbitrary-MAS compatibility and production release qualification remain separate.
 [Documentation ownership](../README.md) separates implementation and named runtime evidence

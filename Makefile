@@ -29,7 +29,7 @@ dev:
 dev-help:
 	bash scripts/runtime/run-enforcement-proxy-runtime.sh --help
 help:
-	@echo "Demos: ioc-proxy-cli up -f demos/docker-compose/noa/ioc.yaml (see demos/README.md)"
+	@echo "Demos: ioc-proxy-cli up -f demos/noa/ioc.yaml (see demos/README.md)"
 	@echo "Runtime: make dev action=up|doctor|config|build|status|logs|down build=true|false"
 	@echo "Minikube: make minikube-run images=local|pull build=true|false | make minikube-image-refs"
 	@echo "Development: make check | make build | make test | make docs-beads-check"
@@ -53,7 +53,7 @@ license-headers:
 	pre-commit run addlicense --all-files --show-diff-on-failure
 	pre-commit run addlicense-extra --all-files --show-diff-on-failure
 lint:
-	@test -z "$$(find backend demos -name '*.go' -not -path '*/node_modules/*' -print0 | xargs -0 gofmt -l)" || { echo "Go files need gofmt"; exit 1; }
+	@test -z "$$(find backend demos qualification -name '*.go' -not -path '*/node_modules/*' -print0 | xargs -0 gofmt -l)" || { echo "Go files need gofmt"; exit 1; }
 	cd $(BACKEND) && go vet ./...
 	@find scripts -name '*.sh' -exec bash -n {} \;
 check: lint build test docs-beads-check
@@ -172,11 +172,11 @@ integration-cf:
 # Fixture gates; neither target qualifies a semantic CE or network MLS.
 .PHONY: demo-test
 demo-unit-test:
-	python3 scripts/demos/sync_application_assets.py --check
+	python3 scripts/qualification/sync_application_assets.py --check
 	python3 -m unittest tests.demos.test_integration
 	python3 -m unittest tests.demos.test_onboarding
 demo-test: demo-unit-test
-	cd demos/docker-compose/noa/ui && npm test && npm run build && npm run lint
+	cd qualification/docker-compose/noa/ui && npm test && npm run build && npm run lint
 	python3 -m unittest tests.demos.test_compose
 
 # Offline chart checks use test inputs; deployments always require owner inputs.

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'scripts/demos'))
+sys.path.insert(0, str(ROOT / 'scripts/qualification'))
 import noa_response_gates as gates
 
 
@@ -140,7 +140,7 @@ class NativeEvidenceTest(unittest.TestCase):
     def test_both_helm_policies_evaluate_output_on_the_original_delegation(self):
         for filename in ('config.json', 'provision-policy.json'):
             with self.subTest(filename=filename):
-                policy = json.loads((ROOT / 'demos/mini-kube/noa/helm/files' / filename).read_text())
+                policy = json.loads((ROOT / 'qualification/mini-kube/noa/helm/files' / filename).read_text())
                 delegation = next(r for r in policy['rules'] if r['id'] == 'NOA_APPROVED_DELEGATION')
                 output = next(r for r in policy['content_rules'] if r['id'] == 'NOA_RESPONSE_SENSITIVE_DATA_EXPOSURE')
                 self.assertEqual(output['evidence'], 'a2a_response_output')
@@ -152,7 +152,7 @@ class NativeEvidenceTest(unittest.TestCase):
         import importlib
         import tempfile
         from unittest.mock import Mock
-        sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa'))
+        sys.path.insert(0, str(ROOT / 'qualification/mini-kube/noa'))
         native = importlib.import_module('verification.responses')
         reads = 0
         def kubectl(*args, **kwargs):

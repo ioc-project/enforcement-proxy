@@ -15,10 +15,10 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class NamesTest(unittest.TestCase):
     def test_compose_names_and_explicit_installation_prefix(self):
-        spec = importlib.util.spec_from_file_location('native_names', ROOT/'demos/mini-kube/noa/runtime/names.py')
+        spec = importlib.util.spec_from_file_location('native_names', ROOT/'qualification/mini-kube/noa/runtime/names.py')
         names = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(names)
-        demo = ROOT / 'demos/mini-kube/noa'
+        demo = ROOT / 'qualification/mini-kube/noa'
         spec = importlib.util.spec_from_file_location('noa_settings', demo / 'runtime/settings.py')
         settings = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(settings)
@@ -34,10 +34,10 @@ class NamesTest(unittest.TestCase):
         for prefix in ('', 'UPPER', 'bad/name', 'x'*28):
             with self.assertRaises(ValueError): names.prefix({'DEMO_CONTAINER_PREFIX':prefix})
         # Invalid naming input must fail before creating CF records or a receipt.
-        spec = importlib.util.spec_from_file_location('native_provision', ROOT/'demos/mini-kube/noa/bootstrap/provision.py')
+        spec = importlib.util.spec_from_file_location('native_provision', ROOT/'qualification/mini-kube/noa/bootstrap/provision.py')
         provision = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(provision)
-        config = json.loads((ROOT/'demos/mini-kube/noa/config/bootstrap.json').read_text())
+        config = json.loads((ROOT/'qualification/mini-kube/noa/config/bootstrap.json').read_text())
         config['deployment_prefix'] = 'bad/name'
         management = Mock(base='http://127.0.0.1:9000')
         management.call.side_effect = AssertionError('invalid prefix reached the registry')
@@ -50,7 +50,7 @@ class NamesTest(unittest.TestCase):
 
     def test_helm_physical_names_and_stable_dns_and_storage(self):
         for prefix in ('ioc-noa', 'team-demo'):
-            result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT/'demos/mini-kube/noa/helm'),
+            result = subprocess.run(['helm', 'template', 'noa-demo', str(ROOT/'qualification/mini-kube/noa/helm'),
                                      '--set', 'deploymentPrefix='+prefix], text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             objects = [o for o in yaml.safe_load_all(result.stdout) if o]

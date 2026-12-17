@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'demos/mini-kube/noa/runtime'))
+sys.path.insert(0, str(ROOT / 'qualification/mini-kube/noa/runtime'))
 import chart_values
 import identity
 import names
@@ -87,7 +87,7 @@ class OpenShellRuntimeTests(unittest.TestCase):
 class OpenShellLifecycleTests(unittest.TestCase):
     def driver(self):
         import importlib.util
-        spec = importlib.util.spec_from_file_location('openshell_lifecycle_driver', ROOT / 'demos/mini-kube/noa/runtime/run.py')
+        spec = importlib.util.spec_from_file_location('openshell_lifecycle_driver', ROOT / 'qualification/mini-kube/noa/runtime/run.py')
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); return module
 
     def test_local_build_selects_middleware_without_rebuilding_shadi_verifier(self):
@@ -340,7 +340,7 @@ class RetainedNativeBindingTests(unittest.TestCase):
 class ReturnedEnvoyVerificationTests(unittest.TestCase):
     def test_coverage_ignores_only_completed_native_retirement(self):
         import importlib.util
-        spec=importlib.util.spec_from_file_location('returned_envoy_coverage',ROOT/'demos/mini-kube/noa/verification/verify.py')
+        spec=importlib.util.spec_from_file_location('returned_envoy_coverage',ROOT/'qualification/mini-kube/noa/verification/verify.py')
         verifier=importlib.util.module_from_spec(spec);spec.loader.exec_module(verifier)
         row={'metadata':{'annotations':{'ioc.cisco.com/openshell-source':'true'}},'spec':{'workloadName':'noa-identities'},
              'status':{'phase':'Retired','runtimeGate':{'revoked':True}}}
@@ -470,11 +470,11 @@ class NativeModuleNamespaceTests(unittest.TestCase):
     def test_native_runtime_and_integration_package_import_in_both_orders(self):
         import subprocess
         native="""
-sys.path.insert(0, str(root/'demos/mini-kube/noa/runtime'))
+sys.path.insert(0, str(root/'qualification/mini-kube/noa/runtime'))
 os.environ['DEMO_ADAPTER']='openshell'
 import chart_values
 chart_values.values(env={'DEMO_ADAPTER':'openshell'})
-spec=importlib.util.spec_from_file_location('namespace_order_driver',root/'demos/mini-kube/noa/runtime/run.py')
+spec=importlib.util.spec_from_file_location('namespace_order_driver',root/'qualification/mini-kube/noa/runtime/run.py')
 driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(driver)
 """
         integration="""
