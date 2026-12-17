@@ -354,9 +354,15 @@ docker compose -p travel -f compose.yaml up -d
 
 ### OpenShell Docker additions
 
-Use the [OpenShell Compose example](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-compose.yaml)
-as your `ioc.yaml`. Keep one service per identity and one replica per MCP
-server. The controller replaces selected containers with native sandboxes.
+Start from your `ioc.yaml` in step 4. Replace **only the `proxy` block** with
+the one in the [OpenShell Compose example](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-compose.yaml).
+Keep all three agents (`planner`, `flights`, `hotels`) and the `tools` MCP server.
+The example omits both specialists, so copying the whole file leaves both
+A2A destinations unmapped.
+
+Use one service per identity and one replica per MCP server. Remove
+`runtime.ingress` if you added it for Envoy. The controller replaces
+selected containers with native sandboxes.
 The supervisor checks selected HTTP/1.x calls through middleware; skip the
 Envoy client certificate example.
 
@@ -370,10 +376,22 @@ changing adapters.
 
 ### Kubernetes
 
-Start with existing Deployments and Services. Replace each `service` with
-`deployment` and set `runtime.type: kubernetes`, `runtime.context` and
-`runtime.namespace`. Provide rendered workload files in `runtime.manifests`
-for offline checks. The application owner manages the Deployments.
+Start with existing Deployments and Services. In the step 4 `ioc.yaml`,
+**replace the entire `runtime` block**. Remove the Compose fields `file`,
+`project`, `build` and `ingress`. Use your context, namespace and rendered
+workload files for offline checks:
+
+```yaml
+runtime:
+  type: kubernetes
+  context: example-context
+  namespace: travel
+  manifests: [workloads.yaml]
+```
+
+Keep all members. In `agents` and `mcp_servers`, replace each `service` key
+with `deployment` and use the actual Deployment name. The application owner
+manages the Deployments. Choose the `proxy` block for your adapter:
 
 - [Envoy profile](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/example-mas/ioc.kubernetes.yaml):
   one Istio proxy per enrolled Pod. Supply administrator-qualified Helm
@@ -384,8 +402,9 @@ for offline checks. The application owner manages the Deployments.
 - [OpenShell profile](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-kubernetes.yaml):
   install Agent Sandbox and verify containerd Strict supplemental groups and
   NetworkPolicy enforcement before enabling the qualification flags.
-  Provide digest-pinned client and middleware images. Docker gateway
-  credentials are not used in this profile.
+  Use stateless, single-container Linux Deployments with an explicit command
+  and an `exec` readiness probe. Pin workload, client and middleware images
+  by digest. Docker gateway credentials are not used in this profile.
 
 After `up`, check `status` for active bindings before testing. Keep the
 same installation name and release when repeating `up` after `down`.
