@@ -20,8 +20,8 @@ Matrix metadata and publication choices are passed explicitly.
   HTTP receiver application.
 - `integration-suite`: current-run image acquisition and required suites, including
   native OpenShell. Missing prerequisites or evidence fail the suite.
-- `publish`: validate all 22 current-revision native image archives and their
-  attestations, then publish the 11 multi-architecture images and a digest-pinned Helm chart.
+- `publish`: validate both native archives and their attestations for each image,
+  then publish the multi-architecture images and a digest-pinned Helm chart.
 
 `tooling` runs actionlint on both the workflow and synthetic, never-executed
 workflows built from the composite bodies by `scripts/ci/lint-composite-actions.py`.
@@ -67,7 +67,8 @@ integration fixtures do not establish live CF or production verification.
 
 ## Main and preview publication
 
-All 11 owned images publish as `ghcr.io/ioc-project/ioc-<component>`; charts publish under
+The [eight proxy images](../../../deployments/images.md#registry-tags-and-complete-references)
+publish as `ghcr.io/ioc-project/ioc-<component>`. Charts publish under
 `oci://ghcr.io/ioc-project/charts`. Main pushes publish only after every required
 gate succeeds and update the image `latest` aliases alongside SHA/date tags.
 
