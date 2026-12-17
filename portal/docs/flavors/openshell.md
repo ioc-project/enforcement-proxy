@@ -104,7 +104,9 @@ execution receipt, a second authorization or a client-delivery guarantee.
 
 ## Install
 
-Start with [Onboard your agent](../quickstart/agent.md) for prerequisites and variables.
+Start with [Onboard your MAS](../quickstart/agent.md#other-deployments) for
+the native `ioc.yaml` profiles. The Kubernetes excerpt below shows Helm
+settings, not fields to paste into `ioc.yaml`.
 
 === "Kubernetes"
 
@@ -129,8 +131,8 @@ Start with [Onboard your agent](../quickstart/agent.md) for prerequisites and va
 
 === "Docker"
 
-    Set `RUNTIME_ADAPTER=openshell` in the [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
-    installation environment. Supply an existing authenticated gateway, TLS/JWT trust
+    Set `proxy.adapter: openshell` in [ioc.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-compose.yaml).
+    Supply an existing authenticated gateway, TLS/JWT trust
     and middleware registration; the generic installer does not bootstrap gateway trust.
     The controller provisions sandboxes and binds discovered UUIDs to canonical IDs.
     The gateway needs trusted Docker access; workloads never receive the Docker socket,
