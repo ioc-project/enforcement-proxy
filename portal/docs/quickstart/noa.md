@@ -20,17 +20,17 @@ adapter-specific qualification tests.
 | Goal | Continue here |
 |---|---|
 | Understand CF decisions and inspect a first mediated interaction | [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/) |
-| Configure the proxy for your own MAS | [Onboard your agent](agent.md): prerequisites and configuration |
+| Add enforcement to existing services | [Onboard your MAS](agent.md): Docker Compose, OpenShell or Kubernetes |
+| Connect several agents in one Python process | [Python with one YAML](python.md) |
 | Compare Envoy and OpenShell with controlled allow/block/outage tests | [Proxy qualification](#qualify-an-adapter) |
 | Deploy on Kubernetes | [Helm guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) and [native NOA qualification](https://github.com/ioc-project/enforcement-proxy/blob/main/qualification/mini-kube/noa/README.md) |
 
 ## Configure the proxy
 
-Follow [Onboard your agent](agent.md) for Envoy/OpenShell prerequisites, application
-variables, activity metadata and proxy settings. Connect to the existing CF platform;
-do not launch another managed platform just to add an adapter. Supply the complete
-canonical identity artifact: the two IDs copied during CF's NOA quickstart are not
-a complete proxy installation artifact.
+Follow [Onboard your MAS](agent.md) to connect to the existing CF platform.
+If you already registered NOA, use `mas.mode: existing` and map every agent,
+MCP server and provider in `ioc.yaml`. The two IDs copied during CF's NOA
+quickstart are not enough. The standalone example below uses a new registration.
 
 The [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
 and [Kubernetes guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md)
@@ -39,21 +39,49 @@ see its [enforcement behavior](https://ioc-project.github.io/cognition-fabric/en
 
 ## Run the standalone NOA application
 
-Use the [NOA example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
-with your existing platform. Install the CLI from the same revision and prepare
-NOA's private `.env` with its model gateway and OTLP settings. Select the CFN and
-engine for the bound workspace in `ioc.yaml`. For Docker Desktop with local CF:
+Use the [standalone example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
+with an existing platform. From the enforcement-proxy repository root in an
+active virtual environment:
 
 ```sh
+python3 -m pip install ./cli
 cd demos/noa
+cp -n .env.example .env
+```
+
+Set `OTLP_HTTP_ENDPOINT`, `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY` in
+the private `.env`. Select the bound CFN and existing CE in
+[ioc.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/noa/ioc.yaml).
+The sample uses plaintext CF on an isolated development network. For Docker
+Desktop with local CF:
+
+```sh
 export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
 export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
-ioc-proxy-cli doctor
-ioc-proxy-cli plan
-ioc-proxy-cli up
-ioc-proxy-cli status
-# Send a request to /ask on port 18830 and inspect the CF decisions.
-ioc-proxy-cli down
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+```
+
+Review the registration and CE association before starting:
+
+```sh
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
+```
+
+Send a trip request through the sample's ingress. This can incur model charges.
+
+```sh
+curl -fsS http://127.0.0.1:18830/ask -H 'Content-Type: application/json' \
+  -d '{"question":"Plan a trip from Celestia to Luminos.","thread_id":"trip-1","debugging":false}'
+```
+
+Check the MAS in CF's Audit Trail. When finished, retire the installation
+and its managed ingress without stopping CF:
+
+```sh
+ioc-proxy-cli down -f ioc.yaml
 ```
 
 ## Qualify an adapter
