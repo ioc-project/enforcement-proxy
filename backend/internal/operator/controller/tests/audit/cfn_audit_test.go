@@ -75,7 +75,7 @@ func TestCanonicalStagesWithCFNOnlyRuntimeAndPreservesCFTransportReferences(t *t
 
 // The native probe has loaded filters but no committed audit receipt yet.
 // Admission still depends on the real Pod and protected generation provenance.
-type noAuditReceiptProbe struct{}
+type noAuditReceiptProbe struct{ fixture.QualificationProbe }
 
 func (noAuditReceiptProbe) Check(context.Context, corev1.Pod, fixture.Release) (bool, bool, error) {
 	return true, false, nil

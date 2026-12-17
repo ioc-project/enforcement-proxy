@@ -30,6 +30,25 @@ class ConditionalRetirementTest(unittest.TestCase):
             'labels': {'app.kubernetes.io/managed-by': 'Helm'}},
             'data': {'namespace': 'apps', 'adapter': 'envoy', 'identity.yaml': json.dumps(self.identity)}}
 
+    def test_reenrollment_handles_helm4_field_ownership_without_force(self):
+        command = ['helm', 'upgrade', 'demo-proxy', '--install']
+        step = {'argv': command, 'component': 'proxy'}
+        for version, extra in [('v3.17.1', []), ('v4.2.3+g43e8b7f', ['--server-side=false'])]:
+            with self.subTest(version=version), patch('ioc_proxy_cli.operations.execute',
+                                                       side_effect=[version, '']) as run:
+                self.setup._step(step)
+                self.assertEqual(run.call_args_list[0].args[0], ['helm', 'version', '--template', '{{.Version}}'])
+                self.assertEqual(run.call_args.args[0], [*command, *extra])
+        for flag in ['--server-side=true', '--server-side=false']:
+            with patch('ioc_proxy_cli.operations.execute') as run:
+                self.setup._step(dict(step, argv=[*command, flag]))
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[0], [*command, flag])
+        with patch('ioc_proxy_cli.operations.execute', return_value='unknown') as run:
+            with self.assertRaisesRegex(SetupError, 'Helm version'):
+                self.setup._step(step)
+            self.assertEqual(run.call_count, 1)
+
     def test_retirement_uses_exact_observed_uid_version_and_source_data(self):
         from ioc_proxy_cli.operations import retire_source
         with patch('ioc_proxy_cli.operations.execute', return_value='{}') as execute:

@@ -272,12 +272,15 @@ class Setup:
             if step.get('runtime'):
                 env['RUNTIME_ENV'] = str(config.state / 'runtime.env')
                 env['RUNTIME_STATE_DIRECTORY'] = str(config.state / 'runtime')
-                env['RUNTIME_WAIT_TIMEOUT'] = str(config.data['proxy'].get('timeout', 180))
+                env['RUNTIME_WAIT_TIMEOUT'] = str(config.proxy_timeout)
                 env['DEV_BUILD'] = 'false'
                 env['DEV_INFRA'] = 'docker'
-            timeout = config.data['platform'].get('timeout', 900) if step.get('component') == 'platform' else config.data['proxy'].get('timeout', 180)
+            timeout = config.data['platform'].get('timeout', 900) if step.get('component') == 'platform' else config.proxy_timeout
             try:
-                native.execute(step['argv'], environment=env, timeout=timeout + 90, cwd=config.root)
+                argv = step['argv']
+                if step['component'] == 'proxy' and argv[:2] == ['helm', 'upgrade']:
+                    argv = native.proxy_upgrade_args(argv, env, config.root)
+                native.execute(argv, environment=env, timeout=timeout + 90, cwd=config.root)
             except SetupError as error:
                 if stage := step.get('platform_stage'):
                     raise SetupError('platform stage ' + stage['action'] + ' [' +
@@ -346,7 +349,7 @@ class Setup:
             return result
         if operation == 'associate-ce':
             # Wait for registration to become visible; never repeat MAS creation.
-            deadline = time.monotonic() + config.data['proxy'].get('timeout', 180)
+            deadline = time.monotonic() + config.proxy_timeout
             while True:
                 try:
                     health_check = None

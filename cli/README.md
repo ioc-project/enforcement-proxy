@@ -1662,6 +1662,17 @@ reference works). Optional `runtime.manifests` are compatibility inputs only.
 The application owner deploys the MAS. The CLI installs the proxy and retires
 its exact identity source. Python workloads still use the `workloads` form.
 
+For native Kubernetes with either adapter, an optional positive integer
+`proxy.timeout` sets the wait in seconds for each Helm upgrade, binding
+activation and retirement. The defaults are 300 seconds for Envoy and
+600 seconds for OpenShell. For example, add `timeout: 900` under the existing
+`proxy` key for clusters with slower sandbox startup. A timeout leaves the
+installation available for inspection with `ioc-proxy-cli status`.
+
+With the matching operator, Envoy bindings with outbound identities stay in
+`Prepared` until every replica has the current identity mounted in the proxy.
+This check runs during activation. It requires no extra CLI privileges.
+
 ### Third-party application launchers
 
 Only install launchers
@@ -1713,8 +1724,11 @@ the source is overwritten; inspect them before retrying.
 Set `kubernetes.identity_source` when retaining an existing identity ConfigMap name.
 Keep the installation name, Helm release and namespace aligned with their existing
 owners. Proxy values must contain only the selected identity source.
-`proxy.server_side: false` preserves client-side field ownership for existing
-demo releases when enrolling with Helm 4.
+At execution time the CLI detects the Helm major version. For Helm 4, proxy
+upgrades default to client-side apply so that `up` can restore the membership
+patched by `down` on the same release. Helm 3 uses its native default. An
+explicit `proxy.server_side` setting in a supported configuration takes precedence.
+The CLI does not force field ownership.
 
 For an existing Docker native installation, `proxy.native_environment_file` and
 `proxy.native_state_directory` select its original protected environment and state.

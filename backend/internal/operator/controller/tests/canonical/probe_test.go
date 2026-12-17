@@ -6,12 +6,14 @@ package controller_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -162,6 +164,7 @@ func TestCanonicalParticipantBarrierDoesNotInventExternalOwner(t *testing.T) {
 }
 
 type countingObservationProbe struct {
+	fixture.QualificationProbe
 	calls int
 	ready bool
 	err   error
@@ -170,4 +173,49 @@ type countingObservationProbe struct {
 func (p *countingObservationProbe) Check(context.Context, corev1.Pod, fixture.Release) (bool, bool, error) {
 	p.calls++
 	return p.ready, true, p.err
+}
+
+type projectionProbe struct {
+	fixture.QualificationProbe
+	mounted  string
+	expected string
+	pod      string
+}
+
+func (p *projectionProbe) CheckProjection(_ context.Context, pod corev1.Pod, expected string) error {
+	p.expected, p.pod = expected, pod.Name
+	if expected == "" || p.mounted != expected {
+		return errors.New("identity pending")
+	}
+	return nil
+}
+
+func TestCanonicalWaitsForProjectedLocalIdentity(t *testing.T) {
+	r, c, dep, pod, source := fixture.CanonicalPodFixture(t)
+	dep.Status = appsv1.DeploymentStatus{ObservedGeneration: dep.Generation, Replicas: 1, UpdatedReplicas: 1, ReadyReplicas: 1}
+	if err := c.Status().Update(context.Background(), dep); err != nil {
+		t.Fatal(err)
+	}
+	probe := &projectionProbe{mounted: "stale"}
+	r.Probe = probe
+	binding := fixture.Object(fixture.BindingGVK, dep.Namespace, fixture.BindingName(source.Name, dep.Name))
+	verify := func(active bool) {
+		t.Helper()
+		fixture.CanonicalReconcile(t, r, source.Name)
+		if err := c.Get(context.Background(), client.ObjectKeyFromObject(binding), binding); err != nil {
+			t.Fatal(err)
+		}
+		phase, _, _ := unstructured.NestedString(binding.Object, "status", "phase")
+		if (phase == "Active") != active {
+			t.Fatalf("phase %q, want active=%v", phase, active)
+		}
+	}
+	verify(false)
+	if probe.pod != pod.Name || probe.expected == "" || !json.Valid([]byte(probe.expected)) {
+		t.Fatal("missing expected identity or wrong replica")
+	}
+	probe.mounted = probe.expected
+	verify(true)
+	probe.mounted = ""
+	verify(false)
 }

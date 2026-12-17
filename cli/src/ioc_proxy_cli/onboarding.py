@@ -325,7 +325,7 @@ def onboarding(path, source):
     runtime = source.get('runtime')
     if not isinstance(runtime, dict) or runtime.get('type') not in ('docker-compose', 'python', 'kubernetes'):
         raise SetupError('version 2 requires docker-compose, kubernetes or python')
-    proxy = fields(source.get('proxy', {}), {'adapter', 'images', 'environment', 'openshell', 'values_file'}, 'proxy')
+    proxy = fields(source.get('proxy', {}), {'adapter', 'images', 'environment', 'openshell', 'values_file', 'timeout'}, 'proxy')
     adapter = proxy.get('adapter', 'envoy')
     if adapter not in ('envoy', 'openshell') or proxy.get('images', 'pull') not in ('local', 'pull'):
         raise SetupError('version 2 requires adapter envoy or openshell and images pull or local')
@@ -333,6 +333,8 @@ def onboarding(path, source):
     if openshell and (runtime['type'] == 'python' or 'workloads' in source):
         raise SetupError('OpenShell requires native services or Deployments, one identity per sandbox')
     kube = runtime['type'] == 'kubernetes' and 'workloads' not in source
+    if 'timeout' in proxy and not kube:
+        raise SetupError('proxy.timeout requires native Kubernetes')
     if 'values_file' in proxy and (not kube or openshell):
         raise SetupError('proxy.values_file requires native Envoy Kubernetes')
     if 'openshell' in proxy and not (kube and openshell):
@@ -390,6 +392,8 @@ def onboarding(path, source):
             compose_defaults(overrides)
             options = {'compose_files': [text(runtime.get('file'), 'runtime.file')], 'project': project,
                        'images': proxy.get('images', 'pull'), 'check_compatibility': True}
+        if 'timeout' in proxy:
+            options['timeout'] = proxy['timeout']
         members = membership(source, project, register, openshell=openshell)
         if 'ingress' in runtime:
             peers = runtime['ingress']

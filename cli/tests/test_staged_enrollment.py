@@ -45,16 +45,16 @@ class StagedEnrollmentTest(unittest.TestCase):
     def test_failed_reenrollment_preserves_last_applied_identity_until_retry(self):
         setup = Setup(self.config)
         selected = self.config.state / 'selected-identity.json'
-        with patch('ioc_proxy_cli.operations.execute'):
+        with patch('ioc_proxy_cli.operations.execute', return_value='v3.17.0'):
             setup.run('enroll')
         updated = copy.deepcopy(self.identity)
         updated['workloads'][0]['agent_id'] = 'replacement'
         (self.root / 'identities.json').write_text(json.dumps(updated))
-        with patch('ioc_proxy_cli.operations.execute', side_effect=SetupError('Helm failed')):
+        with patch('ioc_proxy_cli.operations.execute', side_effect=['v4.2.3', SetupError('Helm failed')]):
             with self.assertRaisesRegex(SetupError, 'Helm failed'):
                 setup.run('enroll')
         self.assertEqual(json.loads(selected.read_text()), self.identity)
-        with patch('ioc_proxy_cli.operations.execute'):
+        with patch('ioc_proxy_cli.operations.execute', return_value='v3.17.0'):
             setup.run('enroll')
         self.assertEqual(json.loads(selected.read_text()), updated)
 
@@ -64,6 +64,8 @@ class StagedEnrollmentTest(unittest.TestCase):
                   'resourceVersion': '3', 'labels': {'app.kubernetes.io/managed-by': 'Helm'},
                   'annotations': {'meta.helm.sh/release-name': 'demo', 'meta.helm.sh/release-namespace': 'proxy'}}}
         def apply_then_timeout(command, **kwargs):
+            if command[:2] == ['helm', 'version']:
+                return 'v4.2.3'
             values = yaml.safe_load((self.config.state / 'proxy-values.yaml').read_text())
             entry = values['operator']['identities']['demo-identities']
             source['data'] = dict(namespace=entry['namespace'], adapter=entry['adapter'])

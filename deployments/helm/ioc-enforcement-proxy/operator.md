@@ -132,6 +132,14 @@ mount belongs only to the protected adapter, never the application container.
 
 The controller stages a generation, coordinates workload recreation, checks actual
 Pod/owner/endpoint and adapter receipts, and publishes matching activation state.
+For Envoy outbound identities, the operator first qualifies the transport
+and writes the local grant to the profile ConfigMap. Before reporting `Active`,
+it uses the existing Pod exec permission to run `/usr/bin/cat` in each
+`istio-proxy` container and compare `/etc/sidecar/profile/local-workload.json`
+with the current grant. The proxy image must provide that executable. A missing,
+unreadable or stale projection keeps the binding unqualified. Inbound-only
+workloads do not need a local identity file.
+
 A 30-second validity lease bounds stale operation. Runtime readers poll the exact
 protected binding asynchronously, keep a monotonically bounded local gate and
 check it before effects. Cached configuration and eventual projected ConfigMaps

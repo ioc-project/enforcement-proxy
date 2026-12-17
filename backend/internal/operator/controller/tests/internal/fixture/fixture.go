@@ -127,13 +127,15 @@ func CanonicalReconcile(t *testing.T, r *Reconciler, name string) {
 	}
 }
 
-type NativeOnlyProbe struct{}
+type NativeOnlyProbe struct{ QualificationProbe }
 
 func (NativeOnlyProbe) Check(context.Context, corev1.Pod, Release) (bool, bool, error) {
 	return true, false, nil
 }
 
 type QualificationProbe struct{}
+
+func (QualificationProbe) CheckProjection(context.Context, corev1.Pod, string) error { return nil }
 
 func (QualificationProbe) Check(context.Context, corev1.Pod, Release) (bool, bool, error) {
 	return true, true, nil

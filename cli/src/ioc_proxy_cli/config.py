@@ -60,6 +60,10 @@ class Config:
     launcher: str | None = None
 
     @property
+    def proxy_timeout(self):
+        return self.data['proxy'].get('timeout', default_proxy_timeout(self.data['adapter'], self.data['infra']))
+
+    @property
     def shared_agents(self):
         """Declared logical keys per shared service, including before registration."""
         if self.inline_members is None:
@@ -180,6 +184,13 @@ class Config:
                 raise SetupError(component + '.timeout must be a positive integer')
 
 
+def default_proxy_timeout(adapter, infra):
+    if infra != 'kubernetes':
+        return 180
+    # Allow for projected volumes on Envoy and sequential sandbox startup on OpenShell.
+    return 600 if adapter == 'openshell' else 300
+
+
 def initialize(path, adapter, infra, name='scaling', *, platform='external', mas='existing', ce='none',
                cluster_provider='existing', context='', env_file=None, platform_env=None,
                identity_file=None, registration_file=None, compose_files=None, project=None,
@@ -224,7 +235,8 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
                'image': '', 'address': '', 'health_url': '', 'type': 'CASA',
                'http_port': 18000, 'readiness_url': 'http://127.0.0.1:18000/readyz' if ce == 'managed' and infra == 'docker-compose' else ''},
         'proxy': {'check_compatibility': True,
-                  'env_file': env_file or inputs + '/runtime.env', 'images': images, 'timeout': 180,
+                  'env_file': env_file or inputs + '/runtime.env', 'images': images,
+                  'timeout': default_proxy_timeout(adapter, infra),
                   'compose_files': compose_files or ['compose.yaml'], 'project': project or name,
                   'values_file': values_file or inputs + '/proxy-values.yaml'},
         'kubernetes': {'provider': cluster_provider, 'context': context, 'namespace': name,

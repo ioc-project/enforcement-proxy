@@ -22,14 +22,20 @@ import (
 )
 
 type countingObservationProbe struct {
-	calls int
-	ready bool
-	err   error
+	projections int
+	calls       int
+	ready       bool
+	err         error
 }
 
 func (p *countingObservationProbe) Check(context.Context, corev1.Pod, common.Release) (bool, bool, error) {
 	p.calls++
 	return p.ready, true, p.err
+}
+
+func (p *countingObservationProbe) CheckProjection(context.Context, corev1.Pod, string) error {
+	p.projections++
+	return p.err
 }
 
 func observationProfileClient(t *testing.T) client.Client {
@@ -39,6 +45,19 @@ func observationProfileClient(t *testing.T) client.Client {
 		t.Fatal(err)
 	}
 	return fake.NewClientBuilder().WithScheme(scheme).WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "binding-profile", Namespace: "team", UID: "profile", ResourceVersion: "1"}}).Build()
+}
+
+func TestProjectionIsReadAgainEvenForAnUnchangedPod(t *testing.T) {
+	base := &countingObservationProbe{ready: true}
+	probe := nativeprobe.Observe(base, time.Now(), observationProfileClient(t))
+	pod := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "team", UID: "pod", ResourceVersion: "1"}}
+	if err := probe.CheckProjection(context.Background(), pod, "expected"); err != nil {
+		t.Fatal(err)
+	}
+	base.err = errors.New("volume unavailable")
+	if err := probe.CheckProjection(context.Background(), pod, "expected"); !errors.Is(err, base.err) || base.projections != 2 {
+		t.Fatal("a prior observation hid an unreadable volume")
+	}
 }
 
 func TestReconcileProbeSharesOnlyCurrentSuccessfulPodObservations(t *testing.T) {

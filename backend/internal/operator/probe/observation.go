@@ -31,7 +31,7 @@ type podObservation struct{ auditCFN bool }
 // single traversal; no result outlives its canonical source observation.
 // Reconciliation calls this probe sequentially, never across requests.
 type reconciliationProbe struct {
-	probe        Probe
+	Probe
 	reader       client.Reader
 	deadline     time.Time
 	now          func() time.Time
@@ -57,7 +57,7 @@ func (o Observer) Observe(probe Probe, observedAt time.Time) Probe {
 	if now == nil {
 		now = time.Now
 	}
-	return &reconciliationProbe{probe: probe, reader: o.Reader, now: now, deadline: observedAt.Add(runtimegate.DefaultMaxLease), observations: map[podObservationKey]podObservation{}}
+	return &reconciliationProbe{Probe: probe, reader: o.Reader, now: now, deadline: observedAt.Add(runtimegate.DefaultMaxLease), observations: map[podObservationKey]podObservation{}}
 }
 
 func (p *reconciliationProbe) Check(ctx context.Context, pod corev1.Pod, release common.Release) (bool, bool, error) {
@@ -89,7 +89,7 @@ func (p *reconciliationProbe) Check(ctx context.Context, pod corev1.Pod, release
 	if prior, ok := p.observations[key]; cacheable && ok {
 		return true, prior.auditCFN, nil
 	}
-	ready, auditCFN, err := p.probe.Check(ctx, pod, release)
+	ready, auditCFN, err := p.Probe.Check(ctx, pod, release)
 	if ctx.Err() != nil {
 		return false, false, ctx.Err()
 	}

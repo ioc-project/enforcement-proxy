@@ -28,6 +28,7 @@ import (
 
 type Probe interface {
 	Check(context.Context, corev1.Pod, common.Release) (bool, bool, error)
+	CheckProjection(context.Context, corev1.Pod, string) error
 }
 
 type Runtime struct {
@@ -194,6 +195,13 @@ func (r *Runtime) Qualify(ctx context.Context, dep *appsv1.Deployment, binding, 
 		proxy, auditCFN, err := r.Probe.Check(ctx, pod, r.Config.Release)
 		if err != nil || !proxy {
 			return proxy, auditCFN, err
+		}
+		// The initial transport probe is also used to issue the grant. Only
+		// require its projection here, after the operator has published it.
+		if localEnabled {
+			if err := r.Probe.CheckProjection(ctx, pod, cm.Data["local-workload.json"]); err != nil {
+				return false, false, err
+			}
 		}
 		allAuditCFN = allAuditCFN && auditCFN
 	}

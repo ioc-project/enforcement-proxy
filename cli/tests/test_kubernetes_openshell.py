@@ -47,6 +47,15 @@ class KubernetesOpenShellTest(unittest.TestCase):
                                                    'expires_at': (datetime.now(timezone.utc) + timedelta(seconds=20)).isoformat()},
                                    'conditions': [{'type': 'Qualified', 'status': 'True', 'observedGeneration': 2}]}}
 
+    def test_native_wait_defaults_preserve_explicit_timeouts(self):
+        self.assertEqual(self.config.proxy_timeout, 600)
+        self.data['adapter'] = 'envoy'
+        self.assertEqual(self.config.proxy_timeout, 300)
+        self.data['proxy']['timeout'] = 45
+        self.assertEqual(self.config.proxy_timeout, 45)
+        self.data['adapter'] = 'openshell'
+        self.assertEqual(self.config.proxy_timeout, 45)
+
     def test_kubernetes_generic_configuration_is_supported(self):
         self.config.validate()
 

@@ -31,9 +31,10 @@ import (
 
 type Probe interface {
 	Check(context.Context, corev1.Pod, common.Release) (bool, bool, error)
+	CheckProjection(context.Context, corev1.Pod, string) error
 }
 
-// PodProbe runs only fixed read-only pilot-agent admin requests in istio-proxy.
+// PodProbe runs fixed read-only checks against the guard and istio-proxy.
 // It never uses workload-supplied commands, URL parameters or identity headers.
 type PodProbe struct {
 	Config *rest.Config
@@ -127,8 +128,24 @@ func (b *boundedBuffer) Write(raw []byte) (int, error) {
 	return b.Buffer.Write(raw)
 }
 
+// CheckProjection runs only after transport qualification. The same Pod can
+// have a current ConfigMap and an older kubelet volume during a rollout.
+func (p PodProbe) CheckProjection(ctx context.Context, pod corev1.Pod, expected string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	raw, err := p.readProxy(ctx, pod, []string{"/usr/bin/cat", "/etc/sidecar/profile/local-workload.json"})
+	if err != nil || expected == "" || !bytes.Equal(raw, []byte(expected)) {
+		return fmt.Errorf("current local workload identity is not projected")
+	}
+	return nil
+}
+
 func (p PodProbe) admin(ctx context.Context, pod corev1.Pod, path string) ([]byte, error) {
-	request := p.Client.CoreV1().RESTClient().Post().Resource("pods").Namespace(pod.Namespace).Name(pod.Name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{Container: "istio-proxy", Command: []string{"/usr/local/bin/pilot-agent", "request", "GET", path}, Stdout: true, Stderr: true}, scheme.ParameterCodec)
+	return p.readProxy(ctx, pod, []string{"/usr/local/bin/pilot-agent", "request", "GET", path})
+}
+
+func (p PodProbe) readProxy(ctx context.Context, pod corev1.Pod, command []string) ([]byte, error) {
+	request := p.Client.CoreV1().RESTClient().Post().Resource("pods").Namespace(pod.Namespace).Name(pod.Name).SubResource("exec").VersionedParams(&corev1.PodExecOptions{Container: "istio-proxy", Command: command, Stdout: true, Stderr: true}, scheme.ParameterCodec)
 	executor, err := remotecommand.NewSPDYExecutor(p.Config, "POST", request.URL())
 	if err != nil {
 		return nil, err

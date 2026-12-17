@@ -468,12 +468,25 @@ def proxy_steps(config, *, retire=False, staged=False):
             [] if staged else [{'operation': 'wait-retired', 'component': 'proxy'}])
     chart = str(CHART)
     flags = ['--install', '--wait', '--create-namespace']
+    flags += ['--timeout', str(config.proxy_timeout) + 's']
     if 'server_side' in config.data['proxy']:
         flags += ['--server-side=' + str(config.data['proxy']['server_side']).lower()]
     return [{'operation': 'prepare-kubernetes', 'component': 'proxy'},
             {'argv': helm(config, 'upgrade') + [chart, *flags, '-f', str(config.state / 'proxy-values.yaml')], 'component': 'proxy'},
             {'operation': 'record-applied-identity', 'component': 'proxy'}] + (
             [] if staged else [{'operation': 'wait-active', 'component': 'proxy'}])
+
+
+def proxy_upgrade_args(argv, environment, cwd):
+    """Helm 4 SSA conflicts with the guarded identity patch made by down."""
+    if any(arg.startswith('--server-side=') for arg in argv):
+        return argv
+    version = execute(['helm', 'version', '--template', '{{.Version}}'],
+                      environment=environment, cwd=cwd, timeout=15).strip()
+    match = re.match(r'^v?(\d+)\.', version)
+    if not match:
+        raise SetupError('cannot determine Helm version')
+    return [*argv, '--server-side=false'] if int(match.group(1)) >= 4 else argv
 
 
 def retire_source(config, source=None):
@@ -639,7 +652,7 @@ def readiness(config, source, rows, desired, *, retire=False):
 
 
 def wait_bindings(config, *, retire=False):
-    deadline = time.monotonic() + config.data['proxy'].get('timeout', 180)
+    deadline = time.monotonic() + config.proxy_timeout
     desired = document(config.state / 'selected-identity.json')
     while True:
         source, rows = binding_snapshot(config)

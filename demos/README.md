@@ -118,10 +118,15 @@ from an application container.
 Send requests through the application's ingress. If the coordinator or moderator
 accepts a public `POST /ask`, declare that exact endpoint using the
 `ioc.cisco.com/public-ingress` pod template annotation and restrict access at
-the ingress. Wait for Kubernetes to project the current workload identities
-into the sidecars. A binding can show `Active` before the mounted file updates.
-Confirm a successful request and the corresponding CE decisions before sending
-traffic.
+the ingress. For Envoy workloads with outbound routes, the operator checks
+the mounted identity in every proxy before reporting `Active`. Once `up`
+completes, send a test request and confirm the corresponding CE decisions.
+
+On native Kubernetes, `proxy.timeout` sets the wait in seconds for each Helm
+upgrade, activation or retirement. The defaults are 300 for Envoy and 600 for
+OpenShell. If a wait expires, check `ioc-proxy-cli status` and the binding
+conditions before retrying. Keep the same installation name and release when
+starting again after `down`.
 
 OpenShell is experimental. Complete the [trust prerequisites](../cli/README.md#openshell-with-one-yaml)
 before enabling the Kubernetes evidence flags. Keep the OTLP collector on a

@@ -78,7 +78,9 @@ class RetirementTargetsTest(unittest.TestCase):
                 with self.subTest(component=component, source=source):
                     options = self.select(component, source)
                     options['workloads'] = ['deployment.apps/engine', 'statefulset/cache']
-                    with patch('ioc_proxy_cli.operations.execute', return_value='{}') as execute, \
+                    def run(argv, **kwargs):
+                        return 'v3.17.0' if argv[:2] == ['helm', 'version'] else '{}'
+                    with patch('ioc_proxy_cli.operations.execute', side_effect=run) as execute, \
                          patch('ioc_proxy_cli.operations.retire_source', return_value={}), \
                          patch('ioc_proxy_cli.operations.wait_bindings', return_value={}), \
                          patch('ioc_proxy_cli.api.associate', return_value={}), \

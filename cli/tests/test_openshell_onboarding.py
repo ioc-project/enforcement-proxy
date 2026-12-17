@@ -16,7 +16,7 @@ from ioc_proxy_cli.api import Setup
 from ioc_proxy_cli.config import Config, document
 from ioc_proxy_cli.errors import SetupError
 from ioc_proxy_cli.management import registration_manifest
-from ioc_proxy_cli.operations import literal_env, proxy_values
+from ioc_proxy_cli.operations import literal_env, proxy_steps, proxy_values, wait_bindings
 
 
 class OpenShellOnboardingTest(unittest.TestCase):
@@ -110,6 +110,39 @@ class OpenShellOnboardingTest(unittest.TestCase):
         self.assertNotEqual(before['config_sha256'], after['config_sha256'])
         self.assertEqual(before['files'], after['files'])
 
+    def test_kubernetes_timeout_covers_slow_sandbox_activation_and_retirement(self):
+        config = self.setup(self.kube).config
+        self.assertEqual(config.proxy_timeout, 600)
+        upgrade = next(step['argv'] for step in proxy_steps(config) if 'argv' in step)
+        self.assertEqual(upgrade[upgrade.index('--timeout') + 1], '600s')
+        for retire in (False, True):
+            with self.subTest(retire=retire), \
+                    patch('ioc_proxy_cli.operations.document', return_value={}), \
+                    patch('ioc_proxy_cli.operations.binding_snapshot', return_value=({}, [{}])), \
+                    patch('ioc_proxy_cli.operations.readiness', side_effect=[False, True]), \
+                    patch('ioc_proxy_cli.operations.time.monotonic', side_effect=[0, 181]), \
+                    patch('ioc_proxy_cli.operations.time.sleep') as sleep:
+                result = wait_bindings(config, retire=retire)
+                self.assertEqual(result['phase'], 'Retired' if retire else 'Active')
+                sleep.assert_called_once_with(1)
+
+    def test_native_kubernetes_timeout_is_bounded_and_configurable(self):
+        self.kube['proxy']['timeout'] = 12
+        config = self.setup(self.kube).config
+        with patch('ioc_proxy_cli.operations.document', return_value={}), \
+                patch('ioc_proxy_cli.operations.binding_snapshot', return_value=({}, [])), \
+                patch('ioc_proxy_cli.operations.readiness', return_value=False), \
+                patch('ioc_proxy_cli.operations.time.monotonic', side_effect=[0, 12]), \
+                self.assertRaisesRegex(SetupError, 'timed out'):
+            wait_bindings(config)
+        for invalid in (0, -1, True, '600', None):
+            self.kube['proxy']['timeout'] = invalid
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(SetupError, 'positive integer'):
+                self.setup(self.kube)
+        self.compose['proxy']['timeout'] = 42
+        with self.assertRaisesRegex(SetupError, 'native Kubernetes'):
+            self.setup(self.compose)
+
     def test_kubernetes_inline_values_and_scope(self):
         self.kube['proxy']['environment']['OPENSHELL_CF_TLS_SECRET'] = 'trusted-cfn'
         self.kube['runtime'].update(operator_namespace='system', release='proxy')
@@ -118,7 +151,7 @@ class OpenShellOnboardingTest(unittest.TestCase):
         self.assertEqual(setup.images()['images']['OPENSHELL_CLIENT_IMAGE'], self.env['OPENSHELL_CLIENT_IMAGE'])
         self.assertFalse(setup.config.state.exists())
         self.assertEqual(setup.identity()['workloads'][0]['workload_ref'], 'kubernetes:agents/Deployment:planner')
-        with patch('ioc_proxy_cli.operations.execute', return_value=''):
+        with patch('ioc_proxy_cli.operations.execute', return_value='v4.2.3'):
             setup.run('enroll')
             setup.run('enroll')
         values = document(setup.config.state / 'proxy-values.yaml')
