@@ -20,7 +20,9 @@ Compose file, image and settings. The CLI reads one v2 onboarding document per r
   The samples select `demo-cfn` and an online Template CE. Adjust `fabric.cfn_name`,
   `ce.address` (the CE's registered enforcing address) and `ce.readiness_url`
   (reachable from the CLI) for your installation. Omit the `ce` section if your
-  platform manages associations. The CLI does not provision or stop CF.
+  platform manages associations. The [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/)
+  covers provisioning. The CLI leaves CF, CFN, SCOPE, CE and workspace bindings
+  under the platform owner's control.
 - The examples use plaintext CF on an isolated development network. Keep
   credentials in the application's private environment. Use separate projects
   and state for each installation. An existing registered MAS should use
@@ -37,13 +39,17 @@ IPv6 address. NOA also needs `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY`.
 Use the file so that Compose can still resolve settings after the shell exits.
 Keep it private and outside version control.
 
-For a local CF on Docker Desktop, export these two variables for the CLI.
+The supplied documents register a MAS. For an existing MAS, supply canonical
+IDs and omit the CE mapping. That path needs only the enforcement endpoint.
+For registration against a separately running CF on Docker Desktop, export
+these two variables for the CLI.
 Management runs from the terminal. Enforcement runs from the proxy.
 
 ```sh
 export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
 export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
 ioc-proxy-cli doctor
+ioc-proxy-cli compatibility
 ioc-proxy-cli plan
 ioc-proxy-cli up
 ioc-proxy-cli status

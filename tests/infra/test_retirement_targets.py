@@ -6,10 +6,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ioc_proxy_cli.api import Setup
-from ioc_proxy_cli.config import Config, document, initialize
+from qualification.infra.api import Setup
+from qualification.infra.config import Config
+from ioc_proxy_cli.config import document, initialize
 from ioc_proxy_cli.errors import SetupError
-from ioc_proxy_cli.operations import dependency_steps
+from qualification.infra.operations import dependency_steps
 from ioc_proxy_cli.state import save, write_private
 
 
@@ -25,6 +26,7 @@ class RetirementTargetsTest(unittest.TestCase):
             {'workload_ref': 'kubernetes:travel/Deployment:planner', 'kind': 'agent', 'agent_id': 'agent-1'}]})
         write_private(root / 'chart/Chart.yaml', 'apiVersion: v2\nname: custom\nversion: 0.1.0\n')
         write_private(root / 'workloads.yaml', 'apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: engine}\n')
+        write_private(root / 'setup.inputs/platform.env', '')
         self.setup = Setup(self.config)
 
     def select(self, component, source):
@@ -45,7 +47,7 @@ class RetirementTargetsTest(unittest.TestCase):
                     if targets is not None:
                         options['workloads'] = targets
                     with self.subTest(component=component, source=source, targets=targets), \
-                         patch('ioc_proxy_cli.operations.execute', side_effect=AssertionError('native command before validation')), \
+                         patch('qualification.infra.operations.execute', side_effect=AssertionError('native command before validation')), \
                          patch.object(self.setup, '_step') as step, \
                          patch('ioc_proxy_cli.api.shutil.which', return_value='/mock/tool'):
                         for action in ('up', component + '-up'):
@@ -80,18 +82,15 @@ class RetirementTargetsTest(unittest.TestCase):
                     options['workloads'] = ['deployment.apps/engine', 'statefulset/cache']
                     def run(argv, **kwargs):
                         return 'v3.17.0' if argv[:2] == ['helm', 'version'] else '{}'
-                    with patch('ioc_proxy_cli.operations.execute', side_effect=run) as execute, \
-                         patch('ioc_proxy_cli.operations.retire_source', return_value={}), \
-                         patch('ioc_proxy_cli.operations.wait_bindings', return_value={}), \
-                         patch('ioc_proxy_cli.api.associate', return_value={}), \
+                    with patch('qualification.infra.operations.execute', side_effect=run) as execute, \
                          patch.object(self.setup, '_wait_platform'):
-                        self.setup.up()
+                        self.setup.run(component + '-up')
                         receipt = self.config.state / 'installation.json'
                         before = receipt.read_bytes()
                         self.assertEqual(document(receipt)[component]['workloads'], options['workloads'])
                         install = next(step['argv'] for step in dependency_steps(self.config, component) if 'argv' in step)
                         self.assertIn(install, [call.args[0] for call in execute.call_args_list])
-                        self.setup.run('down' if component == 'ce' else 'platform-stop')
+                        self.setup.run(component + '-stop')
                         self.assertEqual(execute.call_args.args[0], [
                             'kubectl', '--context', 'test-cluster', '--namespace', options['namespace'],
                             'scale', *options['workloads'], '--replicas=0'])
@@ -99,7 +98,7 @@ class RetirementTargetsTest(unittest.TestCase):
                         options['workloads'] = ['deployment/foreign']
                         execute.reset_mock()
                         with self.assertRaisesRegex(SetupError, 'scope'):
-                            self.setup.run('down' if component == 'ce' else 'platform-stop')
+                            self.setup.run(component + '-stop')
                         execute.assert_not_called()
                     # Each subcase represents a separate owned installation.
                     receipt.unlink()

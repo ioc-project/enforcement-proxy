@@ -7,8 +7,8 @@ try:
     from ._version import __version__
 except ModuleNotFoundError:
     __version__ = '0.1.0'
-# Contract 4 supports staged native onboarding from a single v2 document.
-LIFECYCLE_CONTRACT_VERSION = 4
+# Contract 5 leaves platform lifecycle stages to the owner.
+LIFECYCLE_CONTRACT_VERSION = 5
 
 
 def __getattr__(name):

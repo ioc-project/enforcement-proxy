@@ -12,6 +12,11 @@ contracts in isolated environments. Their test drivers can provision and tear do
 infrastructure. Use only the documented test environments. Dated reports apply to the
 specified revisions. Keep existing private state with its original checkout and paths.
 
+The private [fixture runner](runner.py) and [infrastructure resources](infra/)
+live outside the CLI distribution. They handle staged test documents, workspace
+binding and disposable service lifecycles. Portable applications use ordinary
+external CF endpoints and never invoke these fixtures.
+
 ## Portable applications on Docker Desktop
 
 Run [native_infra.py](native_infra.py) from the repository root to prepare disposable

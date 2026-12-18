@@ -16,7 +16,7 @@ Docker and Minikube consume the same [NOA application wrappers](../../../demos/n
 The CLI checks the demo's rendered workload snapshot before proxy enrollment;
 known blockers stop enrollment, while evidence, TLS and runtime qualification
 remain explicit. Inspect the saved report with
-`ioc-proxy-cli --config qualification/mini-kube/noa/.local/ioc-proxy-cli/<context>/ioc.yaml compatibility`
+`python3 -I qualification/runner.py --config qualification/mini-kube/noa/.local/ioc-proxy-cli/<context>/ioc.yaml compatibility`
 after the native inputs have been prepared.
 
 ```sh
@@ -46,9 +46,9 @@ The launcher invokes the installed `ioc-proxy-cli` package with this interpreter
 there is no source-import fallback. The editable install above is the development
 workflow. A built wheel can be installed instead for package qualification.
 
-Registration, workspace binding, CE association, proxy enrollment, status and
-retirement use the CLI. The CLI also applies the demo-owned shared CF/SCOPE/CE and
-application Helm release; its names and persistent data remain unchanged. Native
+The installed CLI handles registration, CE association, proxy enrollment,
+status and retirement. The private fixture runner binds the workspace and
+applies the shared test CF/SCOPE/CE and application Helm release. Native
 input preparation, initialization waits, application activation and qualification
 remain demo-owned. Enrollment returns before activation: the demo verifies prepared
 templates (or admitted OpenShell
@@ -58,7 +58,7 @@ OpenShell writes a private controller projection there while retaining the compl
 canonical owner identity, including the routing caller.
 
 `register-ce` requires an existing canonical identity. It prepares that identity's
-CE policy and MAS file through scoped CLI updates, checks the existing Helm
+CE policy and MAS file through scoped fixture updates, checks the existing Helm
 ownership and resource versions, then starts and associates the CE. Application
 replicas and templates remain under their existing lifecycle; no MAS is created
 by this action. This also supports a platform first started with `DEMO_BOOTSTRAP=no`.

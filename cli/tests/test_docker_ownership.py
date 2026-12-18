@@ -18,13 +18,12 @@ class DockerOwnershipTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
-        initialize(root / 'setup.yaml', 'envoy', 'docker-compose', name='travel', platform='managed')
+        initialize(root / 'setup.yaml', 'envoy', 'docker-compose', name='travel', cf_address='cf:9003')
         self.config = Config.load(root / 'setup.yaml')
-        self.config.data['platform'].update(services=['ioc-scale-cfn-svc'], restart_services=['ioc-scale-cfn-svc'])
-        self.config.data['ce'] = {'mode': 'custom', 'compose_files': ['compose.yaml'], 'service': 'ce'}
         write_private(root / 'compose.yaml', 'services: {ce: {image: ce:test}, planner: {image: planner:test}}\n')
         save(self.config.identity_path, {'workspace': 'default', 'mas_id': 'mas-1', 'workloads': [
             {'workload_ref': 'compose:travel/service:planner', 'kind': 'agent', 'agent_id': 'agent-1'}]})
+        self.config.data['proxy']['check_compatibility'] = False
         self.setup = Setup(self.config)
         self.receipt = self.config.state / 'installation.json'
 
@@ -40,7 +39,7 @@ class DockerOwnershipTest(unittest.TestCase):
         with patch.dict(os.environ, {'DOCKER_CONTEXT': 'another-alias'}), \
              patch('ioc_proxy_cli.operations.execute', return_value='engine-a\n') as execute, \
              patch.object(self.setup, '_step') as step:
-            self.setup.run('platform-stop')
+            self.setup.run('proxy-down')
         self.assertEqual(execute.call_args.args[0], ['docker', 'info', '--format', '{{.ID}}'])
         self.assertEqual(execute.call_args.kwargs['environment']['DOCKER_CONTEXT'], 'another-alias')
         self.assertTrue(step.called)
@@ -54,7 +53,7 @@ class DockerOwnershipTest(unittest.TestCase):
                  patch('ioc_proxy_cli.operations.execute', return_value='engine-b\n') as execute, \
                  patch.object(self.setup, '_step') as step:
                 with self.assertRaisesRegex(SetupError, 'scope'):
-                    self.setup.run('platform-stop')
+                    self.setup.run('proxy-down')
                 step.assert_not_called()
                 self.assertEqual(execute.call_args.kwargs['environment'][selector], 'other-engine')
         self.assertEqual(self.receipt.read_bytes(), before)
@@ -75,13 +74,13 @@ class DockerOwnershipTest(unittest.TestCase):
             with self.subTest(output=output), patch('ioc_proxy_cli.operations.execute', return_value=output), \
                  patch.object(self.setup, '_step') as step:
                 with self.assertRaisesRegex(SetupError, 'engine identity'):
-                    self.setup.run('platform-up')
+                    self.setup.run('proxy-up')
                 step.assert_not_called()
                 self.assertFalse(self.receipt.exists())
         with patch('ioc_proxy_cli.operations.execute', side_effect=SetupError('Docker unavailable', 'native_command')), \
              patch.object(self.setup, '_step') as step:
             with self.assertRaisesRegex(SetupError, 'unavailable'):
-                self.setup.run('platform-up')
+                self.setup.run('proxy-up')
             step.assert_not_called()
             self.assertFalse(self.receipt.exists())
 
@@ -91,7 +90,7 @@ class DockerOwnershipTest(unittest.TestCase):
         legacy.pop('docker_engine_id', None)
         save(self.receipt, legacy)
         before = self.receipt.read_bytes()
-        for action in ('up', 'down', 'platform-up', 'platform-stop', 'ce-up'):
+        for action in ('up', 'down', 'proxy-up', 'proxy-down'):
             with self.subTest(action=action), patch('ioc_proxy_cli.operations.execute') as execute, \
                  patch.object(self.setup, '_step') as step:
                 with self.assertRaisesRegex(SetupError, 'legacy.*engine identity'):

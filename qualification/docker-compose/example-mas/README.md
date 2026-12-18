@@ -86,8 +86,8 @@ Install the setup package in the Python environment used by the demo:
 python3 -m pip install -e ./cli
 ```
 
-The launcher invokes the installed `ioc-proxy-cli` CLI for platform startup,
-workspace binding, registration, CE lifecycle and native proxy enrollment. Missing
+The private fixture runner starts the platform, binds the workspace and manages
+the CE. The installed CLI handles registration and proxy enrollment. Missing
 packages fail before mutation. Application images, authenticated OpenShell gateways
 and scenario verification remain demo-owned. Generated configurations and receipts
 live under `.local/ioc-proxy-cli`; existing owner `.env` and `.local/runtime` controller

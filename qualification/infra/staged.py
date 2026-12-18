@@ -4,10 +4,11 @@
 """Native v2 onboarding for applications with owner-managed activation barriers."""
 from dataclasses import replace
 
-from .config import Config, text
-from .errors import SetupError
-from .onboarding import fields, membership
-from .management import validate_registration
+from ioc_proxy_cli.config import text
+from .config import Config
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.onboarding import fields, membership
+from ioc_proxy_cli.management import validate_registration
 
 
 def staged(path, source):

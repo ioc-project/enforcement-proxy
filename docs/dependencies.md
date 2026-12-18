@@ -18,16 +18,17 @@ of [CF PR #135](https://github.com/ioc-project/cognition-fabric/pull/135). The
 records its merged main commit and verified public module retrieval. Live migrated-stack
 qualification remains pending.
 
-The [setup CLI](../cli/README.md) bundles deployment resources for optional CF/SCOPE
-provisioning. Its installed image-based flows require native MAS inputs, tools and image
-access, but no external source checkout. CF source workflows use that monorepo's
-root environment and bundled deployment assets, without a separate Deployment checkout.
+The [setup CLI](../cli/README.md) bundles only proxy deployment resources.
+CF enforcement must be reachable from workloads. The registration flow also
+needs management access to a bound workspace. The CF project owns deployment
+of CF, CFN, SCOPE and CE. The image and service details below apply to private
+qualification fixtures and existing external deployments.
 
 ### Cognition Fabric images
 
 CF PR #135 publishes CFN, Management, UI, Demo CE and Template CE images under
 `ghcr.io/ioc-project`, preserving their `ioc-scale-*` package names. The proxy's
-bundled CLI platform and Minikube defaults use that registry; Docker demo owner
+qualification fixtures use that registry. Docker qualification owner
 samples select it through `CF_REGISTRY`. Existing installations retain explicit
 registry/tag overrides, including values from an external CF environment file.
 
@@ -45,7 +46,7 @@ Live migrated-stack qualification remains a separate prerequisite.
 
 ### SCOPE Cognition Fabric integration
 
-The managed stacks follow [CF #139](https://github.com/ioc-project/cognition-fabric/pull/139),
+The qualification fixtures follow [CF #139](https://github.com/ioc-project/cognition-fabric/pull/139),
 merged on 2026-11-26 at `6b67a1bc904d9b80b5322d3d516098b458dc67ad`.
 Its merged tree matches the reviewed revision
 `90383c4add84dc22c44009cbdaf1e43db78efacd`. The proxy adopted this topology in
@@ -78,7 +79,7 @@ SCOPE_IMG_TAG=1.2.0
 `SCOPE_API_IMAGE` takes precedence over the compatibility aliases
 `SCOPE_ANALYTICS_API_IMAGE` and `OXP_API_IMAGE`. Explicit per-service Minikube
 image overrides remain authoritative. Helm's existing `images.oxp` key and the
-CLI's public `platform.oxp_url` remain compatibility interfaces; both address the
+qualification fixture's `oxp_url` remain compatibility interfaces for the
 SCOPE API. `platform.analysisWorkers` and the demo `*_K8S_ANALYSIS_WORKERS`
 switches now control normalization only. Retired worker tuning is ignored.
 
@@ -88,35 +89,22 @@ the manifests explicitly set `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true` and
 still listens on 8000, uses PostgreSQL's internal port 5432 and ClickHouse's
 `default` database, and disables caching. Demo CE reads `SCOPE_API_URL` since
 [CF #179](https://github.com/ioc-project/cognition-fabric/pull/179). Its managed-network
-default is `http://ioc-analytics-api:8000`. The Docker and Minikube demos and
-the CLI-managed CE also pass the same value as `OXP_API_URL` because the supported
+default is `http://ioc-analytics-api:8000`. Docker and Minikube qualification
+fixtures also pass the same value as `OXP_API_URL` because the supported
 `2026-11-24-a5d8370` image reads only that name. Use `SCOPE_API_URL` for overrides.
 An explicitly empty `SCOPE_API_URL` disables SCOPE access for the CE, even if
 `OXP_API_URL` is set. The legacy URL is used only when the canonical name is absent.
-The managed SCOPE API waits for PostgreSQL initialization. Helm initialization and
+The SCOPE API in the test fixtures waits for PostgreSQL initialization. Helm initialization and
 readiness checks connect to the maintenance database `postgres`, including on
 existing volumes. Set `SCOPE_POSTGRES_DB` to select a separately provisioned
 Cognition Store database. Management continues to use `cfn_mgmt`.
-Redis is no longer deployed by the managed recipes. Existing CLI Helm releases
-mark their Redis PVC for retention on upgrade. Before upgrading an existing CLI Helm
-installation, check the Management Deployment's `POSTGRES_DB`. Earlier CLI versions
-could apply `SCOPE_POSTGRES_DB` to Management too. If Management used that database,
-back up and migrate its data to `cfn_mgmt` before changing the connection.
-Docker uses `SCOPE_WORKER_PLATFORM` (default amd64) and `SCOPE_INFRA_PLATFORM`;
-`SCOPE_ANALYTICS_API_PLATFORM` and `DEMO_EVENT_EXPORTER_PLATFORM` can override
-individual demo images. Native charts retain their existing architecture policy.
-
-All managed stacks include the exporter on OTLP port 4417. Demo rules continue
-to deliver matching events to their CE; the standalone CLI defaults to
-`rules: []`, making callbacks opt-in. For CLI Compose, supply
-an absolute `EVENT_EXPORTER_CONFIG_FILE` path (relative paths resolve inside the
-materialized platform directory); for the standalone Helm chart, override
-`platform.configs.event-rules.yaml`. OTLP logs fan out to ClickHouse and the
-exporter. Neither the proxy nor the CLI imports a SCOPE Python client.
+The test fixtures include an OTLP event exporter on port 4417. The external
+platform owner configures storage, normalization, event rules and CE callbacks.
+Neither the proxy nor the CLI imports a SCOPE Python client.
 
 #### Existing deployment migration
 
-Use a CF checkout containing merged PR #139 for Docker demos; upstream `main`
+Use a CF checkout containing merged PR #139 for private Docker qualification fixtures. Upstream `main`
 includes it. Before upgrading an existing
 Compose project, stop/remove **only** its retired `oxp-api`, `oxp-clickhouse-init`,
 `oxp-rabbitmq-init` and seven retired worker containers using their exact
@@ -125,28 +113,9 @@ blanket orphan removal: demos share this project with other services. Stop the
 old API first so its host port does not conflict with the replacement. The demo
 launcher intentionally does not silently remove workloads from the shared CF stack.
 
-When upgrading a CLI-managed Compose platform, `docker compose up -d` can leave
-the retired `redis` container running. Use the platform's original Compose project
-name to find it:
-
-```sh
-docker ps -a --filter 'label=com.docker.compose.project=<original-project-name>' \
-  --filter 'label=com.docker.compose.service=redis'
-```
-
-Once you confirm the container belongs to the old CLI platform and no workload
-still uses it, stop and remove only that container by ID.
-
-Keep the project/network `ioc-scale-cf-deployment`, existing `oxp_*` volume keys,
-PVC names and original credentials. Kubernetes Helm upgrades remove retired
-release-owned resources; the API uses a new Deployment name because its selector
-changes. Storage workload names remain stable. RabbitMQ exchange `claris` and
-queue `new_session_in` are unchanged. Existing NOA application images keep their
-published names; this migration only changes the SCOPE infrastructure.
-
-Rendering, unit tests and CI establish configuration compatibility, not a live
-CF/CE qualification. Sessions, callback delivery and persistent-data reuse still
-require an opt-in run against the selected upstream releases.
+For legacy CLI installations, follow the [handover guidance](../cli/README.md#migrating-an-older-installation)
+before upgrading. Keep the original project, receipts and persistent data until
+the CF owner confirms the handover.
 
 ## Security updates and transport compatibility
 

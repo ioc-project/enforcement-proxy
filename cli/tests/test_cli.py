@@ -105,7 +105,7 @@ class CLITest(unittest.TestCase):
     def test_help_exposes_generic_setup_without_demo_or_source_build_commands(self):
         result = self.cli('--help')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('platform-up', result.stdout)
+        self.assertNotIn('platform-up', result.stdout)
         for command in ('mcp-verify', 'verify', 'build'):
             with self.subTest(command=command):
                 result = self.cli('--json', command)
@@ -127,7 +127,7 @@ class CLITest(unittest.TestCase):
                 self.assertEqual(list(self.root.iterdir()), [])
 
     def test_lifecycle_and_plan_help_expose_dry_run(self):
-        for command in ('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop', 'plan'):
+        for command in ('up', 'down', 'register', 'associate-ce', 'plan'):
             with self.subTest(command=command):
                 result = self.cli(command, '--help')
                 self.assertEqual(result.returncode, 0)

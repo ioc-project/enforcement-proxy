@@ -58,8 +58,8 @@ the application context; the backend descriptor is internal generated state. The
 generates routes, credentials and application/host settings, and reloads authoritative inputs.
 The runtime launcher accepts no owner-authored setup JSON, manual SidecarSpec.
 The [generic setup CLI](../../cli/README.md) wraps native Compose enrollment and Kubernetes Helm
-installation with bundled assets and published images, optional CF/SCOPE provisioning and optional
-CE management. It needs no source checkout for image-based setup. Application workloads,
+installation with bundled proxy assets and published images. CF and its CE run
+externally. Image-based setup needs no source checkout. Application workloads,
 transport integration and adapter prerequisites remain owner inputs; the CLI ships no demo profiles.
 
 The [NOA demo](../../qualification/docker-compose/noa/README.md) has its own

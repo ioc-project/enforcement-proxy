@@ -4,8 +4,8 @@
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from ioc_proxy_cli.api import Setup
-from ioc_proxy_cli.config import Config
+from qualification.infra.api import Setup
+from qualification.infra.config import Config
 from ioc_proxy_cli.errors import SetupError
 
 
@@ -15,11 +15,11 @@ class WorkspaceReadinessTest(unittest.TestCase):
             'infra': 'docker-compose', 'platform': {'mode': 'external', 'timeout': 2},
             'mas': {'mode': 'existing'}, 'ce': {'mode': 'none'}, 'proxy': {}})
         result = {'workspace_id': 'ws', 'cfn_id': 'node', 'changed': False}
-        with patch('ioc_proxy_cli.api.bind_workspace', side_effect=[SetupError('waiting', 'node_not_ready'), result]), \
-             patch('ioc_proxy_cli.api.time.sleep'):
+        with patch('qualification.infra.api.bind_workspace', side_effect=[SetupError('waiting', 'node_not_ready'), result]), \
+             patch('qualification.infra.api.time.sleep'):
             self.assertEqual(Setup(config)._step({'operation': 'bind-workspace'}), result)
-        with patch('ioc_proxy_cli.api.bind_workspace', side_effect=SetupError('wrong CFN binding')) as bind, \
-             patch('ioc_proxy_cli.api.time.sleep') as sleep:
+        with patch('qualification.infra.api.bind_workspace', side_effect=SetupError('wrong CFN binding')) as bind, \
+             patch('qualification.infra.api.time.sleep') as sleep:
             with self.assertRaises(SetupError):
                 Setup(config)._step({'operation': 'bind-workspace'})
             self.assertEqual(bind.call_count, 1)

@@ -5,7 +5,7 @@ x-app: &app
   image: ioc-example-mas:dev
   pull_policy: never
   environment: &env
-    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set an OTLP URL reachable from the proxy in .env}
+    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:-http://host.docker.internal:4318}
     HTTP_CA_FILE: /run/openshell-supervisor-ca/material/ca-bundle.crt
     EXAMPLE_TRANSPORT: http
   healthcheck:

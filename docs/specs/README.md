@@ -19,8 +19,8 @@ official v0.1.6 and distinguishes authenticated business egress, telemetry and u
 | [Tracing contract](tracing-contract.md)         | Deferred CF tracing RPC and application-owned SCOPE evidence |
 
 The [generic setup CLI](../../cli/README.md) enrolls owner-supplied native Compose or Kubernetes
-workloads using bundled resources and published images. It can also provision CF/SCOPE and manage
-an optional CE. Image-based setup needs no source checkout; application runtimes and demo
+workloads using bundled proxy resources and published images. It connects to an existing CF
+and can associate an online CE. Image-based setup needs no source checkout. Application runtimes and demo
 verification remain with their owners, and the CLI has no built-in demo profiles.
 Install the published [ioc-proxy-cli package](https://pypi.org/project/ioc-proxy-cli/)
 following the setup guide. Live release qualification requires the deployment-specific

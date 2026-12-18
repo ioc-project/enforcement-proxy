@@ -25,7 +25,7 @@ class ReviewTest(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.data = {'schema_version': 1, 'name': 'travel', 'infra': 'kubernetes', 'adapter': 'envoy',
                      'platform': {'mode': 'external'}, 'mas': {'mode': 'existing'},
-                     'ce': {'mode': 'managed', 'namespace': 'agents'}, 'proxy': {},
+                     'ce': {'mode': 'none'}, 'proxy': {},
                      'kubernetes': {'context': 'test', 'namespace': 'agents'}}
         self.setup = Setup(Config(self.root / 'setup.yaml', self.data))
         self.identity = {'workspace': 'default', 'mas_id': 'mas-1', 'workloads': [
@@ -42,14 +42,6 @@ class ReviewTest(unittest.TestCase):
                                  'conditions': [{'type': 'Qualified', 'status': 'True'}]}}
                      for name in ('planner', 'tools')]
 
-    def test_retirement_rejects_changed_ce_and_platform_scope(self):
-        self.setup._ownership('up')
-        for section, field, value in [('ce', 'namespace', 'foreign'), ('ce', 'project', 'foreign'), ('platform', 'compose_files', ['foreign.yaml']), ('ce', 'workloads', ['deployment/foreign'])]:
-            changed = copy.deepcopy(self.data)
-            changed[section][field] = value
-            with self.subTest(section=section, field=field), self.assertRaisesRegex(SetupError, 'scope'):
-                Setup(Config(self.setup.config.path, changed))._ownership('down')
-
     def test_readiness_requires_complete_current_workload_bindings(self):
         self.assertTrue(readiness(self.setup.config, self.source, self.rows, self.identity))
         self.assertFalse(readiness(self.setup.config, self.source, self.rows[:1], self.identity))
@@ -58,7 +50,7 @@ class ReviewTest(unittest.TestCase):
             rows[0][target][field] = value
             self.assertFalse(readiness(self.setup.config, self.source, rows, self.identity))
 
-    def test_registration_mapping_is_checked_before_platform_startup(self):
+    def test_registration_mapping_is_checked_before_registration(self):
         data = copy.deepcopy(self.data)
         data['ce'] = {'mode': 'none'}
         data['mas'] = {'mode': 'register', 'registration_file': 'members.yaml'}
@@ -66,27 +58,15 @@ class ReviewTest(unittest.TestCase):
         with self.assertRaisesRegex(SetupError, 'scope'):
             Setup(Config(self.setup.config.path, data)).plan('register')
 
-    def test_platform_timeout_is_independent_of_proxy_timeout(self):
-        for configured, expected in ((None, 990), (1200, 1290)):
-            if configured is not None:
-                self.data['platform']['timeout'] = configured
-            with self.subTest(timeout=configured), patch('ioc_proxy_cli.operations.execute') as execute:
-                self.setup._step({'argv': ['helm', 'upgrade', 'travel-platform'], 'component': 'platform'})
-                self.assertEqual(execute.call_args.kwargs['timeout'], expected)
-        for invalid in (0, -1, True, '900'):
-            self.data['platform']['timeout'] = invalid
-            with self.subTest(invalid=invalid), self.assertRaisesRegex(SetupError, 'platform.timeout'):
-                self.setup.config.validate()
-
-    def test_kubernetes_inspection_uses_component_namespace(self):
-        self.data['platform']['namespace'] = 'fabric'
-        self.data['ce']['namespace'] = 'cognition'
+    def test_only_proxy_diagnostics_are_available(self):
         for action in ('logs', 'port-forward'):
-            for component, namespace in (('proxy', 'travel-system'), ('platform', 'fabric'), ('ce', 'cognition')):
-                with self.subTest(action=action, component=component), patch('ioc_proxy_cli.operations.execute', return_value='') as execute:
+            for component in ('platform', 'ce'):
+                with self.subTest(action=action, component=component), self.assertRaises(SetupError), patch('ioc_proxy_cli.operations.execute', side_effect=AssertionError):
                     self.setup.run(action, component=component, service='api', local_port=19000, remote_port=9000)
-                argv = execute.call_args.args[0]
-                self.assertEqual(argv[argv.index('--namespace') + 1], namespace)
+            with patch('ioc_proxy_cli.operations.execute', return_value='') as execute:
+                self.setup.run(action, component='proxy', service='api', local_port=19000, remote_port=9000)
+            argv = execute.call_args.args[0]
+            self.assertEqual(argv[argv.index('--namespace') + 1], 'travel-system')
 
     def test_failed_port_forward_is_not_reported_as_success(self):
         import subprocess

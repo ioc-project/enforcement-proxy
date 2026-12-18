@@ -55,7 +55,6 @@ class Config:
     data: dict
     inline_members: dict | None = None
     inline_environment: dict | None = None
-    stages: dict | None = None
     staged_registration: dict | None = None
     launcher: str | None = None
 
@@ -118,6 +117,16 @@ class Config:
             return self.state / 'inline-identities.yaml'
         return self.resolve(self.data['mas'].get('identity_file', str(self.state / 'identities.yaml')))
 
+    def _validate_services(self):
+        platform, ce = self.data.get('platform'), self.data.get('ce')
+        if not isinstance(platform, dict) or platform.get('mode') != 'external' or platform.get('bind_workspace'):
+            raise SetupError('Use external CF with an already bound workspace. Retire managed installations with the original CLI.')
+        if not isinstance(ce, dict) or ce.get('mode') not in ('none', 'existing'):
+            raise SetupError('Use an existing CE or omit CE association. Retire managed installations with the original CLI.')
+        if any(key in section for section in (platform, ce) for key in
+               ('compose_files', 'chart', 'manifests', 'patches', 'workloads', 'stages', 'readiness_via_compose')):
+            raise SetupError('Provision CF and CE separately before configuring enforcement')
+
     def validate(self):
         value = self.data
         if set(value) - {'schema_version', 'name', 'adapter', 'infra', 'state_directory', 'platform', 'mas', 'ce', 'proxy', 'kubernetes'}:
@@ -133,13 +142,10 @@ class Config:
             from .application import validate
             return validate(self)
         self._check_legacy_state()
-        for section, allowed in (
-            ('platform', ('external', 'managed')), ('mas', ('existing', 'register', 'resolve') if local_python else ('existing', 'register')),
-            ('ce', ('none', 'existing', 'managed', 'custom')),
-        ):
-            options = value.get(section)
-            if not isinstance(options, dict) or options.get('mode') not in allowed:
-                raise SetupError(section + '.mode must be one of ' + '|'.join(allowed))
+        self._validate_services()
+        modes = ('existing', 'register', 'resolve') if local_python else ('existing', 'register')
+        if not isinstance(value.get('mas'), dict) or value['mas'].get('mode') not in modes:
+            raise SetupError('mas.mode must be one of ' + '|'.join(modes))
         if not isinstance(value.get('proxy'), dict):
             raise SetupError('proxy configuration is required')
         if 'application_files' in value['proxy']:
@@ -148,20 +154,9 @@ class Config:
                 raise SetupError('proxy.application_files must be a nonempty array of rendered native input paths')
         if 'check_compatibility' in value['proxy'] and type(value['proxy']['check_compatibility']) is not bool:
             raise SetupError('proxy.check_compatibility must be a boolean')
-        for field in ('mutable_values', 'server_side'):
-            if field in value['platform'] and (type(value['platform'][field]) is not bool or value['infra'] != 'kubernetes'):
-                raise SetupError('platform.' + field + ' requires a boolean in Kubernetes installations')
         if 'server_side' in value['proxy']:
             if type(value['proxy']['server_side']) is not bool or value['infra'] != 'kubernetes':
                 raise SetupError('proxy.server_side requires a boolean in Kubernetes installations')
-        if 'readiness_via_compose' in value['ce']:
-            if type(value['ce']['readiness_via_compose']) is not bool or value['infra'] != 'docker-compose':
-                raise SetupError('ce.readiness_via_compose requires a boolean in Docker Compose installations')
-        if 'patches' in value['ce']:
-            ce = value['ce']
-            if (value['infra'] != 'kubernetes' or ce['mode'] != 'custom' or ce.get('chart') or ce.get('manifests') or
-                    not isinstance(ce['patches'], list) or not ce['patches'] or not ce.get('workloads')):
-                raise SetupError('ce.patches requires custom Kubernetes workloads and a nonempty patch list without chart or manifests')
         for key in ('management_url', 'cfn_url', 'oxp_url'):
             raw = value['platform'].get(key)
             if raw:
@@ -192,13 +187,12 @@ def default_proxy_timeout(adapter, infra):
 
 
 def initialize(path, adapter, infra, name='scaling', *, platform='external', mas='existing', ce='none',
-               cluster_provider='existing', context='', env_file=None, platform_env=None,
+               cluster_provider='existing', context='', env_file=None,
                identity_file=None, registration_file=None, compose_files=None, project=None,
                values_file=None, images='pull', discover=False, confirm=None, cf_address=None,
                compose_dir=None, select_files=None, manifest_dir=None, manifest_files=None,
                namespace=None, agent_deployments=None, select_namespace=None):
     """Configure one installation from owner inputs and bundled runtime resources."""
-    import secrets
     path = Path(path).absolute()
     if path.exists() or path.is_symlink():
         raise SetupError('configuration already exists; it was not changed')
@@ -209,8 +203,8 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         if not selected.is_file():
             raise SetupError('a supplied input file does not exist')
         return str(selected)
-    env_file, platform_env, identity_file, registration_file, values_file = (
-        supplied_file(value) for value in (env_file, platform_env, identity_file, registration_file, values_file))
+    env_file, identity_file, registration_file, values_file = (
+        supplied_file(value) for value in (env_file, identity_file, registration_file, values_file))
     if manifest_dir is not None or manifest_files or namespace is not None or agent_deployments:
         if infra != 'kubernetes' or not discover:
             raise SetupError('manifest inputs require Kubernetes discovery', 'arguments')
@@ -226,14 +220,10 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
     value = {
         'schema_version': 1, 'name': name, 'adapter': adapter, 'infra': infra,
         'platform': {'mode': platform, 'management_url': 'http://localhost:9000',
-                     'cfn_url': 'http://localhost:9002', 'cf_address': 'ioc-scale-cfn-svc:9003' if platform == 'managed' else '',
-                     'oxp_url': 'http://localhost:8081', 'cfn_id': '', 'cfn_name': name + '-cfn',
-                     'bind_workspace': platform == 'managed', 'env_file': platform_env or inputs + '/platform.env'},
+                     'cf_address': '', 'cfn_id': '', 'cfn_name': name + '-cfn'},
         'mas': {'mode': mas, 'identity_file': identity_file or inputs + '/identities.yaml',
                 'registration_file': registration_file or inputs + '/registration.yaml'},
-        'ce': {'mode': ce, 'policy_file': inputs + '/ce-policy.json', 'ce_id': '',
-               'image': '', 'address': '', 'health_url': '', 'type': 'CASA',
-               'http_port': 18000, 'readiness_url': 'http://127.0.0.1:18000/readyz' if ce == 'managed' and infra == 'docker-compose' else ''},
+        'ce': {'mode': ce, 'ce_id': '', 'address': '', 'type': 'CASA', 'readiness_url': ''},
         'proxy': {'check_compatibility': True,
                   'env_file': env_file or inputs + '/runtime.env', 'images': images,
                   'timeout': default_proxy_timeout(adapter, infra),
@@ -259,10 +249,6 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         if mas != 'register' or registration_file or identity_file:
             raise SetupError('discovery requires a new registration')
         proxy = value['proxy']
-        if platform == 'external' and not platform_env:
-            value['platform'].pop('env_file')
-        if ce == 'none':
-            value['ce'].pop('policy_file')
         if not cf_address and platform == 'external':
             result['missing_inputs'] = ['platform.cf_address']
         if infra == 'kubernetes':
@@ -292,21 +278,13 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
         if confirm:
             confirm(preview)
         result['discovery'] = preview
-    from .resources import ASSETS, PROXY
+    from .resources import PROXY
     # Do not override discovered application interpolation with example values.
     runtime = ('# Optional proxy runtime overrides. Keep credentials private.\n' if discover else
                (PROXY / 'deployments/compose/enforcement-proxy-runtime/integration.env.sample').read_text())
-    platform_content = (ASSETS / 'platform/.env.example').read_text()
-    if platform == 'managed' and not platform_env:
-        defaults = {key: secrets.token_urlsafe(32) for key in ('IOC_SCALE_DB_PASSWORD', 'ADMIN_USER_PASSWORD',
-                    'NEXTAUTH_SECRET', 'JWT_SECRET_KEY', 'RABBITMQ_PASSWORD', 'CLICKHOUSE_PASSWORD', 'NEO4J_PASSWORD')}
-        defaults['CFN_NAME'] = name + '-cfn'
-        platform_content += '\n' + ''.join(key + "='" + val + "'\n" for key, val in defaults.items())
     folder.mkdir(parents=True, mode=0o700)
     if not env_file and 'env_file' in value['proxy']:
         write_private(folder / 'runtime.env', runtime, replace=False)
-    if not platform_env and 'env_file' in value['platform']:
-        write_private(folder / 'platform.env', platform_content, replace=False)
     ref = 'compose:' + (project or name) + '/service:planner' if infra == 'docker-compose' else 'kubernetes:' + name + '/Deployment:planner'
     if mas == 'existing' and not identity_file:
         identity = {'workspace': 'default', 'mas_id': '', 'workloads': [{'workload_ref': ref, 'kind': 'agent', 'agent_id': ''}]}
@@ -314,8 +292,6 @@ def initialize(path, adapter, infra, name='scaling', *, platform='external', mas
     if not registration_file:
         registration = registration or {'name': name, 'description': '', 'agents': [{'key': 'planner', 'name': 'Planner', 'workload_ref': ref}], 'mcp_servers': [], 'providers': []}
         write_private(folder / 'registration.yaml', yaml.safe_dump(registration, sort_keys=False), replace=False)
-    if 'policy_file' in value['ce']:
-        write_private(folder / 'ce-policy.json', '{"rules": [], "content_rules": []}\n', replace=False)
     if not values_file and 'values_file' in value['proxy']:
         values = {'operator': {'runtime': {}}}
         instructions = '# Fill qualified image, CF and release inputs. See the README.\n'

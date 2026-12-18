@@ -55,8 +55,8 @@ sharing the configured CF client and transport with dispositions. See
 [ADR 0047](../decisions/0047-cfn-only-audit-without-proxy-persistence.md).
 No audit destination mode, proxy BFF/settings service or local database is installed. Production
 transport/profile qualification remains separate (`vpf.2`).
-The generic CLI may provision CF/SCOPE through a separate bundled platform chart and manage an
-optional CE. Those resources and their databases belong to the platform/CE, not this proxy chart.
+The CLI connects to external CF and can associate an existing CE with the MAS.
+The platform owner deploys CF, SCOPE and CE separately from this chart.
 
 Platform RBAC is limited to explicit namespaces. Applications do not receive controller credentials
 or signer keys. Trusted runtime consumers receive only their generated identity and read-only

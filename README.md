@@ -13,9 +13,9 @@ allow/block and sends audit evidence to CFN. CF owns policy, context and Cogniti
 The [Cognition Fabric monorepo](https://github.com/ioc-project/cognition-fabric) owns the
 management plane, CFN runtime, CE/enforcement contracts and shared deployment assets
 under `deploy/`. [SCOPE](https://github.com/ioc-project/scope) supplies observability
-and session context. Docker demos require a CF checkout with the
-[SCOPE integration](https://github.com/ioc-project/cognition-fabric/pull/139).
-The CLI bundles the corresponding deployment configuration. See the
+and session context. The [standalone demos](demos/README.md) use external
+CF endpoints. Only the private Docker qualification fixtures need the CF
+source checkout with the [SCOPE integration](https://github.com/ioc-project/cognition-fabric/pull/139). See the
 [dependency guide](docs/dependencies.md#scope-cognition-fabric-integration) for image
 defaults, configuration and migration steps.
 
@@ -72,22 +72,21 @@ cli/.venv/bin/ioc-proxy-cli init
 
 Supply your MAS's native Compose files or existing Kubernetes workloads, endpoint
 configuration and existing identities or registration inputs. Choose Envoy or
-OpenShell, connect to an existing CF analytics platform or provision one, and optionally manage
-a CE. Run `doctor`, `compatibility` and `plan` before `up`. The
+OpenShell and connect to an existing CF. You can associate a new registration with
+an existing CE. Run `doctor`, `compatibility` and `plan` before `up`. The
 [compatibility check](cli/README.md#check-application-compatibility) inspects native
 connections and reports blockers and unverified application obligations without
 starting workloads. Kubernetes accepts rendered workload manifests with
 `--input-file`. New installations repeat the check before enrollment.
 
-The installed package contains its deployment recipes and uses published or prebuilt
-images; it requires no external source checkout. The [CLI guide](cli/README.md) explains
+The installed package contains proxy recipes and uses published or prebuilt
+images. It requires no external source checkout. The [CLI guide](cli/README.md) explains
 adapter prerequisites and lifecycle boundaries. Application deployment and demo verification
 remain with their owners. Build the CLI documentation site locally with `make cli-docs`.
 
-The Docker and Minikube demos build each application's shared sources under
-[`demos/`](demos/README.md) and use the installed CLI
-for setup operations and compatibility checks. Their platform prerequisites and
-live qualification remain in the [demo guides](demos/README.md).
+Run NOA or Example MAS from its [application directory](demos/README.md)
+with a single v2 document. The [qualification fixtures](qualification/README.md)
+use a separate runner for private infrastructure and live verification.
 
 <a id="technical-direction"></a>
 

@@ -5,9 +5,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ioc_proxy_cli.config import Config
+from qualification.infra.config import Config
 from ioc_proxy_cli.errors import SetupError
-from ioc_proxy_cli.operations import dependency_steps
+from qualification.infra.operations import dependency_steps
 
 
 class ComposeScopeTest(unittest.TestCase):

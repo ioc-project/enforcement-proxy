@@ -10,7 +10,7 @@ import unittest
 
 import yaml
 
-from ioc_proxy_cli.resources import ASSETS
+from qualification.infra.resources import ASSETS
 
 
 class PlatformNetworkTest(unittest.TestCase):

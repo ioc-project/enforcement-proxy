@@ -105,11 +105,12 @@ def require_installed():
     if os.getenv('TEST_CLI_MISSING'):
         raise DemoCLIError('cli_not_installed', 'Install the ioc-proxy-cli package before running the demo')
 def invoke(config_path, action, **options):
-    from ioc_proxy_cli.config import Config, document
+    from qualification.infra.config import Config
+    from ioc_proxy_cli.config import document
     config = document(config_path)
     assert config_path.name == 'ioc.yaml' and config['version'] == 2
     if action not in ('proxy-up', 'proxy-down', 'status', 'logs'):
-        from ioc_proxy_cli.api import Setup
+        from qualification.infra.api import Setup
         from ioc_proxy_cli import operations
         operations.docker_engine_id = lambda config: 'fixture-engine'
         Setup._wait_platform = lambda self: None
@@ -125,7 +126,8 @@ def invoke(config_path, action, **options):
 ''')
         self.env = {key: value for key, value in os.environ.items()
                     if not key.startswith(('DEMO_', 'RUNTIME_', 'ENFORCEMENT_', 'COMPOSE_'))}
-        self.env.update(PATH=str(tools) + os.pathsep + os.environ['PATH'],
+        self.env.update(PYTHONPATH=os.pathsep.join((str(ROOT), str(ROOT / 'cli/src'))),
+                        PATH=str(tools) + os.pathsep + os.environ['PATH'],
                         DEMO_CFN_DEPLOYMENT_ROOT=str(self.cf), DEMO_ENV_FILE=str(self.owner),
                         DEMO_DOCKER_LOG=str(self.log), DEMO_MGMT_URL='http://127.0.0.1:9',
                         DEMO_BUILD='false', DEMO_IMAGES='', GITHUB_TOKEN='', PYTHON=sys.executable,

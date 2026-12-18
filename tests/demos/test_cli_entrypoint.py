@@ -64,6 +64,10 @@ class StandaloneExamples(unittest.TestCase):
                         self.path.write_text(yaml.safe_dump(source))
                     setup = Setup(self.path)
                     self.assertIsNone(setup.config.launcher)
+                    self.assertEqual(setup.config.data['platform']['mode'], 'external')
+                    self.assertEqual(setup.config.data['ce']['mode'], 'existing')
+                    for action in ('up', 'down'):
+                        self.assertTrue(all(s['component'] not in ('platform', 'ce') for s in setup.plan(action)['steps']))
                     with patch('subprocess.run', side_effect=AssertionError('offline preview')):
                         steps = setup.plan()['steps']
                     self.assertFalse(setup.config.state.exists())

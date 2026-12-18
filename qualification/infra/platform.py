@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Prepare the standalone Kubernetes CF/SCOPE recipe without a source checkout."""
+"""Prepare the Kubernetes CF/SCOPE qualification fixture."""
 import base64
 import binascii
 import copy
@@ -11,10 +11,10 @@ import secrets
 
 import yaml
 
-from .config import text
-from .errors import SetupError
+from ioc_proxy_cli.config import text
+from ioc_proxy_cli.errors import SetupError
 from .resources import PLATFORM_CHART
-from .state import write_private
+from ioc_proxy_cli.state import write_private
 
 
 def namespace(config):

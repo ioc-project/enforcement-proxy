@@ -57,7 +57,7 @@ Supply the actual MAS Compose files or existing Kubernetes workloads, identity o
 registration file, runtime environment and qualified images. Setup needs no
 external source checkout. For the Compose proxy runtime, `--images pull` uses
 published images and `--images local` expects images already built/acquired. These
-flags do not control Kubernetes pull policies or managed platform/CE images. Build
+flags do not control Kubernetes pull policies. Build
 custom images in their owning project.
 Check registry credentials and cluster image-pull access separately.
 
@@ -90,11 +90,12 @@ prerequisites you established, not installation switches.
 Keep private state intact. See [infrastructure requirements](guide/infrastructure.md)
 and [inspection commands](guide/lifecycle.md).
 
-## Platform is running but the MAS is not registered
+## Registration cannot find the selected CFN
 
-`platform-up` manages CF/SCOPE only. Use `register` for registration, `ce-up` and
-`associate-ce` for the optional CE, or `up` for the configured setup lifecycle.
-`platform-stop` stops platform workloads while retaining persistent data.
+Confirm the management URL, token, node name or ID, and the default workspace
+binding with the CF owner. Check that the enforcement endpoint is reachable
+from the proxy. The CLI does not start or restart external services.
+See [external CF and CE association](guide/platform-and-ce.md).
 
 ## Installing the CLI and building docs
 

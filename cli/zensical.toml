@@ -12,7 +12,7 @@ nav = [
   { "Get started" = [{ "Installation" = "guide/installation.md" }, { "Existing Python apps" = "guide/python-quickstart.md" }, { "Native OpenShell" = "guide/openshell.md" }, { "Your MAS inputs" = "guide/mas-setup.md" }] },
   { "Examples" = "guide/python-examples.md" },
   { "Advanced" = "guide/python-advanced.md" },
-  { "Configure" = [{ "Choose your setup" = "guide/configuration.md" }, { "MAS identities" = "guide/identities.md" }, { "Infrastructure" = "guide/infrastructure.md" }, { "CF, SCOPE and CE" = "guide/platform-and-ce.md" }] },
+  { "Configure" = [{ "Choose your setup" = "guide/configuration.md" }, { "MAS identities" = "guide/identities.md" }, { "Infrastructure" = "guide/infrastructure.md" }, { "External CF and CE association" = "guide/platform-and-ce.md" }] },
   { "Operate" = [{ "Inspect and retire" = "guide/lifecycle.md" }, { "Troubleshooting" = "troubleshooting.md" }] },
   { "Reference" = [{ "CLI commands" = "reference/cli.md" }, { "Python API & JSON" = "guide/python-api.md" }, { "Development and provenance" = "guide/development.md" }] },
 ]

@@ -5,7 +5,6 @@
 import hashlib
 import json
 from pathlib import Path
-import shutil
 
 from .errors import SetupError
 
@@ -13,7 +12,6 @@ ASSETS = Path(__file__).resolve().parent / 'assets'
 PROXY = ASSETS / 'proxy'
 CHART = PROXY / 'deployments/helm/ioc-enforcement-proxy'
 LAUNCHER = PROXY / 'scripts/runtime/run-enforcement-proxy-runtime.sh'
-PLATFORM_CHART = ASSETS / 'platform/helm'
 
 
 def verify():
@@ -22,15 +20,3 @@ def verify():
         if hashlib.sha256((ASSETS / name).read_bytes()).hexdigest() != expected:
             raise SetupError('bundled upstream resource checksum mismatch', 'resources')
     return provenance['sources']
-
-
-def materialize_platform(config):
-    destination = config.state / 'platform'
-    destination.mkdir(parents=True, exist_ok=True, mode=0o700)
-    shutil.copytree(ASSETS / 'platform', destination, dirs_exist_ok=True)
-    secret_dir = destination / '.secrets'
-    secret_dir.mkdir(exist_ok=True, mode=0o700)
-    from .state import write_private
-    source = config.resolve(config.data['platform']['env_file'])
-    write_private(destination / '.env', source.read_text())
-    return destination

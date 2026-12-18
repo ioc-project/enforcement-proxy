@@ -42,13 +42,17 @@ see its [enforcement behavior](https://ioc-project.github.io/cognition-fabric/en
 Use the [NOA example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
 with your existing platform. Install the CLI from the same revision and prepare
 NOA's private `.env` with its model gateway and OTLP settings. Select the CFN and
-engine for the bound workspace in `ioc.yaml`. For Docker Desktop with local CF:
+engine for the bound workspace in `ioc.yaml`. The CLI can request association
+with an online CE. Omit `ce` when the platform handles association. The CLI
+does not provision CF, CFN, SCOPE or CE. For registration with local CF on Docker
+Desktop, use the following commands.
 
 ```sh
 cd demos/noa
 export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
 export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
 ioc-proxy-cli doctor
+ioc-proxy-cli compatibility
 ioc-proxy-cli plan
 ioc-proxy-cli up
 ioc-proxy-cli status

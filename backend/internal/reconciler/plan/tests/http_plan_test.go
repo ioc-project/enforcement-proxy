@@ -355,3 +355,37 @@ func TestSharedSourceHasOnlyAgentSpecificRoutes(t *testing.T) {
 		t.Fatalf("ambiguous destination: %v", err)
 	}
 }
+
+func TestDockerHostCollectorUsesIPv4OnlyForHostAlias(t *testing.T) {
+	ids, model, opts := httpFixture(t)
+	model.Services["coordinator"].Environment["OTLP_HTTP_ENDPOINT"] = "http://host.docker.internal:4318"
+	for _, gateway := range []string{"", "192.0.2.1"} {
+		opts.HostGateway = gateway
+		plan, err := planapi.BuildHTTPPlan(ids, model, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var config struct {
+			Resources struct {
+				Clusters []struct {
+					Family string          `json:"dns_lookup_family"`
+					Load   json.RawMessage `json:"load_assignment"`
+				} `json:"clusters"`
+			} `json:"static_resources"`
+		}
+		if err := json.Unmarshal(plan.EnvoyConfig, &config); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, cluster := range config.Resources.Clusters {
+			host := strings.Contains(string(cluster.Load), "host.docker.internal")
+			if host != (cluster.Family == "V4_ONLY") {
+				t.Fatalf("unexpected DNS policy %q for %s", cluster.Family, cluster.Load)
+			}
+			found = found || host
+		}
+		if found != (gateway == "") {
+			t.Fatalf("unexpected host alias for gateway %q", gateway)
+		}
+	}
+}

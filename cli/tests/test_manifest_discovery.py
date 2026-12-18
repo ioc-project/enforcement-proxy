@@ -162,7 +162,7 @@ class ManifestDiscoveryTest(unittest.TestCase):
         other['metadata']['namespace'] = 'control'
         self.path.write_text(json.dumps({'kind': 'List', 'items': [other, *self.docs]}))
         args = ['init', '--adapter', 'envoy', '--name', 'demo', '--manifest-file', str(self.path),
-                '--context', 'offline', '--cluster-provider', 'existing', '--platform', 'managed', '--ce', 'none']
+                '--context', 'offline', '--cluster-provider', 'existing', '--platform', 'external', '--cf-address', 'cfn:9003', '--ce', 'none']
         for answers in ([':cancel'], ['travel', 'save']):
             out = io.StringIO()
             with patch('sys.stdin.isatty', return_value=True), patch.object(out, 'isatty', return_value=True), \
@@ -187,7 +187,7 @@ class ManifestDiscoveryTest(unittest.TestCase):
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
                 patch('ioc_proxy_cli.interactive.choose', return_value='cancel'):
             code = main(['init', '--adapter', 'envoy', '--name', 'demo', '--manifest-file', str(self.path),
-                         '--context', 'offline', '--cluster-provider', 'existing', '--platform', 'managed', '--ce', 'none'])
+                         '--context', 'offline', '--cluster-provider', 'existing', '--platform', 'external', '--cf-address', 'cfn:9003', '--ce', 'none'])
         self.assertEqual(code, 2)
         self.assertIn('Kubernetes namespace travel', out.getvalue())
         self.assertNotIn('sensitive-marker', out.getvalue())
@@ -227,7 +227,7 @@ class ManifestDiscoveryTest(unittest.TestCase):
                 contextlib.redirect_stdout(out), patch('ioc_proxy_cli.interactive.choose',
                                                        side_effect=['discover', 'save']) as choose:
             code = main(['init', '--adapter', 'envoy', '--name', 'demo', '--infra', 'kubernetes',
-                         '--context', 'offline', '--cluster-provider', 'existing', '--platform', 'managed', '--ce', 'none'])
+                         '--context', 'offline', '--cluster-provider', 'existing', '--platform', 'external', '--cf-address', 'cfn:9003', '--ce', 'none'])
         self.assertEqual(code, 0)
         self.assertIn('discover', dict(choose.call_args_list[0].args[1]))
         self.assertIn('Service peer → Deployment worker', out.getvalue())

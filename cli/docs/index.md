@@ -8,7 +8,7 @@ hide:
 
 # Your agents.<br>Your infrastructure.<br><span>One setup flow.</span>
 
-Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/SCOPE.
+Connect your instrumented MAS to an existing CF. Choose an adapter, identify the workloads and supply canonical IDs or a new registration.
 
 [Get started →](guide/installation.md){ .md-button .md-button--primary }
 [Existing Python apps](guide/python-quickstart.md){ .md-button }
@@ -42,7 +42,7 @@ Keep your native application files, workload mappings and credentials ready.
     ```sh
     ioc-proxy-cli init --non-interactive \
       --name travel --adapter envoy --infra docker-compose \
-      --platform external --platform-env platform.env \
+      --cf-address cfn.example.org:9003 \
       --mas existing --identity-file identities.yaml \
       --env-file runtime.env --compose-file compose.yaml --project travel
     ```
@@ -90,8 +90,8 @@ Keep your native application files, workload mappings and credentials ready.
 | **Existing MAS or registration** | Complete canonical identities or a registration manifest with exact workload references. |
 | **Envoy or OpenShell** | Qualified images and the adapter's runtime, transport and cluster prerequisites. |
 | **Compose or Kubernetes** | Your native Compose files or deployed Kubernetes workloads and proxy values. Minikube is optional. |
-| **External or managed CF/SCOPE** | Reachable endpoints and credentials, or the bundled managed platform resources. |
-| **Optional CE management** | An existing CE, published managed CE image and policy, custom deployment, or owner-managed association. |
+| **External CF** | A reachable enforcement endpoint. Registration also needs management access and a bound workspace. |
+| **Optional CE association** | An online CE, or leave associations to the CF owner. |
 
 !!! info "Check the prerequisites"
     Docker, kubectl/Helm, registry access and your selected adapter's infrastructure remain environment inputs. A successful offline check or a running Pod does not establish live enforcement.

@@ -144,13 +144,11 @@ preserve mode for operator-managed Istio chains.
 | `deployments/docker/Dockerfile.ioc-envoy-runtime` | Native Envoy runtime image based on Istio, with supervised startup and node-guard integration; published as `ioc-envoy-runtime` |
 | `backend/bpf/mcp_ingress` | Scoped NOA MCP ingress packet guard; one-shot namespace loader and isolated kernel qualification, separate from mediation |
 | OpenShell middleware adapter | Experimental Go v0.1.6 middleware, Docker planner/applier and native Kubernetes operator using Agent Sandbox. Local NOA CF/OXP evidence and the [Kubernetes driver qualification](../deployments/helm/ioc-enforcement-proxy/operator.md#native-qualification-2026-11-10) have separate scopes |
-| `cli/` | Generic `ioc-proxy-cli` CLI/Python API, canonical MAS registration or existing identities, optional CF/SCOPE/CE deployment, bundled Compose/Helm resources; [setup guide](../cli/README.md) |
+| `cli/` | Generic `ioc-proxy-cli` CLI/Python API, existing identities or MAS registration, optional existing CE association, bundled proxy Compose/Helm resources. See the [setup guide](../cli/README.md). |
 | SDK/Cilium | Targets, not implemented adapters |
 
-The managed deployment recipes follow CF #139: SCOPE's CF integration API at
-`ioc-analytics-api`, normalization only, and an OTLP event exporter. Demo callbacks
-remain enabled; the standalone CLI starts with no callback rules. Persistent
-storage identities and the RabbitMQ `claris` contract are preserved. The
+The private qualification fixtures exercise SCOPE's CF integration API at
+`ioc-analytics-api`, normalization and an OTLP event exporter. The
 [dependency guide](dependencies.md#scope-cognition-fabric-integration) owns version
 selectors, compatibility aliases and migration steps. This configuration update
 does not requalify the historical live runs recorded below.
@@ -190,11 +188,10 @@ model through bundled, provenance-pinned resources. The installed package uses p
 or prebuilt images without requiring a proxy, CF or application source checkout.
 
 It accepts existing canonical identities or registers a MAS through the management API.
-Managed CF analytics and a CE are optional. The bundled platform supports selecting
-the [SCOPE Analytics API image](dependencies.md#scope-cognition-fabric-integration).
-`platform-up` starts the complete selected platform
-without MAS registration or proxy enrollment. CF/SCOPE storage belongs to those services;
-including their deployment recipes does not add persistence to the proxy data plane.
+CF, CFN, SCOPE and CE services are external to the CLI. The platform owner
+binds the workspace. On request the CLI associates an existing online CE with
+the newly registered MAS. Only repository qualification fixtures provision
+test infrastructure, outside the installed distribution.
 
 The CLI owns installation configuration and lifecycle orchestration. The Go controllers
 own generated enforcement resources and reconciliation. MAS application deployment,
@@ -206,7 +203,7 @@ The application supplies Compose or already deployed Kubernetes workloads.
 CF, workspace binding and the selected CE are external prerequisites. The CLI
 can build the application, register the MAS and associate an existing engine.
 The [qualification fixtures](../qualification/README.md) separately exercise
-managed platform setup, staged activation and controlled outages.
+private platform setup, staged activation and controlled outages.
 
 The CLI's read-only `compatibility` check compares identity/registration inputs
 with native Compose configuration or rendered Kubernetes workload snapshots.
