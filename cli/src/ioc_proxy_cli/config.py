@@ -58,6 +58,7 @@ class Config:
     stages: dict | None = None
     staged_registration: dict | None = None
     launcher: str | None = None
+    managed_compose: bool = False
 
     @property
     def proxy_timeout(self):

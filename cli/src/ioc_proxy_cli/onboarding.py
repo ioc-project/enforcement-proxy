@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Single-file onboarding for application workloads and external CF."""
+"""Single-file onboarding for application workloads and managed or external CF."""
 import json
 import os
 import re
@@ -320,7 +320,7 @@ def onboarding(path, source):
         from .staged import staged
         return staged(path, source)
     fields(source, {'version', 'name', 'fabric', 'runtime', 'mas', 'agents', 'mcp_servers',
-                    'providers', 'proxy', 'workloads', 'ce'}, 'onboarding')
+                    'providers', 'proxy', 'workloads', 'ce', 'platform'}, 'onboarding')
     name = text(source.get('name'), 'name')
     runtime = source.get('runtime')
     if not isinstance(runtime, dict) or runtime.get('type') not in ('docker-compose', 'python', 'kubernetes'):
@@ -411,7 +411,16 @@ def onboarding(path, source):
         if runtime.get('build'):
             options['build'] = True
     ce = {'mode': 'none'}
-    if 'ce' in source:
+    platform = source.get('platform', {'mode': 'external'})
+    if not isinstance(platform, dict) or platform.get('mode') not in ('external', 'managed'):
+        raise SetupError('platform.mode must be managed or external')
+    if platform['mode'] == 'managed':
+        from .managed_compose import settings
+        platform, ce = settings(path, source, overrides)
+    else:
+        fields(platform, {'mode'}, 'platform')
+        platform = external(source.get('fabric', {}), register)
+    if platform['mode'] == 'external' and 'ce' in source:
         selection = fields(source['ce'], {'address', 'readiness_url'}, 'ce')
         if mode != 'register' or cooperative:
             raise SetupError('ce association requires native onboarding with mas.mode register')
@@ -429,11 +438,11 @@ def onboarding(path, source):
                 raise SetupError('ce.readiness_url requires an HTTP(S) URL without credentials, query or fragment')
             ce['readiness_url'] = url
     data = {'schema_version': 1, 'name': name, 'infra': 'python' if cooperative else runtime['type'], 'adapter': adapter,
-            'platform': external(source.get('fabric', {}), register), 'mas': {'mode': mode},
+            'platform': platform, 'mas': {'mode': mode},
             'ce': ce, 'proxy': options}
     if kube:
         data['kubernetes'] = kubernetes
-    config = Config(path, data, members, overrides)
+    config = Config(path, data, members, overrides, managed_compose=platform['mode'] == 'managed')
     try:
         config.validate()
     except ValueError:

@@ -88,8 +88,8 @@ the manifests explicitly set `SCOPE_ENABLE_COGNITION_FABRIC_ENDPOINTS=true` and
 still listens on 8000, uses PostgreSQL's internal port 5432 and ClickHouse's
 `default` database, and disables caching. Demo CE reads `SCOPE_API_URL` since
 [CF #179](https://github.com/ioc-project/cognition-fabric/pull/179). Its managed-network
-default is `http://ioc-analytics-api:8000`. The Docker and Minikube demos and
-the CLI-managed CE also pass the same value as `OXP_API_URL` because the supported
+default is `http://ioc-analytics-api:8000`. The Docker and Minikube qualification fixtures and
+the v1 CLI Demo CE recipe also pass the same value as `OXP_API_URL` because the supported
 `2026-11-24-a5d8370` image reads only that name. Use `SCOPE_API_URL` for overrides.
 An explicitly empty `SCOPE_API_URL` disables SCOPE access for the CE, even if
 `OXP_API_URL` is set. The legacy URL is used only when the canonical name is absent.
@@ -106,9 +106,14 @@ Docker uses `SCOPE_WORKER_PLATFORM` (default amd64) and `SCOPE_INFRA_PLATFORM`;
 `SCOPE_ANALYTICS_API_PLATFORM` and `DEMO_EVENT_EXPORTER_PLATFORM` can override
 individual demo images. Native charts retain their existing architecture policy.
 
-All managed stacks include the exporter on OTLP port 4417. Demo rules continue
-to deliver matching events to their CE; the standalone CLI defaults to
-`rules: []`, making callbacks opt-in. For CLI Compose, supply
+The standalone [v2 Compose examples](../demos/README.md) start a Template CE
+with a static allow or deny decision. The CLI configures its
+`COGNITION_STORE_URL` on the private platform network. The CLI generates
+`.ioc-proxy-cli/<name>/platform.env` on first use. Keep it with the volumes.
+
+All managed stacks include the exporter on OTLP port 4417. Qualification
+fixtures deliver matching events to the Demo CE. The CLI defaults to
+`rules: []`, making callbacks opt-in. For v1 CLI Compose, supply
 an absolute `EVENT_EXPORTER_CONFIG_FILE` path (relative paths resolve inside the
 materialized platform directory); for the standalone Helm chart, override
 `platform.configs.event-rules.yaml`. OTLP logs fan out to ClickHouse and the
@@ -116,12 +121,12 @@ exporter. Neither the proxy nor the CLI imports a SCOPE Python client.
 
 #### Existing deployment migration
 
-Use a CF checkout containing merged PR #139 for Docker demos; upstream `main`
-includes it. Before upgrading an existing
-Compose project, stop/remove **only** its retired `oxp-api`, `oxp-clickhouse-init`,
+The standalone Compose demos use the CLI's bundled platform assets. Only
+qualification workflows that overlay a CF checkout need a revision containing
+merged PR #139. Before upgrading an existing Compose project, stop/remove **only** its retired `oxp-api`, `oxp-clickhouse-init`,
 `oxp-rabbitmq-init` and seven retired worker containers using their exact
 `com.docker.compose.project` and `com.docker.compose.service` labels. Do not use
-blanket orphan removal: demos share this project with other services. Stop the
+blanket orphan removal on shared qualification projects. Stop the
 old API first so its host port does not conflict with the replacement. The demo
 launcher intentionally does not silently remove workloads from the shared CF stack.
 

@@ -27,6 +27,13 @@ SHADi/SLIM scope is not a current commitment. Scenario records therefore carry a
 *What must be said out loud* section and a *What this demo does not show* section. They are part of
 the deliverable rather than presenter discretion, and a scenario without them is incomplete.
 
+## Standalone applications
+
+Use the [v2 onboarding guide](../../demos/README.md) for NOA and Example MAS.
+From either application directory, `ioc-proxy-cli up -f ioc.yaml` starts
+the managed Compose stack. Select external CF before the first run to use a
+bound workspace. The Kubernetes profiles expect external CF.
+
 ## Executable harnesses
 
 The harnesses use the installed CLI for shared setup operations and pre-enrollment

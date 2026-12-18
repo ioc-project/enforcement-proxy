@@ -171,6 +171,10 @@ def prepare_ce(config, identity):
     ce = config.data['ce']
     if ce['mode'] != 'managed':
         return
+    if config.managed_compose:
+        from .managed_compose import prepare_template
+        prepare_template(config)
+        return
     ce_policy(config, identity)
     digest = hashlib.sha256((config.state / 'ce-policy.json').read_bytes() + b'\0' + identity['mas_id'].encode()).hexdigest()
     platform = config.data['platform']

@@ -19,7 +19,7 @@ nav = [
     { "OpenShell" = "flavors/openshell.md" },
   ] },
   { "Get started" = [
-    { "CF quickstart and next steps" = "quickstart/noa.md" },
+    { "NOA with the CLI or CF" = "quickstart/noa.md" },
     { "Python with one YAML" = "quickstart/python.md" },
     { "Native Envoy or OpenShell" = "quickstart/agent.md" },
   ] },

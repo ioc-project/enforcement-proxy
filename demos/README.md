@@ -16,43 +16,43 @@ Compose file, image and settings. The CLI reads one v2 onboarding document per r
   active virtual environment. After installation only the application directory
   is required. Use Docker Compose v2, Bash and access to the application and
   proxy images. NOA uses the published trip planner image as its base.
-- Use an existing CF with its default workspace bound to an online CFN.
-  The samples select `demo-cfn` and an online Template CE. Adjust `fabric.cfn_name`,
-  `ce.address` (the CE's registered enforcing address) and `ce.readiness_url`
-  (reachable from the CLI) for your installation. Omit the `ce` section if your
-  platform manages associations. The CLI does not provision or stop CF.
-- The examples use plaintext CF on an isolated development network. Keep
-  credentials in the application's private environment. Use separate projects
-  and state for each installation. An existing registered MAS should use
-  `mas.mode: existing` with its canonical IDs and no `ce` section. See the
-  [CLI guide](../cli/README.md) before enrolling a running deployment.
-  Enrollment can recreate selected workloads.
+- The Compose examples start a local development stack on Docker Desktop.
+  Allow access to the CF, SCOPE and Template CE images and enable amd64
+  emulation on ARM hosts. Run one local stack at a time. Reserve ports
+  9000–9003, 8081–8082, 4317–4318, 5456, 5672, 15672, 7474, 7687, 8123 and 9009.
+  Use [external CF](#use-an-existing-cf) for a shared installation.
 
 ## Single-file onboarding
 
-From the chosen application directory, copy `.env.example` to `.env` and edit it.
-Set `OTLP_HTTP_ENDPOINT` to the collector's HTTP origin reachable from the proxy.
-Use a reachable IPv4 address if the Docker host alias resolves to an unreachable
-IPv6 address. NOA also needs `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY`.
-Use the file so that Compose can still resolve settings after the shell exits.
-Keep it private and outside version control.
-
-For a local CF on Docker Desktop, export these two variables for the CLI.
-Management runs from the terminal. Enforcement runs from the proxy.
+Run these commands in the chosen application directory. Skip `init` for
+the supplied v2 files. Example MAS needs no
+environment file. For NOA, copy `.env.example` to a private `.env` if needed.
+Set `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY` for your model provider.
+Requests may incur provider charges. Both apps default to the local collector
+at `http://host.docker.internal:4318`. Override `OTLP_HTTP_ENDPOINT` for a
+different collector. Use the Docker operator from this revision for IPv4
+resolution of the host alias. With an older operator on a dual-stack host,
+set `OTLP_HTTP_ENDPOINT` to the Docker host's reachable IPv4 HTTP origin
+on port 4318 if the collector returns 503 through Envoy.
 
 ```sh
-export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
-export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
-ioc-proxy-cli doctor
-ioc-proxy-cli plan
-ioc-proxy-cli up
-ioc-proxy-cli status
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
 ```
+
+The supplied `platform: {mode: managed}` starts CF, its UI, a CFN and SCOPE.
+The CLI waits for readiness, binds the default workspace, registers the MAS,
+starts and associates the Template CE, then enables enforcement. The samples
+explicitly select `decision: allow`. This development CE permits all calls
+and the local CFN uses plaintext. Use an isolated environment. The UI is at
+<http://localhost:9001>. The CLI generates the administrator password
+(`ADMIN_USER_PASSWORD`) in `.ioc-proxy-cli/<name>/platform.env`. Keep the
+entire directory private and preserve it for restarts.
 
 The default [Example MAS](example-mas/ioc.yaml) and [NOA](noa/ioc.yaml)
 configurations opt into building the application image before registration.
-The controller injects identities and mediates application traffic. The only
-published HTTP port belongs to the local ingress. Send a request to the selected app.
+The controller injects identities and mediates application traffic. The Envoy profiles expose one
+application ingress on loopback. Send a request to the selected app.
 
 ```sh
 # Example MAS
@@ -64,10 +64,74 @@ curl -fsS http://127.0.0.1:18830/ask -H 'Content-Type: application/json' \
   -d '{"question":"Plan a trip from Celestia to Luminos.","thread_id":"trip-1","debugging":false}'
 ```
 
-Check CF decisions for this MAS. A successful HTTP response alone does not prove
-that every call was mediated. Run `ioc-proxy-cli down` to retire the installation
-and stop its managed ingress. Keep `.ioc-proxy-cli/` for safe reuse. The CLI leaves
-CF registrations, application data and unrelated services in place.
+## Verify enforcement
+
+From the application directory (`demos/example-mas` or `demos/noa`), select
+the installation name from `ioc.yaml`.
+For the bundled stack, inspect the registered MAS ID, recent CFN records
+and SCOPE sessions. Use your platform's authorized endpoints for external CF.
+
+```sh
+name=example-mas  # Use noa for the trip planner
+cat ".ioc-proxy-cli/$name/mas-id"
+curl -fsS 'http://127.0.0.1:9002/api/internal/mgmt/audit?resource_type=ENFORCEMENT_PROXY&page=0&pageSize=100'
+curl -fsS 'http://127.0.0.1:8081/api/v1/sessions/?limit=10'
+```
+
+Match the response's `session_id` in SCOPE. In CFN audit, check the MAS ID,
+source, destination and returned disposition for the request. Look for A2A
+and MCP decisions in Example MAS. NOA also calls its model provider. The
+number of calls can vary. A successful HTTP response alone cannot confirm
+enforcement.
+
+For a managed Example MAS block test, set `ce.decision` to `deny`, run
+`ioc-proxy-cli up -f ioc.yaml` again and repeat the request. Check for
+HTTP 403 and a blocked A2A call in CFN audit with no upstream invocation.
+Restore `allow` and repeat `up` to re-enable calls.
+
+## Stop a managed stack
+
+```sh
+ioc-proxy-cli down -f ioc.yaml
+ioc-proxy-cli platform-stop -f ioc.yaml
+```
+
+`down` retires enforcement and stops the managed ingress and CE.
+`platform-stop` stops the managed CF/SCOPE services. Registrations, volumes
+and local state are retained. Use the same directory and `up` to restart.
+
+## Use an existing CF
+
+Before the first run, replace **both** the managed `platform` and `ce` entries
+in the chosen Compose example with the following settings. Use your actual
+online CFN. The default workspace must already be
+bound to that CFN. The example uses an existing Template CE. Set
+`ce.address` to the exact enforcing address registered with the selected CFN. Omit `ce` if the platform handles associations.
+
+```yaml
+platform: {mode: external}
+fabric: {cfn_name: demo-cfn}
+ce:
+  address: ioc-scale-cf-deploy-template-ce:50051
+  readiness_url: http://127.0.0.1:8082/healthz
+```
+
+```sh
+export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
+export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
+# Send a request and inspect the decision before retirement.
+ioc-proxy-cli down -f ioc.yaml
+```
+
+Management and CE readiness must be reachable from the CLI. The proxy must
+reach the enforcement endpoint. Set `IOC_PROXY_CLI_TOKEN` when required.
+Remove the plaintext override for a TLS CFN. External mode leaves the CF,
+SCOPE and CE running. It remains the default if `platform` is omitted.
+For an existing installation keep its original YAML, name, endpoints and
+state. Use a distinct directory and project name to try another mode.
+Kubernetes profiles continue to require external CF.
 
 ## Use your own MAS
 
@@ -102,8 +166,10 @@ When both default names exist, `setup.yaml` takes precedence over `ioc.yaml`.
 | Kubernetes with Envoy | `ioc.kubernetes.yaml` | Existing Deployments and Services, `IOC_KUBE_CONTEXT` and `IOC_PROXY_VALUES_FILE` pointing to administrator-qualified values including the node guard and signed release |
 | Kubernetes with OpenShell | `ioc.kubernetes.openshell.yaml` | Existing supported Deployments, `IOC_KUBE_CONTEXT`, digest-pinned client and middleware, Agent Sandbox and qualified CNI |
 
-On Kubernetes, match the namespace and Deployment names to your MAS. Set
-`IOC_CF_ENFORCEMENT_ADDRESS` to a cluster-reachable endpoint. Configure trust
+On Kubernetes, match the namespace and Deployment names to your MAS.
+Set `IOC_CF_MANAGEMENT_URL` for CLI registration and
+`IOC_CF_ENFORCEMENT_ADDRESS` for the proxy in the cluster. Select the bound
+CFN and an online CE as described under [external CF](#use-an-existing-cf). Configure trust
 and runtime settings for your cluster. The application owner installs the MAS
 and controls its lifecycle. Supply `runtime.manifests` for offline compatibility
 checks against rendered workloads. See [operator requirements](../deployments/helm/ioc-enforcement-proxy/operator.md).
@@ -132,6 +198,11 @@ upgrade, activation or retirement. The defaults are 300 for Envoy and 600 for
 OpenShell. If a wait expires, check `ioc-proxy-cli status` and the binding
 conditions before retrying. Keep the same installation name and release when
 starting again after `down`.
+
+For NOA on OpenShell, supply an HTTP model endpoint on a host distinct
+from the collector. If your provider uses HTTPS, use an authenticated
+application-owned forwarder that verifies its certificate. See the
+[OpenShell prerequisites](../qualification/README.md#openshell-on-compose).
 
 OpenShell is experimental. Complete the [trust prerequisites](../cli/README.md#openshell-with-one-yaml)
 before enabling the Kubernetes evidence flags. Keep the OTLP collector on a

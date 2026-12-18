@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Integration qualification
 
-The [standalone applications](../demos/README.md) use the public CLI with an existing CF.
+The [standalone applications](../demos/README.md) use the public CLI with managed or external CF on Compose.
 These [Docker](docker-compose/README.md) and [Minikube](mini-kube/README.md) fixtures
 instead exercise managed platform setup, outages, UI verification and native runtime
 contracts in isolated environments. Their test drivers can provision and tear down
@@ -20,8 +20,9 @@ ordinary CLI v2 inputs. Each invocation needs a **new** directory outside the
 checkout. Keep it private. The tool prints the command for removing the generated
 profile or gateway. Save that command even if preparation fails.
 
-Use Python 3.12 with PyYAML, Docker Desktop, curl and an existing CF with a
-bound workspace, a reachable collector and the Template CE used in the examples.
+Use Python 3.12 with PyYAML, Docker Desktop and curl. For external CF, prepare
+a bound workspace, a reachable collector and the Template CE used in the examples.
+The managed Compose examples provision these services during `up`.
 The tools do not create a CF account, choose a model, deploy your application or
 approve a proxy image. The CLI owns the enforcement lifecycle. Use
 `ioc-proxy-cli up -f <file>`, `status` and `down` against the same file.
@@ -38,7 +39,9 @@ select locally available compatible versions.
 
 ```sh
 export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
-export CF_NETWORK=your_cf_compose_network
+# Use an existing development network for gateway bootstrap. For a new
+# managed stack, create a dedicated bridge first with docker network create.
+export CF_NETWORK=your_development_network
 state="$(mktemp -d)"
 python3 qualification/native_infra.py "$state/gateway" gateway --network "$CF_NETWORK"
 . "$state/gateway/gateway.env"

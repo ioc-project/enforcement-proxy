@@ -74,11 +74,15 @@ class Setup:
                 if data['infra'] == 'docker-compose' and not proxy.get('compose_files'):
                     raise SetupError('proxy.compose_files must select the native application')
                 text(data['platform'].get('cf_address'), 'platform.cf_address')
-        if action in ('up', 'ce-up') and data['ce']['mode'] == 'managed':
+        if action in ('up', 'ce-up') and data['ce']['mode'] == 'managed' and not config.managed_compose:
             for field in ('image', 'address', 'health_url'):
                 text(data['ce'].get(field), 'ce.' + field)
             document(config.resolve(data['ce']['policy_file']))
-        if action in ('up', 'platform-up') and data['platform']['mode'] == 'managed':
+        if config.managed_compose and action in ('up', 'platform-up', 'ce-up'):
+            if (config.state / 'installation.json').exists():
+                from .managed_compose import ensure_credentials
+                ensure_credentials(config, first=False)
+        elif action in ('up', 'platform-up') and data['platform']['mode'] == 'managed':
             platform = data['platform']
             if data['infra'] == 'docker-compose' and platform.get('compose_files') and 'env_files' in platform:
                 paths = platform['env_files']
@@ -267,6 +271,9 @@ class Setup:
         config = self.config
         if 'argv' in step:
             env = native.environment()
+            if config.managed_compose and step['component'] in ('platform', 'ce'):
+                from .managed_compose import isolate_environment
+                isolate_environment(config, env)
             if step.get('component') == 'platform' and config.data['platform'].get('cfn_name'):
                 env['CFN_NAME'] = config.data['platform']['cfn_name']
             if step.get('runtime'):
@@ -280,7 +287,11 @@ class Setup:
                 argv = step['argv']
                 if step['component'] == 'proxy' and argv[:2] == ['helm', 'upgrade']:
                     argv = native.proxy_upgrade_args(argv, env, config.root)
-                native.execute(argv, environment=env, timeout=timeout + 90, cwd=config.root)
+                if config.managed_compose and step['component'] == 'platform' and 'up' in argv:
+                    from .managed_compose import start_platform
+                    start_platform(config, argv, env, timeout)
+                else:
+                    native.execute(argv, environment=env, timeout=timeout + 90, cwd=config.root)
             except SetupError as error:
                 if stage := step.get('platform_stage'):
                     raise SetupError('platform stage ' + stage['action'] + ' [' +
@@ -335,7 +346,11 @@ class Setup:
                     time.sleep(1)
             if result['changed'] and config.data['platform']['mode'] == 'managed':
                 if config.data['infra'] == 'docker-compose':
-                    native.execute(native.compose(config, 'platform') + ['restart', 'ioc-scale-cfn-svc'])
+                    command = native.compose(config, 'platform') + ['restart', 'ioc-scale-cfn-svc']
+                    if config.managed_compose:
+                        self._step({'component': 'platform', 'argv': command})
+                    else:
+                        native.execute(command)
                 else:
                     namespace = config.data['platform'].get('namespace', config.data['kubernetes']['namespace'])
                     native.execute(native.kubectl(config, 'rollout', 'restart', 'deployment/ioc-scale-cfn-svc', namespace=namespace))
@@ -571,6 +586,9 @@ class Setup:
             if owned != expected:
                 raise SetupError('installation scope differs from its owned receipt; recover the original scope')
         elif record:
+            if config.managed_compose:
+                from .managed_compose import ensure_credentials
+                ensure_credentials(config, first=True)
             save(path, expected)
 
     def up(self, **options):

@@ -196,17 +196,20 @@ the [SCOPE Analytics API image](dependencies.md#scope-cognition-fabric-integrati
 without MAS registration or proxy enrollment. CF/SCOPE storage belongs to those services;
 including their deployment recipes does not add persistence to the proxy data plane.
 
-The CLI owns installation configuration and lifecycle orchestration. The Go controllers
-own generated enforcement resources and reconciliation. MAS application deployment,
-NOA/Example MAS launchers and application-specific verification remain separate. Local
-package tests and offline manifest rendering are not live enforcement qualification.
+The CLI orchestrates the installation. The Go controllers generate enforcement
+resources and reconcile the selected workloads. The application owner supplies
+the native deployment, application credentials and verification requests.
 
-The [portable examples](../demos/README.md) follow generic v2 onboarding.
-The application supplies Compose or already deployed Kubernetes workloads.
-CF, workspace binding and the selected CE are external prerequisites. The CLI
-can build the application, register the MAS and associate an existing engine.
-The [qualification fixtures](../qualification/README.md) separately exercise
-managed platform setup, staged activation and controlled outages.
+The [portable examples](../demos/README.md) use the same v2 onboarding as other
+applications. On Docker Compose they select a managed development platform.
+The CLI builds the application, starts CF and SCOPE, binds the default workspace
+to the local CFN, registers the MAS and associates the Template CE before
+enabling enforcement. OpenShell also needs an authenticated gateway.
+
+Omitting `platform` selects external CF. The Kubernetes examples use this mode
+and require existing workloads. External registration needs a bound workspace.
+The CLI can associate a selected online CE. The [qualification fixtures](../qualification/README.md)
+provide separate infrastructure, staged activation and controlled outages.
 
 The CLI's read-only `compatibility` check compares identity/registration inputs
 with native Compose configuration or rendered Kubernetes workload snapshots.
@@ -409,7 +412,7 @@ Unscheduled cooperative target. It is not a current quickstart and supplies no b
 | Position | Main implementation | Current claim | Remaining proof |
 |---|---|---|---|
 | Envoy | Yes | Configured visible HTTP; allow/block, CFN audit and scoped Minikube adoption | Production CF/CE and Kubernetes qualification |
-| OpenShell, incl. AgentBridge on OpenShell | Experimental v0.1.6 Go adapter, Docker planner/applier and native Kubernetes operator/public NOA launcher | Local real CF/OXP HTTP/1.x allow/deny and independent effects, including a compatible containerd campaign; accepted December scope A2A/MCP. LLM scope remains Proposed | Release/SLO qualification, upstream change-notice agreement and production identity/security review |
+| OpenShell, incl. AgentBridge on OpenShell | Experimental v0.1.6 Go adapter, Docker planner/applier and native Kubernetes operator and NOA qualification launcher | Local real CF/OXP HTTP/1.x allow/deny and independent effects, including a compatible containerd campaign; accepted December scope A2A/MCP. LLM scope remains Proposed | Release/SLO qualification, upstream change-notice agreement and production identity/security review |
 | Cilium / SDK | No | Deferred targets | Design and implementation |
 | eBPF | Scoped NOA MCP ingress guard; no mediation adapter | Packet isolation with bounded kernel/demo evidence | Deployment-specific qualification; no content decisions or tracing subsystem |
 

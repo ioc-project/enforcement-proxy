@@ -415,6 +415,11 @@ func renderEnvoy(plan HTTPPlan, opts EnvoyOptions) []byte {
 			address, discovery = opts.HostGateway, "STATIC"
 		}
 		cluster := map[string]any{"name": item.UpstreamCluster, "type": discovery, "connect_timeout": "2s", "load_assignment": map[string]any{"cluster_name": item.UpstreamCluster, "endpoints": []any{map[string]any{"lb_endpoints": []any{map[string]any{"endpoint": map[string]any{"address": map[string]any{"socket_address": map[string]any{"address": address, "port_value": item.Upstream.Port}}}}}}}}}
+		// Docker Desktop can publish an unreachable AAAA record for the host
+		// alias. The development stack binds its ports on IPv4 loopback.
+		if address == "host.docker.internal" {
+			cluster["dns_lookup_family"] = "V4_ONLY"
+		}
 		if item.Upstream.TLS {
 			cluster["transport_socket"] = map[string]any{"name": "envoy.transport_sockets.tls", "typed_config": map[string]any{"@type": "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext", "sni": item.Upstream.Host, "common_tls_context": map[string]any{"validation_context": map[string]any{"trusted_ca": map[string]any{"filename": "/etc/ssl/certs/ca-certificates.crt"}, "match_typed_subject_alt_names": []any{map[string]any{"san_type": "DNS", "matcher": map[string]any{"exact": item.Upstream.Host}}}}}}}
 			if net.ParseIP(item.Upstream.Host) != nil {

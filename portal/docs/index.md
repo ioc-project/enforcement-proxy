@@ -15,7 +15,7 @@ proxy only applies what CF decides.
 <div class="button-row" markdown>
 
 [Start with CF and NOA →](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/){ .md-button .md-button--primary }
-[Configure and qualify the proxy](quickstart/noa.md){ .md-button }
+[Run NOA with one YAML](quickstart/noa.md#run-the-standalone-noa-application){ .md-button }
 
 </div>
 
@@ -100,8 +100,8 @@ availability posture. [Compare them side by side](flavors/index.md).
 
 - **Try it end to end**
 
-    Follow CF's canonical NOA quickstart, then configure your proxy or run its
-    adapter-specific qualification harness.
+    Start the standalone NOA stack with `ioc-proxy-cli up` on Docker Desktop
+    or follow the CF quickstart for a guided tour of the audit UI.
 
     [Getting started and next steps →](quickstart/noa.md)
 

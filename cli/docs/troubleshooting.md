@@ -9,10 +9,13 @@ check fails, verify the declared keys and CF IDs before changing policy.
 
 ## Start with local checks
 
+Use the same file as `up`. The v2 examples use `ioc.yaml`. For a v1
+installation, replace the filename with `setup.yaml`.
+
 ```sh
-ioc-proxy-cli --config setup.yaml doctor
-ioc-proxy-cli --config setup.yaml compatibility
-ioc-proxy-cli --config setup.yaml plan
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
 ```
 
 `doctor` checks tools, input files and bundled resource integrity. `plan` previews
@@ -89,6 +92,19 @@ prerequisites you established, not installation switches.
 
 Keep private state intact. See [infrastructure requirements](guide/infrastructure.md)
 and [inspection commands](guide/lifecycle.md).
+
+## Managed Compose v2
+
+If `plan` requests an external CF address, check the selected file and
+`platform.mode`. Omitting `platform` selects external CF. If both files
+exist, the CLI defaults to `setup.yaml`. Use `-f ioc.yaml` explicitly.
+
+A managed stack needs the local platform ports and a separate Compose
+project. Stop the previous managed stack with its own `down` and
+`platform-stop` commands before starting another. Preserve the original
+`.ioc-proxy-cli/<name>/platform.env` and registration receipt with the
+Docker volumes. If credentials are missing, restore the original state.
+See the [demo lifecycle](guide/lifecycle.md#start-a-demo-with-the-cli).
 
 ## Platform is running but the MAS is not registered
 

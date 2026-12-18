@@ -52,10 +52,12 @@ built-in demo profiles and does not own application runtimes or scenario verific
 
 The [standalone examples](../../demos/README.md) use the native version 2
 configuration. The installed CLI resolves `ioc.yaml` in an application directory
-without `setup.yaml`. Explicit file selection takes precedence. The CLI supports
-existing identities or registration against an existing bound workspace. Native
-registration can associate a selected existing CE after checking membership,
-the selected CFN and readiness. The controller receives canonical identities.
+without `setup.yaml`. Explicit file selection takes precedence. The supplied Compose profiles
+[manage a local platform](#native-compose-platform-ownership-with-schema-v2).
+With external CF, owners can supply existing identities or register against
+a bound workspace. Registration can associate an existing CE after checking
+membership, the selected CFN and readiness. The controller receives canonical
+identities in either mode.
 
 Compose owners may explicitly request `runtime.build` before registration.
 Envoy's optional `runtime.ingress` maps agent services to dedicated trusted
@@ -89,15 +91,17 @@ CF source and contract links use `ioc-project/cognition-fabric`; Go dependencies
 [module identities from CF #135](enforcement-contract.md#repository-transfer-and-go-module-adoption).
 The managed Docker and Kubernetes stacks follow the CF #139 deployment topology:
 `ioc-analytics-api`, SCOPE initializers, normalization only, and event export.
-All three platform charts and both Docker demos use the SCOPE CF integration images.
-The CLI includes the exporter with callbacks disabled until the owner configures rules;
-demos retain their CE callbacks. The API explicitly enables CF endpoints and disables reload.
+The bundled platform and the qualification stacks use SCOPE CF integration
+images. The CLI defaults to empty exporter rules. The qualification fixtures
+configure callbacks to their Demo CE. The API enables CF endpoints and disables
+reload.
 
 The [dependency guide](../dependencies.md#scope-cognition-fabric-integration) owns
 image selectors, compatibility aliases, migration instructions and upstream versions.
 Existing persistence identities and RabbitMQ exchange `claris` are preserved.
-Docker demos require a CF checkout containing #139, merged into upstream `main`
-on 2026-11-26. The proxy adoption and image/chart publication are recorded in the
+The standalone Compose examples use the deployment assets bundled in the CLI.
+Docker qualification launchers that overlay a sibling CF checkout require
+CF #139, merged into upstream `main` on 2026-11-26. The proxy adoption and image/chart publication are recorded in the
 [image migration guide](../../deployments/images.md#published-repository-migration).
 Configuration and build checks
 do not establish live CF/CE qualification.
@@ -308,6 +312,17 @@ For example, service `planner-api` can use the supplied ID for CFN agent `Trip P
 of either name. A local object rename requires an updated reference; it must not silently select
 another workload. A replacement instance under the same declared owner retains its logical ID
 only after its new physical binding is qualified.
+
+### Native Compose platform ownership with schema v2
+
+Omitting `platform` selects external CF. Native Docker Compose can opt into
+`platform.mode: managed` with `mas.mode: register` and a managed Template CE.
+The CLI owns the local platform project, credentials and binding to the
+default workspace. It rejects external fabric selectors and preserves the
+installation scope across restarts. This development profile uses a plaintext
+CFN and a static allow or deny decision. The application retains ownership of
+its Compose model and provider settings. OpenShell still requires an authenticated
+gateway. See [managed and external examples](../../demos/README.md).
 
 ### Native OpenShell with schema v2
 
@@ -544,7 +559,7 @@ privileges, networking or drift refuse activation and stop affected applications
 `{"noa":["demo-noa-ui"]}`. It names trusted, independently owned ingress peers; it never makes another
 adopted business workload trusted. The launcher captures it as `envoy_trusted_ingress_peers`.
 Changing this installation policy requires reenrollment; current source connection/identity
-settings retain continuous reconciliation. The NOA launcher installs only the UI-to-caller capability.
+settings retain continuous reconciliation. The NOA qualification launcher installs only the UI-to-caller capability.
 
 Native Envoy requires the protected Istio CNI redirect, restricted Pod UID/capability/artifact
 contract and a NetworkPolicy-enforcing CNI. Both directions reject opaque TCP fallbacks. Every

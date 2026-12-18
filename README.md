@@ -13,9 +13,8 @@ allow/block and sends audit evidence to CFN. CF owns policy, context and Cogniti
 The [Cognition Fabric monorepo](https://github.com/ioc-project/cognition-fabric) owns the
 management plane, CFN runtime, CE/enforcement contracts and shared deployment assets
 under `deploy/`. [SCOPE](https://github.com/ioc-project/scope) supplies observability
-and session context. Docker demos require a CF checkout with the
-[SCOPE integration](https://github.com/ioc-project/cognition-fabric/pull/139).
-The CLI bundles the corresponding deployment configuration. See the
+and session context. The CLI bundles the CF and SCOPE deployment configuration
+for the standalone Compose examples. See the
 [dependency guide](docs/dependencies.md#scope-cognition-fabric-integration) for image
 defaults, configuration and migration steps.
 
@@ -34,16 +33,35 @@ defaults, configuration and migration steps.
 
 ## Get started
 
-For a first end-to-end run, follow the
-[Cognition Fabric quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
-It owns CF/SCOPE startup, NOA onboarding and the audit UI walkthrough, and already
-uses the Envoy enforcement runtime. No proxy checkout is required for that sample.
+### Start a local stack from one YAML
 
-Then [continue with proxy configuration and qualification](portal/docs/quickstart/noa.md).
-For an existing fabric, use the [standalone applications](demos/README.md).
-From either application directory run `ioc-proxy-cli up` after configuring the
-application and fabric endpoints. The [qualification harness](qualification/README.md)
-is reserved for isolated integration tests.
+Use Docker Desktop and an active Python 3.10+ virtual environment. From the
+repository root, install this revision and start Example MAS.
+
+```sh
+python3 -m pip install ./cli
+ioc-proxy-cli up -f demos/example-mas/ioc.yaml
+ioc-proxy-cli status -f demos/example-mas/ioc.yaml
+```
+
+The supplied v2 file starts CF, CFN, SCOPE, the Template CE, the application
+and Envoy. Use an isolated development host. The Template CE allows all
+calls by default. [Send a request and inspect CFN audit](demos/README.md#verify-enforcement)
+before stopping the stack.
+
+```sh
+ioc-proxy-cli down -f demos/example-mas/ioc.yaml
+ioc-proxy-cli platform-stop -f demos/example-mas/ioc.yaml
+```
+
+For [NOA](portal/docs/quickstart/noa.md#run-the-standalone-noa-application),
+configure model gateway credentials first and use `demos/noa/ioc.yaml`.
+To reuse a running platform, [select external CF](demos/README.md#use-an-existing-cf)
+before the first run and skip `platform-stop`.
+
+The [Cognition Fabric quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/)
+provides a separate NOA sample and guided audit UI walkthrough. For controlled
+integration tests, use the [qualification harness](qualification/README.md).
 
 ## Setup CLI
 
@@ -84,10 +102,9 @@ images; it requires no external source checkout. The [CLI guide](cli/README.md) 
 adapter prerequisites and lifecycle boundaries. Application deployment and demo verification
 remain with their owners. Build the CLI documentation site locally with `make cli-docs`.
 
-The Docker and Minikube demos build each application's shared sources under
-[`demos/`](demos/README.md) and use the installed CLI
-for setup operations and compatibility checks. Their platform prerequisites and
-live qualification remain in the [demo guides](demos/README.md).
+The [standalone guide](demos/README.md) covers the Compose and Kubernetes
+profiles. The [qualification harnesses](qualification/README.md) share the
+application sources and provide separate infrastructure and verification tools.
 
 <a id="technical-direction"></a>
 

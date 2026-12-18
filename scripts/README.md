@@ -50,7 +50,7 @@ the standalone Helm package; `--check` validates those assets without writing.
 
 Set `LOG_FORMAT=json` or `LOG_FORMAT=console`, `LOG_LEVEL` (default `info`), and
 nonempty `NO_COLOR` to disable console colors in the selected Compose environment.
-Use `bash scripts/qualification/run-noa-docker.sh logs envoy` for the existing demo stack.
+Use `bash scripts/qualification/run-noa-docker.sh logs envoy` for the NOA Docker qualification stack.
 `make dev action=logs` follows the automatic setup controller; generated adapter containers
 retain their per-request Docker logs. The [workflow guide](../docs/specs/proxy-workflows.md)
 connects Envoy's `headers.received`, CFN request/response and final application/cancellation

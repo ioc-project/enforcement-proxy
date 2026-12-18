@@ -5,6 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Docker Compose demos
 
+For everyday setup use the [standalone Compose examples](../../demos/README.md)
+with `ioc-proxy-cli up -f ioc.yaml`. The launchers and sibling CF checkout
+described here belong to the qualification fixtures.
+
 [NOA](noa/README.md) runs the published moderator, three specialists, native MCP
 and Observe SDK with Envoy or OpenShell. The launcher overlays the configured sibling
 CF/OXP deployment and enrolls its native context through the installed

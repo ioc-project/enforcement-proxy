@@ -68,14 +68,16 @@ class StandaloneExamples(unittest.TestCase):
                         steps = setup.plan()['steps']
                     self.assertFalse(setup.config.state.exists())
                     operations_in_order = [s['operation'] for s in steps if 'operation' in s]
-                    self.assertEqual([op for op in operations_in_order if 'ingress' not in op][:2], ['register', 'associate-ce'])
+                    expected = (['register', 'associate-ce'] if kube else
+                                ['prepare-platform', 'wait-platform', 'bind-workspace', 'register', 'prepare-ce', 'associate-ce'])
+                    self.assertEqual([op for op in operations_in_order if 'ingress' not in op][:len(expected)], expected)
                     if kube:
                         self.assertIn('wait-active', operations_in_order)
                         self.assertEqual(setup.config.data['infra'], 'kubernetes')
                         self.assertEqual(setup.config.data['kubernetes']['context'], 'test-context')
                         self.assertNotIn('apply', [v for step in steps for v in step.get('argv', [])])
                     else:
-                        self.assertEqual([s['argv'][-1] for s in steps if 'argv' in s], ['build', 'up'])
+                        self.assertEqual([s['argv'][-1] for s in steps if 'argv' in s and s['component'] in ('application', 'proxy')], ['build', 'up'])
                         build = next(step['argv'] for step in steps if step.get('component') == 'application' and 'argv' in step)
                         project = build[build.index('--project-name') + 1]
                         self.assertEqual(project, name + ('-build' if 'openshell' in filename else ''))
@@ -121,7 +123,7 @@ class StandaloneExamples(unittest.TestCase):
 
     def test_reject_invalid_inputs_before_management(self):
         for key, value in [('runtime', {'build': 'true'}), ('ce', {'readiness_url': 'http://secret@ce'}),
-                           ('ce', {'mode': 'managed'}), ('proxy', {'values_file': 'values.yaml'})]:
+                           ('ce', {'mode': 'external'}), ('proxy', {'values_file': 'values.yaml'})]:
             with self.subTest(key=key, value=value):
                 source = self.copy('example-mas')
                 source[key].update(value)

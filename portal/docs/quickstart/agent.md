@@ -5,6 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Onboard your agent
 
+For a local Docker Compose installation, use the
+[standalone v2 walkthrough](noa.md#run-the-standalone-noa-application).
+The CLI can start CF, CFN, SCOPE and a Template CE alongside an instrumented
+MAS. Choose `platform.mode: managed` for an isolated development stack.
+Omit `platform` for an existing CF.
+
 Running instrumented Python, LangChain or LangGraph agents in a shared
 process? Start with the [one-file Python quickstart](python.md) for cooperative
 Envoy. For **experimental OpenShell**, choose the
@@ -16,7 +22,7 @@ Docker or the qualified Agent Sandbox installation for Kubernetes.
 The v1 workflow below remains available with separate installation inputs.
 
 Use the [setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
-to connect an existing MAS to **Envoy** or **experimental OpenShell**. CF setup stays in
+to connect an existing MAS to **Envoy** or **experimental OpenShell**. For separate CF setup see
 the [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
 
 ## Prerequisites

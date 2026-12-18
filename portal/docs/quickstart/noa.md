@@ -5,9 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Start with Cognition Fabric
 
-Use the **Cognition Fabric quickstart** for your first end-to-end run. It owns the
-prerequisites, platform configuration, NOA onboarding, first request and audit UI walkthrough.
-You do not need an Enforcement Proxy checkout for that workflow.
+Choose one starting point. For a managed Docker Desktop stack or an existing
+CF, follow the [standalone NOA steps](#run-the-standalone-noa-application).
+For the CF project's own sample and a guided audit UI walkthrough, use the
+**Cognition Fabric quickstart**. That sample runs without a proxy checkout.
 
 [Run CF and NOA](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/){ .md-button .md-button--primary }
 
@@ -19,6 +20,7 @@ adapter-specific qualification tests.
 
 | Goal | Continue here |
 |---|---|
+| Start CF, SCOPE, the Template CE and NOA from one `ioc.yaml` | [Compose with the v2 CLI](#run-the-standalone-noa-application) |
 | Understand CF decisions and inspect a first mediated interaction | [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/) |
 | Configure the proxy for your own MAS | [Onboard your agent](agent.md): prerequisites and configuration |
 | Compare Envoy and OpenShell with controlled allow/block/outage tests | [Proxy qualification](#qualify-an-adapter) |
@@ -26,11 +28,11 @@ adapter-specific qualification tests.
 
 ## Configure the proxy
 
-Follow [Onboard your agent](agent.md) for Envoy/OpenShell prerequisites, application
-variables, activity metadata and proxy settings. Connect to the existing CF platform;
-do not launch another managed platform just to add an adapter. Supply the complete
-canonical identity artifact: the two IDs copied during CF's NOA quickstart are not
-a complete proxy installation artifact.
+If you completed the CF quickstart, reuse its platform with
+[external CF](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#use-an-existing-cf).
+Use registration only for a new MAS. For an existing MAS, supply its complete
+set of canonical identities, including every agent, tool and model provider.
+See [Onboard your agent](agent.md) for the Envoy and OpenShell prerequisites.
 
 The [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
 and [Kubernetes guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md)
@@ -40,21 +42,42 @@ see its [enforcement behavior](https://ioc-project.github.io/cognition-fabric/en
 ## Run the standalone NOA application
 
 Use the [NOA example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
-with your existing platform. Install the CLI from the same revision and prepare
-NOA's private `.env` with its model gateway and OTLP settings. Select the CFN and
-engine for the bound workspace in `ioc.yaml`. For Docker Desktop with local CF:
+on Docker Desktop. From the repository root, install this revision in an
+active virtual environment and prepare the application settings.
 
 ```sh
+python3 -m pip install ./cli
 cd demos/noa
-export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
-export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
-ioc-proxy-cli doctor
-ioc-proxy-cli plan
-ioc-proxy-cli up
-ioc-proxy-cli status
-# Send a request to /ask on port 18830 and inspect the CF decisions.
-ioc-proxy-cli down
+test -f .env || cp .env.example .env
+chmod 600 .env
 ```
+
+Set `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY` in `.env`. The provider
+may charge for model calls. The default v2 YAML starts CF, CFN, SCOPE, the
+allow-all Template CE, NOA and Envoy. Use an isolated development host with
+the [local ports](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#prerequisites)
+free. For a running CF, [switch to external mode](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#use-an-existing-cf)
+**before** the first `up`.
+
+```sh
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
+curl -fsS http://127.0.0.1:18830/ask -H 'Content-Type: application/json' \
+  -d '{"question":"Plan a trip from Celestia to Luminos.","thread_id":"trip-1","debugging":false}'
+```
+
+Match the response's `session_id` in SCOPE and check the MAS, caller, target
+and decision in CFN audit. See [verification commands](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#verify-enforcement).
+For a managed installation, the CF UI is at <http://localhost:9001> and
+`.ioc-proxy-cli/noa/platform.env` holds the generated administrator password.
+
+```sh
+ioc-proxy-cli down -f ioc.yaml
+# Managed CF only
+ioc-proxy-cli platform-stop -f ioc.yaml
+```
+
+Preserve `.ioc-proxy-cli/` and the Docker volumes to restart.
 
 ## Qualify an adapter
 

@@ -8,10 +8,8 @@ runtime:
   file: compose.yaml
   build: true
   ingress: {coordinator: ingress}
-fabric: {cfn_name: demo-cfn}
-ce:
-  address: ioc-scale-cf-deploy-template-ce:50051
-  readiness_url: http://127.0.0.1:8082/healthz
+platform: {mode: managed}
+ce: {mode: managed, type: template, decision: allow}
 mas: {mode: register}
 agents:
   - {name: coordinator, service: coordinator}

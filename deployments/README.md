@@ -229,5 +229,6 @@ Compose deployment and never provide a production identity or policy fallback.
 
 The required suite does not need an active NOA demo. Real CF/CE and full
 deployment-controller acceptance remain separate evidence. The
-[NOA demos](../demos/README.md) consume the public automatic setup workflow,
-with their own explicit provisioning and native platform inputs.
+[standalone applications](../demos/README.md) use the public v2 CLI.
+Their Compose profiles select managed CF, SCOPE and Template CE. Their
+Kubernetes profiles use existing workloads and external CF.

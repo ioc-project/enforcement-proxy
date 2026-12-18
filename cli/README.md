@@ -13,14 +13,14 @@ Cognition Engine (CE).
 The command and Python distribution are named `ioc-proxy-cli`. The Python import
 is `ioc_proxy_cli`.
 
-The package includes a CLI, a Python API and versioned installation resources.
-Setup uses published container images and bundled deployment assets; it does not
-require a proxy, CF or application source checkout. You supply your MAS's native
-Compose files or existing Kubernetes workloads, registered identities or a
-registration manifest, endpoint credentials and the selected adapter's prerequisites.
-The CLI enrolls those workloads; their application deployment remains yours.
+The package includes a CLI, Python API and versioned deployment resources.
+Supply your application's Compose file or existing Kubernetes workloads,
+the adapter prerequisites and either canonical IDs or registration inputs.
+With published images, the installation uses bundled CF deployment assets.
+Compose can also build application sources when `runtime.build: true`.
 
-For an existing Python application, start with the [Python quickstart](#quickstart-for-an-existing-python-application).
+For a native Compose application, start with [one v2 YAML](#one-onboarding-file-for-compose-and-envoy).
+For several agents sharing a Python process, use the [Python quickstart](#quickstart-for-an-existing-python-application).
 
 ## Install and start
 
@@ -31,8 +31,13 @@ with Python 3.10 or newer on Linux or macOS.
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install ioc-proxy-cli
-ioc-proxy-cli init
 ```
+
+If you have a v2 `ioc.yaml`, skip `init`. For the [standalone demos](#start-a-demo-with-the-cli),
+install the CLI from the same checkout as the examples with
+`python3 -m pip install ./cli` from the repository root. Prepare the application
+settings, then run `ioc-proxy-cli up -f ioc.yaml` in its directory.
+Use `ioc-proxy-cli init` for the separate v1 `setup.yaml` workflow.
 
 To update an existing installation, activate its virtual environment and run
 
@@ -41,22 +46,24 @@ python3 -m pip install --upgrade ioc-proxy-cli
 ioc-proxy-cli --version
 ```
 
-To install from the monorepo root:
+### Create a v1 installation
+
+If you prefer the interactive installer, run `ioc-proxy-cli init` in your
+application directory after installation. To use the repository's dedicated
+development environment, run these commands from the monorepo root.
 
 ```sh
 make cli-install
-source cli/.venv/bin/activate
+. cli/.venv/bin/activate
 ioc-proxy-cli init
-# Or install into an existing environment:
-python3 -m pip install ./cli
 ```
 
-The colored terminal assistant asks for the installation name, adapter,
+The v1 `init` assistant asks for the installation name, adapter,
 infrastructure, existing cluster or Minikube, managed or external CF/SCOPE,
 existing MAS identities or registration, and optional CE. It writes configuration
 and starter input files without acquiring images or starting services.
 
-Supply your runtime inputs, then inspect and apply:
+After filling in the generated inputs, inspect the plan and apply it.
 
 ```sh
 ioc-proxy-cli --config setup.yaml doctor
@@ -339,7 +346,7 @@ For a denied call, confirm the upstream received no request for that span.
 
 ## OpenShell with one YAML
 
-Use this experimental native adapter with an existing Cognition Fabric (CF).
+Use this experimental native adapter with external CF or the managed Compose stack described below.
 Choose one runtime and one identity per native workload. The controller maps
 sandbox UUIDs to registered IDs. For several logical agents inside one process,
 use the [cooperative Python quickstart](#quickstart-for-an-existing-python-application).
@@ -349,7 +356,7 @@ Existing v1 installations can keep their current files.
 
 Install this revision from the repository root with
 `python3 -m pip install ./cli` in a Python 3.10+ environment. Copy the
-appropriate example to your application directory as `ioc.yaml`. Set
+appropriate example to your application directory as `ioc.yaml`. For external CF set
 `IOC_CF_ENFORCEMENT_ADDRESS` to the CFN host and port reachable from the
 middleware. Keep your normal application deployment and instrumentation.
 
@@ -394,14 +401,24 @@ in the workload namespace containing `ca.crt`, `tls.crt` and `tls.key`.
 
 ### Select identities and start
 
-Replace the sample MAS, agent and MCP IDs with the exact CF IDs. Specify one
-`service` or `deployment` per agent or MCP server. Use one replica per MCP
-server. Remove unused entries. A model destination uses `providers` with
-`setting` and `id`. For automatic registration, use `mas: {mode: register}`,
-supply `fabric.cfn_name` or `fabric.cfn_id`, and replace each member ID with
-a unique `name`. Register MCP servers with `transport: streamable-http` and
-their native `config`. Set `IOC_CF_MANAGEMENT_URL` and the management token
-when required. Confirm the CE policy covers the resulting IDs.
+Specify one `service` or `deployment` per agent or MCP server. Use one
+replica per MCP server and remove unused entries.
+
+- **Existing identities on external CF.** Replace the example IDs with
+  the exact CF IDs. A model destination uses `providers` with `setting`
+  and `id`.
+- **New registration on external CF.** Use `mas: {mode: register}`, select
+  `fabric.cfn_name` or `fabric.cfn_id`, and replace each member ID with a
+  unique `name`. Set `IOC_CF_MANAGEMENT_URL` and the token if required.
+  Confirm that the CE policy covers the new IDs.
+- **Managed Compose.** Use the [OpenShell example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/example-mas/ioc.openshell.yaml)
+  with the [local platform settings](#one-onboarding-file-for-compose-and-envoy).
+  Keep `mas.mode: register` and omit `fabric`. The CLI creates the CFN and
+  binds the workspace. Supply the gateway and trust settings described above.
+
+For either registration path, provide each MCP server's native `config`
+and `transport: streamable-http`. Save the selected example as `ioc.yaml`
+or pass its actual filename to every command.
 
 OpenShell environment entries accept a literal or a complete reference to
 the same variable, such as `${OPENSHELL_CLIENT_IMAGE}`. Keep private key
@@ -426,18 +443,56 @@ and verify that the same sandbox IDs remain. Keep the private
 `.ioc-proxy-cli` directory and the original adapter and gateway ID for
 retirement. Run `ioc-proxy-cli down -f ioc.yaml` and confirm the native
 sandboxes have gone. Registration records and recovery state persist.
+For managed Compose, follow with `ioc-proxy-cli platform-stop -f ioc.yaml`.
 See [live verification](https://github.com/ioc-project/enforcement-proxy/blob/main/scripts/integration/openshell/README.md).
 
 ## Configure your MAS
 
 ### One onboarding file for Compose and Envoy
 
-With this checkout installed, skip `init` for the version 2 path. Bring a
-running external CF/SCOPE, a configured CFN, instrumented services, Docker
-Compose, registry access and your application's own Compose file. Keep its
-deployment and application credentials under your control. Activation requires one service per
-agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. The native Istio installer and managed dependencies use `schema_version: 1`.
+Install the CLI from this revision and skip `init`. Bring your instrumented
+services, Docker Compose, registry access and the application's Compose file.
+Use one service per agent or MCP server for native activation. For several
+agents in one process see the Python workload examples below.
 
+**Local development on Docker Desktop.** A native Compose application can
+start CF, CFN, SCOPE and the Template CE with Envoy or OpenShell. For OpenShell
+prepare the authenticated gateway and trust material first. Save this example
+beside a Compose file containing a `planner` service with an MCP connection to
+`tools`. For runnable applications see the [standalone demos](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md).
+
+```yaml
+version: 2
+name: travel
+runtime: {type: docker-compose, file: compose.yaml}
+platform: {mode: managed}
+ce: {mode: managed, type: template, decision: allow}
+mas: {mode: register}
+agents: [{name: Planner, service: planner}]
+mcp_servers:
+  - name: Tools
+    service: tools
+    transport: streamable-http
+    config: {url: "http://tools:8000/mcp"}
+```
+
+Run `ioc-proxy-cli up -f ioc.yaml`. Omit `fabric` in managed mode. The CLI
+generates private credentials, waits for the local platform, binds the default
+workspace to `travel-cfn`, registers the MAS, starts and associates the CE
+and activates the proxy. Set `platform.timeout` in seconds (default 900).
+The local CFN uses plaintext on `host.docker.internal:9003`. Point application
+telemetry at `http://host.docker.internal:4318`. The Template CE allows all
+calls by default. Set `decision: deny` for a block test. Use only on an
+isolated development host. Run one managed platform at a time.
+
+Run `ioc-proxy-cli down` to retire enforcement and stop the managed CE,
+then `ioc-proxy-cli platform-stop` to stop CF and SCOPE. Reuse the same
+directory, name and Docker engine for `up`. Keep the generated
+`.ioc-proxy-cli/travel/platform.env`, installation receipt and volumes together.
+Switching modes requires a separate installation.
+
+**External CF.** Omit `platform` or set `platform: {mode: external}`. Supply a
+running CF/SCOPE and a configured CFN. The CLI leaves those services running.
 Copy [ioc.yaml](examples/ioc.yaml) beside your Compose file. Replace the example
 IDs with registered IDs and service names with exact Compose keys. Set
 `runtime.project` if the Compose project differs from the installation name.
@@ -481,7 +536,7 @@ providers:
   - {name: Model, setting: OPENAI_BASE_URL}
 ```
 
-Select exactly one of `fabric.cfn_name` and `fabric.cfn_id` for registration.
+For external registration, select exactly one of `fabric.cfn_name` and `fabric.cfn_id`.
 Each registration key defaults to the member name. Set a distinct `key` if names
 overlap. The CLI reuses its registration receipt on subsequent runs.
 `fabric.enforcement_address` and `fabric.management_url` accept literal endpoints
@@ -1070,6 +1125,11 @@ Secrets. Dotenv files are parsed literally and are never evaluated as shell code
 
 ## Installation choices
 
+This table describes the v1 `setup.yaml` generated by `init`. For v2
+`ioc.yaml`, see [native Compose](#one-onboarding-file-for-compose-and-envoy)
+or [OpenShell](#openshell-with-one-yaml). V2 uses `runtime.type` and
+`proxy.adapter` and keeps the MAS members in the onboarding file.
+
 | Setting | Choices |
 |---|---|
 | `adapter` | `envoy`, `openshell` |
@@ -1347,7 +1407,11 @@ names, endpoints or URLs.
 
 ## Register a MAS
 
-Set `mas.mode: register` and fill `mas.registration_file` using
+With [v2 Compose](#one-onboarding-file-for-compose-and-envoy), `up` registers
+the agents, tools and providers declared in `ioc.yaml`. Managed mode binds
+the default workspace first. External mode requires an existing binding.
+
+With v1 `setup.yaml`, set `mas.mode: register` and fill `mas.registration_file` using
 [examples/registration.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/registration.yaml). Select an explicit
 `platform.cfn_id` or exact unique online `platform.cfn_name`. The default
 workspace must be bound to that CFN.
@@ -1440,13 +1504,21 @@ controller's restrictions; OpenShell retirement waits for native-resource cleanu
 
 ## Optional CF and SCOPE
 
+For [native Compose v2](#one-onboarding-file-for-compose-and-envoy), choose
+`platform: {mode: managed}` with `mas: {mode: register}` and a managed
+Template CE. The CLI creates `.ioc-proxy-cli/<name>/platform.env` on first
+use. Omit `platform` to use external CF and supply endpoints through `fabric`
+or the documented environment variables.
+
+### Platform options in setup.yaml v1
+
 With `platform.mode: external`, supply existing management, CF and SCOPE endpoints.
 Management authentication uses the variable named by `platform.token_env`
 (default `IOC_PROXY_CLI_TOKEN`); `init` does not save tokens.
 
 With `platform.mode: managed`, the package supplies CF/SCOPE Compose resources and
 a Kubernetes platform chart, including their databases and initialization assets.
-Bundled Compose publishes APIs, OTLP and diagnostic ports on `127.0.0.1` only;
+Bundled Compose publishes APIs, OTLP and diagnostic ports on `127.0.0.1` only.
 The event exporter is internal. Container peers use
 service DNS on the platform network. Remote clients require an explicitly secured
 deployment, not the default local recipe; customize `platform.compose_files` for
@@ -1506,6 +1578,15 @@ Management/SCOPE URLs are helper-facing. Container-facing CE endpoints can diffe
 set `ce.cfn_url` and `ce.oxp_url`; the built-in platform uses native service names.
 
 ## Optional Cognition Engine
+
+A managed [v2 Compose stack](#one-onboarding-file-for-compose-and-envoy)
+requires `ce: {mode: managed, type: template, decision: allow}` or the
+same selection with `decision: deny`. The default decision is `allow`.
+For external CF registration, use `ce.address` and optional `ce.readiness_url`
+to associate an existing engine. Omit `ce` for platform-owned associations
+and when using existing identities.
+
+### Engine options in setup.yaml v1
 
 - `none`: leave deployment and association to the platform owner.
 - `existing`: associate an exact `ce_id` already online on the selected CFN.
@@ -1623,16 +1704,24 @@ separate state before redeploying. There is no automatic legacy adoption command
 
 The [standalone examples](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
 use the same native registration and enforcement path as other applications.
-With the CLI installed, a running fabric, a bound workspace and application
-settings in place, run these commands from the application directory.
+The Compose demos select a local development platform. Use Docker Desktop
+and the CLI from this revision. Example MAS needs no environment file.
+For NOA, set `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY` in a private
+`.env`. Run these commands from one application directory.
 
 ```sh
-ioc-proxy-cli doctor
-ioc-proxy-cli plan
-ioc-proxy-cli up
-ioc-proxy-cli status
-ioc-proxy-cli down
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
 ```
+
+Send a request and check CFN audit and SCOPE as shown in the
+[demo guide](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#single-file-onboarding).
+Run `ioc-proxy-cli down -f ioc.yaml` to retire enforcement and stop the
+managed CE and ingress. Run `ioc-proxy-cli platform-stop -f ioc.yaml`
+to stop the managed platform and retain its data. Skip `platform-stop`
+when using [external CF](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#use-an-existing-cf).
 
 Without `-f` the CLI uses `setup.yaml` first and otherwise `ioc.yaml`. Initialization
 still writes `setup.yaml`. Use explicit `-f` when switching configurations.
@@ -1649,11 +1738,11 @@ original owner with `RUNTIME_ENVOY_TRUSTED_INGRESS_PEERS`. The native controller
 able to resolve application settings from the project's private `.env` on every
 reconciliation, including after the calling shell exits.
 
-Native `mas.mode: register` accepts an optional `ce` mapping. Set `ce.address`
+With external CF, native `mas.mode: register` accepts an optional `ce` mapping. Set `ce.address`
 to the enforcing address of one online CASA engine on the selected CFN. Set
 `ce.readiness_url` if the registered health URL is unreachable from the CLI.
 The CLI checks the MAS membership before association. Omit `ce` for externally
-managed associations. The onboarding flow assumes a bound workspace.
+managed associations. External registration requires a bound workspace.
 
 For native Envoy Kubernetes select `runtime.type: kubernetes`, a context and
 namespace, and use `deployment` for each member. Supply `proxy.values_file`

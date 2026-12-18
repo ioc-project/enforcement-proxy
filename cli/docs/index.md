@@ -11,6 +11,7 @@ hide:
 Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcement adapter, supply your workload and identity inputs, and connect an existing platform or provision CF/SCOPE.
 
 [Get started →](guide/installation.md){ .md-button .md-button--primary }
+[Compose with one YAML](guide/mas-setup.md#one-onboarding-file-for-compose-and-envoy){ .md-button }
 [Existing Python apps](guide/python-quickstart.md){ .md-button }
 [Native OpenShell](guide/openshell.md){ .md-button }
 [Explore the CLI](reference/cli.md){ .md-button }
@@ -23,11 +24,21 @@ Connect your multi-agent system to the IoC Enforcement Proxy. Choose an enforcem
 
 ## Start with your MAS
 
-Install the CLI, then let the assistant collect your choices. Published images
-and bundled deployment resources let setup run without external source checkouts.
-Keep your native application files, workload mappings and credentials ready.
+Install the CLI from the same revision as your application examples. For
+[standalone Compose](guide/lifecycle.md#start-a-demo-with-the-cli), prepare the
+application settings and run the following commands in its directory.
+The demo `ioc.yaml` starts CF, CFN, SCOPE, the Template CE and enforcement.
+Use the [external CF configuration](guide/mas-setup.md#one-onboarding-file-for-compose-and-envoy)
+to connect to an existing platform. The v1 assistant generates `setup.yaml`.
 
-=== "Interactive setup"
+=== "Compose v2"
+
+    ```sh
+    ioc-proxy-cli up -f ioc.yaml
+    ioc-proxy-cli status -f ioc.yaml
+    ```
+
+=== "Interactive setup v1"
 
     ```sh
     ioc-proxy-cli init
@@ -37,7 +48,7 @@ Keep your native application files, workload mappings and credentials ready.
     ioc-proxy-cli up
     ```
 
-=== "Compose inputs"
+=== "Compose v1"
 
     ```sh
     ioc-proxy-cli init --non-interactive \
@@ -47,7 +58,7 @@ Keep your native application files, workload mappings and credentials ready.
       --env-file runtime.env --compose-file compose.yaml --project travel
     ```
 
-=== "Kubernetes inputs"
+=== "Kubernetes v1"
 
     ```sh
     ioc-proxy-cli init --non-interactive \
@@ -87,11 +98,11 @@ Keep your native application files, workload mappings and credentials ready.
 
 | Your decision | Setup inputs |
 | :--- | :--- |
-| **Existing MAS or registration** | Complete canonical identities or a registration manifest with exact workload references. |
+| **Existing MAS or registration** | Canonical IDs or inline v2 registration entries. The v1 installer uses a separate identity or registration file. |
 | **Envoy or OpenShell** | Qualified images and the adapter's runtime, transport and cluster prerequisites. |
 | **Compose or Kubernetes** | Your native Compose files or deployed Kubernetes workloads and proxy values. Minikube is optional. |
 | **External or managed CF/SCOPE** | Reachable endpoints and credentials, or the bundled managed platform resources. |
-| **Optional CE management** | An existing CE, published managed CE image and policy, custom deployment, or owner-managed association. |
+| **Optional CE management** | Managed Compose v2 uses the Template CE. External CF can manage associations or use an existing CE. The v1 installer also supports custom deployments. |
 
 !!! info "Check the prerequisites"
     Docker, kubectl/Helm, registry access and your selected adapter's infrastructure remain environment inputs. A successful offline check or a running Pod does not establish live enforcement.

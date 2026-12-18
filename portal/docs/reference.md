@@ -46,11 +46,11 @@ contains the full decision history.
 | [Python with one YAML](quickstart/python.md) | Existing Python apps, LangChain, LangGraph, Compose and Kubernetes |
 | [Native onboarding](quickstart/agent.md) | Envoy and OpenShell installation inputs |
 | [Continue with the proxy](quickstart/noa.md) | Proxy configuration and qualification |
-| [Setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md) | Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/), then use `init`, `doctor`, `compatibility`, `plan` and `up` for your own MAS |
+| [Setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md) | Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/), then select an existing v2 file with `up -f ioc.yaml` or create v1 inputs with `init` |
 | [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md) | Kubernetes installation controller and identity values |
 | [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md) | Docker Compose enrollment of a native application |
 | [Image catalogue](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/images.md) | Published `ghcr.io/ioc-project/ioc-<component>` images |
-| [Demos](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md) | NOA and Example MAS launchers and dated evidence |
+| [Demos](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md) | NOA and Example MAS with v2 Compose or Kubernetes profiles |
 
 ## Related IoC projects
 
