@@ -114,7 +114,10 @@ matrix or Kubernetes behavior. Private local evidence is under
 
 ## Generic MAS setup
 
-The [setup CLI](../../cli/README.md) configures owner-supplied MAS workloads and identities
-with the native enforcement controllers. It ships no NOA or Example MAS profiles. The
-[current demo entry points](../../demos/README.md) still own application deployment,
-scenario-specific bootstrap and verification; their integration with the CLI is separate work.
+The [standalone demos](../../demos/README.md) use the same v2 documents and
+[public CLI](../../cli/README.md) as other applications. With external CF and
+application settings prepared, run `ioc-proxy-cli up -f demos/noa/ioc.yaml` or
+`ioc-proxy-cli up -f demos/example-mas/ioc.yaml` from the repository root.
+The selected Compose file defines the application build. Kubernetes profiles
+expect deployed workloads. The private [qualification runner](../../qualification/README.md)
+handles test infrastructure and scenario-specific checks separately.

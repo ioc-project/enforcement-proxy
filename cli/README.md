@@ -24,41 +24,59 @@ For an existing Python application, start with the [Python quickstart](#quicksta
 
 ## Install and start
 
-Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/)
-with Python 3.10 or newer on Linux or macOS.
+Use Python 3.10 or newer on Linux or macOS. **Upgrading from a managed
+installation in 0.9.0?** Read [Migrating an older installation](#migrating-an-older-installation)
+before replacing your CLI.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install ioc-proxy-cli
-ioc-proxy-cli init
-```
-
-To update an existing installation, activate its virtual environment and run
-
-```sh
 python3 -m pip install --upgrade ioc-proxy-cli
 ioc-proxy-cli --version
 ```
 
-To install from the monorepo root:
+Install from [PyPI](https://pypi.org/project/ioc-proxy-cli/) as above or use
+`python3 -m pip install ./cli` from the monorepo root for this checkout.
+
+### Start with ioc.yaml v2
+
+Use one onboarding document alongside your application files. Choose
+[existing canonical IDs](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/ioc.yaml)
+or [register a new MAS](#one-onboarding-file-for-compose-and-envoy).
+For a prepared native Compose application with CF running separately on
+Docker Desktop, set the enforcement address reachable from the proxy.
+For registration, also export the management URL reachable from the terminal.
 
 ```sh
-make cli-install
-source cli/.venv/bin/activate
-ioc-proxy-cli init
-# Or install into an existing environment:
-python3 -m pip install ./cli
+export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
+# Only for registration with this local management endpoint
+export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
 ```
 
-The colored terminal assistant asks for the installation name, adapter,
-infrastructure, existing cluster or Minikube, MAS identities or registration
-and optional association with an existing CE. It writes configuration
-and starter input files without acquiring images or starting services.
+Check `doctor` for readiness, resolve compatibility blockers and inspect the
+plan before activation. Send a real request and verify the decision in CF.
+Use `ioc-proxy-cli down -f ioc.yaml` to retire enforcement. Keep the private
+state directory to reuse the same identities.
 
-Supply your runtime inputs, then inspect and apply:
+The [portable demos](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
+include the application files. The [external CF guide](#external-cf-and-scope)
+lists the prerequisites for each identity mode. For shared-process Python,
+use the [Python quickstart](#quickstart-for-an-existing-python-application).
+
+### Use the v1 installer
+
+`ioc-proxy-cli init` creates `setup.yaml` and separate inputs. Skip it for v2.
+Without an explicit file, the CLI looks for `setup.yaml` before `ioc.yaml`.
+For v1, run the assistant, complete the generated files and check the installation.
 
 ```sh
+ioc-proxy-cli init
+# Fill in the generated inputs before running these commands.
 ioc-proxy-cli --config setup.yaml doctor
 ioc-proxy-cli --config setup.yaml compatibility
 ioc-proxy-cli --config setup.yaml plan
@@ -164,8 +182,8 @@ adds instrumentation or changes CE policy.
 
 ### Create ioc.yaml
 
-Copy [python.yaml](examples/python.yaml) to your application directory as
-`ioc.yaml` and [plain_agents.py](examples/plain_agents.py) alongside it.
+Copy [python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/python.yaml) to your application directory as
+`ioc.yaml` and [plain_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/plain_agents.py) alongside it.
 Replace all four `REPLACE_...` values with the exact registered IDs. The
 example maps the logical keys `researcher` and `supervisor` to one process.
 Choose keys that stay distinct when lowercased within each workload. For
@@ -245,29 +263,29 @@ before switching examples. Use a test account, as the model may charge per call.
 
 ### Plain Python
 
-Use [python.yaml](examples/python.yaml) as `ioc.yaml` alongside
-[plain_agents.py](examples/plain_agents.py). Keep `[python3, plain_agents.py]`
+Use [python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/python.yaml) as `ioc.yaml` alongside
+[plain_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/plain_agents.py). Keep `[python3, plain_agents.py]`
 as the command. The researcher asks the question and the supervisor summarizes
 the answer in the same trace.
 
 ### LangChain
 
 Keep both files from the plain example, add
-[langchain_agents.py](examples/langchain_agents.py) and install `langchain-core`.
+[langchain_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/langchain_agents.py) and install `langchain-core`.
 Set `runtime.command` to `[python3, langchain_agents.py]`. Each runnable
 uses the identity of its decorated function.
 
 ### LangGraph
 
 Keep both files from the plain example, add
-[langgraph_agents.py](examples/langgraph_agents.py) and install `langgraph`.
+[langgraph_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/langgraph_agents.py) and install `langgraph`.
 Set `runtime.command` to `[python3, langgraph_agents.py]`. The graph invokes
 the same researcher and supervisor. Deny the researcher in your test policy
 and check that the supervisor never reaches the model.
 
 ### Multiple agents in one process
 
-Pair [app.py](examples/app.py) with [radar-python.yaml](examples/radar-python.yaml).
+Pair [app.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/app.py) with [radar-python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-python.yaml).
 Replace the sample IDs and remove the unused `mcp_servers` block for this example.
 Follow the [mixed framework setup](#one-process-with-plain-python-langchain-and-langgraph)
 to configure tracing and the SDK clients. A LangGraph node calls a LangChain
@@ -276,7 +294,7 @@ order from the analyst, researcher and supervisor.
 
 ### Docker Compose
 
-Point [radar-compose.yaml](examples/radar-compose.yaml) at your Compose file
+Point [radar-compose.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-compose.yaml) at your Compose file
 and service in a dedicated project. Start with one replica and no existing
 containers for the selected services. The CLI adds an override and starts
 the application with its own command. See [container requirements](#containerized-python-workloads)
@@ -285,7 +303,7 @@ before running `up`. Running `down` removes the selected containers.
 ### Kubernetes
 
 Set the context, namespace, Deployment, container and non-root UID in
-[radar-kubernetes.yaml](examples/radar-kubernetes.yaml). Follow the
+[radar-kubernetes.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-kubernetes.yaml). Follow the
 [operator and image prerequisites](#containerized-python-workloads).
 Preview with `ioc-proxy-cli plan -f radar-kubernetes.yaml`. Applying the
 patch with `up` triggers a rollout. Check the rollout and test the running
@@ -353,7 +371,7 @@ appropriate example to your application directory as `ioc.yaml`. Set
 `IOC_CF_ENFORCEMENT_ADDRESS` to the CFN host and port reachable from the
 middleware. Keep your normal application deployment and instrumentation.
 
-**Docker Compose** — Use [openshell-compose.yaml](examples/openshell-compose.yaml).
+**Docker Compose** — Use [openshell-compose.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-compose.yaml).
 Set the exact project name in `runtime.project` if it differs from `name`.
 Use the service names from your Compose file. The native controller replaces
 selected application containers with sandboxes. Start with a disposable
@@ -377,7 +395,7 @@ Use the gateway's registered port, audience and middleware name. Override
 local images use `proxy.images: local` and set `OPERATOR_DOCKER_IMAGE` and
 `OPENSHELL_MIDDLEWARE_IMAGE` there.
 
-**Kubernetes** — Use [openshell-kubernetes.yaml](examples/openshell-kubernetes.yaml).
+**Kubernetes** — Use [openshell-kubernetes.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-kubernetes.yaml).
 Set `runtime.context` and `runtime.namespace` for your existing Deployments.
 Optionally set `runtime.release`, `runtime.operator_namespace` and
 `runtime.manifests` (a list of rendered application files for compatibility
@@ -436,9 +454,9 @@ With this checkout installed, skip `init` for the version 2 path. Bring a
 running external CF/SCOPE, a configured CFN, instrumented services, Docker
 Compose, registry access and your application's own Compose file. Keep its
 deployment and application credentials under your control. Activation requires one service per
-agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. The native Istio installer uses `schema_version: 1`.
+agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. For native Kubernetes, the v2 runtime selects existing Deployments and administrator-supplied values. The separate v1 installer uses `schema_version: 1`.
 
-Copy [ioc.yaml](examples/ioc.yaml) beside your Compose file. Replace the example
+Copy [ioc.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/ioc.yaml) beside your Compose file. Replace the example
 IDs with registered IDs and service names with exact Compose keys. Set
 `runtime.project` if the Compose project differs from the installation name.
 The CFN address must be reachable from the proxy containers.
@@ -446,6 +464,7 @@ The CFN address must be reachable from the proxy containers.
 ```sh
 export IOC_CF_ENFORCEMENT_ADDRESS=cfn.example.com:9003
 ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
 ioc-proxy-cli plan -f ioc.yaml
 ioc-proxy-cli up -f ioc.yaml
 ioc-proxy-cli status -f ioc.yaml
@@ -495,7 +514,7 @@ keys are `CF_ENFORCEMENT_TIMEOUT`, `CF_ENFORCEMENT_ALLOW_PLAINTEXT`, `LOG_LEVEL`
 
 ### Multiple agents in one Compose service
 
-Use [radar.yaml](examples/radar.yaml) beside your native Compose file. The
+Use [radar.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar.yaml) beside your native Compose file. The
 example models one service called `app` running three logical agents. It also
 works alongside other services with one agent or one MCP server each. The
 service selects a physical workload. The key identifies an application agent
@@ -542,7 +561,7 @@ need a way to select and validate the caller at each interaction.
 
 ### Local Python with a Docker gateway
 
-Use [radar-python.yaml](examples/radar-python.yaml) when one process hosts
+Use [radar-python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-python.yaml) when one process hosts
 multiple agents. Python runs on the host. Docker runs an independent Envoy
 gateway and publishes its mTLS listener on IPv4 loopback only. Treat all code
 in the application process as one trust domain.
@@ -718,7 +737,7 @@ and rejects other URLs, streaming and conflicting trace context. Pass
 For HTTP MCP tools, keep using `post_json("MCP_SERVER_URL", payload)` inside
 the handler. Use `asyncio.to_thread` for blocking calls in async code.
 
-**Try the full example.** Copy [app.py](examples/app.py) next to the YAML.
+**Try the full example.** Copy [app.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/app.py) next to the YAML.
 Set `OPENAI_API_KEY` and `MODEL_NAME` in addition to the gateway variables.
 The example needs only the model provider, so you can omit `mcp_servers` and
 `TOOLS_URL`. Configure the application's tracer provider at startup. If you
@@ -746,7 +765,7 @@ denial and audit with local test doubles.
 
 ### Authorize selected internal Python calls
 
-Add `internal_port: 18445` under `runtime` in [radar-python.yaml](examples/radar-python.yaml).
+Add `internal_port: 18445` under `runtime` in [radar-python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-python.yaml).
 Choose a port distinct from the external listener. Keep the declared model
 or MCP destination. The same setting works in a Python workload on Compose
 or Kubernetes. Rebuild with `make python-runtime-images` and use the matching
@@ -781,8 +800,8 @@ LangGraph node. Ordinary calls remain outside this check.
 
 ### Containerized Python workloads
 
-Use [radar-compose.yaml](examples/radar-compose.yaml) or
-[radar-kubernetes.yaml](examples/radar-kubernetes.yaml) with the same agent
+Use [radar-compose.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-compose.yaml) or
+[radar-kubernetes.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-kubernetes.yaml) with the same agent
 keys, CF registration options and provider/MCP definitions as the host example.
 The application image must include the instrumented application, its framework
 dependencies and this CLI's Python runtime. Configure its normal entry point
@@ -877,7 +896,7 @@ CF audit verification and removal.
 
 Run `python cli/examples/shared_process_probe.py` from the repository root in a
 separate environment with this CLI, Observe, LangChain and LangGraph installed. The
-[probe](examples/shared_process_probe.py) models a LangGraph supervisor, a LangChain
+[probe](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/shared_process_probe.py) models a LangGraph supervisor, a LangChain
 RunnableLambda and an ordinary Python function in the same process. It uses
 an in-memory trace exporter and simulated sends. These dependencies are optional.
 
@@ -897,6 +916,10 @@ CF decisions. See [internal authorization](#authorize-selected-internal-python-c
 for the optional gateway check.
 
 ### Native installation files
+
+The following discovery and explicit configuration steps use the v1 installer.
+If you have an [ioc.yaml v2](#start-with-iocyaml-v2), skip discovery and
+pass that file directly to the CLI with `-f ioc.yaml`.
 
 First check [agent onboarding prerequisites and environment variables](https://ioc-project.github.io/enforcement-proxy/quickstart/agent/).
 The supported connection settings, activity metadata and adapter trust are required;
@@ -1451,6 +1474,12 @@ deployment recipe, platform environment file or SCOPE admin credentials.
 
 ### Migrating an older installation
 
+Starting with CLI 0.10.0, a v2 document can omit `platform` or specify
+`platform: {mode: external}`. Remove any managed platform or CE recipes
+from the **new** configuration. Legacy v1 installations can still use
+`platform.mode: external` and `ce.mode: none` or `existing`. The CLI no
+longer starts, restarts or stops these services, or binds a workspace.
+
 Keep the original CLI, YAML, credentials and private state until migration is
 complete. Back up platform data first. If the previous CLI provisioned services,
 use that version to retire enforcement and coordinate the handover or shutdown
@@ -1650,7 +1679,7 @@ make cli-build
 
 The root CI owns package and installed-wheel checks. The build derives the
 package version from the scoped `ioc-proxy-cli-v*` Git tags. The release workflow
-passes the version selected by Python Semantic Release directly to the build.
+selects the version before building both distributions. See the [publication guide](https://github.com/ioc-project/enforcement-proxy/blob/main/.github/actions/ci/README.md) for version checks and retries.
 
 [Resource provenance](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/src/ioc_proxy_cli/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track

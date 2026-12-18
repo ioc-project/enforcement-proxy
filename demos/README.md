@@ -12,9 +12,11 @@ Compose file, image and settings. The CLI reads one v2 onboarding document per r
 
 ## Prerequisites
 
-- Install the CLI from this revision with `python -m pip install ./cli` in an
-  active virtual environment. After installation only the application directory
-  is required. Use Docker Compose v2, Bash and access to the application and
+- In a virtual environment, run `python -m pip install --upgrade ioc-proxy-cli`
+  for CLI 0.10.0 or later, or `python -m pip install ./cli` from the repository root.
+  [Migrate a managed installation](../cli/README.md#migrating-an-older-installation)
+  before upgrading. After installation only the application directory is required.
+- Use Docker Compose v2, Bash and access to the application and
   proxy images. NOA uses the published trip planner image as its base.
 - Use an existing CF with its default workspace bound to an online CFN.
   The samples select `demo-cfn` and an online Template CE. Adjust `fabric.cfn_name`,
@@ -32,15 +34,30 @@ Compose file, image and settings. The CLI reads one v2 onboarding document per r
 
 ## Single-file onboarding
 
-From the chosen application directory, copy `.env.example` to `.env` and edit it.
-Set `OTLP_HTTP_ENDPOINT` to the collector's HTTP origin reachable from the proxy.
+The Compose demos already include a v2 document. Skip `init`. Choose one
+application directory from the repository root and create its private settings
+file only if missing.
+
+```sh
+cd demos/noa  # or demos/example-mas
+test -e .env || cp .env.example .env
+```
+
+Edit `.env` before starting the application.
+The collector defaults to `http://host.docker.internal:4318`. Override
+`OTLP_HTTP_ENDPOINT` if your collector uses a different HTTP origin.
 Use a reachable IPv4 address if the Docker host alias resolves to an unreachable
 IPv6 address. NOA also needs `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY`.
 Use the file so that Compose can still resolve settings after the shell exits.
 Keep it private and outside version control.
 
 The supplied documents register a MAS. For an existing MAS, supply canonical
-IDs and omit the CE mapping. That path needs only the enforcement endpoint.
+IDs and omit the CE mapping. That path needs only the enforcement endpoint
+for CF access. Keep the application settings in `.env`.
+The CLI reads the CF endpoint variables from the shell, or you can put explicit
+`fabric.management_url` and `fabric.enforcement_address` values in the YAML.
+Use `IOC_PROXY_CLI_TOKEN` in the shell if management authentication is required.
+
 For registration against a separately running CF on Docker Desktop, export
 these two variables for the CLI.
 Management runs from the terminal. Enforcement runs from the proxy.
@@ -48,11 +65,11 @@ Management runs from the terminal. Enforcement runs from the proxy.
 ```sh
 export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
 export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
-ioc-proxy-cli doctor
-ioc-proxy-cli compatibility
-ioc-proxy-cli plan
-ioc-proxy-cli up
-ioc-proxy-cli status
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
 ```
 
 The default [Example MAS](example-mas/ioc.yaml) and [NOA](noa/ioc.yaml)
@@ -71,7 +88,7 @@ curl -fsS http://127.0.0.1:18830/ask -H 'Content-Type: application/json' \
 ```
 
 Check CF decisions for this MAS. A successful HTTP response alone does not prove
-that every call was mediated. Run `ioc-proxy-cli down` to retire the installation
+that every call was mediated. Run `ioc-proxy-cli down -f ioc.yaml` to retire the installation
 and stop its managed ingress. Keep `.ioc-proxy-cli/` for safe reuse. The CLI leaves
 CF registrations, application data and unrelated services in place.
 

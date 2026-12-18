@@ -13,7 +13,7 @@ for [Docker Compose](https://github.com/ioc-project/enforcement-proxy/blob/main/
 or [Kubernetes](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-kubernetes.yaml).
 Use one identity per native workload. Keep the authenticated gateway for
 Docker or the qualified Agent Sandbox installation for Kubernetes.
-The v1 workflow below remains available with separate installation inputs.
+Use [one-file onboarding](#one-file-onboarding) for native deployments. The v1 installer remains available for separate input files.
 
 Use the [setup CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
 to connect an existing MAS to **Envoy** or **experimental OpenShell**. CF setup stays in
@@ -21,8 +21,8 @@ the [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-start
 
 ## Prerequisites
 
-- A reachable CFN enforcement endpoint, a configured CE, and complete canonical
-  [MAS/workload/provider identities](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/identities.yaml).
+- A reachable CFN enforcement endpoint and a configured CE. Bring complete
+  canonical IDs or register a new MAS in a workspace already bound to the CFN.
 - Supported HTTP application connections and activity metadata below. Arbitrary
   agents are not automatically compatible; existing instrumentation or a wrapper
   must supply these inputs. The proxy does not publish pre-decision evidence.
@@ -45,6 +45,33 @@ python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install ioc-proxy-cli
 ```
+
+## One-file onboarding
+
+Start with the [Compose example](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/ioc.yaml)
+or the [portable profiles](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md#other-targets).
+Match names to actual services or Deployments. Keep the application's connection
+settings and instrumentation described below. Choose one identity mode.
+
+| Mode | YAML | Shell |
+| --- | --- | --- |
+| Existing MAS | `mas.mode: existing`, `mas.id` and every member ID. Omit `ce`. | Set `IOC_CF_ENFORCEMENT_ADDRESS` to a host and port the proxy can reach. |
+| Register a MAS | `mas.mode: register`, member names and either `fabric.cfn_name` or `fabric.cfn_id`. Optional `ce.address` selects an online engine for association. | Also set `IOC_CF_MANAGEMENT_URL` and, if required, `IOC_PROXY_CLI_TOKEN`. |
+
+Once the application and external CF are ready, use the same file for each step.
+
+```sh
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
+```
+
+Inspect a mediated request in the CF audit. Retire with `ioc-proxy-cli down -f ioc.yaml`.
+Keep `.ioc-proxy-cli/` for subsequent runs. The CLI leaves CF, SCOPE and CE running.
+If you previously used managed services, follow the [migration guide](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#migrating-an-older-installation)
+before upgrading.
 
 ## Application environment
 
@@ -81,7 +108,7 @@ evidence must be queryable by CF/CE before evaluation; see the
 
 ## Proxy configuration
 
-Run `ioc-proxy-cli --config setup.yaml init`, then fill these owner inputs:
+The remaining commands use the **v1 installer**. Skip this step for v2. For v1, run `ioc-proxy-cli --config setup.yaml init` and complete the following inputs.
 
 | File | Configure |
 |---|---|

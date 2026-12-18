@@ -9,10 +9,13 @@ check fails, verify the declared keys and CF IDs before changing policy.
 
 ## Start with local checks
 
+Select your v2 file explicitly. For a legacy v1 installation, substitute
+`setup.yaml` in all three commands.
+
 ```sh
-ioc-proxy-cli --config setup.yaml doctor
-ioc-proxy-cli --config setup.yaml compatibility
-ioc-proxy-cli --config setup.yaml plan
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
 ```
 
 `doctor` checks tools, input files and bundled resource integrity. `plan` previews
@@ -89,6 +92,12 @@ prerequisites you established, not installation switches.
 
 Keep private state intact. See [infrastructure requirements](guide/infrastructure.md)
 and [inspection commands](guide/lifecycle.md).
+
+## A managed installation no longer loads
+
+CLI 0.10.0 requires an existing CF. Keep the old CLI and receipts available
+for the handover. Follow the [migration guide](guide/platform-and-ce.md#migrating-an-older-installation)
+before changing the installation name or removing any input files.
 
 ## Registration cannot find the selected CFN
 

@@ -9,7 +9,7 @@ repo_name = "ioc-project/enforcement-proxy"
 extra_css = ["assets/ioc.css"]
 nav = [
   { "Overview" = "index.md" },
-  { "Get started" = [{ "Installation" = "guide/installation.md" }, { "Existing Python apps" = "guide/python-quickstart.md" }, { "Native OpenShell" = "guide/openshell.md" }, { "Your MAS inputs" = "guide/mas-setup.md" }] },
+  { "Get started" = [{ "Install and start" = "guide/installation.md" }, { "Existing Python apps" = "guide/python-quickstart.md" }, { "Native OpenShell" = "guide/openshell.md" }, { "Your MAS inputs" = "guide/mas-setup.md" }] },
   { "Examples" = "guide/python-examples.md" },
   { "Advanced" = "guide/python-advanced.md" },
   { "Configure" = [{ "Choose your setup" = "guide/configuration.md" }, { "MAS identities" = "guide/identities.md" }, { "Infrastructure" = "guide/infrastructure.md" }, { "External CF and CE association" = "guide/platform-and-ce.md" }] },

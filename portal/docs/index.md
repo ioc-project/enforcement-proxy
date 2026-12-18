@@ -15,7 +15,8 @@ proxy only applies what CF decides.
 <div class="button-row" markdown>
 
 [Start with CF and NOA →](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/){ .md-button .md-button--primary }
-[Configure and qualify the proxy](quickstart/noa.md){ .md-button }
+[Run NOA with external CF](quickstart/noa.md#run-the-standalone-noa-application){ .md-button }
+[Onboard your MAS](quickstart/agent.md#one-file-onboarding){ .md-button }
 
 </div>
 

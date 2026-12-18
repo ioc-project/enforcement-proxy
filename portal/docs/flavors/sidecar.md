@@ -121,7 +121,9 @@ a bounded activation lease. Platform requirements: Istio with the pinned CNI pro
 enforced NetworkPolicy (Calico in the demos) and dedicated per-workload ServiceAccounts.
 
 The [`ioc-proxy-cli` CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
-bundles the same chart and can generate these values:
+bundles the same chart. For [single-file onboarding](../quickstart/agent.md),
+supply the Kubernetes workload names in `ioc.yaml` and use `ioc-proxy-cli up -f ioc.yaml`
+after checking the plan. To generate separate v1 inputs instead, run
 `ioc-proxy-cli init --adapter envoy --infra kubernetes ...`, then `doctor`,
 `compatibility --input-file rendered-workloads.yaml`, `plan` and `up`.
 Store the rendered inputs in `proxy.application_files` to repeat their checks at enrollment.

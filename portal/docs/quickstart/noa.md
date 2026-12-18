@@ -26,11 +26,11 @@ adapter-specific qualification tests.
 
 ## Configure the proxy
 
-Follow [Onboard your agent](agent.md) for Envoy/OpenShell prerequisites, application
-variables, activity metadata and proxy settings. Connect to the existing CF platform;
-do not launch another managed platform just to add an adapter. Supply the complete
-canonical identity artifact: the two IDs copied during CF's NOA quickstart are not
-a complete proxy installation artifact.
+Follow [Onboard your agent](agent.md) for adapter prerequisites, application
+settings and activity metadata. The standalone NOA profile registers a new MAS.
+To reuse a MAS already registered by CF, switch to [existing identities](agent.md#one-file-onboarding)
+with all member IDs. The two IDs in the CF walkthrough are insufficient for
+a complete installation.
 
 The [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
 and [Kubernetes guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md)
@@ -39,26 +39,37 @@ see its [enforcement behavior](https://ioc-project.github.io/cognition-fabric/en
 
 ## Run the standalone NOA application
 
-Use the [NOA example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
-with your existing platform. Install the CLI from the same revision and prepare
-NOA's private `.env` with its model gateway and OTLP settings. Select the CFN and
-engine for the bound workspace in `ioc.yaml`. The CLI can request association
-with an online CE. Omit `ce` when the platform handles association. The CLI
-does not provision CF, CFN, SCOPE or CE. For registration with local CF on Docker
-Desktop, use the following commands.
+Start from the repository root with Docker Compose and CLI 0.10.0 or later.
+For an isolated local CF on Docker Desktop, confirm that the default workspace
+is bound to `demo-cfn` or update `fabric.cfn_name`. The [NOA example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/noa/ioc.yaml)
+selects an existing Template CE. Adjust `ce.address` and `ce.readiness_url`
+for your engine or omit `ce` if the platform handles association.
 
 ```sh
 cd demos/noa
+test -e .env || cp .env.example .env
+```
+
+Set `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY` in the private `.env`.
+Set `OTLP_HTTP_ENDPOINT` there if the default collector is unreachable.
+Export the two CF endpoints in the terminal. The CLI does not provision CF,
+CFN, SCOPE or CE.
+
+```sh
 export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
 export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
-ioc-proxy-cli doctor
-ioc-proxy-cli compatibility
-ioc-proxy-cli plan
-ioc-proxy-cli up
-ioc-proxy-cli status
-# Send a request to /ask on port 18830 and inspect the CF decisions.
-ioc-proxy-cli down
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
+curl -fsS http://127.0.0.1:18830/ask -H 'Content-Type: application/json' \
+  -d '{"question":"Plan a trip from Celestia to Luminos.","thread_id":"trip-1","debugging":false}'
 ```
+
+Check the MAS in CF for A2A, MCP and model decisions. Inspect the corresponding
+session in SCOPE. Then run `ioc-proxy-cli down -f ioc.yaml` and retain the
+private state for the next run. External services remain available.
 
 ## Qualify an adapter
 

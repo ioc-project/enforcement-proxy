@@ -34,59 +34,63 @@ defaults, configuration and migration steps.
 
 ## Get started
 
-For a first end-to-end run, follow the
-[Cognition Fabric quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
-It owns CF/SCOPE startup, NOA onboarding and the audit UI walkthrough, and already
-uses the Envoy enforcement runtime. No proxy checkout is required for that sample.
-
-Then [continue with proxy configuration and qualification](portal/docs/quickstart/noa.md).
-For an existing fabric, use the [standalone applications](demos/README.md).
-From either application directory run `ioc-proxy-cli up` after configuring the
-application and fabric endpoints. The [qualification harness](qualification/README.md)
-is reserved for isolated integration tests.
+Start with an instrumented MAS and a running Cognition Fabric (CF). If you
+need a platform, follow the [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/).
+The CLI connects to CF and leaves CF, CFN, SCOPE, CE and workspace setup to the
+platform owner.
 
 ## Setup CLI
 
-For an instrumented Python application, follow the
-[one-file quickstart](portal/docs/quickstart/python.md). It covers Plain Python,
-LangChain and LangGraph in one process, Docker Compose and Kubernetes.
-For OpenShell, follow the [native one-file guide](cli/README.md#openshell-with-one-yaml).
-For the v1 installer, continue below.
-
-Install the CLI with Python 3.10 or newer on Linux or macOS.
-[**ioc-proxy-cli on PyPI**](https://pypi.org/project/ioc-proxy-cli/)
+Install on Linux or macOS with Python 3.10 or newer. If you previously used a
+managed installation with CLI 0.9.0, [plan the handover](cli/README.md#migrating-an-older-installation)
+before upgrading.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install ioc-proxy-cli
-ioc-proxy-cli init
+python3 -m pip install --upgrade ioc-proxy-cli
 ```
 
-To install from this checkout, run:
+For the version in this checkout, use `python3 -m pip install ./cli` in the
+virtual environment. Check `ioc-proxy-cli --version` before starting.
+
+### Start a Compose demo with one v2 file
+
+From the repository root, prepare the [demo environment](demos/README.md#single-file-onboarding)
+and check the CFN and CE settings in your chosen YAML. The following example
+uses NOA, Docker Desktop and a local CF with a bound workspace. Set the model
+gateway URL and key in `demos/noa/.env` before running it.
 
 ```sh
-make cli-install
-cli/.venv/bin/ioc-proxy-cli init
+export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
+export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
+ioc-proxy-cli doctor -f demos/noa/ioc.yaml
+ioc-proxy-cli compatibility -f demos/noa/ioc.yaml
+ioc-proxy-cli plan -f demos/noa/ioc.yaml
+ioc-proxy-cli up -f demos/noa/ioc.yaml
+ioc-proxy-cli status -f demos/noa/ioc.yaml
 ```
 
-Supply your MAS's native Compose files or existing Kubernetes workloads, endpoint
-configuration and existing identities or registration inputs. Choose Envoy or
-OpenShell and connect to an existing CF. You can associate a new registration with
-an existing CE. Run `doctor`, `compatibility` and `plan` before `up`. The
-[compatibility check](cli/README.md#check-application-compatibility) inspects native
-connections and reports blockers and unverified application obligations without
-starting workloads. Kubernetes accepts rendered workload manifests with
-`--input-file`. New installations repeat the check before enrollment.
+Use `demos/example-mas/ioc.yaml` for the two-agent demo without a model.
+[Send a request and check the CF audit](demos/README.md#single-file-onboarding)
+before retiring NOA with `ioc-proxy-cli down -f demos/noa/ioc.yaml`.
+Keep the installation state for the next run.
 
-The installed package contains proxy recipes and uses published or prebuilt
-images. It requires no external source checkout. The [CLI guide](cli/README.md) explains
-adapter prerequisites and lifecycle boundaries. Application deployment and demo verification
-remain with their owners. Build the CLI documentation site locally with `make cli-docs`.
+### Onboard your application
 
-Run NOA or Example MAS from its [application directory](demos/README.md)
-with a single v2 document. The [qualification fixtures](qualification/README.md)
-use a separate runner for private infrastructure and live verification.
+- For an existing MAS, supply [canonical IDs](cli/examples/ioc.yaml) and
+  the enforcement address. New registration also needs management access and
+  a default workspace bound to the chosen CFN.
+- For Plain Python, LangChain and LangGraph in one process, follow the
+  [Python quickstart](portal/docs/quickstart/python.md).
+- For Compose or existing Kubernetes workloads, see the [native guide](cli/README.md#configure-your-mas)
+  and [experimental OpenShell requirements](cli/README.md#openshell-with-one-yaml).
+- Use `ioc-proxy-cli init` only for the [v1 installer](cli/README.md#native-installation-files).
+  An explicit `-f` selects the intended file even when `setup.yaml` also exists.
+
+The [qualification fixtures](qualification/README.md) run separately in isolated
+test environments. Build the [CLI documentation](cli/README.md#documentation-development)
+locally with `make cli-docs`.
 
 <a id="technical-direction"></a>
 
