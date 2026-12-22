@@ -39,7 +39,7 @@ built-in integrations of the generic [setup CLI](../../cli/README.md).
 Both infrastructures build each demo from its shared
 [application directory](../../demos/README.md). The installed CLI checks
 declared connections before proxy enrollment. After inputs have been prepared,
-inspect that report with `ioc-proxy-cli --config qualification/docker-compose/<demo>/.local/ioc-proxy-cli/ioc.yaml compatibility`.
+inspect that report with `python3 -I qualification/runner.py --config qualification/docker-compose/<demo>/.local/ioc-proxy-cli/ioc.yaml compatibility`.
 This does not replace the demo's live `verify` campaign.
 
 See the [qualification overview](../README.md),

@@ -6,9 +6,9 @@ import json
 import re
 
 from . import operations
-from .config import document, text
-from .errors import SetupError
-from .state import save
+from ioc_proxy_cli.config import document, text
+from ioc_proxy_cli.errors import SetupError
+from ioc_proxy_cli.state import save
 
 
 def owned(metadata, namespace, release, name):

@@ -32,7 +32,6 @@ def parser():
     init = commands.add_parser('init', parents=[common], help='Write starter installation configuration')
     init.add_argument('--profile', help='Optional declarative file selecting the MAS native deployment inputs')
     init.add_argument('--env-file', help='Import native application environment without modifying it')
-    init.add_argument('--platform-env', help='Import existing CF/SCOPE environment')
     init.add_argument('--identity-file', help='Use existing complete canonical identities')
     init.add_argument('--registration-file', help='Canonical MAS/member registration input')
     inputs = init.add_mutually_exclusive_group()
@@ -52,9 +51,9 @@ def parser():
     init.add_argument('--adapter', choices=ADAPTERS)
     init.add_argument('--infra', choices=INFRASTRUCTURES)
     init.add_argument('--name')
-    init.add_argument('--platform', choices=('external', 'managed'))
+    init.add_argument('--platform', choices=('external',))
     init.add_argument('--mas', choices=('existing', 'register'))
-    init.add_argument('--ce', choices=('none', 'existing', 'managed', 'custom'))
+    init.add_argument('--ce', choices=('none', 'existing'))
     init.add_argument('--cluster-provider', choices=('existing', 'minikube'), default=argparse.SUPPRESS)
     init.add_argument('--context', default=argparse.SUPPRESS, help='Explicit Kubernetes context or Minikube profile')
     for command, help_text in {
@@ -64,20 +63,14 @@ def parser():
         'qualification': 'Snapshot, record or inspect local live-campaign evidence; never runs a campaign',
         'plan': 'Preview native operations without changes or API calls',
         'run': 'Launch the configured Python application against an active local gateway',
-        'up': 'Deploy selected managed dependencies and install the proxy',
+        'up': 'Install enforcement against external CF',
         'enroll': 'Install Kubernetes proxy bindings before owner-managed application activation',
         'retire': 'Request Kubernetes binding retirement before owner-managed workload drain',
-        'apply-platform': 'Apply an owner-supplied Kubernetes chart before owner-managed readiness checks',
-        'down': 'Retire this proxy and managed CE; retain platform and data',
+        'down': 'Retire enforcement and stop configured application ingress',
         'proxy-up': 'Enroll only the proxy using existing canonical identities',
         'proxy-down': 'Retire only the selected proxy installation',
         'register': 'Register canonical MAS members once, with recovery receipt',
-        'bind-workspace': 'Bind an unbound default workspace to the explicitly selected CFN',
         'associate-ce': 'Associate the selected online CE with the exact MAS',
-        'ce-up': 'Start only the configured managed CE',
-        'platform-up': 'Start only the configured managed platform',
-        'platform-stop': 'Stop only the configured managed platform',
-        'platform-restart': 'Restart only explicitly selected owned Compose platform services',
         'status': 'Inspect this installation', 'logs': 'Read bounded component logs',
         'images': 'List explicit proxy image selections',
         'port-forward': 'Forward an explicit Kubernetes service to loopback',
@@ -102,7 +95,7 @@ def parser():
         if command in ('retire', 'down', 'proxy-down'):
             sub.add_argument('--expected-source-file', help='Exact previously observed Kubernetes identity ConfigMap JSON')
         if command in ('logs', 'port-forward'):
-            sub.add_argument('--component', choices=('proxy', 'ce', 'platform'), default='proxy')
+            sub.add_argument('--component', choices=('proxy',), default='proxy')
             sub.add_argument('--service', help='Exact service/deployment in the selected scope')
         if command == 'logs':
             sub.add_argument('--tail', type=int, default=100)

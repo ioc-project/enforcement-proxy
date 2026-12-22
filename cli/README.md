@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # IoC Enforcement Proxy CLI
 
 Configure a multi-agent system (MAS) with the IoC Enforcement Proxy.
-Choose Envoy or OpenShell on Docker Compose or Kubernetes, connect an
-existing CF/SCOPE platform or deploy a managed stack, and optionally manage a
-Cognition Engine (CE).
+Choose Envoy or OpenShell on Docker Compose or Kubernetes. Connect to a running
+Cognition Fabric (CF). Use existing identities or register the MAS and optionally
+associate it with an online Cognition Engine (CE).
 
 The command and Python distribution are named `ioc-proxy-cli`. The Python import
 is `ioc_proxy_cli`.
@@ -24,41 +24,59 @@ For an existing Python application, start with the [Python quickstart](#quicksta
 
 ## Install and start
 
-Install [ioc-proxy-cli from PyPI](https://pypi.org/project/ioc-proxy-cli/)
-with Python 3.10 or newer on Linux or macOS.
+Use Python 3.10 or newer on Linux or macOS. **Upgrading from a managed
+installation in 0.9.0?** Read [Migrating an older installation](#migrating-an-older-installation)
+before replacing your CLI.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install ioc-proxy-cli
-ioc-proxy-cli init
-```
-
-To update an existing installation, activate its virtual environment and run
-
-```sh
 python3 -m pip install --upgrade ioc-proxy-cli
 ioc-proxy-cli --version
 ```
 
-To install from the monorepo root:
+Install from [PyPI](https://pypi.org/project/ioc-proxy-cli/) as above or use
+`python3 -m pip install ./cli` from the monorepo root for this checkout.
+
+### Start with ioc.yaml v2
+
+Use one onboarding document alongside your application files. Choose
+[existing canonical IDs](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/ioc.yaml)
+or [register a new MAS](#one-onboarding-file-for-compose-and-envoy).
+For a prepared native Compose application with CF running separately on
+Docker Desktop, set the enforcement address reachable from the proxy.
+For registration, also export the management URL reachable from the terminal.
 
 ```sh
-make cli-install
-source cli/.venv/bin/activate
-ioc-proxy-cli init
-# Or install into an existing environment:
-python3 -m pip install ./cli
+export IOC_CF_ENFORCEMENT_ADDRESS=host.docker.internal:9003
+# Only for registration with this local management endpoint
+export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
+ioc-proxy-cli up -f ioc.yaml
+ioc-proxy-cli status -f ioc.yaml
 ```
 
-The colored terminal assistant asks for the installation name, adapter,
-infrastructure, existing cluster or Minikube, managed or external CF/SCOPE,
-existing MAS identities or registration, and optional CE. It writes configuration
-and starter input files without acquiring images or starting services.
+Check `doctor` for readiness, resolve compatibility blockers and inspect the
+plan before activation. Send a real request and verify the decision in CF.
+Use `ioc-proxy-cli down -f ioc.yaml` to retire enforcement. Keep the private
+state directory to reuse the same identities.
 
-Supply your runtime inputs, then inspect and apply:
+The [portable demos](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
+include the application files. The [external CF guide](#external-cf-and-scope)
+lists the prerequisites for each identity mode. For shared-process Python,
+use the [Python quickstart](#quickstart-for-an-existing-python-application).
+
+### Use the v1 installer
+
+`ioc-proxy-cli init` creates `setup.yaml` and separate inputs. Skip it for v2.
+Without an explicit file, the CLI looks for `setup.yaml` before `ioc.yaml`.
+For v1, run the assistant, complete the generated files and check the installation.
 
 ```sh
+ioc-proxy-cli init
+# Fill in the generated inputs before running these commands.
 ioc-proxy-cli --config setup.yaml doctor
 ioc-proxy-cli --config setup.yaml compatibility
 ioc-proxy-cli --config setup.yaml plan
@@ -164,8 +182,8 @@ adds instrumentation or changes CE policy.
 
 ### Create ioc.yaml
 
-Copy [python.yaml](examples/python.yaml) to your application directory as
-`ioc.yaml` and [plain_agents.py](examples/plain_agents.py) alongside it.
+Copy [python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/python.yaml) to your application directory as
+`ioc.yaml` and [plain_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/plain_agents.py) alongside it.
 Replace all four `REPLACE_...` values with the exact registered IDs. The
 example maps the logical keys `researcher` and `supervisor` to one process.
 Choose keys that stay distinct when lowercased within each workload. For
@@ -245,29 +263,29 @@ before switching examples. Use a test account, as the model may charge per call.
 
 ### Plain Python
 
-Use [python.yaml](examples/python.yaml) as `ioc.yaml` alongside
-[plain_agents.py](examples/plain_agents.py). Keep `[python3, plain_agents.py]`
+Use [python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/python.yaml) as `ioc.yaml` alongside
+[plain_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/plain_agents.py). Keep `[python3, plain_agents.py]`
 as the command. The researcher asks the question and the supervisor summarizes
 the answer in the same trace.
 
 ### LangChain
 
 Keep both files from the plain example, add
-[langchain_agents.py](examples/langchain_agents.py) and install `langchain-core`.
+[langchain_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/langchain_agents.py) and install `langchain-core`.
 Set `runtime.command` to `[python3, langchain_agents.py]`. Each runnable
 uses the identity of its decorated function.
 
 ### LangGraph
 
 Keep both files from the plain example, add
-[langgraph_agents.py](examples/langgraph_agents.py) and install `langgraph`.
+[langgraph_agents.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/langgraph_agents.py) and install `langgraph`.
 Set `runtime.command` to `[python3, langgraph_agents.py]`. The graph invokes
 the same researcher and supervisor. Deny the researcher in your test policy
 and check that the supervisor never reaches the model.
 
 ### Multiple agents in one process
 
-Pair [app.py](examples/app.py) with [radar-python.yaml](examples/radar-python.yaml).
+Pair [app.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/app.py) with [radar-python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-python.yaml).
 Replace the sample IDs and remove the unused `mcp_servers` block for this example.
 Follow the [mixed framework setup](#one-process-with-plain-python-langchain-and-langgraph)
 to configure tracing and the SDK clients. A LangGraph node calls a LangChain
@@ -276,7 +294,7 @@ order from the analyst, researcher and supervisor.
 
 ### Docker Compose
 
-Point [radar-compose.yaml](examples/radar-compose.yaml) at your Compose file
+Point [radar-compose.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-compose.yaml) at your Compose file
 and service in a dedicated project. Start with one replica and no existing
 containers for the selected services. The CLI adds an override and starts
 the application with its own command. See [container requirements](#containerized-python-workloads)
@@ -285,7 +303,7 @@ before running `up`. Running `down` removes the selected containers.
 ### Kubernetes
 
 Set the context, namespace, Deployment, container and non-root UID in
-[radar-kubernetes.yaml](examples/radar-kubernetes.yaml). Follow the
+[radar-kubernetes.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-kubernetes.yaml). Follow the
 [operator and image prerequisites](#containerized-python-workloads).
 Preview with `ioc-proxy-cli plan -f radar-kubernetes.yaml`. Applying the
 patch with `up` triggers a rollout. Check the rollout and test the running
@@ -353,7 +371,7 @@ appropriate example to your application directory as `ioc.yaml`. Set
 `IOC_CF_ENFORCEMENT_ADDRESS` to the CFN host and port reachable from the
 middleware. Keep your normal application deployment and instrumentation.
 
-**Docker Compose** — Use [openshell-compose.yaml](examples/openshell-compose.yaml).
+**Docker Compose** — Use [openshell-compose.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-compose.yaml).
 Set the exact project name in `runtime.project` if it differs from `name`.
 Use the service names from your Compose file. The native controller replaces
 selected application containers with sandboxes. Start with a disposable
@@ -377,7 +395,7 @@ Use the gateway's registered port, audience and middleware name. Override
 local images use `proxy.images: local` and set `OPERATOR_DOCKER_IMAGE` and
 `OPENSHELL_MIDDLEWARE_IMAGE` there.
 
-**Kubernetes** — Use [openshell-kubernetes.yaml](examples/openshell-kubernetes.yaml).
+**Kubernetes** — Use [openshell-kubernetes.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-kubernetes.yaml).
 Set `runtime.context` and `runtime.namespace` for your existing Deployments.
 Optionally set `runtime.release`, `runtime.operator_namespace` and
 `runtime.manifests` (a list of rendered application files for compatibility
@@ -436,9 +454,9 @@ With this checkout installed, skip `init` for the version 2 path. Bring a
 running external CF/SCOPE, a configured CFN, instrumented services, Docker
 Compose, registry access and your application's own Compose file. Keep its
 deployment and application credentials under your control. Activation requires one service per
-agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. The native Istio installer and managed dependencies use `schema_version: 1`.
+agent or MCP server. The native shared-service path supports planning and registration. For multiple agents in one service or Pod use the version 2 Python workload examples below. For native Kubernetes, the v2 runtime selects existing Deployments and administrator-supplied values. The separate v1 installer uses `schema_version: 1`.
 
-Copy [ioc.yaml](examples/ioc.yaml) beside your Compose file. Replace the example
+Copy [ioc.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/ioc.yaml) beside your Compose file. Replace the example
 IDs with registered IDs and service names with exact Compose keys. Set
 `runtime.project` if the Compose project differs from the installation name.
 The CFN address must be reachable from the proxy containers.
@@ -446,6 +464,7 @@ The CFN address must be reachable from the proxy containers.
 ```sh
 export IOC_CF_ENFORCEMENT_ADDRESS=cfn.example.com:9003
 ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
 ioc-proxy-cli plan -f ioc.yaml
 ioc-proxy-cli up -f ioc.yaml
 ioc-proxy-cli status -f ioc.yaml
@@ -495,7 +514,7 @@ keys are `CF_ENFORCEMENT_TIMEOUT`, `CF_ENFORCEMENT_ALLOW_PLAINTEXT`, `LOG_LEVEL`
 
 ### Multiple agents in one Compose service
 
-Use [radar.yaml](examples/radar.yaml) beside your native Compose file. The
+Use [radar.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar.yaml) beside your native Compose file. The
 example models one service called `app` running three logical agents. It also
 works alongside other services with one agent or one MCP server each. The
 service selects a physical workload. The key identifies an application agent
@@ -542,7 +561,7 @@ need a way to select and validate the caller at each interaction.
 
 ### Local Python with a Docker gateway
 
-Use [radar-python.yaml](examples/radar-python.yaml) when one process hosts
+Use [radar-python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-python.yaml) when one process hosts
 multiple agents. Python runs on the host. Docker runs an independent Envoy
 gateway and publishes its mTLS listener on IPv4 loopback only. Treat all code
 in the application process as one trust domain.
@@ -718,7 +737,7 @@ and rejects other URLs, streaming and conflicting trace context. Pass
 For HTTP MCP tools, keep using `post_json("MCP_SERVER_URL", payload)` inside
 the handler. Use `asyncio.to_thread` for blocking calls in async code.
 
-**Try the full example.** Copy [app.py](examples/app.py) next to the YAML.
+**Try the full example.** Copy [app.py](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/app.py) next to the YAML.
 Set `OPENAI_API_KEY` and `MODEL_NAME` in addition to the gateway variables.
 The example needs only the model provider, so you can omit `mcp_servers` and
 `TOOLS_URL`. Configure the application's tracer provider at startup. If you
@@ -746,7 +765,7 @@ denial and audit with local test doubles.
 
 ### Authorize selected internal Python calls
 
-Add `internal_port: 18445` under `runtime` in [radar-python.yaml](examples/radar-python.yaml).
+Add `internal_port: 18445` under `runtime` in [radar-python.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-python.yaml).
 Choose a port distinct from the external listener. Keep the declared model
 or MCP destination. The same setting works in a Python workload on Compose
 or Kubernetes. Rebuild with `make python-runtime-images` and use the matching
@@ -781,8 +800,8 @@ LangGraph node. Ordinary calls remain outside this check.
 
 ### Containerized Python workloads
 
-Use [radar-compose.yaml](examples/radar-compose.yaml) or
-[radar-kubernetes.yaml](examples/radar-kubernetes.yaml) with the same agent
+Use [radar-compose.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-compose.yaml) or
+[radar-kubernetes.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/radar-kubernetes.yaml) with the same agent
 keys, CF registration options and provider/MCP definitions as the host example.
 The application image must include the instrumented application, its framework
 dependencies and this CLI's Python runtime. Configure its normal entry point
@@ -877,7 +896,7 @@ CF audit verification and removal.
 
 Run `python cli/examples/shared_process_probe.py` from the repository root in a
 separate environment with this CLI, Observe, LangChain and LangGraph installed. The
-[probe](examples/shared_process_probe.py) models a LangGraph supervisor, a LangChain
+[probe](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/shared_process_probe.py) models a LangGraph supervisor, a LangChain
 RunnableLambda and an ordinary Python function in the same process. It uses
 an in-memory trace exporter and simulated sends. These dependencies are optional.
 
@@ -897,6 +916,10 @@ CF decisions. See [internal authorization](#authorize-selected-internal-python-c
 for the optional gateway check.
 
 ### Native installation files
+
+The following discovery and explicit configuration steps use the v1 installer.
+If you have an [ioc.yaml v2](#start-with-iocyaml-v2), skip discovery and
+pass that file directly to the CLI with `-f ioc.yaml`.
 
 First check [agent onboarding prerequisites and environment variables](https://ioc-project.github.io/enforcement-proxy/quickstart/agent/).
 The supported connection settings, activity metadata and adapter trust are required;
@@ -979,7 +1002,7 @@ Hints refer to active services. An MCP server still needs a matching
 stop discovery before writing. Use explicit inputs for existing identities,
 custom transports or canonical identities projected onto different services.
 
-With external CF and no managed CE, review `setup.yaml` and the generated
+Review `setup.yaml` and the generated
 `setup.inputs/registration.yaml`. Set `platform.cf_address` before planning if
 omitted. The CLI creates an optional runtime overrides file unless you pass
 `--env-file`. Keep credentials outside Compose hints and registration. The
@@ -1045,7 +1068,7 @@ For a noninteractive Compose setup, supply the files you already own:
 ```sh
 ioc-proxy-cli --config setup.yaml init --non-interactive \
   --name travel --adapter envoy --infra docker-compose \
-  --platform external --platform-env platform.env \
+  --cf-address cfn.example.org:9003 \
   --mas existing --identity-file identities.yaml \
   --env-file runtime.env --compose-file compose.yaml --project travel \
   --images pull
@@ -1058,9 +1081,7 @@ context and namespace settings. Review generated YAML before `up`.
 
 Paths in the installation YAML resolve relative to that file. Files passed directly
 to `init` flags are resolved from the current working directory and must already
-exist. `--env-file` selects the proxy runtime environment; `--platform-env` selects
-the CF/SCOPE environment.
-They can contain different container-facing and helper-facing addresses. Keep
+exist. `--env-file` selects the proxy runtime environment. Keep
 credentials in protected environment files, environment variables or Kubernetes
 Secrets. Dotenv files are parsed literally and are never evaluated as shell code.
 
@@ -1075,15 +1096,15 @@ Secrets. Dotenv files are parsed literally and are never evaluated as shell code
 | `adapter` | `envoy`, `openshell` |
 | `infra` | `docker-compose`, `kubernetes` |
 | `kubernetes.provider` | `existing`, `minikube` |
-| `platform.mode` | `external`, `managed` |
+| `platform.mode` | `external` |
 | `mas.mode` | `existing`, `register` |
-| `ce.mode` | `none`, `existing`, `managed`, `custom` |
+| `ce.mode` | `none`, `existing` |
 | `proxy.images` | Compose proxy runtime: `pull` published images, `local` images already built/acquired |
 | `proxy.check_compatibility` | Boolean; enabled by new installations to check inputs before enrollment |
 | `proxy.application_files` | Rendered Compose model or Kubernetes manifests; also enables the pre-enrollment check |
 
 `--images local` selects existing images for the Compose proxy runtime. It does
-not control managed CF/SCOPE or CE image acquisition, or Kubernetes pull policies.
+not control Kubernetes pull policies.
 Build custom images in their owning projects before running setup. Select qualified
 image tags or digests that implement the bundled runtime contract; default image
 names do not establish compatibility. `images` lists Compose image/tag overrides;
@@ -1147,9 +1168,7 @@ ioc-proxy-cli init --non-interactive --profile ./application.yaml \
 
 `--profile` accepts a file path. The CLI ships no built-in application profiles.
 Profile paths resolve relative to the profile file, even when the resulting
-installation is written elsewhere. This includes ordered `platform.env_files` and
-`ce.env_files` lists and their `project_directory`; list order is preserved so later
-environment files keep their override precedence. Deployment and adapter sections can override
+installation is written elsewhere. Deployment and adapter sections can override
 defaults. Selection files contain declarative inputs and cannot run hooks or shell
 commands. Unlike starter initialization, profile initialization validates an `up`
 plan before writing the configuration, so selected input files and complete
@@ -1243,7 +1262,7 @@ Before running a campaign, create a scope file, for example `scope.json`:
     "cf": "REPLACE_WITH_IMAGE_DIGEST",
     "ce": "REPLACE_WITH_IMAGE_DIGEST"
   },
-  "inputs": ["runtime-images.json", "ce-policy.json"]
+  "inputs": ["runtime-images.json", "application-model.json"]
 }
 ```
 
@@ -1354,16 +1373,13 @@ workspace must be bound to that CFN.
 
 ```sh
 ioc-proxy-cli request /api/cognition-fabric-nodes --json
-ioc-proxy-cli bind-workspace --dry-run
-ioc-proxy-cli bind-workspace
 ioc-proxy-cli register --dry-run
 ioc-proxy-cli register
 ```
 
-`bind-workspace` binds an unbound workspace or keeps its matching binding. It
-refuses to replace another CFN's binding. Managed platforms can opt into this step
-with `platform.bind_workspace: true`; starters enable it. A changed managed
-binding triggers a CFN restart; external platform owners handle their own reload.
+If the workspace has no binding or points to another node, ask the CF owner to
+configure the binding before you retry. The CLI checks this relationship on
+registration and leaves the workspace and CFN configuration unchanged.
 
 Registration generates canonical agent/provider IDs, captures server-assigned MCP
 IDs and writes identities, `mas-id` and a private creation receipt. The MAS name
@@ -1438,122 +1454,60 @@ revision, observed/applied generation and unexpired runtime grants. A running Po
 alone does not establish activation. Adapter transitions retain the native
 controller's restrictions; OpenShell retirement waits for native-resource cleanup.
 
-## Optional CF and SCOPE
+## External CF and SCOPE
 
-With `platform.mode: external`, supply existing management, CF and SCOPE endpoints.
-Management authentication uses the variable named by `platform.token_env`
-(default `IOC_PROXY_CLI_TOKEN`); `init` does not save tokens.
+Use a running CF. The [CF quickstart](https://ioc-project.github.io/cognition-fabric/getting-started/quickstart/)
+covers platform setup. CF, CFN, SCOPE and CE deployment, credentials, upgrades,
+workspace binding and recovery belong to the platform owner.
 
-With `platform.mode: managed`, the package supplies CF/SCOPE Compose resources and
-a Kubernetes platform chart, including their databases and initialization assets.
-Bundled Compose publishes APIs, OTLP and diagnostic ports on `127.0.0.1` only;
-The event exporter is internal. Container peers use
-service DNS on the platform network. Remote clients require an explicitly secured
-deployment, not the default local recipe; customize `platform.compose_files` for
-that deployment rather than exposing unauthenticated internal services.
-Fill `platform.env_file` for the bundled Compose or Kubernetes platform; the
-Kubernetes recipe derives its credentials Secret and runtime settings from this
-file. Working files are materialized privately under the installation state
-directory. For Compose, use the MAS's project/network or configure cross-project
-networking explicitly.
+| Task | Required inputs for native v2 onboarding |
+| --- | --- |
+| Enforce with canonical IDs | Set `IOC_CF_ENFORCEMENT_ADDRESS` to a host and port reachable from the proxy. Set `mas.mode: existing`, `mas.id` and each member ID. Omit `ce`. |
+| Register new IDs | Also set `IOC_CF_MANAGEMENT_URL` to the URL reachable from the CLI. Set `mas.mode: register`, member names and exactly one of `fabric.cfn_name` or `fabric.cfn_id`. The default workspace must already be bound to the selected CFN. |
+| Send telemetry | Set the application's collector endpoint to an existing receiver. The portable Compose demos use `OTLP_HTTP_ENDPOINT` in their private `.env`. |
 
-Use `SCOPE_API_IMAGE` or `SCOPE_REGISTRY` / `SCOPE_API_IMG_TAG` in
-`platform.env_file` to select the [SCOPE CF integration API](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/dependencies.md#scope-cognition-fabric-integration).
-`SCOPE_ANALYTICS_API_IMAGE` and `OXP_API_IMAGE` remain full-image compatibility aliases.
-`SCOPE_IMG_TAG` selects normalization; `SCOPE_EVENT_EXPORTER_IMG_TAG` or
-`SCOPE_EVENT_EXPORTER_IMAGE` selects the bundled event exporter. The API service is
-`ioc-analytics-api`; the public `platform.oxp_url` field remains compatible.
+Explicit `fabric.management_url` and `fabric.enforcement_address` override
+the environment defaults. For authenticated management, set the token in
+`IOC_PROXY_CLI_TOKEN` or use `fabric.token_env` to name a different variable.
+The proxy requires CF enforcement at runtime. The CLI needs no CF checkout,
+deployment recipe, platform environment file or SCOPE admin credentials.
 
-Only normalization runs in the background. The exporter receives OTLP logs and
-defaults to no callbacks. Compose owners can supply `EVENT_EXPORTER_CONFIG_FILE`;
-standalone Helm owners can override `platform.configs.event-rules.yaml`.
-See the [migration notes](https://github.com/ioc-project/enforcement-proxy/blob/main/docs/dependencies.md#existing-deployment-migration)
-before reusing an existing platform; preserve its state and credentials.
+### Migrating an older installation
 
-Kubernetes creates platform credentials once. It rejects an existing Secret with
-conflicting installation scope or stable database/authentication credentials;
-matching credentials are reused, and other settings use a concurrency-checked
-update. Reuse the original `platform.env` and installation state when restarting
-against retained platform data. `platform.timeout` sets platform readiness and
-bundled Kubernetes Helm/job waits in seconds (positive integer, default `900`).
-Managed platform startup requires the selected `platform.env_file` to exist on
-both Docker and Kubernetes. A missing file makes `doctor` unready and rejects
-`up`/`platform-up` before mutation, including Secret preparation or replacement.
-Restore the original file with its provider credentials; do not substitute an
-empty file for lost configuration. Kubernetes retirement does not require the file.
+Starting with CLI 0.10.0, a v2 document can omit `platform` or specify
+`platform: {mode: external}`. Remove any managed platform or CE recipes
+from the **new** configuration. Legacy v1 installations can still use
+`platform.mode: external` and `ce.mode: none` or `existing`. The CLI no
+longer starts, restarts or stops these services, or binds a workspace.
 
-You can select custom `platform.compose_files`, or a Kubernetes `chart` with
-`values_files`, or `manifests`. Kubernetes `namespace` and `release` scope the
-platform; custom deployments must also declare the `workloads` to stop, such as
-`[deployment/ioc-scale-cfn-svc, deployment/ioc-analytics-api]`, before installation.
+Keep the original CLI, YAML, credentials and private state until migration is
+complete. Back up platform data first. If the previous CLI provisioned services,
+use that version to retire enforcement and coordinate the handover or shutdown
+with the platform owner. Preserve the data and registration IDs. The new CLI
+rejects managed configurations and does not take over those services.
 
-```sh
-ioc-proxy-cli platform-up --dry-run
-ioc-proxy-cli platform-up
-ioc-proxy-cli platform-stop
-```
-
-`platform-up` starts the complete managed CF/SCOPE platform independently. It does
-not register a MAS, deploy a CE or enroll proxy workloads. `platform-stop` stops
-platform workloads while retaining databases' persistent volumes and other data.
-
-The bundled Kubernetes platform readiness check uses the selected Kubernetes API
-service proxy. Registration, workspace binding and CE association still use the
-helper-facing `platform.management_url`; expose that endpoint to the helper when
-needed. `platform-up` does not start Minikube; that step belongs to `up`.
-
-Management/SCOPE URLs are helper-facing. Container-facing CE endpoints can differ:
-set `ce.cfn_url` and `ce.oxp_url`; the built-in platform uses native service names.
+Use a fresh installation name and state directory. Replace the platform recipe
+with the external connection above. Reuse canonical IDs for a MAS that is
+already registered. Check `doctor`, `compatibility` and `plan` before `up`.
+Do not remove an existing receipt to trigger a new registration.
 
 ## Optional Cognition Engine
 
-- `none`: leave deployment and association to the platform owner.
-- `existing`: associate an exact `ce_id` already online on the selected CFN.
-- `managed`: deploy a published CE image with an explicit `image`, `policy_file`,
-  advertised gRPC `address` and `health_url` ending in `/healthz`.
-- `custom`: supply native `compose_files` or a Kubernetes `chart`/`manifests`.
-  The CE implements CFN's registration, contract and readiness behavior.
+For a new native registration, omit `ce` if the platform handles association.
+To request association with an existing online CASA engine, supply the
+enforcing address registered with CF. Override the readiness URL only when
+the registered health URL is unreachable from the terminal.
 
-The managed recipe expects its CE image to consume the generated CFN/SCOPE,
-identity and policy environment settings, serve HTTP readiness at `/readyz` on
-port 18000 and gRPC on port 18001. Compose also requires `wget` for the generated
-healthcheck. Use `custom` for a different deployment contract. For managed
-Kubernetes CE deployment, its namespace must already exist.
-
-Custom Kubernetes charts and manifests require `ce.workloads` (or
-`platform.workloads` for a custom platform) before `up`, `ce-up` or `platform-up`.
-Supply a nonempty list of exact `resource/name` references, such as
-`[deployment/policy-engine, statefulset/policy-cache]`, in the component namespace.
-Each resource must support `kubectl scale`; group-qualified resource types are
-allowed. Bare kinds, selectors, wildcards and CLI flags are rejected. List all
-intended retirement targets: the CLI does not infer them from a chart or manifest.
-The targets become part of the installation receipt and cannot be added or changed
-later to repair an incomplete retirement plan. Bundled recipes derive their own
-targets and do not require this setting.
-
-```sh
-ioc-proxy-cli ce-up
-ioc-proxy-cli associate-ce
+```yaml
+ce:
+  address: engine.example.org:50051
+  readiness_url: https://engine.example.org/healthz
 ```
 
-`ce-up` starts `managed` or `custom` deployments; it does not register a MAS or
-associate the CE. Managed mode needs the canonical identity file already present.
-Compose CE retirement stops only `ce.service` (default `<name>-ce`), the same
-service selected by `ce-up`; other services in shared Compose files are not stopped.
-
-Association checks the exact MAS/workspace, selected online registration and CE
-health. Without `ce_id`, select an exact `address` and `type` (default `CASA`)
-matching one online CE on the chosen CFN. Use `ce.readiness_url` if the advertised
-health URL is unreachable from the helper. Managed Kubernetes CE health uses the
-selected service API proxy. Compose `http_port` defaults to loopback port 18000;
-`ce.ports` supports native port mappings.
-
-Supply your intended policy; starter rule arrays are empty. Entire JSON string
-values such as `@identity:planner` resolve from registration manifest keys;
-existing identities can provide `ce.identity_aliases`. Changed policy/MAS inputs
-recreate or roll out the CE; identical inputs retain the generation. Functional
-enforcement still requires an appropriate platform CE association when helper CE
-management is `none`.
+The CLI checks membership and readiness before associating the engine with
+this MAS. It never installs an engine or updates CE policy. For a native v1
+setup, select `ce.mode: existing` with an exact `ce_id` or `address`.
+Use `ioc-proxy-cli associate-ce` to retry an association independently.
 
 ## Inspection and retirement
 
@@ -1567,9 +1521,8 @@ ioc-proxy-cli down
 ```
 
 The logs example above selects the Compose proxy controller. Kubernetes logs
-require an exact `--service` deployment name; Compose CE/platform logs also require
-a service name. Kubernetes logs and port forwarding use the selected component’s
-namespace (`operator_namespace` for `proxy`). `port-forward` is Kubernetes-only;
+require an exact `--service` deployment name. Kubernetes logs and port forwarding
+use the proxy operator namespace. `port-forward` is Kubernetes-only. To test it,
 replace `api` and the ports with an actual Service in that scope. Logs are explicit
 component output and may contain application content. `request` supports GET reads
 under `/api/`, with a 4 MiB response limit and no query strings, redirects or
@@ -1577,9 +1530,8 @@ traversal. It redacts credential-shaped JSON fields.
 
 `plan` and lifecycle `--dry-run` preview changes without management requests,
 image acquisition or native commands. Supported plan actions are `up`, `down`,
-`proxy-up`, `proxy-down`, `enroll`, `retire`, `register`, `bind-workspace`,
-`associate-ce`, `ce-up`, `apply-platform`, `platform-up`, `platform-stop` and
-`platform-restart`; select one with `plan --action ACTION` (default `up`).
+`proxy-up`, `proxy-down`, `enroll`, `retire`, `register` and `associate-ce`.
+Select one with `plan --action ACTION` (default `up`).
 These choices come from the [command parser](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/src/ioc_proxy_cli/cli.py);
 `plan --help` lists them.
 
@@ -1592,8 +1544,8 @@ not establish live service or network qualification. Inspect its `ready` field a
 diagnostic still returns exit status 0 and `ok: true`. Run application-specific
 enforcement checks with your MAS's tools.
 
-`down` retires proxy bindings and stops a `managed` or `custom` CE deployment.
-It retains platform services, databases, volumes, MAS registrations and application data. Kubernetes
+`down` retires proxy bindings and stops the configured, owned Compose ingress.
+It retains CF services, CE associations, MAS registrations and application data. Kubernetes
 keeps the controller/shared runtime and publishes empty desired membership;
 protected interception can remain until native workload replacement. Changed
 installation/dependency scopes are rejected during retirement. Keep private state
@@ -1684,51 +1636,7 @@ the action and a `dry_run` keyword. It returns a dictionary, keeps diagnostic
 output on stderr and must leave the installation untouched for previews.
 The standalone examples require no launcher.
 
-### Private staged operations
-
-The isolated qualification drivers check the installed lifecycle contract before
-mutation. Install the matching CLI revision before running those tests.
-
-Lifecycle contract 4 lets a launcher maintain one private `ioc.yaml` with
-`version: 2` and `runtime.lifecycle: staged` across its native operations. The
-launcher records its Compose project or Kubernetes context, the current fabric
-connection, MAS identity path, adapter and native inputs. During registration
-it declares the agents, MCP servers and providers in that document. After
-registration the proxy uses the saved identity. Forwarded management ports
-can change without replacing the registered MAS.
-
-Use the public application YAML above for the complete startup sequence. A direct
-`up` on the private staged document is rejected because the launcher must prepare the
-CE, check stopped workloads and control their activation. To preview one step,
-use `ioc-proxy-cli --config /path/to/ioc.yaml plan --action register` during
-registration or run `compatibility` after the proxy inputs are available.
-The standard v2 quickstarts keep their ordinary `up` workflow.
-
-`proxy-up` enrolls existing canonical identities after the application owner has
-prepared its platform, CE and adapter prerequisites. `proxy-down` retires that
-proxy. Both commands support `--dry-run` and the public `plan --action` interface.
-
-Kubernetes applications that prepare stopped workload templates can use `enroll`,
-verify their prepared templates, activate the applications and verify current
-runtime grants. `enroll` returns `phase: Enrolled` and `activation_pending: true`.
-For ordered shutdown, `retire` requests empty membership and returns
-`phase: RetirementRequested` and `retirement_pending: true`; the application owner
-then drains its workloads and verifies completed retirement. Ordinary `up` and
-`down` wait for activation and retirement respectively.
-Kubernetes retirement verifies the Helm-owned identity source and updates only its
-membership using atomic UID, resourceVersion and data preconditions. Owners that
-have already observed the source pass `--expected-source-file /absolute/source.json`
-to retain that exact observation through retirement. Concurrent changes fail before
-the source is overwritten; inspect them before retrying.
-
-Set `kubernetes.identity_source` when retaining an existing identity ConfigMap name.
-Keep the installation name, Helm release and namespace aligned with their existing
-owners. Proxy values must contain only the selected identity source.
-At execution time the CLI detects the Helm major version. For Helm 4, proxy
-upgrades default to client-side apply so that `up` can restore the membership
-patched by `down` on the same release. Helm 3 uses its native default. An
-explicit `proxy.server_side` setting in a supported configuration takes precedence.
-The CLI does not force field ownership.
+### Existing native installations
 
 For an existing Docker native installation, `proxy.native_environment_file` and
 `proxy.native_state_directory` select its original protected environment and state.
@@ -1738,74 +1646,6 @@ controller ownership before mutation. `proxy-up`, `proxy-down`, `status` and
 native installation identity and state paths.
 If the native deployment was captured from a different directory, set
 `proxy.native_invocation_directory` to that original application directory.
-
-Custom Compose platform/CE inputs support `project_directory`, ordered `env_files`
-and `profiles`. Choose either `env_file` or `env_files`. Use `platform.services`
-for an exact service list when a Compose model includes application services.
-These scopes are bound into the installation receipt. A custom CE can set
-`readiness_via_compose: true` to probe its selected `service` with `wget` at
-`http://127.0.0.1:18000/readyz` inside the container before association.
-For a CE already deployed by a Kubernetes application chart, custom CE settings
-can select `namespace`, `release` and exact `workloads` (Deployment or StatefulSet).
-`ce-up` verifies their live Helm ownership, scales only those workloads to one and
-waits for rollout. It does not change application templates or create MAS identities.
-Owners can prepare CE policy and shared configuration with `ce.patches`, an ordered
-list of exact `resource` and JSON Patch `file` inputs. Patches must start with UID
-and resourceVersion tests and change only individual ConfigMap data fields or pod
-template fields. Optional `create_file` supplies a Helm-owned ConfigMap when it
-does not yet exist; creation refuses a concurrent name collision. The CLI verifies
-every selected resource before mutation and then applies patches conditionally.
-File paths and resources are pinned in the receipt; contents may change between
-explicit runs. A failure stops before CE scaling; inspect the conflict and regenerate
-inputs before retrying. Multi-resource updates are not an atomic transaction.
-
-For ordered Compose initialization, `platform.stages` supplies `action` and
-`services` for each step. Supported actions are `up`, `run` (one ephemeral job)
-and `restart`; only `up` accepts `wait: true`. A `run` stage can set
-`container_name` to give its ephemeral job an exact Docker name from creation.
-An existing container with that name causes Docker to refuse the job; the CLI
-does not remove it. Each selected service must also
-appear in `platform.services`. `platform-restart` restarts the subset declared in
-`platform.restart_services` and verifies platform readiness. It requires an
-existing installation receipt.
-
-Kubernetes owners can apply successive phases of their own chart with
-`apply-platform`. Set `platform.chart`, `values_files`, `release` and `namespace`;
-`mutable_values: true` allows content changes at the same owned values paths.
-The CLI snapshots the values before Helm runs and records the applied revision.
-The result has `phase: Applied` and `readiness_pending: true`: the application
-owner must verify each phase before continuing. This action deliberately does
-not wait for workloads that the owner has not activated yet. Optional
-`server_side: false` selects client-side apply with Helm 4.
-
-A Kubernetes owner managing a local management port-forward can set
-`platform.management_origin` to
-`kubernetes:CONTEXT/namespace:NAMESPACE/service:SERVICE:PORT`. The context and
-namespace must match the selected Kubernetes context and platform namespace, and
-`management_url` must address the local forward. The owner creates and maintains
-the forward to that service. Registration receipts use this stable origin across
-local forwarding port changes.
-
-Registration writes JSON when `mas.identity_file` ends in `.json`, and YAML
-otherwise. Repeated registration preserves matching existing artifact bytes.
-CE association verifies the exact registered agent, provider and MCP membership
-before writing the association.
-
-Known native network overlaps, exhausted address pools, occupied ports and Compose
-ownership conflicts have distinct error codes and recovery guidance. HTTP 409
-management conflicts retain a specific diagnostic. Error messages omit captured
-native output and management response bodies that could contain credentials.
-
-For `bind_source_unavailable`, preserve generated inputs and registration receipts.
-Check the selected Docker context, the configured source files and Docker Desktop
-file sharing. A file readable by the CLI can still be unavailable to the daemon;
-its existence does not establish a file-sharing race or justify deleting state.
-
-An existing default network with empty Compose labels is an ownership conflict,
-distinct from address-pool exhaustion. Inspect that exact network and its attached
-containers. Reuse it as `external: true` only after the owner has verified that
-sharing is intended; this makes network creation the external owner's responsibility.
-Do not prune or recreate a shared network to bypass the ownership check.
 
 ## Python API and JSON
 
@@ -1839,12 +1679,12 @@ make cli-build
 
 The root CI owns package and installed-wheel checks. The build derives the
 package version from the scoped `ioc-proxy-cli-v*` Git tags. The release workflow
-passes the version selected by Python Semantic Release directly to the build.
+selects the version before building both distributions. See the [publication guide](https://github.com/ioc-project/enforcement-proxy/blob/main/.github/actions/ci/README.md) for version checks and retries.
 
 [Resource provenance](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/src/ioc_proxy_cli/assets/provenance.json) records exact
 upstream revisions, checksums and package adaptations. Proxy resources track
 native main `ebc0fdd2d6e6809441d42dd265874c1fac314d0e`, including CFN-only audit and
-both adapters. CF/SCOPE assets retain their recorded source lineage. Refresh
+both adapters. The distribution contains only proxy resources. Refresh
 assets deliberately and rerun packaging/rendering checks. Offline tests establish
 packaging and orchestration behavior; live image, cluster and enforcement
 qualification remains separate.

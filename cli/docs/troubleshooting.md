@@ -9,10 +9,13 @@ check fails, verify the declared keys and CF IDs before changing policy.
 
 ## Start with local checks
 
+Select your v2 file explicitly. For a legacy v1 installation, substitute
+`setup.yaml` in all three commands.
+
 ```sh
-ioc-proxy-cli --config setup.yaml doctor
-ioc-proxy-cli --config setup.yaml compatibility
-ioc-proxy-cli --config setup.yaml plan
+ioc-proxy-cli doctor -f ioc.yaml
+ioc-proxy-cli compatibility -f ioc.yaml
+ioc-proxy-cli plan -f ioc.yaml
 ```
 
 `doctor` checks tools, input files and bundled resource integrity. `plan` previews
@@ -57,7 +60,7 @@ Supply the actual MAS Compose files or existing Kubernetes workloads, identity o
 registration file, runtime environment and qualified images. Setup needs no
 external source checkout. For the Compose proxy runtime, `--images pull` uses
 published images and `--images local` expects images already built/acquired. These
-flags do not control Kubernetes pull policies or managed platform/CE images. Build
+flags do not control Kubernetes pull policies. Build
 custom images in their owning project.
 Check registry credentials and cluster image-pull access separately.
 
@@ -90,11 +93,18 @@ prerequisites you established, not installation switches.
 Keep private state intact. See [infrastructure requirements](guide/infrastructure.md)
 and [inspection commands](guide/lifecycle.md).
 
-## Platform is running but the MAS is not registered
+## A managed installation no longer loads
 
-`platform-up` manages CF/SCOPE only. Use `register` for registration, `ce-up` and
-`associate-ce` for the optional CE, or `up` for the configured setup lifecycle.
-`platform-stop` stops platform workloads while retaining persistent data.
+CLI 0.10.0 requires an existing CF. Keep the old CLI and receipts available
+for the handover. Follow the [migration guide](guide/platform-and-ce.md#migrating-an-older-installation)
+before changing the installation name or removing any input files.
+
+## Registration cannot find the selected CFN
+
+Confirm the management URL, token, node name or ID, and the default workspace
+binding with the CF owner. Check that the enforcement endpoint is reachable
+from the proxy. The CLI does not start or restart external services.
+See [external CF and CE association](guide/platform-and-ce.md).
 
 ## Installing the CLI and building docs
 

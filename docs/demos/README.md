@@ -29,8 +29,8 @@ the deliverable rather than presenter discretion, and a scenario without them is
 
 ## Executable harnesses
 
-The harnesses use the installed CLI for shared setup operations and pre-enrollment
-compatibility checks. Docker and Minikube consume one source tree per application
+The private fixture runner manages the test infrastructure. The installed CLI
+handles enrollment and compatibility checks. Docker and Minikube consume one source tree per application
 under [`demos/`](../../demos/README.md). Rendered manifests,
 runtime prerequisites and dated live evidence retain their documented owners.
 
@@ -98,8 +98,8 @@ the exact declared container names after platform, CE and proxy enrollment:
 
 Singleton application, adapter and CF/SCOPE containers used `ioc-*` names without
 the `scale` segment or Compose's `-1` suffix. No manual container renaming was used.
-The NOA platform and CE phases both retain the platform naming overlay. The CLI
-also accepts explicit names for ephemeral initialization jobs; their names are
+The NOA platform and CE phases both retain the platform naming overlay. The fixture
+runner accepts explicit names for ephemeral initialization jobs. Their names are
 separate from retained CF dependency containers so retries do not collide.
 
 The operator was compiled from the PR source and layered locally onto the published
@@ -114,7 +114,10 @@ matrix or Kubernetes behavior. Private local evidence is under
 
 ## Generic MAS setup
 
-The [setup CLI](../../cli/README.md) configures owner-supplied MAS workloads and identities
-with the native enforcement controllers. It ships no NOA or Example MAS profiles. The
-[current demo entry points](../../demos/README.md) still own application deployment,
-scenario-specific bootstrap and verification; their integration with the CLI is separate work.
+The [standalone demos](../../demos/README.md) use the same v2 documents and
+[public CLI](../../cli/README.md) as other applications. With external CF and
+application settings prepared, run `ioc-proxy-cli up -f demos/noa/ioc.yaml` or
+`ioc-proxy-cli up -f demos/example-mas/ioc.yaml` from the repository root.
+The selected Compose file defines the application build. Kubernetes profiles
+expect deployed workloads. The private [qualification runner](../../qualification/README.md)
+handles test infrastructure and scenario-specific checks separately.

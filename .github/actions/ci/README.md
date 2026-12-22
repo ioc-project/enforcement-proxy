@@ -111,6 +111,13 @@ there is no releasable change, the workflow skips the build and publication.
 The workflow builds the wheel and sdist with the selected version. Builds
 from the tagged source derive the same version from Git.
 
+The resolver rejects a latest release tag outside the current commit history.
+CLI 0.10.0 has one exception. The published 0.9.0 tag stays on `c6cf8afb`.
+Only a commit with the single parent `0aa02510`, the amended revision, can
+publish 0.10.0 through this exception. The [version script](../../../scripts/ci/cli-release-version.sh)
+checks both full commit IDs. Subsequent releases use the normal ancestry check
+and version calculation.
+
 The workflow uploads via OIDC and tags the source commit once both files are
 present. It verifies the SHA-256 of each file already on PyPI for the selected
 version. It can finish a partial release after a newer version ships when the

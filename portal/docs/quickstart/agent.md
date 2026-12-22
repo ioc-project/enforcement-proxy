@@ -17,11 +17,17 @@ the receiving agent.
 | OpenShell sandboxes or Kubernetes Deployments | See [other deployments](#other-deployments). |
 | No working CF yet | Start with [CF and NOA](noa.md). |
 
-Already have `setup.yaml`? Keep the [v1 workflow](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#native-installation-files)
-for that installation. This guide uses **version 2**, skips `init` and
-selects `-f ioc.yaml` explicitly. Otherwise `setup.yaml` takes precedence.
+## One-file onboarding
 
-## What changes
+This guide uses **CLI 0.10.0 or later** with a version 2 onboarding file.
+The CLI connects to an external CF. It does not deploy CF, SCOPE or a
+Cognition Engine (CE). If an older CLI managed those services, follow the
+[migration guide](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#migrating-an-older-installation)
+**before upgrading**.
+
+Already using `setup.yaml` with external CF? Keep the [v1 workflow](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#use-the-v1-installer)
+for that installation. For v2, skip `init` and specify `-f ioc.yaml` explicitly.
+Otherwise `setup.yaml` takes precedence.
 
 **Before:** the `travel` Compose project has three Python agents and one MCP
 server. The planner delegates to flights and hotels. Both specialists use tools.
@@ -46,7 +52,7 @@ flowchart LR
 
 The Go filter in Envoy holds the request and sends CF the MAS, source,
 destination and activity references, not the request body. CF consults
-the Cognition Engine (CE). On a block, Envoy replies to the planner
+the CE. On a block, Envoy replies to the planner
 without contacting flights.
 
 <a id="prerequisites"></a>
@@ -166,7 +172,8 @@ directory. Replace the example address with the CFN host and port reachable
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install ioc-proxy-cli
+python3 -m pip install --upgrade 'ioc-proxy-cli>=0.10.0'
+ioc-proxy-cli --version
 export IOC_CF_ENFORCEMENT_ADDRESS=cfn.example.internal:9003
 ```
 
@@ -340,7 +347,8 @@ ioc-proxy-cli down -f ioc.yaml
 
 Wait for successful retirement. The CLI stops ingress it managed, if any.
 It leaves CF, the MAS registration, application data and unrelated services
-in place. Preserve `.ioc-proxy-cli/` for re-enrollment or recovery.
+in place. SCOPE and the CE also keep running. Preserve `.ioc-proxy-cli/`
+for re-enrollment or recovery.
 
 **Retirement does not restore your previous deployment.** To resume
 without enforcement, restore your original application files, client

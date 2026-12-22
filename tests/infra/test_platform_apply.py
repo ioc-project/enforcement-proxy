@@ -6,8 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ioc_proxy_cli.api import Setup
-from ioc_proxy_cli.config import Config
+from qualification.infra.api import Setup
+from qualification.infra.config import Config
 from ioc_proxy_cli.errors import SetupError
 
 

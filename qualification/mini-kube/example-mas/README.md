@@ -45,17 +45,17 @@ export PYTHON="$PWD/.venv/bin/python"
 Install a built wheel instead for package qualification. The launcher invokes
 that installed package without a source-import fallback.
 
-Workspace binding, canonical registration, CE association, proxy enrollment,
-status and retirement use `ioc-proxy-cli`. The CLI applies the demo-owned shared
-CF/SCOPE/CE and application Helm release without changing its names or persistent
-data. Native image preparation, initialization waits, application activation and
+The installed CLI handles registration, CE association, proxy enrollment,
+status and retirement. The private fixture runner binds the workspace and
+applies the shared test CF/SCOPE/CE and application Helm release.
+Native image preparation, initialization waits, application activation and
 scenario verification remain demo-owned. Enrollment leaves activation pending until
 the demo verifies prepared
 templates (or admitted OpenShell sandboxes), activates its application, and checks
 current grants. CLI receipts are scoped to `.local/ioc-proxy-cli/<profile>/`.
 
 `register-ce` requires an existing canonical identity. It prepares that identity's
-CE policy and MAS file through scoped CLI updates, checks the existing Helm
+CE policy and MAS file through scoped fixture updates, checks the existing Helm
 ownership and resource versions, then starts and associates the CE. Application
 replicas and templates remain under their existing lifecycle; no MAS is created
 by this action. This also supports a platform first started with `DEMO_BOOTSTRAP=no`.
@@ -102,7 +102,7 @@ remain neutral repository components.
 
 Proxy enrollment uses the CLI compatibility check with a rendered application
 snapshot. Inspect saved inputs with
-`ioc-proxy-cli --config qualification/mini-kube/example-mas/.local/ioc-proxy-cli/<context>/ioc.yaml compatibility`
+`python3 -I qualification/runner.py --config qualification/mini-kube/example-mas/.local/ioc-proxy-cli/<context>/ioc.yaml compatibility`
 after preparation. Blockers must be fixed before enrollment; unknowns still
 require live qualification.
 

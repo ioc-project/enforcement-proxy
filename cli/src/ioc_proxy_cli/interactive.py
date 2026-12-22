@@ -52,13 +52,12 @@ def wizard(options):
     value = dict(options)
     if not value.get('name'):
         value['name'] = ask_name()
+    value['platform'] = value.get('platform') or 'external'
     questions = (
         ('adapter', 'Which enforcement adapter?', [('envoy', 'Envoy'), ('openshell', 'OpenShell')]),
         ('infra', 'Where will it run?', [('docker-compose', 'Docker Compose'), ('kubernetes', 'Kubernetes (existing cluster or Minikube)')]),
-        ('platform', 'CF / SCOPE platform', [('external', 'Use an existing platform'), ('managed', 'Deploy the platform')]),
         ('mas', 'Multi-agent system', [('existing', 'Use registered canonical identities'), ('register', 'Register a new MAS and its members')]),
-        ('ce', 'Cognition Engine', [('none', 'Keep CE management external'), ('existing', 'Associate an existing CE'),
-                                   ('managed', 'Deploy a CE image'), ('custom', 'Deploy a custom CE recipe')]),
+        ('ce', 'Cognition Engine', [('none', 'Keep CE management external'), ('existing', 'Associate an existing CE')]),
     )
     for key, message, choices in questions:
         if key == 'mas' and not value.get('discover') and can_discover(value):
@@ -173,7 +172,7 @@ def initialized(data):
 def banner():
     label = 'ioc-proxy-cli'
     print(('\033[1;36m' + label + '\033[0m') if use_color() else label)
-    print('Configure your platform, MAS and enforcement adapter.\n')
+    print('Configure your CF connection, MAS and enforcement adapter.\n')
 
 
 def progress(step):

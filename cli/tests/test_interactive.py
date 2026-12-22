@@ -9,9 +9,9 @@ from ioc_proxy_cli.interactive import wizard, use_color
 
 class InteractiveTest(unittest.TestCase):
     def test_wizard_collects_independent_adapter_infra_and_optional_components(self):
-        with patch('ioc_proxy_cli.interactive.choose', side_effect=['envoy', 'kubernetes', 'minikube', 'managed', 'register', 'managed']), patch('ioc_proxy_cli.interactive.ask_context', return_value='travel-local'), patch('ioc_proxy_cli.interactive.ask_name', return_value='travel'):
+        with patch('ioc_proxy_cli.interactive.choose', side_effect=['envoy', 'kubernetes', 'minikube', 'register', 'existing']), patch('ioc_proxy_cli.interactive.ask_context', return_value='travel-local'), patch('ioc_proxy_cli.interactive.ask_name', return_value='travel'):
             result = wizard({})
-        self.assertEqual(result, {'name': 'travel', 'adapter': 'envoy', 'infra': 'kubernetes', 'cluster_provider': 'minikube', 'context': 'travel-local', 'platform': 'managed', 'mas': 'register', 'ce': 'managed'})
+        self.assertEqual(result, {'name': 'travel', 'adapter': 'envoy', 'infra': 'kubernetes', 'cluster_provider': 'minikube', 'context': 'travel-local', 'platform': 'external', 'mas': 'register', 'ce': 'existing'})
 
     def test_explicit_choices_are_kept_without_asking(self):
         choices = {'name': 'travel', 'adapter': 'envoy', 'infra': 'docker-compose', 'platform': 'external', 'mas': 'existing', 'ce': 'none'}

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
-"""Invoke the installed public setup package without repository import fallbacks."""
+"""Dispatch private qualification stages against the installed enforcement package."""
 from importlib import metadata
 from contextlib import contextmanager
 import fcntl
@@ -34,7 +34,7 @@ def require_installed():
             text=True, capture_output=True, timeout=15)
     except (OSError, subprocess.SubprocessError):
         raise DemoCLIError('cli_incompatible', 'Could not verify the installed CLI in this Python environment.') from None
-    if probe.returncode or not probe.stdout.strip().isdigit() or int(probe.stdout.strip()) < 4:
+    if probe.returncode or not probe.stdout.strip().isdigit() or int(probe.stdout.strip()) < 5:
         raise DemoCLIError('cli_incompatible',
             'The installed CLI is older than this demo lifecycle. Reinstall the current package '
             'in this Python environment before running the demo (python -m pip install -e ./cli).')
@@ -63,7 +63,7 @@ def invoke(config_path, action, *, options=(), environment=None):
     env = dict(os.environ if environment is None else environment)
     # An installed editable package is supported; PYTHONPATH source fallbacks are not.
     env.pop('PYTHONPATH', None)
-    argv = [sys.executable, '-I', '-m', 'ioc_proxy_cli', '--json', '--non-interactive',
+    argv = [sys.executable, '-I', str(Path(__file__).resolve().parents[2] / 'qualification/runner.py'),
             '--config', str(Path(config_path).resolve()), action, *map(str, options)]
     result = subprocess.run(argv, text=True, capture_output=True, env=env)
     try:

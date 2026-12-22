@@ -11,7 +11,7 @@ from ioc_proxy_cli.api import Setup
 
 
 class ApplicationProfileTest(unittest.TestCase):
-    def test_ordered_dependency_env_files_follow_profile_when_setup_is_elsewhere(self):
+    def test_reject_managed_profile_before_writing_any_inputs(self):
         from ioc_proxy_cli.application_profile import initialize_application
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
@@ -33,17 +33,10 @@ class ApplicationProfileTest(unittest.TestCase):
                 'deployments': {'docker-compose': {'proxy': {'compose_files': ['compose.yaml'],
                     'env_file': 'runtime.env', 'project': 'example'}}}}))
             destination = root / 'installation/setup.yaml'
-            initialize_application(destination, profile=profile, adapter='envoy', infra='docker-compose')
-            config = Config.load(destination)
-            self.assertEqual(config.data['platform']['env_files'],
-                             [str(source / 'platform.env'), str(source / 'override.env')])
-            self.assertEqual(config.data['ce']['env_files'], [str(source / 'ce.env')])
-            for component in ('platform', 'ce'):
-                self.assertEqual(config.data[component]['project_directory'], str(source))
-            plan = Setup(config).plan()
-            commands = [step['argv'] for step in plan['steps'] if 'argv' in step]
-            self.assertTrue(any(str(source / 'override.env') in command for command in commands))
-            self.assertFalse(config.state.exists())
+            from ioc_proxy_cli.errors import SetupError
+            with self.assertRaisesRegex(SetupError, 'external CF'):
+                initialize_application(destination, profile=profile, adapter='envoy', infra='docker-compose')
+            self.assertFalse(destination.exists())
 
     def test_an_unrelated_application_needs_no_setup_scripts(self):
         from ioc_proxy_cli.application_profile import initialize_application

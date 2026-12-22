@@ -7,10 +7,10 @@ SPDX-License-Identifier: Apache-2.0
 
 See [the public examples](../../demos/README.md) for standalone onboarding.
 
-The launchers prepare native workloads and qualification inputs,
-then use the installed [setup CLI](../../cli/README.md) for platform operations,
-registration, workspace/CE association and proxy enrollment/retirement. The CLI
-accepts native inputs rather than built-in demo profiles. Docker and Minikube
+The private qualification runner applies test infrastructure, binds the
+workspace and prepares the CE. The installed [setup CLI](../../cli/README.md)
+handles registration, CE association and proxy enrollment or retirement.
+Docker and Minikube share each application's sources in [demos](../../demos/README.md).
 share each application's sources in [`../../demos/`](../../demos/README.md).
 Before enrollment, the CLI checks a rendered application snapshot and stops on
 known compatibility blockers; runtime trust and live qualification remain separate.

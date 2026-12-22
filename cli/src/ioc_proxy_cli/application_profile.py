@@ -28,7 +28,7 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
         raise SetupError('application profile requires schema_version 1 and native deployment selections')
     if infra not in spec.get('deployments', {}):
         raise SetupError('the application profile does not provide the selected infrastructure')
-    if any(options.get(key) for key in ('env_file', 'platform_env', 'identity_file', 'registration_file', 'compose_files', 'values_file', 'project')):
+    if any(options.get(key) for key in ('env_file', 'identity_file', 'registration_file', 'compose_files', 'values_file', 'project')):
         raise SetupError('native application profiles define their own input paths')
     value = {'schema_version': 1, 'name': name or spec.get('name'), 'adapter': adapter, 'infra': infra,
              'platform': {'mode': 'external'}, 'mas': {'mode': 'existing'}, 'ce': {'mode': 'none'},
@@ -46,12 +46,12 @@ def initialize_application(path, *, profile, adapter, infra, name=None, platform
         value['kubernetes']['context'] = context
     if cluster_provider:
         value['kubernetes']['provider'] = cluster_provider
-    for section in ('platform', 'mas', 'ce', 'proxy'):
-        for key in ('env_file', 'values_file', 'identity_file', 'registration_file', 'policy_file', 'chart',
+    for section in ('mas', 'proxy'):
+        for key in ('env_file', 'values_file', 'identity_file', 'registration_file',
                     'project_directory'):
             if value[section].get(key):
                 value[section][key] = str((source.parent / value[section][key]).resolve())
-        for key in ('compose_files', 'values_files', 'manifests', 'application_files', 'env_files'):
+        for key in ('compose_files', 'application_files', 'env_files'):
             if key in value[section]:
                 value[section][key] = [str((source.parent / item).resolve()) for item in value[section][key]]
     path = Path(path).absolute()

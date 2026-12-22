@@ -313,12 +313,15 @@ def compose_defaults(env):
 
 
 def onboarding(path, source):
+    if 'platform' in source:
+        if source['platform'] != {'mode': 'external'}:
+            raise SetupError('Provision CF separately and configure fabric. Retire managed installations with the original CLI.')
+        source = {key: value for key, value in source.items() if key != 'platform'}
+    if isinstance(source.get('ce'), dict) and 'mode' in source['ce']:
+        raise SetupError('Provision CE separately and specify ce.address for an existing engine')
     if isinstance(source.get('runtime'), dict) and source['runtime'].get('lifecycle') == 'application':
         from .application import application
         return application(path, source)
-    if isinstance(source.get('runtime'), dict) and source['runtime'].get('lifecycle') == 'staged':
-        from .staged import staged
-        return staged(path, source)
     fields(source, {'version', 'name', 'fabric', 'runtime', 'mas', 'agents', 'mcp_servers',
                     'providers', 'proxy', 'workloads', 'ce'}, 'onboarding')
     name = text(source.get('name'), 'name')

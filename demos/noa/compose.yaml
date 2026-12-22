@@ -11,7 +11,7 @@ x-noa-common: &noa_common
   read_only: true
   tmpfs: [/tmp]
   environment: &noa_env
-    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set an OTLP URL reachable from the proxy in .env}
+    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:-http://host.docker.internal:4318}
     AI_GATEWAY_BASE_URL: ${AI_GATEWAY_BASE_URL:?configure AI_GATEWAY_BASE_URL}
     AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:?configure AI_GATEWAY_API_KEY}
     NOA_LLM_MODEL: ${NOA_LLM_MODEL:-azure/gpt-4o}
@@ -61,7 +61,7 @@ services:
     environment:
       MCP_SERVER_HOST: 0.0.0.0
       MCP_SERVER_PORT: "8001"
-      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set an OTLP URL reachable from the proxy in .env}
+      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:-http://host.docker.internal:4318}
     healthcheck:
       test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
       interval: 3s

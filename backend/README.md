@@ -83,6 +83,6 @@ of supported commands. Go does not load `.env` automatically.
 Use root `make dev action=doctor` and `make dev action=up` for the controller-managed runtime;
 its protected environment selects the adapter and identity file. CFN remains external
 to the proxy runtime. The [setup CLI](../cli/README.md) provides image-based
-installation with optional managed CF/SCOPE and CE services; it does not build this Go module.
+installation against external CF. It uses published images.
 See the [deployment guide](../deployments/README.md), [operator guide](../deployments/helm/ioc-enforcement-proxy/operator.md)
 and [architecture](../docs/architecture.md).

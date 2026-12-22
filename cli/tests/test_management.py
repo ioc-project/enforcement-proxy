@@ -11,7 +11,7 @@ import unittest
 
 from ioc_proxy_cli.config import Config
 from ioc_proxy_cli.errors import SetupError
-from ioc_proxy_cli.management import Management, register, associate, bind_workspace
+from ioc_proxy_cli.management import Management, register, associate
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -262,14 +262,11 @@ providers:
             register(Config(self.config.path, value), self.client)
         self.assertEqual(self.server.posts, [])
 
-    def test_new_platform_can_bind_its_exact_named_cfn_before_registration(self):
+    def test_unbound_workspace_is_never_modified(self):
         self.server.bound_node = None
-        self.config.data['platform'].update(cfn_id='', cfn_name='travel-cfn')
-        result = bind_workspace(self.config, self.client)
-        self.assertTrue(result['changed'])
-        self.assertEqual(self.server.bound_node, 'node-1')
-        self.assertFalse(bind_workspace(self.config, self.client)['changed'])
-        self.assertEqual(register(self.config, self.client)['mas_id'], 'mas-1')
+        with self.assertRaisesRegex(SetupError, 'not bound'):
+            register(self.config, self.client)
+        self.assertIsNone(self.server.bound_node)
 
     def test_association_uses_exact_online_ce_and_mas(self):
         identity = register(self.config, self.client)

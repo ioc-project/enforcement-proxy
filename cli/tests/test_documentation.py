@@ -22,6 +22,11 @@ class DocumentationTest(unittest.TestCase):
             with patch.object(generator, 'ROOT', package):
                 generator.generate()
             pages = package / 'docs/guide'
+            installation = (pages / 'installation.md').read_text()
+            self.assertLess(installation.index('ioc-proxy-cli up -f ioc.yaml'),
+                            installation.index('ioc-proxy-cli init'))
+            self.assertIn('](platform-and-ce.md#migrating-an-older-installation)', installation)
+            self.assertIn('](platform-and-ce.md#external-cf-and-scope)', installation)
             quickstart = (pages / 'python-quickstart.md').read_text()
             self.assertIn('](python-examples.md#python-examples)', quickstart)
             openshell = (pages / 'openshell.md').read_text()

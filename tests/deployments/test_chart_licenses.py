@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CHARTS = (
     ROOT / 'deployments/helm/ioc-enforcement-proxy',
     ROOT / 'cli/src/ioc_proxy_cli/assets/proxy/deployments/helm/ioc-enforcement-proxy',
-    ROOT / 'cli/src/ioc_proxy_cli/assets/platform/helm',
+    ROOT / 'qualification/infra/assets/platform/helm',
 )
 
 

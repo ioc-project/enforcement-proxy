@@ -7,7 +7,6 @@ import http.client
 import json
 import os
 import re
-import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -107,17 +106,6 @@ def workspace(config, client):
     if row.get('cfn_id') != node:
         raise SetupError('default workspace is not bound to the explicitly selected CFN', 'management_api')
     return row['id']
-
-
-def bind_workspace(config, client=None):
-    client = client or Management.for_config(config)
-    row, node = default_workspace(client), selected_node(config, client)
-    if row.get('cfn_id') and row['cfn_id'] != node:
-        raise SetupError('default workspace is already bound to a different CFN; explicit owner reconfiguration is required')
-    changed = row.get('cfn_id') != node
-    if changed:
-        client.call('/api/workspaces/' + quote(row['id'], safe=''), 'PUT', {'cfn_id': node})
-    return {'workspace_id': row['id'], 'cfn_id': node, 'changed': changed}
 
 
 def registration_manifest(config):

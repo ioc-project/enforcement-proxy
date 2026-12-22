@@ -78,7 +78,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
             self.assertFalse(marker.exists())
 
     def test_six_cells_keep_exact_source_release_and_staged_plan(self):
-        from ioc_proxy_cli.api import Setup
+        from qualification.infra.api import Setup
         # A wheel and the checkout have different absolute bundled-resource paths.
         # Compare plans using the chart from the same isolated installed interpreter.
         installed_chart = subprocess.run(
@@ -160,8 +160,8 @@ class KubernetesCLIContractTest(unittest.TestCase):
                     invoke.assert_called_once_with(path, 'status')
 
     def test_upgrade_preserves_receipted_proxy_when_platform_is_prepared_first(self):
-        from ioc_proxy_cli.config import Config
-        from ioc_proxy_cli.staged import select
+        from qualification.infra.config import Config
+        from qualification.infra.staged import select
         for demo in ('noa', 'example-mas'):
             driver = runtime(demo)
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as folder, patch.object(driver, 'DEMO', Path(folder)):
@@ -262,7 +262,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
             with self.assertRaises(demo_cli.DemoCLIError) as caught:
                 demo_cli.invoke('/tmp/demo-setup.json', 'enroll', environment={'PYTHONPATH': '/checkout/cli/src'})
         self.assertEqual(caught.exception.code, 'runtime_not_ready')
-        self.assertEqual(run.call_args.args[0][:4], [sys.executable, '-I', '-m', 'ioc_proxy_cli'])
+        self.assertEqual(run.call_args.args[0][:3], [sys.executable, '-I', str(ROOT / 'qualification/runner.py')])
         self.assertNotIn('PYTHONPATH', run.call_args.kwargs['env'])
 
     def test_missing_package_stops_before_subprocess(self):
@@ -285,7 +285,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
                 pass
 
     def test_management_config_retains_origin_across_forward_ports(self):
-        from ioc_proxy_cli.api import Setup
+        from qualification.infra.api import Setup
         for demo in ('noa', 'example-mas'):
             driver = runtime(demo)
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as folder, \
@@ -305,7 +305,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
                 self.assertEqual(paths, [f'kubernetes:ioc-test/namespace:{driver.NAMESPACE}/service:ioc-scale-cf-mgmt-svc:9000'] * 2)
 
     def test_demo_registration_manifests_produce_accepted_canonical_artifacts(self):
-        from ioc_proxy_cli.config import Config
+        from qualification.infra.config import Config
         from ioc_proxy_cli.management import registration_manifest, _identity
         for demo in ('noa', 'example-mas'):
             with self.subTest(demo=demo), onboarding(demo) as owner, tempfile.TemporaryDirectory() as folder:
@@ -390,7 +390,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
                                 self.assertEqual(set(data), {'/data/config.json', '/data/event-rules.yaml'})
                                 self.assertEqual(data['/data/config.json'], values['configs']['config.json'])
                                 self.assertIn('owned-', data['/data/config.json'])
-                    from ioc_proxy_cli.api import Setup
+                    from qualification.infra.api import Setup
                     plan = Setup(config_path).plan('ce-up')
                     self.assertEqual(plan['action'], 'ce-up')
                     self.assertEqual(live, before)
@@ -409,7 +409,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
                     invoke.assert_not_called()
 
     def test_shared_chart_apply_preserves_release_and_stages_owner_readiness(self):
-        from ioc_proxy_cli.api import Setup
+        from qualification.infra.api import Setup
         for demo in ('noa', 'example-mas'):
             driver = runtime(demo)
             with self.subTest(demo=demo), tempfile.TemporaryDirectory() as folder, \
@@ -433,7 +433,7 @@ class KubernetesCLIContractTest(unittest.TestCase):
                 self.assertNotIn('wait-platform', [step.get('operation') for step in plan['steps']])
 
     def test_fresh_registration_resumes_through_cli_with_new_forward_port(self):
-        from ioc_proxy_cli.api import Setup
+        from qualification.infra.api import Setup
         from ioc_proxy_cli.management import Management
         for demo in ('noa', 'example-mas'):
             with self.subTest(demo=demo), onboarding(demo) as owner, tempfile.TemporaryDirectory() as folder:

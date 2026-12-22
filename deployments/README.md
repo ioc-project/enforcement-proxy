@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 For generic MAS setup, start with the [setup CLI](../cli/README.md). It uses
 published images and bundled resources for Envoy or OpenShell on Docker
-Compose or Kubernetes, with optional managed CF/SCOPE and CE deployment. Supply
+Compose or Kubernetes with a running external CF. Supply
 your native application workloads and adapter prerequisites. The recipes below
 are the repository-owned deployment components and direct development entry points.
 

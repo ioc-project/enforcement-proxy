@@ -14,7 +14,7 @@ x-noa: &noa
     NOA_ENABLE_SIMULATED_DELAY: "false"
     AGENT_REQUEST_TIMEOUT_SECONDS: "240"
     # Explicit telemetry connection, never an A2A/MCP/LLM destination alias.
-    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set the sandbox OTLP URL in .env}
+    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:-http://host.docker.internal:4318}
   healthcheck:
     test: [CMD, /app/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
     interval: 3s
@@ -68,7 +68,7 @@ services:
       AGENT_ROLE: mcp
       MCP_SERVER_HOST: 0.0.0.0
       MCP_SERVER_PORT: "8001"
-      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set the sandbox OTLP URL in .env}
+      OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:-http://host.docker.internal:4318}
     healthcheck:
       test: [CMD, /app/bin/python, -c, "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
       interval: 3s

@@ -1,17 +1,20 @@
 # Copyright (c) 2026 Cisco Systems, Inc. and its affiliates
 # SPDX-License-Identifier: Apache-2.0
 
+import subprocess
+import sys
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 import yaml
 
-from ioc_proxy_cli.api import Setup
-from ioc_proxy_cli.config import Config
+from qualification.infra.api import Setup
+from qualification.infra.config import Config
 from ioc_proxy_cli.errors import SetupError
 from ioc_proxy_cli.management import registration_manifest
-from ioc_proxy_cli.staged import select
+from qualification.infra.staged import select
 
 
 class StagedOnboardingTest(unittest.TestCase):
@@ -29,6 +32,19 @@ class StagedOnboardingTest(unittest.TestCase):
     def load(self):
         self.path.write_text(yaml.safe_dump(self.source))
         return Config.load(self.path)
+
+    def test_only_private_runner_can_preview_fixture_stages(self):
+        self.load()
+        runner = Path(__file__).resolve().parents[2] / 'qualification/runner.py'
+        args = ['--config', str(self.path), 'register', '--dry-run']
+        private = subprocess.run([sys.executable, '-I', str(runner), *args], text=True, capture_output=True)
+        self.assertEqual(private.returncode, 0, private.stderr)
+        self.assertEqual(json.loads(private.stdout)['data']['action'], 'register')
+        public = subprocess.run([sys.executable, '-I', '-m', 'ioc_proxy_cli', '--json', *args],
+                                text=True, capture_output=True)
+        self.assertNotEqual(public.returncode, 0)
+        self.assertFalse(json.loads(public.stdout)['ok'])
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
 
     def test_same_document_selects_registration_then_native_identity(self):
         config = self.load()

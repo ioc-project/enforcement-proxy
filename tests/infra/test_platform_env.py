@@ -6,10 +6,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from ioc_proxy_cli.api import Setup
-from ioc_proxy_cli.config import Config, document, initialize
+from qualification.infra.api import Setup
+from qualification.infra.config import Config
+from ioc_proxy_cli.config import document, initialize
 from ioc_proxy_cli.errors import SetupError
-from ioc_proxy_cli.platform import prepare
+from qualification.infra.platform import prepare
 from ioc_proxy_cli.state import save, write_private
 
 
@@ -19,8 +20,9 @@ class PlatformEnvTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
         initialize(root / 'setup.yaml', 'envoy', 'kubernetes', name='travel',
-                   platform='managed', context='test-cluster', cluster_provider='minikube')
+                   cf_address='cfn:9003', context='test-cluster', cluster_provider='minikube')
         self.config = Config.load(root / 'setup.yaml')
+        self.config.data['platform'].update(mode='managed', env_file='platform.env')
         save(self.config.identity_path, {'workspace': 'default', 'mas_id': 'mas-1', 'workloads': [
             {'workload_ref': 'kubernetes:travel/Deployment:planner', 'kind': 'agent', 'agent_id': 'agent-1'}]})
         self.env = self.config.resolve(self.config.data['platform']['env_file'])
@@ -30,7 +32,7 @@ class PlatformEnvTest(unittest.TestCase):
     def test_missing_environment_fails_doctor_and_start_before_any_mutation(self):
         self.env.unlink()
         with patch('ioc_proxy_cli.api.shutil.which', return_value='/mock/tool'), \
-             patch('ioc_proxy_cli.operations.execute') as execute:
+             patch('qualification.infra.operations.execute') as execute:
             diagnostics = self.setup.doctor()
             self.assertFalse(diagnostics['ready'])
             check = next(check for check in diagnostics['checks'] if check['name'] == 'installation_inputs')
@@ -56,7 +58,7 @@ class PlatformEnvTest(unittest.TestCase):
                          'provider-credential')
         self.env.unlink()
         before = {path: path.read_bytes() for path in self.config.state.rglob('*') if path.is_file()}
-        with patch('ioc_proxy_cli.operations.execute', side_effect=AssertionError('native command before validation')) as execute:
+        with patch('qualification.infra.operations.execute', side_effect=AssertionError('native command before validation')) as execute:
             for action in ('up', 'platform-up'):
                 with self.subTest(action=action), self.assertRaisesRegex(SetupError, 'platform.env_file'):
                     self.setup.run(action)
@@ -78,7 +80,7 @@ class PlatformEnvTest(unittest.TestCase):
         prepare(self.config)
         self.env.unlink()
         self.setup._ownership('up')
-        with patch('ioc_proxy_cli.operations.execute') as execute:
+        with patch('qualification.infra.operations.execute') as execute:
             self.setup.run('platform-stop')
         self.assertIn('scale', execute.call_args.args[0])
 

@@ -18,7 +18,7 @@ GROUPS = {
     'configuration': ('Installation choices',),
     'identities': ('Existing MAS', 'Register a MAS'),
     'infrastructure': ('Docker Compose proxy', 'Kubernetes and Minikube'),
-    'platform-and-ce': ('Optional CF and SCOPE', 'Optional Cognition Engine'),
+    'platform-and-ce': ('External CF and SCOPE', 'Optional Cognition Engine'),
     'lifecycle': ('Inspection and retirement', 'Application-owned setup sequencing'),
     'python-api': ('Python API and JSON',),
     'development': ('Development and provenance', 'Documentation development'),

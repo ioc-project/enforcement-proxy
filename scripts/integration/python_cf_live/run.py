@@ -69,7 +69,7 @@ def platform():
     names = {db: 'b5b0c7140d256dac65b6d3e9a0799f4222597809f167061e405a5cb287026eec',
              mgmt: 'fc9da894ee36d0855e9eb039c6d969363e4c397b1e9117d26db0ac722526bc40',
              cfn: '97066fddd8c75738320ce20590fba523ebb6895a446e60ebb48fc9cc6b8fe2f0'}
-    source = yaml.safe_load((SRC / 'ioc_proxy_cli/assets/platform/docker-compose.yml').read_text())['services']
+    source = yaml.safe_load((HERE.parents[2] / 'qualification/infra/assets/platform/docker-compose.yml').read_text())['services']
     services = {name: source[name] for name in names}
     for name, svc in services.items():
         svc['image'] = f'ghcr.io/ioc-project/{name}@sha256:{names[name]}'

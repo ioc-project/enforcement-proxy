@@ -28,9 +28,10 @@ adapter-specific qualification tests.
 ## Configure the proxy
 
 Follow [Onboard your MAS](agent.md) to connect to the existing CF platform.
-If you already registered NOA, use `mas.mode: existing` and map every agent,
-MCP server and provider in `ioc.yaml`. The two IDs copied during CF's NOA
-quickstart are not enough. The standalone example below uses a new registration.
+The standalone example below registers a new MAS. To reuse an existing
+registration, choose [Already registered](agent.md#4-create-iocyaml),
+omit `ce` and map every agent, MCP server and provider in `ioc.yaml`.
+The two IDs copied during CF's NOA quickstart are not enough.
 
 The [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
 and [Kubernetes guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/operator.md)
@@ -39,21 +40,26 @@ see its [enforcement behavior](https://ioc-project.github.io/cognition-fabric/en
 
 ## Run the standalone NOA application
 
-Use the [standalone example](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/README.md)
-with an existing platform. From the enforcement-proxy repository root in an
-active virtual environment:
+Start from the enforcement-proxy repository root with Docker Compose,
+[CLI 0.10.0 or later](agent.md#3-install-and-connect) and a running CF platform.
+The CLI does not provision CF, its nodes, SCOPE or a Cognition Engine (CE).
 
 ```sh
-python3 -m pip install ./cli
 cd demos/noa
-cp -n .env.example .env
+test -e .env || cp .env.example .env
 ```
 
-Set `OTLP_HTTP_ENDPOINT`, `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY` in
-the private `.env`. Select the bound CFN and existing CE in
+Set `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY` in the private `.env`.
+Set `OTLP_HTTP_ENDPOINT` there if the default collector is unreachable.
+For a new registration, confirm the default workspace is bound to
+`demo-cfn` or change `fabric.cfn_name` in
 [ioc.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/demos/noa/ioc.yaml).
-The sample uses plaintext CF on an isolated development network. For Docker
-Desktop with local CF:
+The sample selects an existing Template CE. Set `ce.address` and
+`ce.readiness_url` for your engine, or omit `ce` if the platform handles
+association.
+
+For an isolated development network with local CF on Docker Desktop,
+export both CF endpoints in the terminal. The sample uses plaintext CF:
 
 ```sh
 export IOC_CF_MANAGEMENT_URL=http://127.0.0.1:9000
@@ -77,8 +83,9 @@ curl -fsS http://127.0.0.1:18830/ask -H 'Content-Type: application/json' \
   -d '{"question":"Plan a trip from Celestia to Luminos.","thread_id":"trip-1","debugging":false}'
 ```
 
-Check the MAS in CF's Audit Trail. When finished, retire the installation
-and its managed ingress without stopping CF:
+Check the A2A, MCP and model decisions in CF's Audit Trail and the matching
+session in SCOPE. When finished, retire enforcement and its managed ingress.
+Keep `.ioc-proxy-cli/` for the next run. External services stay up:
 
 ```sh
 ioc-proxy-cli down -f ioc.yaml

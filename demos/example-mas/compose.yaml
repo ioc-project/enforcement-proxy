@@ -10,7 +10,7 @@ x-app: &app
   security_opt: [no-new-privileges:true]
   extra_hosts: [host.docker.internal:host-gateway]
   environment: &env
-    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:?set an OTLP URL reachable from the proxy in .env}
+    OTLP_HTTP_ENDPOINT: ${OTLP_HTTP_ENDPOINT:-http://host.docker.internal:4318}
     EXAMPLE_TRANSPORT: http
   healthcheck:
     test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]

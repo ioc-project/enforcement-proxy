@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from ioc_proxy_cli.api import Setup
-from ioc_proxy_cli.config import Config
+from qualification.infra.api import Setup
+from qualification.infra.config import Config
 from ioc_proxy_cli.errors import SetupError
 
 
@@ -34,10 +34,10 @@ class ExistingCEWorkloadsTest(unittest.TestCase):
         owned = {'metadata': {'namespace': 'apps', 'annotations': {
             'meta.helm.sh/release-name': 'demo', 'meta.helm.sh/release-namespace': 'apps'},
             'labels': {'app.kubernetes.io/managed-by': 'Helm'}}}
-        with patch('ioc_proxy_cli.operations.execute', return_value=json.dumps(owned)):
+        with patch('qualification.infra.operations.execute', return_value=json.dumps(owned)):
             self.setup._step({'operation': 'verify-ce-workloads'})
         owned['metadata']['annotations']['meta.helm.sh/release-name'] = 'foreign'
-        with patch('ioc_proxy_cli.operations.execute', return_value=json.dumps(owned)):
+        with patch('qualification.infra.operations.execute', return_value=json.dumps(owned)):
             with self.assertRaises(SetupError):
                 self.setup._step({'operation': 'verify-ce-workloads'})
 

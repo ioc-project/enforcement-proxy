@@ -47,9 +47,9 @@ the same protected `.env`, canonical IDs and controller state. Only the adapter 
 application runtime change. LLM December scope remains Proposed, not Accepted.
 
 NOA uses the published moderator, three specialists and native MCP application
-with AGNTCY Observe telemetry. Docker invokes the installed
-[`ioc-proxy-cli` CLI](../../../cli/README.md) for platform startup, registration,
-workspace binding, CE lifecycle and proxy enrollment. Application builds, OpenShell
+with AGNTCY Observe telemetry. The private fixture runner starts the platform,
+binds the workspace and manages the CE. The installed [CLI](../../../cli/README.md)
+handles registration and proxy enrollment. Application builds, OpenShell
 gateway prerequisites, UI lifecycle and scenario verification remain demo-owned.
 The backend generates adapter routes, clusters, sidecar specifications, credentials and workload steering from native application connections
 and a complete canonical identity artifact. See [ADR0044](../../../docs/decisions/0044-automatic-adapter-discovery-and-continuous-reconciliation.md).

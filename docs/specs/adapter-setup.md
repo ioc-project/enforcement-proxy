@@ -44,7 +44,7 @@ The [Helm chart](../../deployments/helm/ioc-enforcement-proxy/README.md) install
 
 The [generic setup CLI](../../cli/README.md) wraps these installation paths with bundled resources
 and published images. It accepts existing canonical identities or explicitly registers a MAS
-through the management API, and can provision CF/SCOPE and manage an optional CE. Those management
+through an existing management API and can associate an online CE. Those management
 operations are separate from the controller's discovery and reconciliation contract below.
 Image-based enrollment requires no source checkout. Owners still supply native application
 Compose files or existing Kubernetes workloads and adapter prerequisites; the CLI ships no
@@ -70,7 +70,7 @@ Third-party applications can separately select an installed `ioc_proxy_cli.launc
 entry point with `runtime.lifecycle: application`. YAML cannot supply executable
 commands. The [integration fixtures](../../qualification/README.md) keep their
 own staged documents, activation barriers, receipt directories and locks.
-Their private `runtime.lifecycle: staged` documents reject direct activation.
+Only the private qualification runner accepts `runtime.lifecycle: staged` documents.
 Native Kubernetes owners stage enrollment
 before application activation and use conditional identity-source retirement before
 draining workloads. CE-only updates must preserve application replicas and bind
@@ -87,16 +87,14 @@ and does not clear compatibility blockers or qualify other adapters/flows.
 
 CF source and contract links use `ioc-project/cognition-fabric`; Go dependencies adopt
 [module identities from CF #135](enforcement-contract.md#repository-transfer-and-go-module-adoption).
-The managed Docker and Kubernetes stacks follow the CF #139 deployment topology:
-`ioc-analytics-api`, SCOPE initializers, normalization only, and event export.
-All three platform charts and both Docker demos use the SCOPE CF integration images.
-The CLI includes the exporter with callbacks disabled until the owner configures rules;
-demos retain their CE callbacks. The API explicitly enables CF endpoints and disables reload.
+External CF is a prerequisite. The installed CLI has no platform bootstrap,
+workspace binding or CE deployment stage. Repository qualification fixtures
+can deploy isolated test services to exercise the integration.
 
 The [dependency guide](../dependencies.md#scope-cognition-fabric-integration) owns
 image selectors, compatibility aliases, migration instructions and upstream versions.
 Existing persistence identities and RabbitMQ exchange `claris` are preserved.
-Docker demos require a CF checkout containing #139, merged into upstream `main`
+Private Docker qualification fixtures require a CF checkout containing #139, merged into upstream `main`
 on 2026-11-26. The proxy adoption and image/chart publication are recorded in the
 [image migration guide](../../deployments/images.md#published-repository-migration).
 Configuration and build checks

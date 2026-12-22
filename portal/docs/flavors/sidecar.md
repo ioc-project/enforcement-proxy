@@ -125,6 +125,8 @@ The [CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.
 bundles the chart. With version 2, reference qualified administrator values
 in `proxy.values_file` and list rendered workloads in `runtime.manifests`.
 The CLI generates the identity projection from the members in `ioc.yaml`.
+Review the plan before running `ioc-proxy-cli up -f ioc.yaml`. For separate
+v1 inputs, see [Kubernetes discovery](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#discover-a-new-mas-from-kubernetes-manifests).
 
 ## Develop on Docker Compose
 

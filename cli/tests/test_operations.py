@@ -54,23 +54,15 @@ class OperationTest(unittest.TestCase):
                 self.assertEqual(before, sorted(str(p.relative_to(self.root)) for p in self.root.rglob('*')))
 
     def test_proxy_actions_exclude_platform_and_ce_lifecycle(self):
-        self.data['platform'].update(mode='managed', env_file='runtime.env')
-        self.data['ce'].update(mode='custom', compose_files=['app.yaml'])
         for action in ('proxy-up', 'proxy-down'):
             with self.subTest(action=action):
                 plan = self.setup().plan(action)
                 self.assertTrue(plan['steps'])
                 self.assertEqual({step['component'] for step in plan['steps']}, {'proxy'})
 
-    def test_custom_platform_accepts_ordered_existing_environment_files(self):
-        self.data['platform'].update(mode='managed', compose_files=['app.yaml'], env_files=['runtime.env'])
-        plan = self.setup().plan('platform-up')
-        command = next(step['argv'] for step in plan['steps'] if 'argv' in step)
-        self.assertIn('--env-file', command)
-
     def test_all_previews_and_unsupported_actions_have_no_side_effects(self):
-        actions = ('up', 'down', 'register', 'bind-workspace', 'associate-ce', 'ce-up', 'platform-up', 'platform-stop')
-        unsupported = ('config', 'doctor', 'status', 'images', 'logs', 'request', 'port-forward')
+        actions = ('up', 'down', 'register', 'associate-ce')
+        unsupported = ('bind-workspace', 'ce-up', 'platform-up', 'platform-stop', 'config', 'doctor', 'status', 'images', 'logs', 'request', 'port-forward')
         setup = self.setup()
         before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
         with patch('subprocess.run', side_effect=AssertionError('native command in preview')), \
@@ -78,10 +70,6 @@ class OperationTest(unittest.TestCase):
             for action in actions:
                 with self.subTest(action=action):
                     value = copy.deepcopy(self.data)
-                    if action.startswith('platform-'):
-                        value['platform'].update(mode='managed', env_file='runtime.env')
-                    if action == 'ce-up':
-                        value['ce'] = {'mode': 'custom', 'compose_files': ['app.yaml']}
                     selected = self.setup(value)
                     self.assertEqual(selected.run(action, dry_run=True), selected.run('plan', dry_run=True, plan_action=action))
             for action in unsupported:
@@ -99,9 +87,6 @@ class OperationTest(unittest.TestCase):
             self.assertFalse(any(s.get('component') in ('platform', 'ce') and 'argv' in s for s in steps))
 
     def test_down_does_not_remove_platform_or_volumes(self):
-        self.data['platform']['mode'] = 'managed'
-        self.data['platform']['env_file'] = 'runtime.env'
-        self.data['ce'] = {'mode': 'managed', 'image': 'registry/ce:v1', 'policy_file': 'policy.json'}
         result = self.setup().plan('down')
         argv = [s['argv'] for s in result['steps'] if 'argv' in s]
         self.assertFalse(any('--volumes' in c or 'prune' in c or c[:2] == ['docker', 'compose'] and 'down' in c for c in argv))
@@ -112,13 +97,6 @@ class OperationTest(unittest.TestCase):
         steps = self.setup().plan('down')['steps']
         self.assertEqual(steps[0]['operation'], 'retire-source')
         self.assertFalse(any('argv' in step for step in steps))
-
-    def test_bad_ce_inputs_are_rejected_before_platform_startup(self):
-        self.data['platform'].update(mode='managed', env_file='runtime.env')
-        self.data['ce'] = {'mode': 'managed', 'image': '', 'policy_file': 'missing.json'}
-        with patch('subprocess.run', side_effect=AssertionError('started before validation')):
-            with self.assertRaises(SetupError):
-                self.setup().up()
 
     def test_kubernetes_requires_an_explicit_context(self):
         self.data['infra'] = 'kubernetes'
@@ -140,21 +118,6 @@ class OperationTest(unittest.TestCase):
         executable.chmod(0o700)
         with self.assertRaises(SetupError) as caught:
             execute([str(executable)])
-        self.assertNotIn('bearer-super-secret', str(caught.exception))
-
-    def test_failed_platform_job_identifies_stage_without_exposing_native_output(self):
-        import subprocess
-        from ioc_proxy_cli.operations import platform_stages
-        setup = self.setup()
-        setup.config.data['platform'].update(mode='managed', compose_files=['app.yaml'],
-            services=['planner'], stages=[{'action': 'run', 'services': ['planner']}])
-        step = platform_stages(setup.config)[0]
-        result = subprocess.CompletedProcess(step['argv'], 18, '', 'bearer-super-secret')
-        with patch('subprocess.run', return_value=result), self.assertRaises(SetupError) as caught:
-            setup._step(step)
-        self.assertIn('platform stage run [planner]', str(caught.exception))
-        self.assertIn('exit 18', str(caught.exception))
-        self.assertEqual(caught.exception.code, 'native_command')
         self.assertNotIn('bearer-super-secret', str(caught.exception))
 
     def test_native_enrollment_timeout_reports_safe_resume_guidance(self):
@@ -193,23 +156,3 @@ class OperationTest(unittest.TestCase):
         self.assertEqual(result['COMPOSE_FILE'], str((self.root / 'app.yaml').resolve()))
         self.assertEqual(result['CF_ENFORCEMENT_ADDRESS'], 'cfn:9003')
         self.assertEqual(result['JOURNAL_TLS_DIRECTORY'], '/existing/trust')
-
-    def test_builtin_kubernetes_platform_waits_through_the_selected_api_context(self):
-        self.data['infra'] = 'kubernetes'
-        self.data['platform'].update(mode='managed', namespace='fabric')
-        calls = []
-        def execute(argv, **kwargs):
-            calls.append(argv)
-            return '{}'
-        with (patch('ioc_proxy_cli.api.Management.for_config', side_effect=AssertionError('host endpoint dependency')),
-              patch('ioc_proxy_cli.operations.execute', side_effect=execute)):
-            self.setup()._wait_platform()
-        self.assertEqual(len(calls), 2)
-        self.assertTrue(all(command[:3] == ['kubectl', '--context', 'test-cluster'] for command in calls))
-        paths = [command[-1] for command in calls]
-        self.assertIn('/api/v1/namespaces/fabric/services/http:ioc-scale-cf-mgmt-svc:9000/proxy/api/internal/diagnostics/health', paths)
-        self.assertIn('/api/v1/namespaces/fabric/services/http:ioc-analytics-api:8000/proxy/api/v1/sessions/?limit=1', paths)
-
-
-if __name__ == '__main__':
-    unittest.main()

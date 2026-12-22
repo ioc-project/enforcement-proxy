@@ -2,12 +2,12 @@
 
 <!-- kind: generated · source: .beads/issues.jsonl and docs/decisions/; generator: scripts/docs/generate_docs.py -->
 
-Export snapshot: **2026-12-17T14:52:40Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
+Export snapshot: **2026-12-18T13:09:57Z**. Regenerate with `python3 scripts/docs/generate_docs.py`; do not edit by hand.
 This is local exported work state, not live remote state or runtime verification.
 
 ## Summary
 
-37 active, 11 blocked, 9 deferred and 491 closed records.
+37 active, 11 blocked, 9 deferred and 495 closed records.
 
 Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via explicit manifests) and OpenShell middleware, including AgentBridge A2A/MCP over HTTP/1.x on OpenShell. [ADR 0051](decisions/0051-retire-shadi-flavor-for-oss.md) retires SHADi and its native MCP/SLIM integration from OSS instead of postponing it; only Envoy and OpenShell are supported, and `shadi` is rejected without fallback. [ADR 0050](decisions/0050-retire-envoy-boundary-activity-publication.md) separately retires Envoy boundary activity publication; Envoy uses existing references and rejects `activity_profile: boundary`. Scoped automatic injection is implemented after PR #347; production identity/release qualification remains open and it stays outside the December gate. Implementation and validation evidence live in [architecture](architecture.md#progress-against-architecture). See [team assignments](team-assignments.md#agentbridge-collaboration-with-the-core-team) for AgentBridge delivery, shared-core/security and contract/audit responsibilities.
 
@@ -32,13 +32,13 @@ Accepted ADR 0045 sets December 15 delivery to Sidecar (Kubernetes/Envoy via exp
 
 | ID | Work | State | Priority | Assignee | Due |
 |---|---|---|---|---|---|
+| `k7bv` | Align external CF onboarding docs and restore CLI releases after main rewrite | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `zb0w` | Decouple CF infrastructure provisioning from enforcement onboarding | closed | P1 | Rafael Silva (rafaelsi) | — |
+| `nihc` | Align public onboarding documentation with managed Compose v2 and external CF | closed | P2 | Rafael Silva (rafaelsi) | — |
+| `czom` | Bootstrap managed CF, SCOPE and Template CE from a v2 Compose application | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `qmuv` | Adapt native MAS onboarding walkthrough to the one-file CLI | closed | P2 | copasseron | — |
 | `ymel` | Patch Vite in the NOA qualification UI for Dependabot alert 445 | closed | P1 | Rafael Silva (rafaelsi) | — |
 | `dq2o` | Automate isolated prerequisite setup and requalify eight CLI demo profiles using live model inference | closed | P2 | Rafael Silva (rafaelsi) | — |
 | `u7il` | Qualify portable CLI profiles against live CF and fix native startup gaps | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `9j36` | Run standalone MAS demos through generic onboarding without demo launchers | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `x2i3` | Keep the current proxy image catalogue and CI publication consistent | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `qgjt` | Retire duplicate Make demo dispatch and qualify the application CLI | closed | P2 | Rafael Silva (rafaelsi) | — |
-| `b3nz` | Start the repository demos through ioc-proxy-cli | closed | P2 | Rafael Silva (rafaelsi) | — |
 
 See [actions](actions.md), [issues](issues.md), [discussions](discussions.md) and [decision log](decision-log.md).
