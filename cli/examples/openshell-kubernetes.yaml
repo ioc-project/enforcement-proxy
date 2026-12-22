@@ -11,6 +11,10 @@ proxy:
     cni_qualified: false
     agent_sandbox_installed: false
   environment:
+    # Optional: keep CF < middleware < gateway. Defaults shown.
+    # CF_ENFORCEMENT_TIMEOUT: "2s"
+    # OPENSHELL_MIDDLEWARE_TIMEOUT: "3s"
+    # OPENSHELL_GATEWAY_TIMEOUT: "4s"
     OPENSHELL_CLIENT_IMAGE: ${OPENSHELL_CLIENT_IMAGE}
     OPENSHELL_MIDDLEWARE_IMAGE: ${OPENSHELL_MIDDLEWARE_IMAGE}
 mas: {mode: existing, id: REPLACE_MAS_ID}
