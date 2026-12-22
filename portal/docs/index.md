@@ -108,11 +108,11 @@ availability posture. [Compare them side by side](flavors/index.md).
 
 - **Enroll your own MAS**
 
-    Connect instrumented Python, LangChain and LangGraph agents with
-    one YAML, or enroll a native Compose or Kubernetes workload.
+    Add enforcement to existing services or to agents sharing a Python
+    process. Both paths use one `ioc.yaml` and an existing CF platform.
 
-    [Python quickstart →](quickstart/python.md)
+    [Separate services: Envoy or OpenShell →](quickstart/agent.md)
 
-    [Native Envoy or OpenShell →](quickstart/agent.md)
+    [Shared process: Python, LangChain or LangGraph →](quickstart/python.md)
 
 </div>

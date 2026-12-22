@@ -69,7 +69,8 @@ enforced NetworkPolicy and the Istio CNI profile, not only URL rewriting.
 
 ## Install on Kubernetes
 
-Start with [Onboard your agent](../quickstart/agent.md) for prerequisites and variables.
+Start with [Kubernetes onboarding](../quickstart/agent.md#kubernetes) for the
+native `ioc.yaml` profile and administrator prerequisites.
 
 The [Helm chart](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/helm/ioc-enforcement-proxy/README.md)
 installs the installation controller; it deploys no database, audit service or UI. CFN,
@@ -120,28 +121,20 @@ generation, revokes stale admissions, qualifies each physical binding and only t
 a bounded activation lease. Platform requirements: Istio with the pinned CNI profile,
 enforced NetworkPolicy (Calico in the demos) and dedicated per-workload ServiceAccounts.
 
-The [`ioc-proxy-cli` CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
-bundles the same chart. For [single-file onboarding](../quickstart/agent.md),
-supply the Kubernetes workload names in `ioc.yaml` and use `ioc-proxy-cli up -f ioc.yaml`
-after checking the plan. To generate separate v1 inputs instead, run
-`ioc-proxy-cli init --adapter envoy --infra kubernetes ...`, then `doctor`,
-`compatibility --input-file rendered-workloads.yaml`, `plan` and `up`.
-Store the rendered inputs in `proxy.application_files` to repeat their checks at enrollment.
+The [CLI](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md)
+bundles the chart. With version 2, reference qualified administrator values
+in `proxy.values_file` and list rendered workloads in `runtime.manifests`.
+The CLI generates the identity projection from the members in `ioc.yaml`.
+Review the plan before running `ioc-proxy-cli up -f ioc.yaml`. For separate
+v1 inputs, see [Kubernetes discovery](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/README.md#discover-a-new-mas-from-kubernetes-manifests).
 
 ## Develop on Docker Compose
 
-The [Compose runtime](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
-uses the same controller model. Set `RUNTIME_ADAPTER=envoy` in the installation
-environment, supply the canonical identity file, and run:
-
-```sh
-cd /absolute/path/to/application
-RUNTIME_ENV="$PWD/integration.env" \
-  /absolute/path/to/enforcement-proxy/scripts/runtime/run-enforcement-proxy-runtime.sh up
-```
-
-The controller derives an internal outbound gateway, routes, clusters and the
-`mediation.outbound` specification from native A2A/MCP/LLM connections.
+Follow [Onboard your MAS](../quickstart/agent.md) for the Docker Compose
+walkthrough. The controller builds one gateway per MAS, not one proxy per
+container. It derives routes and credentials from the application settings
+and member identities. The [direct runtime guide](https://github.com/ioc-project/enforcement-proxy/blob/main/deployments/compose/enforcement-proxy-runtime/README.md)
+covers deployments that use the source launcher instead of the CLI.
 
 ## Evidence and limits
 

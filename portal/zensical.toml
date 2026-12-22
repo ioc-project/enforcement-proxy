@@ -21,7 +21,7 @@ nav = [
   { "Get started" = [
     { "CF quickstart and next steps" = "quickstart/noa.md" },
     { "Python with one YAML" = "quickstart/python.md" },
-    { "Native Envoy or OpenShell" = "quickstart/agent.md" },
+    { "Onboard your MAS" = "quickstart/agent.md" },
   ] },
   { "Reference" = "reference.md" },
 ]
