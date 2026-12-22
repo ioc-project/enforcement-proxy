@@ -17,10 +17,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 )
 
 type EnvoyOptions struct {
@@ -35,7 +37,13 @@ type EnvoyOptions struct {
 	GatewayHost     string
 	ListenerPort    int
 	OutputDirectory string
+	Lease           time.Duration
 }
+
+const (
+	DefaultRouteTimeout = 240 * time.Second
+	envoyIdleDefault    = 300 * time.Second
+)
 
 type HTTPUpstream struct {
 	Host      string
@@ -408,8 +416,12 @@ func renderEnvoy(plan HTTPPlan, opts EnvoyOptions) []byte {
 	for _, control := range plan.ControlRoutes {
 		forwarding = append(forwarding, HTTPRoute{Route: envoy.Route{Path: control.Path, UpstreamCluster: control.UpstreamCluster}, Upstream: control.Upstream})
 	}
+	routeTimeout := DefaultRouteTimeout + max(0, opts.Lease-runtimegate.DefaultMaxLease)
+	if routeTimeout > envoyIdleDefault {
+		hcm["stream_idle_timeout"] = envoyDuration(routeTimeout)
+	}
 	for _, item := range forwarding {
-		routes = append(routes, map[string]any{"match": map[string]any{"path": item.Path}, "route": map[string]any{"cluster": item.UpstreamCluster, "prefix_rewrite": item.Upstream.Path, "host_rewrite_literal": item.Upstream.Authority, "timeout": "240s"}})
+		routes = append(routes, map[string]any{"match": map[string]any{"path": item.Path}, "route": map[string]any{"cluster": item.UpstreamCluster, "prefix_rewrite": item.Upstream.Path, "host_rewrite_literal": item.Upstream.Authority, "timeout": envoyDuration(routeTimeout)}})
 		address, discovery := item.Upstream.Host, "STRICT_DNS"
 		if address == "host.docker.internal" && opts.HostGateway != "" {
 			address, discovery = opts.HostGateway, "STATIC"
@@ -451,4 +463,8 @@ func renderEnvoy(plan HTTPPlan, opts EnvoyOptions) []byte {
 	}
 	raw, _ := json.MarshalIndent(bootstrap, "", "  ")
 	return raw
+}
+
+func envoyDuration(value time.Duration) string {
+	return strconv.FormatFloat(value.Seconds(), 'f', -1, 64) + "s"
 }

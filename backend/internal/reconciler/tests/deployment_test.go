@@ -40,6 +40,26 @@ func TestDeploymentContextUsesNativeComposeOverridesAndDistinctStateForInstallat
 	}
 }
 
+func TestDeploymentContextCarriesTheCFTimeout(t *testing.T) {
+	path, env, _ := deploymentContextFixture(t)
+	if err := os.WriteFile(env, []byte("RUNTIME_ADAPTER=envoy\nCF_ENFORCEMENT_TIMEOUT=310s\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := reconciler.LoadDockerInstallations(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := configs[0]; c.CFTimeout != 310*time.Second {
+		t.Fatalf("CF timeout was not carried: %+v", c)
+	}
+	if err := os.WriteFile(env, []byte("RUNTIME_ADAPTER=envoy\nCF_ENFORCEMENT_TIMEOUT=soon\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reconciler.LoadDockerInstallations(path); err == nil {
+		t.Fatal("an invalid CF timeout must be refused")
+	}
+}
+
 func TestDeploymentContextCannotRelocateStateOutsideSupervisorRoot(t *testing.T) {
 	path, _, manifest := deploymentContextFixture(t)
 	entry := manifest["deployments"].([]any)[0].(map[string]any)

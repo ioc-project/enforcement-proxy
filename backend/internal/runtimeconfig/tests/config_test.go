@@ -69,6 +69,27 @@ func TestRuntimeConfigUsesCFConnectionForAudit(t *testing.T) {
 	}
 }
 
+func TestRuntimeConfigDerivesTheLeaseFromTheCFTimeout(t *testing.T) {
+	base := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf.example:443", "MAX_MEDIATED_BODY_BYTES": "1024", "AUDIT_CAPTURE_MAX_BYTES": "512", "AUDIT_REDACT_PATTERNS": "[]"}
+	read := func(timeout string) time.Duration {
+		env := map[string]string{"CF_ENFORCEMENT_TIMEOUT": timeout}
+		for key, value := range base {
+			env[key] = value
+		}
+		cfg, err := runtimeconfig.FromEnv(func(key string) string { return env[key] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.MaxLease
+	}
+	if got := read(""); got != 30*time.Second {
+		t.Fatalf("the default CF timeout must keep the 30s lease, got %s", got)
+	}
+	if got := read("310s"); got != 330*time.Second {
+		t.Fatalf("a 310s CF timeout must give a 330s lease, got %s", got)
+	}
+}
+
 func TestCaptureCannotExceedPublishedCFNBound(t *testing.T) {
 	env := map[string]string{"CF_ENFORCEMENT_ADDRESS": "cf:9003", "MAX_MEDIATED_BODY_BYTES": "2097152", "AUDIT_REDACT_PATTERNS": "[]"}
 	env["AUDIT_CAPTURE_MAX_BYTES"] = strconv.Itoa(cf.MaxAuditCaptureBytes)

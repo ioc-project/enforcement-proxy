@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
@@ -45,6 +46,7 @@ type DockerSetup struct {
 	GatewayHost              string                      `json:"gateway_host"`
 	ListenerPort             int                         `json:"listener_port"`
 	OpenShell                *planmodel.OpenShellOptions `json:"openshell,omitempty"`
+	CFTimeout                time.Duration               `json:"cf_timeout,omitempty"`
 }
 
 func LoadDockerSetup(path string) (DockerSetup, error) {
@@ -71,6 +73,9 @@ func (c DockerSetup) Validate() error {
 	}
 	if c.OwnerEnvironmentFile != "" && !contract.DeploymentPath(c.OwnerEnvironmentFile) {
 		return errors.New("owner environment path must be absolute and clean")
+	}
+	if c.CFTimeout < 0 {
+		return errors.New("CF timeout must not be negative")
 	}
 	if c.Bootstrap != "posix" {
 		return errors.New("explicit posix startup integration required")

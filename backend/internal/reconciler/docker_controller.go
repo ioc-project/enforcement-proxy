@@ -149,8 +149,13 @@ func (c *DockerController) publish(revoked bool, expires time.Time) error {
 	}
 	return artifactfs.AtomicJSON(filepath.Join(c.config.OutputDirectory, "control", "control.json"), runtimegate.State{Epoch: c.state.Epoch, Generation: c.state.Generation, Revision: c.state.Revision, Revoked: revoked, ExpiresAt: expires.UTC()}, 0644)
 }
+
+func (c *DockerController) lease() time.Duration {
+	return runtimegate.LeaseFor(c.config.CFTimeout)
+}
+
 func (c *DockerController) options() EnvoyOptions {
-	return EnvoyOptions{Installation: c.config.Installation, Epoch: c.state.Epoch, GatewayService: c.config.GatewayService, GatewayHost: c.config.GatewayHost, ListenerPort: c.config.ListenerPort, OutputDirectory: c.config.OutputDirectory}
+	return EnvoyOptions{Lease: c.lease(), Installation: c.config.Installation, Epoch: c.state.Epoch, GatewayService: c.config.GatewayService, GatewayHost: c.config.GatewayHost, ListenerPort: c.config.ListenerPort, OutputDirectory: c.config.OutputDirectory}
 }
 
 func (c *DockerController) buildPlan(ctx context.Context, ids IdentityConfig, model ComposeModel) (HTTPPlan, error) {
@@ -418,14 +423,14 @@ func (c *DockerController) Reconcile(ctx context.Context) (result error) {
 	if err = c.qualifyEngine(ctx); err != nil {
 		return err
 	}
-	if !time.Now().Before(observedAt.Add(runtimegate.DefaultMaxLease)) {
+	if !time.Now().Before(observedAt.Add(c.lease())) {
 		return errors.New("physical qualification expired before activation")
 	}
 	c.state.Physical = physical
 	c.state.Generation = plan.Generation
 	c.state.Phase = "Active"
 	c.reapply = false
-	expires := observedAt.Add(runtimegate.DefaultMaxLease)
+	expires := observedAt.Add(c.lease())
 	if material.ExpiresAt.Before(expires) {
 		expires = material.ExpiresAt
 	}
