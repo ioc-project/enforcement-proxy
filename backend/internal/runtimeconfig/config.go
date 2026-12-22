@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 )
 
@@ -26,6 +27,7 @@ type Config struct {
 	MaxMediatedBodyBytes  int
 	Capture               mediation.CapturePolicy
 	FailurePosture        mediation.FailurePosture
+	MaxLease              time.Duration
 }
 
 func FromEnv(getenv func(string) string) (Config, error) {
@@ -67,7 +69,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{A2AResponseEnabled: responseEnabled, ResponseHoldTimeout: responseHold, ResponseMaxConcurrent: responseConcurrent, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
+	return Config{MaxLease: runtimegate.LeaseFor(connection.CF.Timeout), A2AResponseEnabled: responseEnabled, ResponseHoldTimeout: responseHold, ResponseMaxConcurrent: responseConcurrent, CF: connection.CF, AuditQueueCapacity: connection.AuditQueueCapacity, AuditRPCTimeout: connection.AuditRPCTimeout, MaxMediatedBodyBytes: maxBody, Capture: mediation.CapturePolicy{MaxBytes: maxCapture, Redactors: patterns}, FailurePosture: posture}, nil
 }
 
 func parseFailurePosture(raw string) (mediation.FailurePosture, error) {

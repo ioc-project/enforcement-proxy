@@ -15,6 +15,7 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/core/mediation"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/logging"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimeconfig"
+	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/runtimegate"
 	cf "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/pkg/cfenforcement"
 	envoyapi "github.com/envoyproxy/envoy/contrib/golang/common/go/api"
 	envoyhttp "github.com/envoyproxy/envoy/contrib/golang/filters/http/source/go/pkg/http"
@@ -80,6 +81,7 @@ func (configParser) Parse(any *anypb.Any, callbacks envoyapi.ConfigCallbackHandl
 	if err != nil {
 		return nil, err
 	}
+	runtimegate.SetMaxLease(runtime.MaxLease)
 	for _, route := range routes.Routes {
 		if route.SourceMode == "istio_local_workload" && (!plugin.LocalWorkloadBinding || plugin.Direction != "outbound") {
 			return nil, fmt.Errorf("local workload routes require protected outbound binding")

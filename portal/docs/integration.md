@@ -136,6 +136,13 @@ The workspace is always `default`.
 | `MAX_MEDIATED_BODY_BYTES` | required | Over-limit items are rejected rather than forwarded unmediated |
 
 The 2s timeout is a configurable development default, not an agreed latency objective.
+
+A CE that holds a call until its verdict is ready needs a larger `CF_ENFORCEMENT_TIMEOUT`. Set it in
+the installation env file, so the controller and the containers read the same value. On Docker, it also
+sets the admission lease (`max(30s, timeout + 20s)`) and the Envoy route timeout (`240s` plus the lease's
+excess over `30s`; the stream idle timeout follows it above Envoy's 5 minute default). A longer lease
+means agents keep working longer after the controller stops. OpenShell and Kubernetes keep their 30s
+bounds: the OpenShell gateway accepts a middleware timeout of at most `30s`.
 Report the `GetDisposition` wait separately from local processing and end-to-end duration.
 
 Envoy's `fail_open` is not a CF allow: it forwards the original request in a recorded

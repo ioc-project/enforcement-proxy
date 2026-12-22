@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/envoy"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/declaration"
@@ -119,6 +120,30 @@ func TestHTTPPlanGeneratesBothConfigsAndWorkloadOverridesFromConnections(t *test
 	updated, err := planapi.BuildHTTPPlan(ids, model, opts)
 	if err != nil || updated.Generation == plan.Generation {
 		t.Fatalf("ID replacement did not change generation: %v", err)
+	}
+}
+
+func TestHTTPPlanRouteTimeoutFollowsTheLease(t *testing.T) {
+	ids, model, opts := httpFixture(t)
+	for lease, want := range map[time.Duration][]string{
+		0:                 {`"timeout": "240s"`},
+		30 * time.Second:  {`"timeout": "240s"`},
+		330 * time.Second: {`"timeout": "540s"`, `"stream_idle_timeout": "540s"`},
+	} {
+		opts.Lease = lease
+		plan, err := planapi.BuildHTTPPlan(ids, model, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config := string(plan.EnvoyConfig)
+		for _, text := range want {
+			if !strings.Contains(config, text) {
+				t.Fatalf("lease %s: missing %s", lease, text)
+			}
+		}
+		if lease <= 30*time.Second && strings.Contains(config, "stream_idle_timeout") {
+			t.Fatalf("lease %s must keep Envoy's own idle timeout", lease)
+		}
 	}
 }
 

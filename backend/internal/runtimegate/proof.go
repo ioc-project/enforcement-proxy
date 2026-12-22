@@ -35,7 +35,7 @@ func BeginWithClock(checker Checker, clock func() time.Time) (Admission, error) 
 	if proof.Revoked || proof.Revision == 0 || proof.Epoch == "" || proof.Generation == "" || !now.Before(proof.ExpiresAt) {
 		return Admission{}, ErrInactive
 	}
-	remaining := min(proof.ExpiresAt.Sub(now), DefaultMaxLease)
+	remaining := min(proof.ExpiresAt.Sub(now), MaxLease())
 	if err := CheckCheckpoint(checker, token); err != nil {
 		return Admission{}, err
 	}

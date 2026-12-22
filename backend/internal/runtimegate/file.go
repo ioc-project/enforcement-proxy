@@ -129,8 +129,8 @@ func (g *FileGate) checkLocked() error {
 			reason = "generation_mismatch"
 		}
 		remaining := s.ExpiresAt.Sub(now)
-		if remaining > DefaultMaxLease {
-			remaining = DefaultMaxLease
+		if remaining > MaxLease() {
+			remaining = MaxLease()
 		}
 		g.deadline = elapsed + remaining
 	} else if !sameState(s, g.observed) {

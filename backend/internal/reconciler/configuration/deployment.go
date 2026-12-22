@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/environment"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler/internal/contract"
@@ -144,6 +145,11 @@ func (d DockerDeploymentContext) Compile(stateDirectory string) (DockerSetup, er
 	envFiles = append(selected, d.EnvironmentFile)
 	gateway, port := "envoy", 8444
 	config := DockerSetup{EnvoyTrustedIngressPeers: d.EnvoyTrustedIngressPeers, Version: 1, Bootstrap: "posix", Adapter: adapter, OwnerEnvironmentFile: d.EnvironmentFile, Installation: installation, StateDirectory: stateDirectory, Project: project, ProjectDirectory: d.ProjectDirectory, Files: files, EnvFiles: envFiles, IdentityFile: identity, OutputDirectory: filepath.Join(filepath.Dir(d.OutputDirectory), installation), GatewayService: gateway, GatewayHost: gateway, ListenerPort: port}
+	if value := values["CF_ENFORCEMENT_TIMEOUT"]; value != "" {
+		if config.CFTimeout, err = time.ParseDuration(value); err != nil || config.CFTimeout <= 0 {
+			return DockerSetup{}, environment.ErrInvalid
+		}
+	}
 	if value := values["RUNTIME_IDENTITY_RECEIPT"]; value != "" {
 		config.IdentityReceipt = resolveDeploymentPath(filepath.Dir(d.EnvironmentFile), value)
 	}
