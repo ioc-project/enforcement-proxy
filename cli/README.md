@@ -424,8 +424,15 @@ when required. Confirm the CE policy covers the resulting IDs.
 OpenShell environment entries accept a literal or a complete reference to
 the same variable, such as `${OPENSHELL_CLIENT_IMAGE}`. Keep private key
 contents out of YAML. Express deadlines as strings in seconds or milliseconds.
-Keep `CF_ENFORCEMENT_TIMEOUT` (default `2s`) below the middleware timeout
-(`4s` by default on Docker, fixed at `3s` on Kubernetes). OpenShell fails closed.
+Keep `CF_ENFORCEMENT_TIMEOUT` (default `2s`) below `OPENSHELL_MIDDLEWARE_TIMEOUT`
+(default `4s` on Docker, `3s` on Kubernetes). OpenShell fails closed.
+
+On Kubernetes, set `OPENSHELL_GATEWAY_TIMEOUT` (default `4s`) above the middleware
+timeout. This is the supervisor's RPC deadline, not the deployment timeout.
+Use whole milliseconds or seconds from `10ms` to `30s`. Set all three under
+`proxy.environment` in [ioc.yaml](https://github.com/ioc-project/enforcement-proxy/blob/main/cli/examples/openshell-kubernetes.yaml)
+or under `operator.runtime` in Helm values. On Docker, configure the outer
+deadline in the existing gateway registration instead.
 
 ```sh
 ioc-proxy-cli doctor -f ioc.yaml

@@ -4,8 +4,11 @@
 package openshell
 
 import (
+	"cmp"
 	"fmt"
+	"regexp"
 	"strconv"
+	"time"
 
 	"k8s.io/apimachinery/pkg/util/validation"
 
@@ -13,7 +16,38 @@ import (
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common"
 )
 
+func MiddlewareTimeout(runtime map[string]string) string {
+	return cmp.Or(runtime["OPENSHELL_MIDDLEWARE_TIMEOUT"], "3s")
+}
+
+func gatewayTimeout(runtime map[string]string) string {
+	return cmp.Or(runtime["OPENSHELL_GATEWAY_TIMEOUT"], "4s")
+}
+
+// OpenShell accepts only integer milliseconds or seconds in the gateway TOML.
+var gatewayDuration = regexp.MustCompile(`^[0-9]+(ms|s)$`)
+
+func ValidateTimeouts(runtime map[string]string) error {
+	cf, err := time.ParseDuration(cmp.Or(runtime["CF_ENFORCEMENT_TIMEOUT"], "2s"))
+	if err != nil || cf <= 0 {
+		return fmt.Errorf("CF_ENFORCEMENT_TIMEOUT must be positive")
+	}
+	middleware, err := time.ParseDuration(MiddlewareTimeout(runtime))
+	if err != nil || middleware <= cf {
+		return fmt.Errorf("OPENSHELL_MIDDLEWARE_TIMEOUT must exceed CF_ENFORCEMENT_TIMEOUT")
+	}
+	raw := gatewayTimeout(runtime)
+	gateway, err := time.ParseDuration(raw)
+	if err != nil || !gatewayDuration.MatchString(raw) || gateway < 10*time.Millisecond || gateway > 30*time.Second || gateway <= middleware {
+		return fmt.Errorf("OPENSHELL_GATEWAY_TIMEOUT must be 10ms to 30s and exceed OPENSHELL_MIDDLEWARE_TIMEOUT")
+	}
+	return nil
+}
+
 func GatewayConfig(m Material, runtime map[string]string) (string, error) {
+	if err := ValidateTimeouts(runtime); err != nil {
+		return "", err
+	}
 	if runtime["OPENSHELL_CNI_QUALIFIED"] != "true" {
 		return "", fmt.Errorf("OpenShell requires explicit supported CNI qualification")
 	}
@@ -67,7 +101,7 @@ tls_ca_cert_path = "/run/openshell-trust/ca.crt"
 audience = %s
 binding_policy = "exact"
 bindings = ["http_request_pre_credentials", "http_response_pre_return"]
-timeout = "4s"
+timeout = %s
 max_payload_bytes = %d
 [openshell.drivers.kubernetes]
 workspace_mode = "shared"
@@ -79,5 +113,5 @@ supervisor_image = %s
 grpc_endpoint = %s
 client_tls_secret_name = %s
 allow_driver_config = false
-`, q(m.Name), q(m.GatewayID), q("https://"+m.Name+"-middleware."+m.Namespace+".svc:15090"), q(m.Audience), payload, q(m.Namespace), q(m.GatewayID), q(runtime["OPENSHELL_SANDBOX_SERVICE_ACCOUNT"]), q(runtime["OPENSHELL_SANDBOX_IMAGE"]), q(runtime["OPENSHELL_SUPERVISOR_IMAGE"]), q("https://"+m.Name+"-gateway."+m.Namespace+".svc:8080"), q(m.Name+"-supervisor-ca")), nil
+`, q(m.Name), q(m.GatewayID), q("https://"+m.Name+"-middleware."+m.Namespace+".svc:15090"), q(m.Audience), q(gatewayTimeout(runtime)), payload, q(m.Namespace), q(m.GatewayID), q(runtime["OPENSHELL_SANDBOX_SERVICE_ACCOUNT"]), q(runtime["OPENSHELL_SANDBOX_IMAGE"]), q(runtime["OPENSHELL_SUPERVISOR_IMAGE"]), q("https://"+m.Name+"-gateway."+m.Namespace+".svc:8080"), q(m.Name+"-supervisor-ca")), nil
 }

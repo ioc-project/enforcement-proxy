@@ -22,6 +22,7 @@ import (
 	openshellmiddleware "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/adapters/openshell"
 	kube "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/common/kube"
 	statusreport "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/controller/status"
+	nativeopenshell "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell"
 	native "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/native"
 	state "github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/operator/openshell/state"
 	"github.com/cisco-eti/ioc-scaling-enforcement-proxy/backend/internal/reconciler"
@@ -74,6 +75,9 @@ func (r *Reconciler) reconcileCanonicalOpenShell(ctx context.Context, source *co
 	}
 	if runtime.Data["ENFORCEMENT_FAILURE_POSTURE"] != "" && runtime.Data["ENFORCEMENT_FAILURE_POSTURE"] != "fail_closed" {
 		return pending("OpenShellRequiresFailClosed")
+	}
+	if err := nativeopenshell.ValidateTimeouts(runtime.Data); err != nil {
+		return pending("InvalidOpenShellTimeouts")
 	}
 	b, err := r.openShellKubeBinding(ctx, source)
 	if err != nil {

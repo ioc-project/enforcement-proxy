@@ -118,7 +118,16 @@ func (r *Runtime) EnsureResources(ctx context.Context, b *unstructured.Unstructu
 			values[key] = value
 		}
 	}
-	for key, value := range map[string]string{"ENFORCEMENT_FAILURE_POSTURE": "fail_closed", "OPENSHELL_MIDDLEWARE_TIMEOUT": "3s", "OPENSHELL_MIDDLEWARE_CONFIG": "/run/ioc/middleware.json", "OPENSHELL_MIDDLEWARE_ADDRESS": ":15090", "OPENSHELL_MIDDLEWARE_TLS_CERT_FILE": "/run/openshell-trust/middleware.crt", "OPENSHELL_MIDDLEWARE_TLS_KEY_FILE": "/run/openshell-trust/middleware.key", "OPENSHELL_MIDDLEWARE_TLS_CA_FILE": "/run/openshell-trust/ca.crt", "OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME": m.Name + "-middleware." + m.Namespace + ".svc"} {
+	for key, value := range map[string]string{
+		"ENFORCEMENT_FAILURE_POSTURE":          "fail_closed",
+		"OPENSHELL_MIDDLEWARE_TIMEOUT":         nativeopenshell.MiddlewareTimeout(runtime),
+		"OPENSHELL_MIDDLEWARE_CONFIG":          "/run/ioc/middleware.json",
+		"OPENSHELL_MIDDLEWARE_ADDRESS":         ":15090",
+		"OPENSHELL_MIDDLEWARE_TLS_CERT_FILE":   "/run/openshell-trust/middleware.crt",
+		"OPENSHELL_MIDDLEWARE_TLS_KEY_FILE":    "/run/openshell-trust/middleware.key",
+		"OPENSHELL_MIDDLEWARE_TLS_CA_FILE":     "/run/openshell-trust/ca.crt",
+		"OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME": m.Name + "-middleware." + m.Namespace + ".svc",
+	} {
 		values[key] = value
 	}
 	kube.SetEnvironment(mc, values)

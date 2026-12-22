@@ -145,6 +145,9 @@ class OpenShellOnboardingTest(unittest.TestCase):
 
     def test_kubernetes_inline_values_and_scope(self):
         self.kube['proxy']['environment']['OPENSHELL_CF_TLS_SECRET'] = 'trusted-cfn'
+        deadlines = {'CF_ENFORCEMENT_TIMEOUT': '5s', 'OPENSHELL_MIDDLEWARE_TIMEOUT': '6500ms',
+                     'OPENSHELL_GATEWAY_TIMEOUT': '8s'}
+        self.kube['proxy']['environment'].update(deadlines)
         self.kube['runtime'].update(operator_namespace='system', release='proxy')
         setup = self.setup(self.kube)
         self.assertEqual(setup.plan(), setup.up(dry_run=True))
@@ -161,6 +164,8 @@ class OpenShellOnboardingTest(unittest.TestCase):
         self.assertEqual(entry['adapter'], 'openshell')
         self.assertEqual(json.loads(entry['identity']), setup.identity())
         self.assertEqual(operator['runtime']['CF_ENFORCEMENT_ADDRESS'], 'cfn:9003')
+        for key, value in deadlines.items():
+            self.assertEqual(operator['runtime'][key], value)
         self.assertEqual(operator['runtime']['CF_ENFORCEMENT_TLS_KEY_FILE'], '/run/cfn-tls/tls.key')
         self.assertFalse(operator['development']['allowInsecure'])
         self.assertEqual(document(self.path), self.kube)
@@ -192,10 +197,12 @@ class OpenShellOnboardingTest(unittest.TestCase):
                                 'OPENSHELL_MIDDLEWARE_PORT': '70000', 'OPENSHELL_GATEWAY_ID': 'bad\ninput',
                                 'OPENSHELL_MIDDLEWARE_TLS_DIRECTORY': '/trust/../tls',
                                 'OPENSHELL_MIDDLEWARE_TIMEOUT': '2s', 'CF_ENFORCEMENT_TIMEOUT': '4s',
+                                'OPENSHELL_GATEWAY_TIMEOUT': '5s',
                                 'OPERATOR_DOCKER_IMAGE': '${IOC_PROXY_CLI_TOKEN}',
                                 'RUNTIME_IDENTITY_FILE': 'unsafe', 'OPENSHELL_CLIENT_IMAGE': 'inapplicable'}),
                 (self.kube, {'OPENSHELL_CLIENT_IMAGE': 'client:latest', 'OPENSHELL_MIDDLEWARE_IMAGE': 'short@sha256:abc',
                              'OPENSHELL_CNI_QUALIFIED': 'true', 'OPENSHELL_GATEWAY': 'external',
+                             'OPENSHELL_MIDDLEWARE_TIMEOUT': '4s', 'OPENSHELL_GATEWAY_TIMEOUT': '3000ms',
                              'CF_ENFORCEMENT_TIMEOUT': '3000ms', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT': 'yes'})):
             for key, value in overrides.items():
                 item = deepcopy(source)
@@ -203,6 +210,10 @@ class OpenShellOnboardingTest(unittest.TestCase):
                 bad.append(item)
             bad.extend([{**source, 'workloads': []}, {**source, 'runtime': {'type': 'python'}},
                         {**source, 'agents': [*source['agents'], {**source['agents'][0], 'id': 'another'}]}])
+        for timeout in ('4.5s', '30001ms', 'bad'):
+            item = deepcopy(self.kube)
+            item['proxy']['environment']['OPENSHELL_GATEWAY_TIMEOUT'] = timeout
+            bad.append(item)
         for key in self.flags:
             for value in ('true', False, 1):
                 item = deepcopy(self.kube)

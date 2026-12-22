@@ -89,6 +89,77 @@ func openShellResourceRuntime() map[string]string {
 	return runtime
 }
 
+func TestOpenShellKubeTimeouts(t *testing.T) {
+	for _, tt := range []struct{ name, cf, middleware, gateway string }{
+		{"defaults", "2s", "3s", "4s"},
+		{"custom", "5s", "6500ms", "8000ms"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r, c, _, _ := fixture(t)
+			_ = rbacv1.AddToScheme(c.Scheme())
+			r.Config.Installation = "installation"
+			ctx := context.Background()
+			b := kube.Object(kube.BindingGVK, "team", "native-binding")
+			b.SetUID("binding-uid")
+			if err := c.Create(ctx, b); err != nil {
+				t.Fatal(err)
+			}
+			material, err := r.Material(ctx, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := openShellResourceRuntime()
+			if tt.name == "custom" {
+				input["CF_ENFORCEMENT_TIMEOUT"] = tt.cf
+				input["OPENSHELL_MIDDLEWARE_TIMEOUT"] = tt.middleware
+				input["OPENSHELL_GATEWAY_TIMEOUT"] = tt.gateway
+			}
+			plan := topology.Plan{Generation: strings.Repeat("a", 64)}
+			if err := r.EnsureResources(ctx, b, plan, material, input, openshellmiddleware.Config{}, nil); err != nil {
+				t.Fatal(err)
+			}
+			dep := &appsv1.Deployment{}
+			if err := c.Get(ctx, types.NamespacedName{Namespace: "team", Name: "native-binding-middleware"}, dep); err != nil {
+				t.Fatal(err)
+			}
+			env := map[string]string{}
+			for _, entry := range dep.Spec.Template.Spec.Containers[0].Env {
+				env[entry.Name] = entry.Value
+			}
+			if env["CF_ENFORCEMENT_TIMEOUT"] != tt.cf || env["OPENSHELL_MIDDLEWARE_TIMEOUT"] != tt.middleware || env["OPENSHELL_GATEWAY_TIMEOUT"] != "" {
+				t.Fatal("incorrect middleware timeout configuration")
+			}
+			configs := &corev1.ConfigMapList{}
+			if err := c.List(ctx, configs, client.InNamespace("team")); err != nil {
+				t.Fatal(err)
+			}
+			var gateway string
+			for _, cm := range configs.Items {
+				gateway += cm.Data["gateway.toml"]
+			}
+			if !strings.Contains(gateway, `timeout = "`+tt.gateway+`"`) {
+				t.Fatalf("expected gateway timeout %s", tt.gateway)
+			}
+		})
+	}
+}
+
+func TestOpenShellKubeRejectsInvalidTimeouts(t *testing.T) {
+	for _, tt := range []struct{ cf, middleware, gateway string }{
+		{"0s", "3s", "4s"}, {"3s", "3000ms", "4s"}, {"2s", "5s", "4s"},
+		{"2s", "3s", "3s"}, {"2s", "3s", "4.5s"}, {"2s", "3s", "30001ms"},
+		{"1ms", "2ms", "9ms"}, {"2s", "bad", "4s"},
+	} {
+		input := openShellResourceRuntime()
+		input["CF_ENFORCEMENT_TIMEOUT"] = tt.cf
+		input["OPENSHELL_MIDDLEWARE_TIMEOUT"] = tt.middleware
+		input["OPENSHELL_GATEWAY_TIMEOUT"] = tt.gateway
+		if _, err := nativeopenshell.GatewayConfig(nativeopenshell.Material{}, input); err == nil {
+			t.Errorf("accepted invalid timeouts: %+v", tt)
+		}
+	}
+}
+
 func TestOpenShellKubeResourcesSeparateCredentialsAndActivation(t *testing.T) {
 	r, c, _, _ := fixture(t)
 	_ = rbacv1.AddToScheme(c.Scheme())

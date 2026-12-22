@@ -224,7 +224,11 @@ Health-check trust uses `OPENSHELL_MIDDLEWARE_TLS_CA_FILE` and
 `OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME`. Shared CF transport and audit queue configuration follows
 [CFN delivery](audit-persistence-settings.md); middleware listener/JWT trust is separate from CFN
 client identity. No journal writer identity, allowlist or journal credential directory remains.
-Generated binding deadlines must leave time for the configured CF deadline and denial handling.
+For native Kubernetes, the operator requires
+`0 < CF_ENFORCEMENT_TIMEOUT < OPENSHELL_MIDDLEWARE_TIMEOUT < OPENSHELL_GATEWAY_TIMEOUT`
+(defaults `2s`, `3s`, `4s`). The last setting controls the supervisor middleware
+registration in `gateway.toml` and accepts [whole milliseconds or seconds from 10ms to 30s](https://docs.nvidia.com/openshell/v0.1.6/how-it-works/gateways/configuration).
+Docker Compose defaults the middleware to `4s` and does not own the gateway registration.
 
 Offline tests establish syntax and local contracts only. Require named real CF/CE/SCOPE runs for
 allow/block, independent agent/tool effects, CF and middleware outages, concurrent correlation,

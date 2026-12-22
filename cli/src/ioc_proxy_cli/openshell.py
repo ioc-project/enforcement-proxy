@@ -12,7 +12,7 @@ from .errors import SetupError
 from .onboarding import cluster_target, compose_defaults, endpoint, fields, dns_label
 
 
-COMMON = {'CF_ENFORCEMENT_TIMEOUT', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT',
+COMMON = {'CF_ENFORCEMENT_TIMEOUT', 'CF_ENFORCEMENT_ALLOW_PLAINTEXT', 'OPENSHELL_MIDDLEWARE_TIMEOUT',
           'MAX_MEDIATED_BODY_BYTES', 'AUDIT_CAPTURE_MAX_BYTES', 'AUDIT_RPC_TIMEOUT',
           'AUDIT_QUEUE_CAPACITY', 'OPENSHELL_MIDDLEWARE_IMAGE'}
 TRUST = {'OPENSHELL_CLI_CONFIG_DIRECTORY', 'OPENSHELL_GATEWAY_PUBLIC_KEY_FILE',
@@ -20,8 +20,8 @@ TRUST = {'OPENSHELL_CLI_CONFIG_DIRECTORY', 'OPENSHELL_GATEWAY_PUBLIC_KEY_FILE',
 GATEWAY = TRUST | {'OPENSHELL_GATEWAY', 'OPENSHELL_GATEWAY_ENDPOINT', 'OPENSHELL_GATEWAY_ID'}
 DOCKER = GATEWAY | {'OPENSHELL_MIDDLEWARE_NAME', 'OPENSHELL_MIDDLEWARE_AUDIENCE',
                     'OPENSHELL_MIDDLEWARE_PORT', 'OPENSHELL_MIDDLEWARE_TLS_SERVER_NAME',
-                    'OPENSHELL_MIDDLEWARE_TIMEOUT', 'OPERATOR_DOCKER_IMAGE', 'LOG_FORMAT', 'LOG_LEVEL'}
-CLUSTER = {'OPENSHELL_CLIENT_IMAGE', 'OPENSHELL_CF_TLS_SECRET'}
+                    'OPERATOR_DOCKER_IMAGE', 'LOG_FORMAT', 'LOG_LEVEL'}
+CLUSTER = {'OPENSHELL_CLIENT_IMAGE', 'OPENSHELL_CF_TLS_SECRET', 'OPENSHELL_GATEWAY_TIMEOUT'}
 
 
 def milliseconds(value, key):
@@ -53,6 +53,12 @@ def native_inputs(runtime, proxy, project):
         raise SetupError('OpenShell requires a positive CF deadline below the middleware timeout (at most 30s)')
     if docker:
         return compose_inputs(runtime, proxy, project, env)
+    raw = env.get('OPENSHELL_GATEWAY_TIMEOUT', '4s')
+    if not re.fullmatch(r'[0-9]+(ms|s)', raw):
+        raise SetupError('OPENSHELL_GATEWAY_TIMEOUT requires integer milliseconds or seconds')
+    gateway = milliseconds(raw, 'OPENSHELL_GATEWAY_TIMEOUT')
+    if not 10 <= gateway <= 30000 or gateway <= timeout:
+        raise SetupError('OPENSHELL_GATEWAY_TIMEOUT must be 10ms to 30s and exceed OPENSHELL_MIDDLEWARE_TIMEOUT')
     return cluster_inputs(runtime, proxy, env)
 
 
